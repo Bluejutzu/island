@@ -121,37 +121,22 @@ impl Tone {
     fn voice(self) -> Voice {
         match self {
             Self::Soft => Voice {
-                parts: &[
-                    (1.0, 1.0, 0.055),
-                    (2.0, 0.2, 0.03),
-                    (3.0, 0.05, 0.02),
-                    (4.0, 0.05, 0.012),
-                ],
-                attack: 0.006,
-                room: 0.1,
-                bright: 4200.0,
+                parts: &[(1.0, 1.0, 0.055), (2.0, 0.1, 0.035)],
+                attack: 0.032,
+                room: 0.12,
+                bright: 1800.0,
             },
             Self::Glass => Voice {
-                parts: &[
-                    (1.0, 1.0, 0.075),
-                    (2.0, 0.14, 0.05),
-                    (2.76, 0.08, 0.03),
-                    (5.4, 0.02, 0.015),
-                ],
-                attack: 0.004,
-                room: 0.14,
-                bright: 6500.0,
+                parts: &[(1.0, 1.0, 0.065), (2.0, 0.12, 0.05), (3.0, 0.035, 0.035)],
+                attack: 0.024,
+                room: 0.15,
+                bright: 3000.0,
             },
             Self::Air => Voice {
-                parts: &[
-                    (0.5, 0.16, 0.07),
-                    (1.0, 1.0, 0.065),
-                    (2.0, 0.14, 0.045),
-                    (3.0, 0.04, 0.03),
-                ],
-                attack: 0.025,
-                room: 0.16,
-                bright: 3000.0,
+                parts: &[(0.5, 0.14, 0.06), (1.0, 1.0, 0.055), (2.0, 0.08, 0.04)],
+                attack: 0.05,
+                room: 0.18,
+                bright: 1500.0,
             },
         }
     }
@@ -161,15 +146,19 @@ struct Voice {
     /// How high above the note, how loud, and in how many seconds it's down to a
     /// third.
     parts: &'static [(f32, f32, f32)],
+    /// Seconds until it's all there. Anything under a fiftieth sounds like a tick.
     attack: f32,
     room: f32,
     /// What's above, in Hz, gets softer.
     bright: f32,
 }
 
+/// All of it is played this much lower than written, a fourth.
+const LOWER: f32 = 0.75;
+
 pub const RATE: u32 = 44_100;
 /// How long the last note has to fade away, in seconds.
-const TAIL: f32 = 0.26;
+const TAIL: f32 = 0.28;
 /// And how long a timer waits before it rings again.
 const PAUSE: f32 = 1.4;
 /// The end fades out for this long, so it never stops with a click.
@@ -183,6 +172,7 @@ pub fn play(cue: Cue, tone: Tone) -> Vec<[f32; 2]> {
     let last = notes.iter().fold(0.0, |l: f32, n| l.max(n.1));
     let mut out = vec![[0.0; 2]; ((last + TAIL) * rate) as usize];
     for (high, at, loud, side) in notes {
+        let high = high * LOWER;
         let from = (at * rate) as usize;
         // the lower ones need more to be heard as well
         let loud = loud * (440.0 / high).powf(0.35);
@@ -203,12 +193,17 @@ pub fn play(cue: Cue, tone: Tone) -> Vec<[f32; 2]> {
                     let up = if i < rise { 0.5 - 0.5 * (PI * i / rise).cos() } else { 1.0 };
                     f[ear] += s * now * up;
                     (s, c) = (s * step.1 + c * step.0, c * step.1 - s * step.0);
-                    now *= fall;
+                    // it only fades once it's there
+                    if i >= rise {
+                        now *= fall;
+                    }
                 }
             }
         }
     }
     echo(&mut out, voice.room);
+    // twice, so little is left of what's far above
+    soften(&mut out, voice.bright);
     soften(&mut out, voice.bright);
     let fade = (FADE * rate) as usize;
     let from = out.len() - fade;
@@ -263,7 +258,7 @@ fn soften(out: &mut [[f32; 2]], bright: f32) {
 }
 
 /// How loud the loudest moment of it is with the volume all the way up.
-const LOUD: f32 = 0.2;
+const LOUD: f32 = 0.17;
 /// Nothing goes above this.
 const PEAK: f32 = 0.7;
 
@@ -332,6 +327,18 @@ mod tests {
     }
 
     #[test]
+    fn they_swell_in() {
+        let top = |s: &[[f32; 2]]| s.iter().flatten().fold(0.0, |m: f32, v| m.max(v.abs()));
+        let ms = |n: usize| RATE as usize * n / 1000;
+        for (c, t, s) in all() {
+            // the first note by itself
+            let first = top(&s[..ms(60)]);
+            let (soon, later) = (top(&s[..ms(5)]) / first, top(&s[..ms(12)]) / first);
+            assert!(soon < 0.12 && later < 0.6, "{c:?} on {t:?}: {soon}, then {later}");
+        }
+    }
+
+    #[test]
     fn they_are_over_in_no_time() {
         for (c, t, s) in all().filter(|(c, ..)| *c != Cue::Timer) {
             assert!(s.len() < RATE as usize * 45 / 100, "{c:?} on {t:?} takes {}", s.len());
@@ -359,7 +366,7 @@ mod tests {
             let power = |f: &dyn Fn(usize) -> f32| (1..s.len()).map(f).map(|v| v * v).sum::<f32>();
             let (swing, whole) = (power(&|i| s[i][0] - s[i - 1][0]), power(&|i| s[i][0]));
             let middle = (swing / whole).sqrt() * RATE as f32 / TAU;
-            assert!((150.0..1300.0).contains(&middle), "{c:?} on {t:?}: {middle} Hz");
+            assert!((150.0..800.0).contains(&middle), "{c:?} on {t:?}: {middle} Hz");
         }
     }
 
