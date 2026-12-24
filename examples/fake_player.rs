@@ -93,6 +93,28 @@ mod fake {
                 show(c.ok()?, &state, false)
             },
         ))?;
+        c.SetShuffleEnabled(false)?;
+        c.SetAutoRepeatMode(MediaPlaybackAutoRepeatMode::None)?;
+        c.ShuffleEnabledChangeRequested(&TypedEventHandler::new(
+            |c: windows::core::Ref<SystemMediaTransportControls>,
+             e: windows::core::Ref<ShuffleEnabledChangeRequestedEventArgs>| {
+                let on = e.ok()?.RequestedShuffleEnabled()?;
+                say(if on { "shuffle on" } else { "shuffle off" });
+                c.ok()?.SetShuffleEnabled(on)
+            },
+        ))?;
+        c.AutoRepeatModeChangeRequested(&TypedEventHandler::new(
+            |c: windows::core::Ref<SystemMediaTransportControls>,
+             e: windows::core::Ref<AutoRepeatModeChangeRequestedEventArgs>| {
+                let how = e.ok()?.RequestedAutoRepeatMode()?;
+                say(match how {
+                    MediaPlaybackAutoRepeatMode::Track => "repeat one",
+                    MediaPlaybackAutoRepeatMode::List => "repeat all",
+                    _ => "repeat off",
+                });
+                c.ok()?.SetAutoRepeatMode(how)
+            },
+        ))?;
         say("ready");
         let mut m = MSG::default();
         while unsafe { GetMessageW(&mut m, None, 0, 0) }.as_bool() {

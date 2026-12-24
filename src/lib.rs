@@ -2,10 +2,16 @@
 //! shape it is and when it opens. Kept apart so it can be tested anywhere.
 
 pub mod brain;
+pub mod clip;
+pub mod ease;
+pub mod flow;
+pub mod gadgets;
+pub mod live;
 pub mod motion;
 pub mod outline;
-pub mod player;
+pub mod places;
 pub mod power;
 pub mod settings;
+pub mod shelf;
 pub mod song;
 pub mod timer;

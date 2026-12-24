@@ -1,9 +1,11 @@
-use island::settings::{Look, Settings};
+use std::path::Path;
+
+use island::settings::{Colours, Look, Settings};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{CreateBitmap, DeleteObject};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{HSTRING, Result, w};
+use windows::core::{HSTRING, Result};
 
 use super::screens::{self, Screen};
 use super::window::TRAY_MESSAGE;
@@ -13,6 +15,12 @@ pub enum Choice {
     Look(Look),
     Screen(String),
     ShowSong(bool),
+    Colours(Colours),
+    Strength(f32),
+    Screenshots(bool),
+    Copied(bool),
+    Awake(bool),
+    Guide,
     /// Minutes.
     StartTimer(u32),
     StopTimer,
@@ -21,6 +29,26 @@ pub enum Choice {
     StartWithWindows(bool),
     OpenSettings,
     Quit,
+}
+
+/// How things are, for the ticks in the menu.
+pub struct Now<'a> {
+    pub settings: &'a Settings,
+    pub screen: &'a Screen,
+    pub paused: bool,
+    pub starts: bool,
+    pub timer: bool,
+    pub awake: bool,
+}
+
+/// What can be done with a file on the shelf.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Deed {
+    Open,
+    ShowInFolder,
+    Copy,
+    Convert(&'static str),
+    Remove,
 }
 
 pub struct Tray {
@@ -56,50 +84,77 @@ impl Tray {
     }
 
     /// Shows the menu and waits for an answer.
-    pub fn ask(
-        &self,
-        now: &Settings,
-        on: &Screen,
-        paused: bool,
-        starts: bool,
-        timer: bool,
-    ) -> Result<Option<Choice>> {
+    pub fn ask(&self, now: Now) -> Result<Option<Choice>> {
+        let set = now.settings;
         let mut menu = Menu::new()?;
         menu.group("Start a timer", |menu| {
-            for &m in &now.timers {
+            for &m in &set.timers {
                 let label = if m == 1 { "1 minute".into() } else { format!("{m} minutes") };
                 menu.item(&label, false, Choice::StartTimer(m))?;
             }
             Ok(())
         })?;
-        if timer {
+        if now.timer {
             menu.item("Stop the timer", false, Choice::StopTimer)?;
         }
+        menu.item("Keep the PC awake", now.awake, Choice::Awake(!now.awake))?;
         menu.line()?;
-        menu.item("Grows from the edge", now.look == Look::Edge, Choice::Look(Look::Edge))?;
-        menu.item("Floats", now.look == Look::Floating, Choice::Look(Look::Floating))?;
+        menu.item("Grows from the edge", set.look == Look::Edge, Choice::Look(Look::Edge))?;
+        menu.item("Floats", set.look == Look::Floating, Choice::Look(Look::Floating))?;
+        menu.group("Song colours", |menu| {
+            for (label, c) in
+                [("Flowing", Colours::Flow), ("Still", Colours::Still), ("Off", Colours::Off)]
+            {
+                menu.item(label, set.colours == c, Choice::Colours(c))?;
+            }
+            menu.line()?;
+            for (label, s) in [("Soft", 0.4f32), ("Medium", 0.65), ("Strong", 0.85), ("Full", 1.0)]
+            {
+                menu.item(label, (set.strength - s).abs() < 0.03, Choice::Strength(s))?;
+            }
+            Ok(())
+        })?;
         menu.line()?;
-        let show = now.show_song;
-        menu.item("Show the song while it plays", show, Choice::ShowSong(!show))?;
+        let (song, shots, copied) = (set.show_song, set.screenshots, set.copied);
+        menu.item("Show the song while it plays", song, Choice::ShowSong(!song))?;
+        menu.item("Keep new screenshots on the shelf", shots, Choice::Screenshots(!shots))?;
+        menu.item("Show copied colours and links", copied, Choice::Copied(!copied))?;
         menu.line()?;
         let screens = screens::all();
         if screens.len() > 1 {
             for (i, s) in screens.iter().enumerate() {
                 let main = if s.main { " (main)" } else { "" };
                 let label = format!("Screen {}{main}", i + 1);
-                menu.item(&label, s.name == on.name, Choice::Screen(s.name.clone()))?;
+                menu.item(&label, s.name == now.screen.name, Choice::Screen(s.name.clone()))?;
             }
             menu.line()?;
         }
-        if paused {
+        if now.paused {
             menu.item("Show again", false, Choice::Resume)?;
         } else {
             menu.item("Hide for an hour", false, Choice::Pause)?;
         }
-        menu.item("Start with Windows", starts, Choice::StartWithWindows(!starts))?;
+        menu.item("Start with Windows", now.starts, Choice::StartWithWindows(!now.starts))?;
+        menu.item("Show me around", false, Choice::Guide)?;
         menu.item("Open settings file", false, Choice::OpenSettings)?;
         menu.line()?;
         menu.item("Quit", false, Choice::Quit)?;
+        Ok(menu.ask(self.window))
+    }
+
+    pub fn ask_about(&self, file: &Path, bmux: bool) -> Result<Option<Deed>> {
+        let mut menu = Menu::new()?;
+        menu.item("Open", false, Deed::Open)?;
+        menu.item("Show in folder", false, Deed::ShowInFolder)?;
+        menu.item("Copy", false, Deed::Copy)?;
+        if bmux && island::shelf::is_picture(file) {
+            menu.group("Convert with bmux", |menu| {
+                menu.item("To WebP", false, Deed::Convert("webp"))?;
+                menu.item("To AVIF", false, Deed::Convert("avif"))
+            })?;
+        }
+        menu.line()?;
+        menu.item("Take off the shelf", false, Deed::Remove)?;
         Ok(menu.ask(self.window))
     }
 }
@@ -113,17 +168,17 @@ impl Drop for Tray {
     }
 }
 
-struct Menu {
+struct Menu<T> {
     handle: HMENU,
-    choices: Vec<Choice>,
+    choices: Vec<T>,
 }
 
-impl Menu {
+impl<T> Menu<T> {
     fn new() -> Result<Self> {
         Ok(Self { handle: unsafe { CreatePopupMenu()? }, choices: Vec::new() })
     }
 
-    fn item(&mut self, label: &str, ticked: bool, choice: Choice) -> Result<()> {
+    fn item(&mut self, label: &str, ticked: bool, choice: T) -> Result<()> {
         self.choices.push(choice);
         let flags = MF_STRING | if ticked { MF_CHECKED } else { MF_UNCHECKED };
         unsafe { AppendMenuW(self.handle, flags, self.choices.len(), &HSTRING::from(label)) }
@@ -144,7 +199,7 @@ impl Menu {
         unsafe { AppendMenuW(self.handle, MF_SEPARATOR, 0, None) }
     }
 
-    fn ask(mut self, window: HWND) -> Option<Choice> {
+    fn ask(mut self, window: HWND) -> Option<T> {
         let (x, y) = screens::pointer()?;
         let picked = unsafe {
             // without this the menu stays open when you click elsewhere
@@ -158,15 +213,9 @@ impl Menu {
     }
 }
 
-impl Drop for Menu {
+impl<T> Drop for Menu<T> {
     fn drop(&mut self) {
         let _ = unsafe { DestroyMenu(self.handle) };
-    }
-}
-
-pub fn open(path: &std::path::Path) {
-    unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(path), None, None, SW_SHOWNORMAL);
     }
 }
 

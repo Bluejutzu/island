@@ -35,7 +35,8 @@ impl IAudioEndpointVolumeCallback_Impl for Ear_Impl {
 
 impl IMMNotificationClient_Impl for Ear_Impl {
     fn OnDefaultDeviceChanged(&self, flow: EDataFlow, role: ERole, _: &PCWSTR) -> Result<()> {
-        if flow == eRender && role == eMultimedia { self.tell(SPEAKER_MESSAGE) } else { Ok(()) }
+        let ours = flow == eRender && role == eMultimedia || flow == eCapture;
+        if ours { self.tell(SPEAKER_MESSAGE) } else { Ok(()) }
     }
     fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
         Ok(())
@@ -56,6 +57,9 @@ pub struct Sound {
     ear: IMMNotificationClient,
     volume_ear: IAudioEndpointVolumeCallback,
     speaker: Option<IAudioEndpointVolume>,
+    meter: Option<IAudioMeterInformation>,
+    /// The usual one and the one for calls, which can be the same.
+    microphones: Vec<IAudioEndpointVolume>,
 }
 
 impl Sound {
@@ -67,24 +71,42 @@ impl Sound {
             unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)? };
         let ear: IMMNotificationClient = Ear(window).into();
         unsafe { devices.RegisterEndpointNotificationCallback(&ear)? };
-        let mut sound = Self { devices, ear, volume_ear: Ear(window).into(), speaker: None };
-        sound.find_speaker();
+        let mut sound = Self {
+            devices,
+            ear,
+            volume_ear: Ear(window).into(),
+            speaker: None,
+            meter: None,
+            microphones: Vec::new(),
+        };
+        sound.find_devices();
         Ok(sound)
     }
 
-    pub fn find_speaker(&mut self) {
+    pub fn find_devices(&mut self) {
         self.let_go();
-        self.speaker = (|| unsafe {
-            let device = self.devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
-            let speaker: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
-            speaker.RegisterControlChangeNotify(&self.volume_ear)?;
-            Result::Ok(speaker)
-        })()
-        .ok();
+        let open = |flow, role| -> Result<(IMMDevice, IAudioEndpointVolume)> {
+            unsafe {
+                let device = self.devices.GetDefaultAudioEndpoint(flow, role)?;
+                let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+                volume.RegisterControlChangeNotify(&self.volume_ear)?;
+                Ok((device, volume))
+            }
+        };
+        let speaker = open(eRender, eMultimedia).ok();
+        self.meter =
+            speaker.as_ref().and_then(|(d, _)| unsafe { d.Activate(CLSCTX_ALL, None) }.ok());
+        self.microphones = [eConsole, eCommunications]
+            .iter()
+            .flat_map(|r| open(eCapture, *r))
+            .map(|m| m.1)
+            .collect();
+        self.speaker = speaker.map(|(_, s)| s);
     }
 
     fn let_go(&mut self) {
-        if let Some(s) = self.speaker.take() {
+        self.meter = None;
+        for s in self.speaker.take().into_iter().chain(self.microphones.drain(..)) {
             let _ = unsafe { s.UnregisterControlChangeNotify(&self.volume_ear) };
         }
     }
@@ -96,6 +118,29 @@ impl Sound {
             let level = s.GetMasterVolumeLevelScalar().ok()?;
             let muted = s.GetMute().ok()?.as_bool();
             Some(Volume { percent: (level * 100.0).round() as u8, muted })
+        }
+    }
+
+    /// How loud it is right now, from 0 to 1, whatever the volume.
+    pub fn peak(&self) -> f32 {
+        self.meter.as_ref().and_then(|m| unsafe { m.GetPeakValue() }.ok()).unwrap_or(0.0)
+    }
+
+    pub fn mute(&self, on: bool) {
+        if let Some(s) = &self.speaker {
+            let _ = unsafe { s.SetMute(on, std::ptr::null()) };
+        }
+    }
+
+    /// Whether nobody can hear you, or `None` without a microphone.
+    pub fn microphone_muted(&self) -> Option<bool> {
+        let muted = |m: &IAudioEndpointVolume| unsafe { m.GetMute() }.is_ok_and(|m| m.as_bool());
+        (!self.microphones.is_empty()).then(|| self.microphones.iter().all(muted))
+    }
+
+    pub fn mute_microphone(&self, on: bool) {
+        for m in &self.microphones {
+            let _ = unsafe { m.SetMute(on, std::ptr::null()) };
         }
     }
 

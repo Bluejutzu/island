@@ -5,27 +5,50 @@ A dynamic island for Windows.
 It waits as a thin lip on the top edge of the screen, swells as the pointer gets
 close, opens when you click it and closes when you leave.
 
+The first time it shows you around and lets you choose how it looks. *Show me
+around* in its menu does that again.
+
 - **Music** from any app that shows up in Windows' own media controls: cover,
-  title, progress, previous, pause and next. Middle-click pauses at any size.
-- **Volume**: scroll on the island. It also shows when something else changes it.
-- **Timers**: right-click the island and pick one. Click it for a minute more or
-  to stop it.
-- **Battery**: a short note when you plug in or out, and at 20 and 10 percent.
+  title, progress, previous, pause, next, shuffle and repeat, with bars that follow
+  the sound. The cover's colours flow behind it. Click the cover to get to the app.
+  Middle-click the island to pause at any size.
+- **Shelf**: drop files on the island to hold them, and drag them out wherever you
+  need them. New screenshots land there too. It only remembers where files are, and
+  never moves or deletes them. Right-click one for more, including converting
+  pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
+- **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
+  stopwatch. While music plays it splits off into a second island.
+- **Controls**: volume, brightness, muting the microphone for every app, keeping
+  the PC awake, and the batteries of Bluetooth devices.
+- **Short notes** when you plug in or out, the battery runs low, a Bluetooth device
+  connects, an app starts using the microphone or camera, or you copy a colour or a
+  link. Click a link's note to open it.
+
+Scroll on the island for the volume, or on the shelf for more files. A dot on the
+lip is amber while an app listens, green while one uses the camera, and grey while
+there's something on the shelf.
 
 ## Settings
 
-Right-click the island, or the peach icon near the clock, to start a timer, switch
-between growing from the edge and floating, keep the island small while music
-plays, pick a screen, hide it for an hour, start it with Windows, or quit.
+Right-click the island, or the peach icon near the clock, for its menu. *Open
+settings file* has the rest. Saving the file applies it straight away.
 
-*Open settings file* has the rest. Saving the file applies it straight away.
+| Name          | What it does                                             | Default      |
+| ------------- | -------------------------------------------------------- | ------------ |
+| `look`        | `edge` or `floating`                                     | edge         |
+| `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
+| `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
+| `song`        | `show`, or `hide` to keep it small while music plays     | show         |
+| `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |
+| `strength`    | Of those colours, from 0 to 1                            | 0.85         |
+| `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
+| `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
+| `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
+| `copied`      | `show` copied colours and links, or `hide`               | show         |
+| `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
-| Name     | What it does                                           | Default      |
-| -------- | ------------------------------------------------------ | ------------ |
-| `bounce` | How far it overshoots, from 0 to 0.6                   | 0.30         |
-| `length` | Seconds a movement takes, from 0.1 to 3                | 0.42         |
-| `song`   | `show`, or `hide` to keep it small while music plays   | show         |
-| `timers` | The minutes to choose from in the menu                 | 1, 5, 10, 25 |
+What you copy is only looked at on your PC, and never when a password manager marks
+it as private.
 
 It hides while a full-screen game, film or presentation is in front, and doesn't
 animate if animation effects are turned off in Windows.

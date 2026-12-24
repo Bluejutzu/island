@@ -120,6 +120,81 @@ impl Cover {
     }
 }
 
+impl Cover {
+    /// Four colours for behind the song: the ones there's most of, as different
+    /// from each other as the cover allows.
+    pub fn palette(&self) -> [Colour; 4] {
+        // coarse cubes of red, green and blue
+        const SIDE: usize = 6;
+        let mut bins = vec![([0.0f32; 3], 0.0f32); SIDE * SIDE * SIDE];
+        for p in self.pixels.iter().step_by((self.pixels.len() / 4096).max(1)) {
+            let c = [p[2], p[1], p[0]].map(|v| v as f32 / 255.0);
+            let at = c.map(|v| ((v * SIDE as f32) as usize).min(SIDE - 1));
+            let vivid = c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2]);
+            // a little colour goes a long way next to a lot of grey
+            let w = 0.08 + vivid;
+            let (sum, weight) = &mut bins[(at[0] * SIDE + at[1]) * SIDE + at[2]];
+            *weight += w;
+            for (s, v) in sum.iter_mut().zip(c) {
+                *s += v * w;
+            }
+        }
+        let mut left: Vec<(Colour, f32)> = bins
+            .into_iter()
+            .filter(|(_, w)| *w > 0.0)
+            .map(|(sum, w)| (sum.map(|s| s / w), w))
+            .collect();
+        let mut out: Vec<Colour> = Vec::with_capacity(4);
+        while out.len() < 4 {
+            let apart = |c: &Colour| {
+                let far = |o: &Colour| c.iter().zip(o).map(|(a, b)| (a - b).powi(2)).sum::<f32>();
+                out.iter().map(|o| far(o).sqrt()).fold(0.6, f32::min)
+            };
+            let best = left
+                .iter()
+                .enumerate()
+                .map(|(i, (c, w))| (i, w * apart(c).powi(2)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .filter(|(_, score)| *score > 1e-3);
+            match best {
+                Some((i, _)) => out.push(left.swap_remove(i).0),
+                // a cover of one colour: lighter and darker ones of the same
+                None => {
+                    let c = out.first().copied().unwrap_or([0.3; 3]);
+                    out.push(shade(c, [1.0, 0.55, 0.8, 0.35][out.len()]));
+                }
+            }
+        }
+        [out[0], out[1], out[2], out[3]]
+    }
+}
+
+fn shade(c: Colour, by: f32) -> Colour {
+    c.map(|v| v * by)
+}
+
+/// Colours for a song without a cover, made from one.
+pub fn shades(c: Colour) -> [Colour; 4] {
+    [shade(c, 0.8), shade(c, 0.4), shade(c, 0.6), shade(c, 0.25)]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeat {
+    Off,
+    One,
+    All,
+}
+
+impl Repeat {
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timeline {
     /// Seconds into the song at the moment `at`.
@@ -141,6 +216,12 @@ pub struct Song {
     pub timeline: Option<Timeline>,
     pub cover: Option<Arc<Cover>>,
     pub accent: Colour,
+    pub palette: [Colour; 4],
+    /// `None` when the player can't, or doesn't say.
+    pub shuffle: Option<bool>,
+    pub repeat: Option<Repeat>,
+    /// Windows' name for the app that plays it.
+    pub app: String,
 }
 
 impl Song {
@@ -208,6 +289,7 @@ impl Listening {
         {
             song.playing = b.playing;
             song.timeline = b.timeline;
+            (song.shuffle, song.repeat) = (b.shuffle, b.repeat);
         }
         if song.playing {
             self.quiet_since = None;
@@ -229,6 +311,21 @@ impl Listening {
             self.quiet_since = (!s.playing).then_some(now);
             self.trust_until = now + TRUST;
         }
+    }
+
+    /// Returns what it should be from now on.
+    pub fn shuffle(&mut self, now: f64) -> Option<bool> {
+        let on = self.song.as_mut()?.shuffle.as_mut()?;
+        *on = !*on;
+        self.trust_until = now + TRUST;
+        Some(*on)
+    }
+
+    pub fn repeat(&mut self, now: f64) -> Option<Repeat> {
+        let how = self.song.as_mut()?.repeat.as_mut()?;
+        *how = how.next();
+        self.trust_until = now + TRUST;
+        Some(*how)
     }
 
     /// `part` runs from 0 to 1. Returns the new position in seconds.
@@ -266,6 +363,61 @@ pub fn bars(time: f64, level: f32) -> [f32; 5] {
     })
 }
 
+pub const WAVE: usize = 16;
+
+/// The wide row of bars in the open player, tallest around its middle.
+pub fn wave(time: f64, level: f32) -> [f32; WAVE] {
+    std::array::from_fn(|i| {
+        let (x, t) = (i as f32, (time % 3600.0) as f32);
+        let a = (t * 5.1 + x * 0.9).sin();
+        let b = (t * 3.3 - x * 1.7).sin();
+        let c = (t * 7.7 + x * 2.9).sin();
+        let height = 0.55 + 0.45 * (0.45 * a + 0.35 * b + 0.2 * c);
+        let middle = (x + 0.5) / WAVE as f32 * 2.0 - 1.0;
+        let hill = 1.0 - 0.55 * middle * middle;
+        0.12 + (height * hill - 0.12).max(0.0) * level
+    })
+}
+
+/// Turns how loud the sound is into how lively the bars are.
+#[derive(Clone, Copy, Debug)]
+pub struct Ear {
+    loudest: f32,
+    level: f32,
+    silent: f32,
+}
+
+impl Default for Ear {
+    fn default() -> Self {
+        Self { loudest: 0.05, level: Self::GUESS, silent: 9.0 }
+    }
+}
+
+impl Ear {
+    /// When there's nothing to hear although a song plays: it may well come out
+    /// of another device.
+    const GUESS: f32 = 0.8;
+
+    /// `peak` runs from 0 to 1, `dt` is the time since the last one.
+    pub fn hear(&mut self, peak: f32, dt: f32) {
+        let dt = dt.clamp(0.0, 0.2);
+        // quiet music dances too: what counts is how loud it was lately
+        self.loudest = (self.loudest * (-dt / 6.0).exp()).max(peak).max(0.01);
+        self.silent = if peak > 0.0005 { 0.0 } else { self.silent + dt };
+        let to = if self.silent > 1.5 {
+            Self::GUESS
+        } else {
+            0.12 + 0.88 * (peak / self.loudest).powf(1.6)
+        };
+        let quick = if to > self.level { 0.03 } else { 0.16 };
+        self.level += (to - self.level) * (1.0 - (-dt / quick).exp());
+    }
+
+    pub fn level(&self) -> f32 {
+        self.level
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,6 +439,10 @@ mod tests {
             }),
             cover: None,
             accent: PEACH,
+            palette: shades(PEACH),
+            shuffle: Some(false),
+            repeat: Some(Repeat::Off),
+            app: String::new(),
         }
     }
 
@@ -415,5 +571,53 @@ mod tests {
         assert!(blue[2] > blue[0] + 0.1 && light(blue) > 0.49, "{blue:?}");
         let grey = Cover::new(10, 10, &[[90, 90, 90, 255]; 100], false).unwrap().accent();
         assert_eq!(grey, [0.92, 0.92, 0.94]);
+    }
+
+    #[test]
+    fn a_palette_has_the_colours_you_would_name() {
+        let (red, blue, grey) = ([20, 20, 200, 255], [200, 60, 20, 255], [120, 120, 120, 255]);
+        let mut p = vec![grey; 100];
+        p[..25].fill(red);
+        p[25..45].fill(blue);
+        let all = Cover::new(10, 10, &p, false).unwrap().palette();
+        assert!(all[..2].iter().any(|c| c[0] > 0.7 && c[2] < 0.2), "{all:?}");
+        assert!(all[..2].iter().any(|c| c[2] > 0.7 && c[0] < 0.2), "{all:?}");
+        // one flat colour still gives four that differ
+        let flat = Cover::new(10, 10, &[red; 100], false).unwrap().palette();
+        assert!(flat[0][0] > flat[2][0] && flat[2][0] > flat[1][0] && flat[1][0] > flat[3][0]);
+    }
+
+    #[test]
+    fn the_bars_follow_the_sound() {
+        let mut e = Ear::default();
+        let mut after = |peak: f32, steps: usize| {
+            (0..steps).for_each(|_| e.hear(peak, 0.033));
+            e.level()
+        };
+        assert!(after(0.5, 30) > 0.95);
+        assert!(after(0.1, 20) < 0.3);
+        // the same music, turned down, is as lively after a while
+        assert!(after(0.1, 600) > 0.9);
+        // silence: calm at first, then a guess
+        assert!(after(0.0, 20) < 0.2);
+        assert!((after(0.0, 200) - Ear::GUESS).abs() < 0.01);
+        for t in 0..500 {
+            for level in [0.0, 1.0] {
+                assert!(wave(t as f64 * 0.1, level).iter().all(|b| (0.1..=1.0).contains(b)));
+            }
+        }
+    }
+
+    #[test]
+    fn repeat_goes_round() {
+        let mut l = Listening::default();
+        l.update(Some(song("a", true)), 0.0);
+        assert_eq!((l.repeat(1.0), l.repeat(1.0)), (Some(Repeat::All), Some(Repeat::One)));
+        assert_eq!((l.repeat(1.0), l.shuffle(1.0)), (Some(Repeat::Off), Some(true)));
+        // the player hasn't caught up yet
+        l.update(Some(song("a", true)), 1.2);
+        assert_eq!(l.song(1.2).unwrap().shuffle, Some(true));
+        l.update(Some(song("a", true)), 3.0);
+        assert_eq!(l.song(3.0).unwrap().shuffle, Some(false));
     }
 }

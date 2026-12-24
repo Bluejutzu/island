@@ -1,48 +1,77 @@
 //! The main loop. While something moves it draws once per screen refresh; while
 //! nothing does it sleeps, waking only to see where the pointer is.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use island::brain::{Brain, Notice, REACH, Signals, View, art, distance};
+use island::brain::{Brain, Notice, REACH, Signals, View, art, distance, side};
+use island::clip::Clip;
+use island::ease::Glide;
+use island::flow::{Flow, mix};
+use island::gadgets::{self as gadget, Gadget};
 use island::motion::{Body, Fade};
-use island::player::{self, Button, Hit, Layout};
+use island::places::{self, Button, Hit, Layout, PRESETS, Slider, Step, Tab};
 use island::power::Power;
-use island::settings::Settings;
-use island::song::{Listening, bars};
-use island::timer::Timer;
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+use island::settings::{Colours, Look, Settings};
+use island::shelf::{self, Shelf};
+use island::song::{Colour, Ear, Listening, WAVE, bars, wave};
+use island::timer::{self, Timer};
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Ole::OleInitialize;
+use windows::Win32::System::Power::{
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, Result, w};
 
 use super::canvas::Canvas;
-use super::ink::{Playing, Scene};
+use super::carry::{self, Picture, Pictures};
+use super::ink::{ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace};
+use super::light::Light;
 use super::media::{Ask, Media};
+use super::others::{self, Bmux};
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
 use super::store::{self, Store};
-use super::tray::{self, Choice, Tray};
+use super::tray::{Choice, Deed, Now, Tray};
+use super::watch::{Privacy, Screenshots};
 use super::window::{Event, Windows, take_events};
 
 const LOOK_AROUND: Duration = Duration::from_millis(500);
 const POINTER_CLOSE: Duration = Duration::from_millis(15);
 const POINTER_AWAY: Duration = Duration::from_millis(100);
 const PAUSE: Duration = Duration::from_secs(60 * 60);
-/// The bars dance at this pace, which costs far less than every refresh.
+/// The bars dance and the colours flow at this pace, which costs far less than
+/// every refresh.
 const DANCE: Duration = Duration::from_millis(33);
 /// How often the progress bar moves on.
 const PROGRESS: Duration = Duration::from_millis(100);
 
-/// How long the volume and the battery show, in seconds.
-const VOLUME_SHOWS: f64 = 1.6;
-const POWER_SHOWS: f64 = 3.5;
+/// How long the volume and a few words show, in seconds.
+const LEVEL_SHOWS: f64 = 1.6;
+const NOTE_SHOWS: f64 = 3.5;
 /// How long a timer keeps ringing, in seconds. It stays on show after that.
 const RINGS: f64 = 30.0;
-/// What one notch of the wheel does to the volume.
+/// What one notch of the wheel does to the volume and the brightness.
 const NOTCH: f32 = 0.04;
+/// By then everything on a page that arrives one by one has.
+const ARRIVED: f32 = 1.2;
+/// The pointer has to go this far, in units, before a file comes along.
+const DRAG: f32 = 5.0;
+/// The end of the guide's bar for the speed of the colours.
+const FASTEST: f32 = 3.0;
+const LONGEST_NAME: usize = 40;
+/// Where the colours stand when they don't flow.
+const STILL: f32 = 20.0;
+/// To show them before any song has played.
+const SAMPLE: [Colour; 4] =
+    [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]];
 
 /// When there's something to draw again.
 enum Next {
@@ -51,52 +80,122 @@ enum Next {
     Whenever,
 }
 
+/// What a click on a note does.
+#[derive(Clone, Debug)]
+enum Tap {
+    Open(Tab),
+    Link(String),
+}
+
+#[derive(Clone)]
+struct Saying {
+    note: Note,
+    tap: Tap,
+    /// The file whose picture belongs to it.
+    file: Option<PathBuf>,
+}
+
+/// Someone is typing a timer.
+struct Typing {
+    text: String,
+    wrong: bool,
+    /// Gets the keyboard back afterwards.
+    before: HWND,
+}
+
 #[derive(Default)]
 struct Fades {
     views: [Fade; View::COUNT],
-    /// The timer next to the song.
-    beside: Fade,
     /// The title and cover of a new song.
     fresh: Fade,
     dancing: Fade,
+    /// The colours behind it all, and new ones taking over.
+    tint: Fade,
+    hue: Fade,
+    dots: [Fade; 3],
 }
 
 impl Fades {
     fn all(&mut self) -> impl Iterator<Item = &mut Fade> {
-        let Self { views, beside, fresh, dancing } = self;
-        views.iter_mut().chain([beside, fresh, dancing])
+        let Self { views, fresh, dancing, tint, hue, dots } = self;
+        views.iter_mut().chain([fresh, dancing, tint, hue]).chain(dots)
+    }
+}
+
+struct Glides {
+    tab: Glide,
+    step: Glide,
+    colours: Glide,
+    switches: [Glide; 4],
+}
+
+impl Glides {
+    fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
+        let Self { tab, step, colours, switches } = self;
+        [tab, step, colours].into_iter().chain(switches)
     }
 }
 
 struct App {
+    awake: bool,
+    bmux: Bmux,
     brain: Brain,
     body: Body,
     canvas: Canvas,
     drawn: Option<Scene>,
+    dropping: bool,
+    ear: Ear,
     fades: Fades,
-    /// What the left button went down on, until it's released.
+    /// How far along the colours are, in their own seconds.
+    flowed: f32,
+    gadgets: Vec<Gadget>,
+    /// Those from before the island started are no news.
+    knows_gadgets: bool,
+    gadget_news: Receiver<Vec<Gadget>>,
+    glides: Glides,
+    /// Where the introduction is, and where it was last.
+    guide: Option<Step>,
+    guide_step: Step,
+    /// What the left button went down on, until it's released, and where the
+    /// pointer was then.
     held: Option<Hit>,
+    held_at: (i32, i32),
     hover: Option<Hit>,
+    last_dance: Option<Instant>,
     last_frame: Option<Instant>,
+    light: Light,
     listening: Listening,
     media: Media,
     motion: bool,
     /// Something that shows until this moment.
     notice: Option<(Notice, f64)>,
+    /// The colours that are going, and the ones that are coming.
+    palettes: [[Colour; 4]; 2],
     paused_until: Option<Instant>,
+    pictures: Pictures,
+    /// `None` until it's ready.
+    thumbs: HashMap<PathBuf, Option<Arc<Picture>>>,
     pointer_close: bool,
     power: Option<Power>,
+    privacy: Privacy,
     quiet_at: Option<f64>,
+    saying: Option<Saying>,
     screen: Screen,
+    screenshots: Option<Screenshots>,
     settings: Settings,
+    shelf: Shelf,
     shown: bool,
     sound: Option<Sound>,
     started: Instant,
+    starts: bool,
     store: Store,
     timer: Option<Timer>,
     /// The last one, while it fades out.
     old_timer: Option<Timer>,
     tray: Tray,
+    typing: Option<Typing>,
+    view: View,
+    view_since: Instant,
     volume: Option<Volume>,
     // last, so the tray icon goes before the window it belongs to
     windows: Windows,
@@ -109,7 +208,7 @@ pub fn run() -> Result<()> {
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return Ok(());
         }
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let _ = OleInitialize(None);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
     App::new()?.run()
@@ -119,44 +218,97 @@ fn find_screen(settings: &Settings) -> Option<Screen> {
     screens::pick(settings.screen.as_deref())
 }
 
+/// A step too small to see, so that not every look is a new picture.
+fn step(v: f32, of: f32) -> f32 {
+    (v * of).round() / of
+}
+
+/// Whether the view's things arrive one by one.
+fn arrives(view: View) -> bool {
+    let tab = view.tab();
+    matches!(view, View::Guide(_)) || tab.is_some_and(|t| t != Tab::Music)
+}
+
+fn units_of(colours: Colours) -> f32 {
+    match colours {
+        Colours::Flow => 0.0,
+        Colours::Still => 1.0,
+        Colours::Off => 2.0,
+    }
+}
+
 impl App {
     fn new() -> Result<Self> {
         let mut store = Store::new();
         let settings = store.read_if_changed().unwrap_or_default();
         let screen = find_screen(&settings).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
+        let window = windows.island;
         let brain = Brain::default();
         let pose = brain.pose(settings.look, View::Rest);
         let started = Instant::now();
         // a PC without sound still gets its island
-        let sound = Sound::new(windows.island).ok();
+        let sound = Sound::new(window).ok();
+        // without this only the shelf is missing
+        let _ = carry::welcome(window);
+        let resting = Glide::resting;
         Ok(Self {
-            body: Body::new(pose, art(View::Rest, pose)),
+            awake: false,
+            bmux: Bmux::find(),
+            body: Body::new(pose, art(View::Rest, pose), side(pose, View::Rest, false)),
             brain,
             canvas: Canvas::new(screen.clone())?,
             drawn: None,
+            dropping: false,
+            ear: Ear::default(),
             fades: Fades::default(),
+            flowed: STILL,
+            gadgets: Vec::new(),
+            knows_gadgets: false,
+            gadget_news: super::gadgets::start(window),
+            glides: Glides {
+                tab: resting(0.0),
+                step: resting(0.0),
+                colours: resting(0.0),
+                switches: [resting(0.0); 4],
+            },
+            guide: (!settings.guided).then_some(Step::Welcome),
+            guide_step: Step::Welcome,
             held: None,
+            held_at: (0, 0),
             hover: None,
+            last_dance: None,
             last_frame: None,
+            light: Light::start(window, &screen),
             listening: Listening::default(),
-            media: Media::start(windows.island, started),
+            media: Media::start(window, started),
             motion: screens::wants_motion(),
             notice: None,
+            palettes: [SAMPLE; 2],
             paused_until: None,
+            pictures: Pictures::start(window),
+            thumbs: HashMap::new(),
             pointer_close: false,
             power: screens::power(),
+            privacy: Privacy::new(),
             quiet_at: None,
+            saying: None,
             screen,
+            screenshots: settings.screenshots.then(Screenshots::new).flatten(),
             settings,
+            shelf: store.read_shelf(),
             shown: false,
             volume: sound.as_ref().and_then(Sound::volume),
             sound,
             started,
+            starts: store::starts_with_windows(),
             store,
             timer: None,
             old_timer: None,
-            tray: Tray::new(windows.island)?,
+            tray: Tray::new(window)?,
+            typing: None,
+            view: View::Rest,
+            view_since: started,
             windows,
         })
     }
@@ -198,8 +350,8 @@ impl App {
             if let Next::In(time) = next {
                 rest = rest.min(time);
             }
-            if let Some(t) = self.timer.filter(|t| !t.rang()) {
-                rest = rest.min(Duration::from_secs_f64(t.left(self.now())));
+            if let Some(left) = self.timer.as_ref().and_then(|t| t.left(self.now())) {
+                rest = rest.min(Duration::from_secs_f64(left));
             }
             unsafe {
                 let ms = rest.as_millis() as u32 + 1;
@@ -212,39 +364,42 @@ impl App {
         self.started.elapsed().as_secs_f64()
     }
 
-    fn notice(&self) -> Option<Notice> {
-        self.notice.filter(|(_, until)| self.now() < *until).map(|(n, _)| n)
+    fn signals(&self) -> Signals {
+        let now = self.now();
+        let length = |s: &island::song::Song| s.timeline.map(|t| t.length);
+        let volume = self.volume.is_some();
+        Signals {
+            player: self.listening.song(now).map(|s| Layout { length: length(s), volume }),
+            show_song: self.settings.show_song && self.listening.active(now),
+            timer: self.timer.as_ref().map(Timer::is_stopwatch),
+            rang: self.timer.as_ref().is_some_and(Timer::rang),
+            notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
+            guide: self.guide,
+            shelf: self.shelf.in_sight().len(),
+            dropping: self.dropping,
+            presets: self.settings.timers.len().min(PRESETS),
+            light: self.light.percent().is_some(),
+            volume,
+            microphone: self.sound.as_ref().is_some_and(|s| s.microphone_muted().is_some()),
+            gadgets: !self.gadgets.is_empty(),
+        }
     }
 
     fn view(&self) -> View {
-        let now = self.now();
-        let length = |s: &island::song::Song| s.timeline.map(|t| t.length);
-        self.brain.view(Signals {
-            player: self.listening.song(now).map(|s| Layout { length: length(s) }),
-            show_song: self.settings.show_song && self.listening.active(now),
-            timer: self.timer.is_some(),
-            rang: self.timer.is_some_and(|t| t.rang()),
-            notice: self.notice(),
-        })
+        self.brain.view(self.signals())
     }
 
     /// Follows the pointer, moves everything along and draws it.
     fn frame(&mut self) -> Result<Next> {
         self.follow_pointer();
         let view = self.view();
-        let pose = self.brain.pose(self.settings.look, view);
-        self.body.aim(pose, art(view, pose));
+        self.turn_to(view);
         let playing = self.listening.last().is_some_and(|s| s.playing);
-        for (slot, fade) in self.fades.views.iter_mut().enumerate() {
-            // the lip has nothing to show
-            fade.show(slot == view.slot() && view != View::Rest);
-        }
-        self.fades.beside.show(view == View::Song { timer: true });
-        self.fades.fresh.show(true);
-        self.fades.dancing.show(playing);
+        self.aim(view, playing);
         if !self.motion {
             self.body.jump();
             self.fades.all().for_each(Fade::jump);
+            self.glides.all().for_each(Glide::jump);
         }
         let now = Instant::now();
         if self.moving() {
@@ -252,10 +407,11 @@ impl App {
             let dt = self.last_frame.map_or(1.0 / 60.0, |t| (now - t).as_secs_f32());
             self.last_frame = Some(now);
             self.body.step(dt, self.settings.feel);
-            for f in self.fades.all() {
-                f.step(dt);
-            }
+            self.fades.all().for_each(|f| f.step(dt));
+            self.glides.all().for_each(|g| g.step(dt));
         }
+        self.dance(view, playing);
+        self.find_thumbs();
         self.paint()?;
         if !self.moving() {
             return Ok(self.next(view, playing));
@@ -268,18 +424,109 @@ impl App {
         Ok(Next::Refresh)
     }
 
+    /// Notices when another view comes up, whose things then arrive.
+    fn turn_to(&mut self, view: View) {
+        let same = match (self.view, view) {
+            (View::Guide(a), View::Guide(b)) => a == b,
+            (a, b) => a.slot() == b.slot(),
+        };
+        if !same {
+            self.view_since = Instant::now();
+        }
+        if let Some(tab) = view.tab() {
+            self.glides.tab.aim(tab as usize as f32);
+            if self.view.tab().is_none() {
+                self.glides.tab.jump();
+            }
+        }
+        if let View::Guide(step) = view {
+            self.guide_step = step;
+        }
+        self.view = view;
+        if self.typing.is_some() && !matches!(view, View::Open(places::Page::Clock(_))) {
+            self.stop_typing();
+        }
+    }
+
+    fn aim(&mut self, view: View, playing: bool) {
+        let pose = self.brain.pose(self.settings.look, view);
+        self.body.aim(pose, art(view, pose), side(pose, view, self.timer.is_some()));
+        for (slot, fade) in self.fades.views.iter_mut().enumerate() {
+            // the lip has nothing to show
+            fade.show(slot == view.slot() && view != View::Rest);
+        }
+        let music = matches!(view, View::Song | View::Open(places::Page::Player(_)));
+        let coloured = music || self.guide_shows(view);
+        self.fades.tint.show(coloured && self.settings.colours != Colours::Off);
+        self.fades.fresh.show(true);
+        self.fades.hue.show(true);
+        self.fades.dancing.show(playing);
+        let small = matches!(view, View::Rest | View::Song | View::Timer);
+        let live = self.privacy.live();
+        let [listening, watching, shelf] = &mut self.fades.dots;
+        listening.show(small && live.microphone.is_some());
+        watching.show(small && live.camera.is_some());
+        shelf.show(matches!(view, View::Rest | View::Timer) && !self.shelf.is_empty());
+        let s = &self.settings;
+        self.glides.step.aim(self.guide_step as usize as f32);
+        self.glides.colours.aim(units_of(s.colours));
+        let switches = [s.show_song, s.screenshots, s.copied, self.starts];
+        for (g, on) in self.glides.switches.iter_mut().zip(switches) {
+            g.aim(on as u8 as f32);
+        }
+    }
+
+    fn guide_shows(&self, view: View) -> bool {
+        matches!(view, View::Guide(_))
+    }
+
+    /// Whether the colours are on the move.
+    fn flows(&self, view: View, playing: bool) -> bool {
+        let there = matches!(view, View::Open(places::Page::Player(_)))
+            || self.guide_shows(view)
+            || (view == View::Song && playing);
+        there && self.motion && self.settings.colours == Colours::Flow
+    }
+
+    fn dances(&self, view: View, playing: bool) -> bool {
+        playing && self.motion && matches!(view, View::Song | View::Open(places::Page::Player(_)))
+    }
+
+    /// Listens to the sound and lets the colours flow on.
+    fn dance(&mut self, view: View, playing: bool) {
+        let (dances, flows) = (self.dances(view, playing), self.flows(view, playing));
+        if !dances && !flows {
+            self.last_dance = None;
+            return;
+        }
+        let now = Instant::now();
+        // one long gap mustn't make the colours jump
+        let dt = self.last_dance.map_or(0.0, |t| (now - t).as_secs_f32().min(0.1));
+        self.last_dance = Some(now);
+        if flows {
+            self.flowed = (self.flowed + dt * self.settings.speed) % 10_000.0;
+        }
+        if dances && let Some(s) = &self.sound {
+            self.ear.hear(s.peak(), dt);
+        }
+    }
+
     /// When the picture changes by itself while nothing moves.
     fn next(&self, view: View, playing: bool) -> Next {
         let now = self.now();
         let mut soonest: Option<f64> = None;
         let mut within = |s: f64| soonest = Some(soonest.map_or(s, |m| m.min(s)).max(0.0));
-        match view {
-            View::Song { .. } if playing && self.motion => within(DANCE.as_secs_f64()),
-            View::Player(l) if playing && l.length.is_some() => within(PROGRESS.as_secs_f64()),
-            _ => {}
+        if self.dances(view, playing) || self.flows(view, playing) {
+            within(DANCE.as_secs_f64());
         }
-        if let Some(t) = self.timer.filter(|t| !t.rang()) {
-            within(t.changes_in(now));
+        if let View::Open(places::Page::Player(l)) = view
+            && playing
+            && l.length.is_some()
+        {
+            within(PROGRESS.as_secs_f64());
+        }
+        if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
+            within(s);
         }
         if let Some((_, until)) = self.notice.filter(|(_, until)| now < *until) {
             within(until - now);
@@ -290,58 +537,164 @@ impl App {
         soonest.map_or(Next::Whenever, |s| Next::In(Duration::from_secs_f64(s)))
     }
 
+    /// Seconds since the current view came up.
+    fn age(&self) -> f32 {
+        let since = self.view_since.elapsed().as_secs_f32();
+        if self.motion && arrives(self.view) && since < ARRIVED { since } else { 9.0 }
+    }
+
     fn moving(&mut self) -> bool {
-        self.body.moving() || self.fades.all().any(|f| f.moving())
+        self.body.moving()
+            || self.fades.all().any(|f| f.moving())
+            || self.glides.all().any(|g| g.moving())
+            || self.age() < ARRIVED
+    }
+
+    fn palette(&self) -> [Colour; 4] {
+        let [from, to] = self.palettes;
+        std::array::from_fn(|i| mix(from[i], to[i], self.fades.hue.now()))
+    }
+
+    /// Lets the colours of a new song take over from those of the last one.
+    fn blend_to(&mut self, palette: [Colour; 4]) {
+        if palette != self.palettes[1] {
+            self.palettes = [self.palette(), palette];
+            self.fades.hue.again();
+        }
+    }
+
+    fn thumb(&self, path: &Path) -> Option<Arc<Picture>> {
+        self.thumbs.get(path).cloned().flatten()
+    }
+
+    /// Asks for the pictures that are about to be seen, and lets go of others.
+    fn find_thumbs(&mut self) {
+        let shelf = self.fades.views[8].now() > 0.0;
+        let note = self.saying.as_ref().and_then(|s| s.file.clone());
+        let note = note.filter(|_| self.fades.views[4].now() > 0.0);
+        if !shelf && note.is_none() {
+            return;
+        }
+        let want: Vec<PathBuf> =
+            self.shelf.in_sight().iter().filter(|_| shelf).cloned().chain(note).collect();
+        let size = (64.0 * self.screen.scale).ceil() as i32;
+        for path in &want {
+            if !self.thumbs.contains_key(path) {
+                self.pictures.ask(path.clone(), size);
+                self.thumbs.insert(path.clone(), None);
+            }
+        }
+        // a few more than fit, so scrolling back is instant
+        if self.thumbs.len() > 24 {
+            self.thumbs.retain(|p, _| want.contains(p));
+        }
+    }
+
+    fn playing(&self, song: bool, player: bool) -> Option<Playing> {
+        let time = self.now();
+        // what isn't on show is no reason to draw
+        self.listening.last().filter(|_| song || player).map(|s| {
+            let length = s.timeline.map_or(0.0, |t| t.length);
+            let part = match self.held {
+                Some(Hit::Bar(Slider::Progress, part)) if player => part,
+                _ if player && length > 0.0 => s.position(time) / length,
+                _ => 0.0,
+            };
+            let level = self.fades.dancing.now() * (0.3 + 0.7 * self.ear.level());
+            let dance = if song { bars(time, level) } else { [0.2; 5] };
+            let level = self.fades.dancing.now() * self.ear.level();
+            let row = if player { wave(time, level) } else { [0.12; WAVE] };
+            Playing {
+                position: (part * length).floor(),
+                part: step(part, 640.0),
+                bars: dance.map(|b| step(b, 36.0)),
+                wave: row.map(|b| step(b, 76.0)),
+                fresh: self.fades.fresh.now(),
+                what: s.clone(),
+            }
+        })
     }
 
     fn scene(&self) -> Scene {
         let time = self.now();
         let seen = self.fades.views.map(|f| f.now());
-        let sees = |v: View| seen[v.slot()] > 0.0;
-        let (song, player) = (sees(View::Song { timer: false }), seen[2] > 0.0);
-        let volume = self.volume;
-        // what isn't on show is no reason to draw
-        let playing = self.listening.last().filter(|_| song || player).map(|s| {
-            let length = s.timeline.map_or(0.0, |t| t.length);
-            let part = match self.held {
-                Some(Hit::Bar(part)) if player => part,
-                _ if length > 0.0 => s.position(time) / length,
-                _ => 0.0,
-            };
-            // in steps too small to see, so that not every look is a new picture
-            let step = |v: f32, of: f32| (v * of).round() / of;
-            let dance = if song { bars(time, self.fades.dancing.now()) } else { [0.2; 5] };
-            let mut what = s.clone();
-            // the open player has no bar for the volume, so it says it here
-            if let (Some(Notice::Volume), Some(v)) = (self.notice(), volume) {
-                what.artist =
-                    if v.muted { "Sound is off".into() } else { format!("Volume {}%", v.percent) };
-            }
-            Playing {
-                position: (part * length).floor(),
-                part: step(part, 560.0),
-                bars: dance.map(|b| step(b, 36.0)),
-                fresh: self.fades.fresh.now(),
-                what,
-            }
-        });
-        let timer = song || sees(View::Timer) || sees(View::TimerOpen);
+        let [_, song, small, level, note, rang, player, _, shelf, running, clock, controls, guide] =
+            seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
+        let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
         let hover = match self.held {
-            Some(Hit::Bar(_)) => Some(Hit::Bar(0.0)),
+            Some(h @ Hit::Bar(..)) => Some(still(h)),
             Some(h) => self.hover.filter(|o| *o == h),
-            None => self.hover.map(|h| if let Hit::Bar(_) = h { Hit::Bar(0.0) } else { h }),
+            None => self.hover.map(still),
         };
+        let timer = small || rang || running || self.body.side().out();
+        let set = &self.settings;
+        let tint = self.fades.tint.now();
         Scene {
             pose: self.body.now(),
             art: self.body.art(),
+            side: self.body.side(),
             moving: self.body.moving(),
+            view: self.view,
             seen,
-            beside: self.fades.beside.now(),
-            playing,
-            timer: self.timer.or(self.old_timer).filter(|_| timer).map(|t| t.face(time)),
-            volume: volume.filter(|_| sees(View::Volume)),
-            power: self.power.filter(|_| sees(View::Power)),
+            age: self.age(),
+            flow: (tint > 0.0).then(|| Flow {
+                colours: self.palette(),
+                time: if set.colours == Colours::Flow && self.motion { self.flowed } else { STILL },
+                strength: set.strength,
+                waves: set.waves,
+            }),
+            tint,
+            playing: self.playing(song, player),
+            timer: self
+                .timer
+                .as_ref()
+                .or(self.old_timer.as_ref())
+                .filter(|_| timer)
+                .map(|t| t.face(time)),
+            volume: self.volume.filter(|_| level || player || controls),
+            light: self.light.percent().filter(|_| level || controls),
+            note: self.saying.as_ref().filter(|_| note).map(|s| {
+                let mut note = s.note.clone();
+                if let (Icon::Photo(p), Some(file)) = (&mut note.icon, &s.file) {
+                    *p = self.thumb(file);
+                }
+                note
+            }),
+            shelf: shelf.then(|| ShelfFace {
+                files: self
+                    .shelf
+                    .in_sight()
+                    .iter()
+                    .map(|p| File { name: shelf::name(p), picture: self.thumb(p) })
+                    .collect(),
+                count: self.shelf.len(),
+                dropping: self.dropping,
+            }),
+            clock: clock.then(|| ClockFace {
+                typed: self.typing.as_ref().map(|t| t.text.clone()),
+                wrong: self.typing.as_ref().is_some_and(|t| t.wrong),
+                presets: set.timers.iter().copied().take(PRESETS).collect(),
+            }),
+            controls: controls.then(|| Controls {
+                microphone: self
+                    .sound
+                    .as_ref()
+                    .and_then(Sound::microphone_muted)
+                    .map(|muted| (muted, self.privacy.live().microphone.clone())),
+                awake: self.awake,
+                batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
+            }),
+            guide: guide.then(|| Guide {
+                step: self.guide_step,
+                dot: self.glides.step.now(),
+                look: set.look,
+                colours: self.glides.colours.now(),
+                levels: [set.strength, (set.speed / FASTEST).min(1.0), set.waves],
+                switches: self.glides.switches.map(|g| g.now()),
+            }),
+            tab: self.glides.tab.now(),
+            dots: self.fades.dots.map(|f| f.now()),
             hover,
             pressed: self.held.is_some(),
         }
@@ -358,27 +711,67 @@ impl App {
 
     fn follow_pointer(&mut self) {
         // there's no pointer to find on the lock screen
-        let Some((x, y)) = screens::pointer() else { return };
+        let Some((px, py)) = screens::pointer() else { return };
         let Screen { area, scale, .. } = self.screen;
         let units = |v: i32| v as f32 / scale;
         let middle = units(area[2] - area[0]) / 2.0;
-        let (x, y) = (units(x - area[0]), units(y - area[1]));
+        let (x, y) = (units(px - area[0]), units(py - area[1]));
         // measured to where the shape is going, so its own movement can't confuse it
         let target = self.body.target();
-        let d = distance(target, middle, 0.0, x, y);
+        let mut d = distance(target, middle, 0.0, x, y);
+        let side = self.body.side_target();
+        if side.out() {
+            d = d.min(distance(side.pose(target), middle + side.x, 0.0, x, y));
+        }
+        // neither a drag nor typing closes anything
+        let busy = self.held.is_some() || self.typing.is_some();
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || self.held.is_some();
-        // a drag may stray without closing anything
-        let d = if self.held.is_some() { 0.0 } else { d };
-        self.brain.pointer(d, self.now());
+        self.brain.pointer(if busy { 0.0 } else { d }, self.now());
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
         self.hover = self.find(x, y);
-        if let Some(Hit::Bar(_)) = self.held
-            && let Some(part) = player::along(self.view(), x)
-        {
-            self.held = Some(Hit::Bar(part));
-            if self.view() == View::Volume {
-                self.set_volume(part);
+        match self.held {
+            Some(Hit::Bar(slider, _)) => {
+                if let Some(track) = places::track(self.view(), slider) {
+                    let part = track.along(x);
+                    self.held = Some(Hit::Bar(slider, part));
+                    self.slide(slider, part);
+                }
             }
+            Some(Hit::Button(b @ (Button::Tile(_) | Button::All))) => {
+                let far = units(px - self.held_at.0).hypot(units(py - self.held_at.1));
+                if far > DRAG {
+                    self.drag(b);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// While the bar is dragged.
+    fn slide(&mut self, slider: Slider, part: f32) {
+        match slider {
+            Slider::Progress => {} // once it's let go
+            Slider::Volume => self.set_volume(part),
+            Slider::Light => {
+                self.light.set((part * 100.0).round() as u8);
+                self.level(Slider::Light);
+            }
+            Slider::Strength => self.settings.strength = part,
+            Slider::Speed => self.settings.speed = part * FASTEST,
+            Slider::Waves => self.settings.waves = part,
+        }
+    }
+
+    /// Takes files off the shelf and to wherever they're dropped.
+    fn drag(&mut self, what: Button) {
+        self.held = None;
+        let files = match what {
+            Button::Tile(i) => self.shelf.get(i).cloned().into_iter().collect(),
+            _ => self.shelf.all().to_vec(),
+        };
+        if !files.is_empty() && carry::give(self.windows.island, &files) {
+            files.iter().for_each(|f| self.shelf.remove(f));
+            self.store.write_shelf(&self.shelf);
         }
     }
 
@@ -386,15 +779,18 @@ impl App {
     /// left corner.
     fn find(&self, x: f32, y: f32) -> Option<Hit> {
         let view = self.view();
-        let hit = player::hit(view, x, y)?;
-        let View::Player(_) = view else { return Some(hit) };
+        let hit = places::hit(view, x, y)?;
+        let View::Open(places::Page::Player(_)) = view else { return Some(hit) };
         let song = self.listening.last()?;
         let can = match hit {
             Hit::Button(Button::Previous) => song.previous,
             Hit::Button(Button::Toggle) => song.toggle,
             Hit::Button(Button::Next) => song.next,
-            Hit::Button(_) => false,
-            Hit::Bar(_) => song.timeline.is_some_and(|t| t.seekable),
+            Hit::Button(Button::Shuffle) => song.shuffle.is_some(),
+            Hit::Button(Button::Repeat) => song.repeat.is_some(),
+            Hit::Button(Button::Cover) => !song.app.is_empty(),
+            Hit::Bar(Slider::Progress, _) => song.timeline.is_some_and(|t| t.seekable),
+            _ => true,
         };
         can.then_some(hit)
     }
@@ -408,56 +804,239 @@ impl App {
 
     fn press(&mut self, x: i32, y: i32) {
         let view = self.view();
-        // the timer sits to the right of the song
-        let right = self.canvas.middle() + self.body.target().width / 2.0 - 90.0;
+        let hit = self.find_pixel(x, y);
+        let side = self.body.side_target();
+        let past = x as f32 / self.screen.scale - self.canvas.middle() - side.x;
+        self.held_at = screens::pointer().unwrap_or_default();
         match view {
             // a click that just misses a button shouldn't close anything
-            View::Player(_) | View::TimerOpen => self.held = self.find_pixel(x, y),
-            View::Volume if self.find_pixel(x, y).is_some() => {
-                self.held = self.find_pixel(x, y);
-                self.follow_pointer();
+            View::Open(_) | View::Rang | View::Guide(_) => self.held = hit,
+            View::Level(_) if hit.is_some() => self.held = hit,
+            View::Timer => self.open(Tab::Clock),
+            View::Song if side.out() && past.abs() <= side.width / 2.0 => self.open(Tab::Clock),
+            View::Note(_) => {
+                self.notice = None;
+                match self.saying.as_ref().map(|s| s.tap.clone()) {
+                    Some(Tap::Open(tab)) => self.open(tab),
+                    Some(Tap::Link(link)) => others::open(&link),
+                    None => {}
+                }
             }
-            View::Timer => self.brain.open_timer(),
-            View::Song { timer: true } if x as f32 / self.screen.scale > right => {
-                self.brain.open_timer();
-            }
-            _ => self.brain.click(),
+            _ => self.open(self.signals().first()),
+        }
+        // a quick click is over before the next look at the pointer
+        if let Some(Hit::Bar(slider, part)) = self.held {
+            self.slide(slider, part);
         }
         self.windows.show(); // back above anything that got on top
     }
 
+    fn open(&mut self, tab: Tab) {
+        if tab == Tab::Shelf {
+            self.tidy();
+        }
+        self.brain.open(tab);
+    }
+
+    /// Forgets files that were moved or deleted since.
+    fn tidy(&mut self) {
+        // asking another computer can take forever, so its files get to stay
+        let there = |p: &Path| p.to_string_lossy().starts_with(r"\\") || p.exists();
+        if self.shelf.tidy(there) {
+            self.store.write_shelf(&self.shelf);
+        }
+    }
+
     fn release(&mut self, x: i32, y: i32) {
         let over = self.find_pixel(x, y);
-        let view = self.view();
         match self.held.take() {
-            Some(Hit::Button(b)) if over == Some(Hit::Button(b)) => match b {
-                Button::Previous => self.media.ask(Ask::Previous),
-                Button::Toggle => self.toggle(),
-                Button::Next => self.media.ask(Ask::Next),
-                Button::AddMinute => {
-                    let now = self.now();
-                    if let Some(t) = &mut self.timer {
-                        if t.rang() {
-                            self.quiet_at = None;
-                            sound::quiet();
-                        }
-                        t.add_minute(now);
-                    }
-                }
-                Button::StopTimer => self.stop_timer(),
-            },
-            Some(Hit::Bar(part)) if matches!(view, View::Player(_)) => {
+            Some(Hit::Button(b)) if over == Some(Hit::Button(b)) => self.click(b),
+            Some(Hit::Bar(Slider::Progress, part)) => {
                 if let Some(to) = self.listening.seek(part, self.now()) {
                     self.media.ask(Ask::Seek(to));
                 }
+            }
+            Some(Hit::Bar(Slider::Strength | Slider::Speed | Slider::Waves, _)) => self.save(),
+            _ => {}
+        }
+    }
+
+    fn click(&mut self, b: Button) {
+        let now = self.now();
+        match b {
+            Button::Previous => self.media.ask(Ask::Previous),
+            Button::Toggle => self.toggle(),
+            Button::Next => self.media.ask(Ask::Next),
+            Button::Shuffle => {
+                if let Some(on) = self.listening.shuffle(now) {
+                    self.media.ask(Ask::Shuffle(on));
+                }
+            }
+            Button::Repeat => {
+                if let Some(how) = self.listening.repeat(now) {
+                    self.media.ask(Ask::Repeat(how));
+                }
+            }
+            Button::Cover => {
+                if let Some(s) = self.listening.last() {
+                    others::show_player(&s.app);
+                }
+            }
+            Button::Mute => {
+                if let (Some(s), Some(v)) = (&self.sound, self.volume) {
+                    s.mute(!v.muted);
+                    self.volume = s.volume();
+                }
+            }
+            Button::AddMinute => {
+                if let Some(t) = &mut self.timer {
+                    if t.rang() {
+                        self.quiet_at = None;
+                        sound::quiet();
+                    }
+                    t.add_minute(now);
+                }
+            }
+            Button::Hold => {
+                if let Some(t) = &mut self.timer {
+                    t.hold(now);
+                }
+            }
+            Button::StopTimer => self.stop_timer(),
+            Button::Preset(i) => {
+                if let Some(minutes) = self.settings.timers.get(i) {
+                    self.start_timer(Timer::minutes(*minutes, now));
+                }
+            }
+            Button::Stopwatch => self.start_timer(Timer::stopwatch(now)),
+            Button::Field => self.start_typing(),
+            Button::Tile(i) => {
+                if let Some(p) = self.shelf.get(i) {
+                    others::open(&p.to_string_lossy());
+                }
+            }
+            Button::Remove(i) => {
+                if let Some(p) = self.shelf.get(i).cloned() {
+                    self.shelf.remove(&p);
+                    self.store.write_shelf(&self.shelf);
+                }
+            }
+            Button::All => {}
+            Button::Clear => {
+                self.shelf.clear();
+                self.store.write_shelf(&self.shelf);
+            }
+            Button::Microphone => {
+                if let Some(s) = &self.sound
+                    && let Some(muted) = s.microphone_muted()
+                {
+                    s.mute_microphone(!muted);
+                }
+            }
+            Button::Awake => self.stay_awake(!self.awake),
+            Button::Tab(tab) => self.open(tab),
+            Button::Back => match self.guide.and_then(Step::back) {
+                Some(step) => self.guide = Some(step),
+                None => self.end_guide(),
+            },
+            Button::Go => match self.guide.and_then(Step::next) {
+                Some(step) => self.guide = Some(step),
+                None => self.end_guide(),
+            },
+            Button::Pick(i) => {
+                if self.guide == Some(Step::Look) {
+                    self.settings.look = [Look::Edge, Look::Floating][i];
+                } else {
+                    self.settings.colours = [Colours::Flow, Colours::Still, Colours::Off][i];
+                }
+                self.save();
+            }
+            Button::Switch(i) => match i {
+                0 => self.change(|s| s.show_song = !s.show_song),
+                1 => self.change(|s| s.screenshots = !s.screenshots),
+                2 => self.change(|s| s.copied = !s.copied),
+                _ => self.start_with_windows(!self.starts),
+            },
+        }
+    }
+
+    fn change(&mut self, how: impl FnOnce(&mut Settings)) {
+        how(&mut self.settings);
+        self.save();
+        self.watch_screenshots();
+    }
+
+    fn watch_screenshots(&mut self) {
+        if self.settings.screenshots != self.screenshots.is_some() {
+            self.screenshots = self.settings.screenshots.then(Screenshots::new).flatten();
+        }
+    }
+
+    fn end_guide(&mut self) {
+        self.guide = None;
+        self.change(|s| s.guided = true);
+    }
+
+    fn start_with_windows(&mut self, on: bool) {
+        if let Err(e) = store::start_with_windows(on) {
+            super::tell(&format!("Couldn't change that.\n\n{e}"));
+        }
+        self.starts = store::starts_with_windows();
+    }
+
+    fn stay_awake(&mut self, on: bool) {
+        self.awake = on;
+        let what = if on { ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { Default::default() };
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS | what) };
+    }
+
+    /// The click on the field allows the island to take the keyboard.
+    fn start_typing(&mut self) {
+        if self.typing.is_none() {
+            let before = unsafe { GetForegroundWindow() };
+            let _ = unsafe { SetForegroundWindow(self.windows.island) };
+            self.typing = Some(Typing { text: String::new(), wrong: false, before });
+        }
+    }
+
+    fn stop_typing(&mut self) {
+        if let Some(t) = self.typing.take()
+            && self.windows.owns(unsafe { GetForegroundWindow() })
+        {
+            let _ = unsafe { SetForegroundWindow(t.before) };
+        }
+    }
+
+    fn key(&mut self, key: char) {
+        let Some(t) = &mut self.typing else { return };
+        match key {
+            '\u{1b}' => self.stop_typing(),
+            '\r' => match timer::parse(&t.text) {
+                Some((label, seconds)) => {
+                    self.stop_typing();
+                    let now = self.now();
+                    self.start_timer(Timer::start(label, seconds, now));
+                }
+                None => t.wrong = true,
+            },
+            '\u{8}' => {
+                t.text.pop();
+                t.wrong = false;
+            }
+            c if !c.is_control() && t.text.chars().count() < LONGEST_NAME => {
+                t.text.push(c);
+                t.wrong = false;
             }
             _ => {}
         }
     }
 
-    fn start_timer(&mut self, minutes: u32) {
-        self.stop_timer();
-        self.timer = Some(Timer::start(minutes, self.now()));
+    fn start_timer(&mut self, timer: Timer) {
+        if self.timer.as_ref().is_some_and(Timer::rang) {
+            sound::quiet();
+        }
+        self.quiet_at = None;
+        self.timer = Some(timer);
     }
 
     fn stop_timer(&mut self) {
@@ -483,11 +1062,24 @@ impl App {
         }
     }
 
+    /// Shows a bar for a moment.
+    fn level(&mut self, slider: Slider) {
+        self.notice = Some((Notice::Level(slider), self.now() + LEVEL_SHOWS));
+    }
+
+    /// Says something for a moment.
+    fn say(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
+        let width = self.canvas.measure(&words).min(300.0) + 64.0;
+        // whoever just moved a bar is busy, but this is short
+        self.notice = Some((Notice::Note(width), self.now() + NOTE_SHOWS));
+        self.saying = Some(Saying { note: Note { words, icon }, tap, file });
+    }
+
     fn set_volume(&mut self, level: f32) {
         if let Some(s) = &self.sound {
             s.set(level);
             self.volume = s.volume();
-            self.notice = Some((Notice::Volume, self.now() + VOLUME_SHOWS));
+            self.level(Slider::Volume);
         }
     }
 
@@ -495,7 +1087,7 @@ impl App {
     fn hear_volume(&mut self) {
         let volume = self.sound.as_ref().and_then(Sound::volume);
         if volume.is_some() && volume != self.volume {
-            self.notice = Some((Notice::Volume, self.now() + VOLUME_SHOWS));
+            self.level(Slider::Volume);
         }
         self.volume = volume;
     }
@@ -508,6 +1100,32 @@ impl App {
         }
     }
 
+    fn wheel(&mut self, by: i32) {
+        let notches = by as f32 / 120.0;
+        let view = self.view();
+        if view.tab() == Some(Tab::Shelf) {
+            self.shelf.scroll(-by.signum() as isize);
+        } else if view == View::Level(Slider::Light)
+            || matches!(self.hover, Some(Hit::Bar(Slider::Light, _)))
+        {
+            if let Some(p) = self.light.percent() {
+                let to = p as f32 + notches * NOTCH * 100.0;
+                self.light.set(to.clamp(0.0, 100.0).round() as u8);
+                self.level(Slider::Light);
+            }
+        } else if let Some(s) = &self.sound {
+            s.change(notches * NOTCH);
+            // also says so when it can't go any further
+            self.volume = s.volume();
+            self.level(Slider::Volume);
+        }
+    }
+
+    fn put_on_shelf(&mut self, files: Vec<PathBuf>) {
+        self.shelf.add(files);
+        self.store.write_shelf(&self.shelf);
+    }
+
     /// Things worth checking now and then rather than every frame.
     fn look_around(&mut self) -> Result<()> {
         if self.paused_until.is_some_and(|t| Instant::now() >= t) {
@@ -515,15 +1133,29 @@ impl App {
         }
         if let Some(s) = self.store.read_if_changed() {
             self.settings = s;
+            self.watch_screenshots();
             self.find_screen()?;
         }
         let power = screens::power();
         if let (Some(new), Some(old)) = (power, self.power)
             && new.is_news(&old)
         {
-            self.notice = Some((Notice::Power, self.now() + POWER_SHOWS));
+            self.say(new.words(), Icon::Battery(new), Tap::Open(Tab::Controls), None);
         }
         self.power = power;
+        if let Some(before) = self.privacy.look()
+            && let Some((camera, words)) = self.privacy.live().news(&before)
+        {
+            let icon = if camera { Icon::Camera } else { Icon::Microphone };
+            self.say(words, icon, Tap::Open(Tab::Controls), None);
+        }
+        self.watch_screenshots();
+        let shots = self.screenshots.as_mut().map(Screenshots::look).unwrap_or_default();
+        if let Some(newest) = shots.first().cloned() {
+            self.put_on_shelf(shots);
+            let words = "Screenshot on the shelf".into();
+            self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(newest));
+        }
         let show = self.paused_until.is_none() && !screens::taken(&self.screen, &self.windows);
         if show != self.shown {
             self.shown = show;
@@ -532,6 +1164,7 @@ impl App {
                 self.windows.show();
             } else {
                 // comes back closed and still
+                self.stop_typing();
                 self.brain = Brain::default();
                 (self.held, self.hover) = (None, None);
                 self.windows.hide();
@@ -546,6 +1179,10 @@ impl App {
             && s != self.screen
         {
             self.canvas.move_to(s.clone())?;
+            self.light.move_to(&s);
+            if s.scale != self.screen.scale {
+                self.thumbs.clear();
+            }
             self.screen = s;
             self.drawn = None;
         }
@@ -559,27 +1196,70 @@ impl App {
             Event::Up(x, y) => self.release(x, y),
             Event::Lost => self.held = None,
             Event::MiddleClick => self.toggle(),
-            Event::Wheel(by) => {
-                if let Some(s) = &self.sound {
-                    s.change(by as f32 / 120.0 * NOTCH);
-                    // also says so when it can't go any further
-                    self.volume = s.volume();
-                    self.notice = Some((Notice::Volume, self.now() + VOLUME_SHOWS));
+            Event::RightClick(x, y) => {
+                let file = match self.find_pixel(x, y) {
+                    Some(Hit::Button(Button::Tile(i) | Button::Remove(i))) => self.shelf.get(i),
+                    _ => None,
+                };
+                match file.cloned() {
+                    Some(f) => self.ask_about(f)?,
+                    None => return self.menu(),
+                }
+            }
+            Event::Key(c) => self.key(c),
+            Event::KeysLost => self.stop_typing(),
+            Event::Wheel(by) => self.wheel(by),
+            Event::DragOver(over) => self.dropping = over,
+            Event::Dropped(files) => {
+                self.put_on_shelf(files);
+                self.brain.open(Tab::Shelf);
+            }
+            Event::Copied => {
+                if self.settings.copied {
+                    self.see_copied();
+                }
+            }
+            Event::Picture => {
+                for p in self.pictures.ready() {
+                    if let Some(place) = self.thumbs.get_mut(&p.path) {
+                        *place = Some(p);
+                    }
+                }
+            }
+            Event::Light(by_someone) => {
+                if by_someone {
+                    self.level(Slider::Light);
+                }
+            }
+            Event::Gadgets => self.see_gadgets(),
+            Event::Converted => {
+                for files in self.bmux.done.try_iter().collect::<Vec<_>>() {
+                    let Some(first) = files.first().cloned() else {
+                        let (icon, tap) = (Icon::Shelf, Tap::Open(Tab::Shelf));
+                        self.say("bmux couldn’t convert that".into(), icon, tap, None);
+                        continue;
+                    };
+                    self.put_on_shelf(files);
+                    let words = format!("{} is ready", shelf::name(&first));
+                    self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
                 }
             }
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
                 if let Some(s) = &mut self.sound {
-                    s.find_speaker();
+                    s.find_devices();
                     // another device at another volume is not a change
                     self.volume = s.volume();
                 }
             }
             Event::Song => {
-                if let Some(song) = self.media.news()
-                    && self.listening.update(song, self.now())
-                {
-                    self.fades.fresh.again();
+                if let Some(song) = self.media.news() {
+                    if let Some(s) = &song {
+                        self.blend_to(s.palette);
+                    }
+                    if self.listening.update(song, self.now()) {
+                        self.fades.fresh.again();
+                    }
                 }
             }
             Event::TrayLost => self.tray.add(),
@@ -588,39 +1268,87 @@ impl App {
                 self.motion = screens::wants_motion();
                 self.find_screen()?;
             }
-            Event::Menu => {
-                let paused = self.paused_until.is_some();
-                let starts = store::starts_with_windows();
-                if let Some(c) = self.tray.ask(
-                    &self.settings,
-                    &self.screen,
-                    paused,
-                    starts,
-                    self.timer.is_some(),
-                )? {
-                    return self.choose(c);
-                }
-            }
+            Event::Menu => return self.menu(),
         }
         Ok(true)
     }
 
+    fn see_copied(&mut self) {
+        match others::copied(self.windows.island) {
+            Some(Clip::Colour(c)) => {
+                let words = format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2]);
+                self.say(words, Icon::Swatch(c), Tap::Open(Tab::Shelf), None);
+            }
+            Some(Clip::Link(site, all)) => {
+                self.say(format!("Open {site}"), Icon::Link, Tap::Link(all), None);
+            }
+            None => {}
+        }
+    }
+
+    fn see_gadgets(&mut self) {
+        let Some(now) = self.gadget_news.try_iter().last() else { return };
+        if self.knows_gadgets
+            && let Some(g) = gadget::news(&self.gadgets, &now)
+        {
+            let words = format!("{}, {}%", g.name, g.percent);
+            self.say(words, Icon::Headphones(g.percent), Tap::Open(Tab::Controls), None);
+        }
+        self.knows_gadgets = true;
+        self.gadgets = now;
+    }
+
+    fn ask_about(&mut self, file: PathBuf) -> Result<()> {
+        match self.tray.ask_about(&file, self.bmux.is_there())? {
+            Some(Deed::Open) => others::open(&file.to_string_lossy()),
+            Some(Deed::ShowInFolder) => others::show_in_folder(&file),
+            Some(Deed::Copy) => carry::copy(&[file]),
+            Some(Deed::Convert(to)) => self.bmux.convert(file, to, self.windows.island),
+            Some(Deed::Remove) => {
+                self.shelf.remove(&file);
+                self.store.write_shelf(&self.shelf);
+            }
+            None => {}
+        }
+        Ok(())
+    }
+
+    fn menu(&mut self) -> Result<bool> {
+        self.starts = store::starts_with_windows();
+        let choice = self.tray.ask(Now {
+            settings: &self.settings,
+            screen: &self.screen,
+            paused: self.paused_until.is_some(),
+            starts: self.starts,
+            timer: self.timer.is_some(),
+            awake: self.awake,
+        })?;
+        choice.map_or(Ok(true), |c| self.choose(c))
+    }
+
     fn choose(&mut self, choice: Choice) -> Result<bool> {
         match choice {
-            Choice::Look(look) => {
-                self.settings.look = look;
-                self.save();
-            }
+            Choice::Look(look) => self.change(|s| s.look = look),
             Choice::Screen(name) => {
-                self.settings.screen = Some(name);
-                self.save();
+                self.change(|s| s.screen = Some(name));
                 self.find_screen()?;
             }
-            Choice::ShowSong(show) => {
-                self.settings.show_song = show;
-                self.save();
+            Choice::ShowSong(show) => self.change(|s| s.show_song = show),
+            Choice::Colours(c) => self.change(|s| s.colours = c),
+            Choice::Strength(v) => self.change(|s| s.strength = v),
+            Choice::Screenshots(keep) => self.change(|s| s.screenshots = keep),
+            Choice::Copied(show) => self.change(|s| s.copied = show),
+            Choice::Awake(on) => self.stay_awake(on),
+            Choice::Guide => {
+                self.brain.close();
+                self.guide = Some(Step::Welcome);
+                self.paused_until = None;
+                self.look_around()?;
             }
-            Choice::StartTimer(minutes) => self.start_timer(minutes),
+            Choice::StartTimer(minutes) => {
+                let now = self.now();
+                self.start_timer(Timer::minutes(minutes, now));
+            }
             Choice::StopTimer => self.stop_timer(),
             Choice::Pause => {
                 self.paused_until = Some(Instant::now() + PAUSE);
@@ -630,16 +1358,12 @@ impl App {
                 self.paused_until = None;
                 self.look_around()?;
             }
-            Choice::StartWithWindows(on) => {
-                if let Err(e) = store::start_with_windows(on) {
-                    super::tell(&format!("Couldn't change that.\n\n{e}"));
-                }
-            }
+            Choice::StartWithWindows(on) => self.start_with_windows(on),
             Choice::OpenSettings => {
                 if !self.store.path.exists() {
                     self.save();
                 }
-                tray::open(&self.store.path);
+                others::open(&self.store.path.to_string_lossy());
             }
             Choice::Quit => return Ok(false),
         }

@@ -5,8 +5,10 @@
 //! it doesn't matter which of the two ends up in front.
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -16,8 +18,12 @@ pub const TRAY_MESSAGE: u32 = WM_APP + 1;
 pub const SONG_MESSAGE: u32 = WM_APP + 2;
 pub const VOLUME_MESSAGE: u32 = WM_APP + 3;
 pub const SPEAKER_MESSAGE: u32 = WM_APP + 4;
+pub const PICTURE_MESSAGE: u32 = WM_APP + 5;
+pub const LIGHT_MESSAGE: u32 = WM_APP + 6;
+pub const GADGET_MESSAGE: u32 = WM_APP + 7;
+pub const CONVERTED_MESSAGE: u32 = WM_APP + 8;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// The left button, in pixels from the window's top left corner.
     Down(i32, i32),
@@ -25,6 +31,21 @@ pub enum Event {
     /// Something else took the mouse while the button was down.
     Lost,
     MiddleClick,
+    RightClick(i32, i32),
+    /// While the island has the keyboard.
+    Key(char),
+    KeysLost,
+    /// Files are held over the island, or not any more.
+    DragOver(bool),
+    Dropped(Vec<PathBuf>),
+    /// Something was copied, anywhere.
+    Copied,
+    /// The small picture of a file is ready.
+    Picture,
+    /// The brightness is known, and whether someone else changed it.
+    Light(bool),
+    Gadgets,
+    Converted,
     /// 120 for each notch, more than 0 away from you.
     Wheel(i32),
     /// News about what's playing.
@@ -32,7 +53,7 @@ pub enum Event {
     Volume,
     /// The sound comes from another device now.
     Speaker,
-    /// Asked for from the tray icon or the island itself.
+    /// Asked for from the tray icon.
     Menu,
     /// Explorer restarted and forgot our icon.
     TrayLost,
@@ -51,11 +72,19 @@ pub fn take_events() -> Vec<Event> {
     EVENTS.take()
 }
 
-fn note(e: Event) {
+pub fn note(e: Event) {
     EVENTS.with_borrow_mut(|list| {
         // two quick clicks in one place are still two clicks
-        let counts =
-            matches!(e, Event::Down(..) | Event::Up(..) | Event::MiddleClick | Event::Wheel(_));
+        let counts = matches!(
+            e,
+            Event::Down(..)
+                | Event::Up(..)
+                | Event::MiddleClick
+                | Event::Wheel(_)
+                | Event::Key(_)
+                | Event::DragOver(_)
+                | Event::Dropped(_)
+        );
         if counts || !list.contains(&e) {
             list.push(e);
         }
@@ -99,6 +128,7 @@ impl Windows {
         };
         let shadow = make("Island shadow", WS_EX_TRANSPARENT)?;
         let island = make("Island", WINDOW_EX_STYLE(0))?;
+        let _ = unsafe { AddClipboardFormatListener(island) };
         Ok(Self { island, shadow })
     }
 
@@ -147,7 +177,14 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WM_CAPTURECHANGED => note(Event::Lost),
         WM_MBUTTONDOWN => note(Event::MiddleClick),
         WM_MOUSEWHEEL => note(Event::Wheel((w.0 >> 16) as i16 as i32)),
-        WM_RBUTTONUP => note(Event::Menu),
+        WM_RBUTTONUP => note(Event::RightClick(x, y)),
+        WM_CHAR => note(Event::Key(char::from_u32(w.0 as u32).unwrap_or(' '))),
+        WM_KILLFOCUS => note(Event::KeysLost),
+        WM_CLIPBOARDUPDATE => note(Event::Copied),
+        PICTURE_MESSAGE => note(Event::Picture),
+        LIGHT_MESSAGE => note(Event::Light(w.0 == 1)),
+        GADGET_MESSAGE => note(Event::Gadgets),
+        CONVERTED_MESSAGE => note(Event::Converted),
         SONG_MESSAGE => note(Event::Song),
         VOLUME_MESSAGE => note(Event::Volume),
         SPEAKER_MESSAGE => note(Event::Speaker),

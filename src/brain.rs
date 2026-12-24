@@ -1,8 +1,8 @@
 //! Decides which pose the island wants, from where the pointer is and what was
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
-use crate::motion::{Art, Pose};
-use crate::player::{self, Layout};
+use crate::motion::{Art, Pose, Side};
+use crate::places::{self, Layout, Page, Slider, Step, TABS, Tab};
 use crate::settings::Look;
 
 /// The pointer starts to matter this close.
@@ -17,42 +17,53 @@ const FAR: f32 = 120.0;
 pub enum View {
     /// The thin lip.
     Rest,
-    /// Cover, title and dancing bars, with the timer next to them if one runs.
-    Song {
-        timer: bool,
-    },
-    Player(Layout),
-    /// Opened while there's nothing to show.
-    Nothing,
+    /// Cover, title and dancing bars.
+    Song,
     Timer,
-    TimerOpen,
-    Volume,
-    Power,
+    /// The volume or the brightness, for a moment.
+    Level(Slider),
+    /// A few words, for a moment, this wide.
+    Note(f32),
+    /// The time is up.
+    Rang,
+    Open(Page),
+    /// The first run.
+    Guide(Step),
 }
 
 impl View {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 13;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
         match self {
             Self::Rest => 0,
-            Self::Song { .. } => 1,
-            Self::Player(_) => 2,
-            Self::Nothing => 3,
-            Self::Timer => 4,
-            Self::TimerOpen => 5,
-            Self::Volume => 6,
-            Self::Power => 7,
+            Self::Song => 1,
+            Self::Timer => 2,
+            Self::Level(_) => 3,
+            Self::Note(_) => 4,
+            Self::Rang => 5,
+            Self::Open(Page::Player(_)) => 6,
+            Self::Open(Page::Nothing) => 7,
+            Self::Open(Page::Shelf(_)) => 8,
+            Self::Open(Page::Running { .. }) => 9,
+            Self::Open(Page::Clock(_)) => 10,
+            Self::Open(Page::Controls { .. }) => 11,
+            Self::Guide(_) => 12,
         }
+    }
+
+    pub fn tab(self) -> Option<Tab> {
+        if let Self::Open(page) = self { Some(page.tab()) } else { None }
     }
 }
 
 /// Something that shows for a moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Notice {
-    Volume,
-    Power,
+    Level(Slider),
+    /// As wide as its words need.
+    Note(f32),
 }
 
 /// Everything that wants a place on the island.
@@ -62,17 +73,59 @@ pub struct Signals {
     pub player: Option<Layout>,
     /// The song should be seen without opening the island.
     pub show_song: bool,
-    pub timer: bool,
+    /// There's a timer, and whether it's a stopwatch.
+    pub timer: Option<bool>,
     /// The timer is ringing.
     pub rang: bool,
     pub notice: Option<Notice>,
+    pub guide: Option<Step>,
+    /// Files in sight on the shelf.
+    pub shelf: usize,
+    /// Something is being dragged onto the island.
+    pub dropping: bool,
+    /// Timers to choose from.
+    pub presets: usize,
+    pub light: bool,
+    pub volume: bool,
+    pub microphone: bool,
+    pub gadgets: bool,
+}
+
+impl Signals {
+    fn page(self, tab: Tab) -> Page {
+        match tab {
+            Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
+            Tab::Shelf => Page::Shelf(self.shelf),
+            Tab::Clock => match self.timer {
+                Some(stopwatch) => Page::Running { stopwatch },
+                None => Page::Clock(self.presets),
+            },
+            Tab::Controls => Page::Controls {
+                volume: self.volume,
+                light: self.light,
+                microphone: self.microphone,
+                gadgets: self.gadgets,
+            },
+        }
+    }
+
+    /// The page to open with, when nothing asks for another.
+    pub fn first(self) -> Tab {
+        if self.player.is_some() {
+            Tab::Music
+        } else if self.timer.is_some() {
+            Tab::Clock
+        } else if self.shelf > 0 {
+            Tab::Shelf
+        } else {
+            Tab::Music
+        }
+    }
 }
 
 #[derive(Debug, Default)]
 pub struct Brain {
-    open: bool,
-    /// Opened to see the timer rather than the player.
-    timer: bool,
+    open: Option<Tab>,
     near: f32,
     over: bool,
     far: bool,
@@ -81,7 +134,7 @@ pub struct Brain {
 
 impl Brain {
     pub fn is_open(&self) -> bool {
-        self.open
+        self.open.is_some()
     }
 
     /// `distance` from the pointer to the shape, 0 when on it.
@@ -90,7 +143,7 @@ impl Brain {
         self.near = ((1.0 - distance / REACH).max(0.0) * 20.0).round() / 20.0;
         self.over = distance <= 0.0;
         self.far = distance > FAR;
-        if self.over || !self.open {
+        if self.over || self.open.is_none() {
             self.left_at = None;
         } else if self.left_at.is_none() {
             self.left_at = Some(now);
@@ -107,40 +160,35 @@ impl Brain {
         self.left_at.is_some()
     }
 
-    pub fn click(&mut self) {
-        self.open = !self.open;
-        self.timer = false;
-        self.left_at = None;
-    }
-
-    pub fn open_timer(&mut self) {
-        (self.open, self.timer) = (true, true);
+    pub fn open(&mut self, tab: Tab) {
+        self.open = Some(tab);
         self.left_at = None;
     }
 
     pub fn close(&mut self) {
-        self.open = false;
+        self.open = None;
         self.left_at = None;
     }
 
     /// The one that matters most right now.
     pub fn view(&self, s: Signals) -> View {
-        if s.rang {
-            return View::TimerOpen;
+        if s.dropping {
+            return View::Open(s.page(Tab::Shelf));
         }
-        if self.open {
-            return match s.player {
-                _ if s.timer && self.timer => View::TimerOpen,
-                Some(layout) => View::Player(layout),
-                None if s.timer => View::TimerOpen,
-                None => View::Nothing,
-            };
+        if s.rang {
+            return View::Rang;
+        }
+        if let Some(step) = s.guide {
+            return View::Guide(step);
+        }
+        if let Some(tab) = self.open {
+            return View::Open(s.page(tab));
         }
         match s.notice {
-            Some(Notice::Volume) => View::Volume,
-            Some(Notice::Power) => View::Power,
-            None if s.show_song && s.player.is_some() => View::Song { timer: s.timer },
-            None if s.timer => View::Timer,
+            Some(Notice::Level(slider)) => View::Level(slider),
+            Some(Notice::Note(width)) => View::Note(width),
+            None if s.show_song && s.player.is_some() => View::Song,
+            None if s.timer.is_some() => View::Timer,
             None => View::Rest,
         }
     }
@@ -154,16 +202,13 @@ impl Brain {
                 7.0 + 4.0 * self.near + 2.0 * on,
                 5.0 + 3.0 * self.near,
             ),
-            View::Song { timer } => {
-                let width = if timer { 352.0 } else { 270.0 };
-                (width + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0)
-            }
+            View::Song => (270.0 + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
             View::Timer => (124.0 + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
-            View::TimerOpen => (350.0, 92.0, 34.0, 22.0),
-            View::Volume => (304.0, 46.0, 22.0, 18.0),
-            View::Power => (222.0, 40.0, 18.0, 14.0),
-            View::Player(layout) => (player::WIDTH, layout.height(), 36.0, 22.0),
-            View::Nothing => (270.0, 76.0, 30.0, 18.0),
+            View::Level(_) => (304.0, 46.0, 22.0, 18.0),
+            View::Note(width) => (width + 8.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
+            View::Rang => (350.0, 92.0, 34.0, 22.0),
+            View::Open(page) => (places::WIDTH, page.height() + TABS, 36.0, 22.0),
+            View::Guide(step) => (places::WIDTH, step.height(), 36.0, 22.0),
         };
         match look {
             Look::Edge => Pose { width, height, radius, shoulder, gap: 0.0 },
@@ -175,10 +220,22 @@ impl Brain {
     }
 }
 
+/// The timer splits off when the song takes the middle.
+pub fn side(main: Pose, view: View, timer: bool) -> Side {
+    if view != View::Song || !timer {
+        let height = main.height * 0.8;
+        return Side { x: 0.0, width: (main.width * 0.7).min(96.0), height };
+    }
+    let (width, height) = (96.0, main.height);
+    // the shoulders of the two meet at the edge of the screen
+    let apart = if main.shoulder < 0.0 { 8.0 } else { 26.0 };
+    Side { x: main.width / 2.0 + apart + width / 2.0, width, height }
+}
+
 /// The cover travels between its small and its large place.
 pub fn art(view: View, pose: Pose) -> Art {
     match view {
-        View::Player(_) => Art { x: 20.0, y: 20.0, side: 72.0 },
+        View::Open(Page::Player(_)) => Art { x: 20.0, y: 20.0, side: 72.0 },
         _ => Art { x: 8.0, y: (pose.height - 28.0) / 2.0, side: 28.0 },
     }
 }
@@ -241,40 +298,81 @@ mod tests {
             b.pointer(0.0, t as f64);
         }
         assert!(!b.is_open());
-        b.click();
+        b.open(Tab::Music);
         assert!(b.is_open());
     }
 
     #[test]
     fn shows_what_there_is_to_show() {
         let mut b = Brain::default();
-        let layout = Layout { length: Some(200.0) };
+        let layout = Layout { length: Some(200.0), volume: true };
         let nothing = Signals::default();
         let song = Signals { player: Some(layout), show_song: true, ..nothing };
-        let timer = Signals { timer: true, ..nothing };
-        let both = Signals { timer: true, ..song };
+        let timer = Signals { timer: Some(false), ..nothing };
+        let both = Signals { timer: Some(false), ..song };
+        let loud = Signals { notice: Some(Notice::Level(Slider::Volume)), ..both };
         assert_eq!(b.view(nothing), View::Rest);
         assert_eq!(b.view(Signals { show_song: false, ..song }), View::Rest);
-        assert_eq!(b.view(song), View::Song { timer: false });
-        assert_eq!(b.view(both), View::Song { timer: true });
+        assert_eq!((b.view(song), b.view(both)), (View::Song, View::Song));
         assert_eq!(b.view(timer), View::Timer);
-        assert_eq!(b.view(Signals { notice: Some(Notice::Volume), ..both }), View::Volume);
-        b.click();
-        assert_eq!(b.view(nothing), View::Nothing);
-        assert_eq!(b.view(Signals { notice: Some(Notice::Volume), ..both }), View::Player(layout));
-        assert_eq!(b.view(timer), View::TimerOpen);
-        b.click();
-        b.open_timer();
-        assert_eq!(b.view(both), View::TimerOpen);
-        assert_eq!(b.view(song), View::Player(layout));
-        // a ringing timer goes before everything
-        assert_eq!(b.view(Signals { rang: true, ..both }), View::TimerOpen);
+        assert_eq!(b.view(loud), View::Level(Slider::Volume));
+        assert_eq!((nothing.first(), song.first()), (Tab::Music, Tab::Music));
+        assert_eq!((both.first(), timer.first()), (Tab::Music, Tab::Clock));
+        assert_eq!(Signals { shelf: 2, ..nothing }.first(), Tab::Shelf);
+        b.open(Tab::Music);
+        assert_eq!(b.view(nothing), View::Open(Page::Nothing));
+        assert_eq!(b.view(loud), View::Open(Page::Player(layout)));
+        b.open(Tab::Clock);
+        assert_eq!(b.view(both), View::Open(Page::Running { stopwatch: false }));
+        assert_eq!(b.view(song), View::Open(Page::Clock(0)));
+        // a ringing timer goes before everything but your own hands
+        let rang = Signals { rang: true, ..both };
+        assert_eq!(b.view(rang), View::Rang);
+        assert_eq!(b.view(Signals { dropping: true, ..rang }), View::Open(Page::Shelf(0)));
+    }
+
+    #[test]
+    fn every_view_has_its_own_number() {
+        let l = Layout::default();
+        let controls =
+            Page::Controls { volume: true, light: true, microphone: true, gadgets: true };
+        let pages = [
+            Page::Player(l),
+            Page::Nothing,
+            Page::Shelf(1),
+            Page::Running { stopwatch: true },
+            Page::Clock(4),
+            controls,
+        ];
+        let mut all =
+            vec![View::Rest, View::Song, View::Timer, View::Level(Slider::Light), View::Note(200.)];
+        all.push(View::Rang);
+        all.extend(pages.map(View::Open));
+        all.push(View::Guide(Step::Welcome));
+        assert_eq!(all.len(), View::COUNT);
+        assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
+    }
+
+    #[test]
+    fn the_second_island_stays_clear_of_the_first() {
+        let b = Brain::default();
+        for look in [Look::Edge, Look::Floating] {
+            let main = b.pose(look, View::Song);
+            let s = side(main, View::Song, true);
+            let p = s.pose(main);
+            let gap = s.x - (p.width + main.width) / 2.0;
+            assert!((8.0..=30.0).contains(&gap), "{gap}");
+            assert!(!side(main, View::Song, false).out() && !side(main, View::Timer, true).out());
+            // hidden, it's smaller than what hides it
+            let hidden = side(main, View::Song, false);
+            assert!(hidden.width < main.width && hidden.height < main.height);
+        }
     }
 
     #[test]
     fn a_slip_is_forgiven_but_leaving_is_not() {
         let mut b = Brain::default();
-        b.click();
+        b.open(Tab::Music);
         b.pointer(0.0, 0.0);
         b.pointer(20.0, 1.0);
         b.pointer(20.0, 1.3);
@@ -289,7 +387,7 @@ mod tests {
     #[test]
     fn closes_sooner_when_far_away() {
         let mut b = Brain::default();
-        b.click();
+        b.open(Tab::Music);
         b.pointer(400.0, 0.0);
         b.pointer(400.0, 0.25);
         assert!(!b.is_open());

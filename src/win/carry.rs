@@ -1,0 +1,248 @@
+//! Files on their way in and out: dropped on the island, dragged off it again,
+//! and the small pictures of them in between.
+
+use std::cell::Cell;
+use std::os::windows::ffi::OsStringExt;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use windows::Win32::Foundation::{HWND, LPARAM, POINTL, SIZE, WPARAM};
+use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Ole::*;
+use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
+use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{HSTRING, Ref, Result, implement};
+
+use super::window::{Event, PICTURE_MESSAGE, note};
+
+thread_local! {
+    /// What's being dragged came from the island itself.
+    static OURS: Cell<bool> = const { Cell::new(false) };
+}
+
+const FILES: FORMATETC = FORMATETC {
+    cfFormat: CF_HDROP.0,
+    ptd: std::ptr::null_mut(),
+    dwAspect: DVASPECT_CONTENT.0,
+    lindex: -1,
+    tymed: TYMED_HGLOBAL.0 as u32,
+};
+
+#[implement(IDropTarget)]
+struct Target {
+    welcome: AtomicBool,
+}
+
+impl Target {
+    /// Never "move": then the other side might delete what it only lent us.
+    fn answer(&self, effect: *mut DROPEFFECT) {
+        unsafe {
+            let offered = *effect;
+            *effect = if !self.welcome.load(Relaxed) {
+                DROPEFFECT_NONE
+            } else if offered.contains(DROPEFFECT_LINK) {
+                DROPEFFECT_LINK
+            } else {
+                DROPEFFECT(offered.0 & DROPEFFECT_COPY.0)
+            };
+        }
+    }
+}
+
+impl IDropTarget_Impl for Target_Impl {
+    fn DragEnter(
+        &self,
+        data: Ref<IDataObject>,
+        _: MODIFIERKEYS_FLAGS,
+        _: &POINTL,
+        effect: *mut DROPEFFECT,
+    ) -> Result<()> {
+        let files = unsafe { data.ok()?.QueryGetData(&FILES) }.is_ok();
+        self.welcome.store(files && !OURS.get(), Relaxed);
+        if self.welcome.load(Relaxed) {
+            note(Event::DragOver(true));
+        }
+        self.answer(effect);
+        Ok(())
+    }
+
+    fn DragOver(&self, _: MODIFIERKEYS_FLAGS, _: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        self.answer(effect);
+        Ok(())
+    }
+
+    fn DragLeave(&self) -> Result<()> {
+        note(Event::DragOver(false));
+        Ok(())
+    }
+
+    fn Drop(
+        &self,
+        data: Ref<IDataObject>,
+        _: MODIFIERKEYS_FLAGS,
+        _: &POINTL,
+        effect: *mut DROPEFFECT,
+    ) -> Result<()> {
+        self.answer(effect);
+        note(Event::DragOver(false));
+        if self.welcome.load(Relaxed) {
+            let files = files(data.ok()?)?;
+            if !files.is_empty() {
+                note(Event::Dropped(files));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn files(data: &IDataObject) -> Result<Vec<PathBuf>> {
+    unsafe {
+        let mut medium = data.GetData(&FILES)?;
+        let drop = HDROP(medium.u.hGlobal.0);
+        let count = DragQueryFileW(drop, u32::MAX, None);
+        let list = (0..count)
+            .map(|i| {
+                let mut name = vec![0u16; DragQueryFileW(drop, i, None) as usize + 1];
+                let len = DragQueryFileW(drop, i, Some(&mut name)) as usize;
+                PathBuf::from(std::ffi::OsString::from_wide(&name[..len]))
+            })
+            .collect();
+        ReleaseStgMedium(&mut medium);
+        Ok(list)
+    }
+}
+
+pub fn welcome(window: HWND) -> Result<()> {
+    let target: IDropTarget = Target { welcome: AtomicBool::new(false) }.into();
+    unsafe { RegisterDragDrop(window, &target) }
+}
+
+/// The same thing Explorer hands around for these files.
+fn package(paths: &[PathBuf]) -> Result<IDataObject> {
+    unsafe {
+        let ids: Vec<_> = paths
+            .iter()
+            .map(|p| ILCreateFromPathW(&HSTRING::from(p.as_path())).cast_const())
+            .filter(|id| !id.is_null())
+            .collect();
+        let data = SHCreateShellItemArrayFromIDLists(&ids)
+            .and_then(|a| a.BindToHandler(None, &BHID_DataObject));
+        ids.iter().for_each(|id| ILFree(Some(*id)));
+        data
+    }
+}
+
+pub fn copy(paths: &[PathBuf]) {
+    if let Ok(data) = package(paths) {
+        let _ = unsafe { OleSetClipboard(&data).and_then(|()| OleFlushClipboard()) };
+    }
+}
+
+/// Hands files over to wherever they're dropped. Returns once they are, and
+/// whether someone took them.
+pub fn give(window: HWND, paths: &[PathBuf]) -> bool {
+    let give = || -> Result<bool> {
+        unsafe {
+            let data = package(paths)?;
+            let _ = ReleaseCapture();
+            OURS.set(true);
+            let all = DROPEFFECT(DROPEFFECT_COPY.0 | DROPEFFECT_MOVE.0 | DROPEFFECT_LINK.0);
+            let taken = SHDoDragDrop(Some(window), &data, None, all);
+            OURS.set(false);
+            Ok(taken? != DROPEFFECT_NONE)
+        }
+    };
+    give().unwrap_or(false)
+}
+
+/// Any small picture; each pixel is blue, green, red, opacity.
+#[derive(Debug)]
+pub struct Picture {
+    pub path: PathBuf,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<[u8; 4]>,
+}
+
+/// Making them can take a while for a large film or a slow disk, so that
+/// happens on a thread of its own.
+pub struct Pictures {
+    asks: Sender<(PathBuf, i32)>,
+    ready: Receiver<Arc<Picture>>,
+}
+
+impl Pictures {
+    /// The window gets a `PICTURE_MESSAGE` for each one that's ready.
+    pub fn start(window: HWND) -> Self {
+        let (asks, asked) = channel::<(PathBuf, i32)>();
+        let (tell, ready) = channel();
+        let window = window.0 as isize;
+        std::thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            while let Ok((path, side)) = asked.recv() {
+                let Ok(picture) = picture(path, side) else { continue };
+                let _ = tell.send(Arc::new(picture));
+                let window = HWND(window as *mut _);
+                let _ =
+                    unsafe { PostMessageW(Some(window), PICTURE_MESSAGE, WPARAM(0), LPARAM(0)) };
+            }
+        });
+        Self { asks, ready }
+    }
+
+    pub fn ask(&self, path: PathBuf, side: i32) {
+        let _ = self.asks.send((path, side));
+    }
+
+    pub fn ready(&self) -> impl Iterator<Item = Arc<Picture>> {
+        self.ready.try_iter()
+    }
+}
+
+/// What Explorer would show, or the icon of its kind.
+fn picture(path: PathBuf, side: i32) -> Result<Picture> {
+    unsafe {
+        let item: IShellItemImageFactory =
+            SHCreateItemFromParsingName(&HSTRING::from(path.as_path()), None)?;
+        let bitmap = item.GetImage(SIZE { cx: side, cy: side }, SIIGBF_RESIZETOFIT)?;
+        let mut about = BITMAP::default();
+        let size = size_of::<BITMAP>() as i32;
+        GetObjectW(bitmap.into(), size, Some(&raw mut about as *mut _));
+        let (width, height) = (about.bmWidth.max(1), about.bmHeight.abs().max(1));
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height, // top row first
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut pixels = vec![[0u8; 4]; (width * height) as usize];
+        let dc = GetDC(None);
+        let out = Some(pixels.as_mut_ptr().cast());
+        GetDIBits(dc, bitmap, 0, height as u32, out, &mut info, DIB_RGB_COLORS);
+        ReleaseDC(None, dc);
+        let _ = DeleteObject(bitmap.into());
+        // some kinds leave the opacity empty
+        let empty = pixels.iter().all(|p| p[3] == 0);
+        for p in &mut pixels {
+            if empty {
+                p[3] = 255;
+            }
+            // colours must never be more than their opacity
+            for i in 0..3 {
+                p[i] = p[i].min(p[3]);
+            }
+        }
+        Ok(Picture { path, width: width as u32, height: height as u32, pixels })
+    }
+}

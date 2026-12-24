@@ -5,6 +5,7 @@ use std::time::SystemTime;
 use std::{env, fs, io};
 
 use island::settings::Settings;
+use island::shelf::Shelf;
 use windows::Win32::System::Registry::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -45,6 +46,22 @@ impl Store {
         fs::write(&self.path, s.write().replace('\n', "\r\n"))?;
         self.seen = self.changed_at();
         Ok(())
+    }
+}
+
+impl Store {
+    fn shelf_path(&self) -> PathBuf {
+        self.path.with_file_name("shelf.txt")
+    }
+
+    pub fn read_shelf(&self) -> Shelf {
+        Shelf::parse(&fs::read_to_string(self.shelf_path()).unwrap_or_default())
+    }
+
+    pub fn write_shelf(&self, shelf: &Shelf) {
+        // losing it is no reason to bother anyone
+        let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
+        let _ = fs::write(self.shelf_path(), shelf.write());
     }
 }
 

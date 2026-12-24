@@ -10,6 +10,15 @@ pub enum Look {
     Floating,
 }
 
+/// What the song's colours do behind it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Colours {
+    #[default]
+    Flow,
+    Still,
+    Off,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub look: Look,
@@ -18,6 +27,18 @@ pub struct Settings {
     pub show_song: bool,
     /// Minutes to choose from in the menu.
     pub timers: Vec<u32>,
+    pub colours: Colours,
+    /// How strong those colours are, how fast they flow and how high their
+    /// waves are.
+    pub strength: f32,
+    pub speed: f32,
+    pub waves: f32,
+    /// New screenshots land on the shelf.
+    pub screenshots: bool,
+    /// Say so when a colour or link is copied.
+    pub copied: bool,
+    /// The introduction was shown.
+    pub guided: bool,
     /// Windows' name for the screen to use, or `None` for the main one.
     pub screen: Option<String>,
 }
@@ -29,6 +50,13 @@ impl Default for Settings {
             feel: Feel::default(),
             show_song: true,
             timers: vec![1, 5, 10, 25],
+            colours: Colours::Flow,
+            strength: 0.85,
+            speed: 1.0,
+            waves: 0.6,
+            screenshots: true,
+            copied: true,
+            guided: false,
             screen: None,
         }
     }
@@ -50,6 +78,17 @@ impl Settings {
                 "length" => s.feel.length = number(0.1, 3.0).unwrap_or(s.feel.length),
                 "song" if value == "show" => s.show_song = true,
                 "song" if value == "hide" => s.show_song = false,
+                "colours" if value == "flow" => s.colours = Colours::Flow,
+                "colours" if value == "still" => s.colours = Colours::Still,
+                "colours" if value == "off" => s.colours = Colours::Off,
+                "strength" => s.strength = number(0.0, 1.0).unwrap_or(s.strength),
+                "speed" => s.speed = number(0.0, 5.0).unwrap_or(s.speed),
+                "waves" => s.waves = number(0.0, 1.0).unwrap_or(s.waves),
+                "screenshots" if value == "keep" => s.screenshots = true,
+                "screenshots" if value == "ignore" => s.screenshots = false,
+                "copied" if value == "show" => s.copied = true,
+                "copied" if value == "hide" => s.copied = false,
+                "guide" => s.guided = value == "seen",
                 "timers" => {
                     let minutes = value.split(',').filter_map(|m| m.trim().parse().ok());
                     let some: Vec<u32> =
@@ -71,6 +110,14 @@ impl Settings {
             Look::Floating => "floating",
         };
         let song = if self.show_song { "show" } else { "hide" };
+        let colours = match self.colours {
+            Colours::Flow => "flow",
+            Colours::Still => "still",
+            Colours::Off => "off",
+        };
+        let screenshots = if self.screenshots { "keep" } else { "ignore" };
+        let copied = if self.copied { "show" } else { "hide" };
+        let guide = if self.guided { "seen" } else { "new" };
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
         let screen = self.screen.as_deref().unwrap_or("");
         format!(
@@ -78,9 +125,16 @@ impl Settings {
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
              # length: seconds, bigger is slower\nlength = {:.2}\n\n\
              # song: show, or hide to keep the island small while music plays\nsong = {song}\n\n\
+             # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
+             # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
+             # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
+             # waves: how much the top edge of the colours moves, 0 to 1\nwaves = {:.2}\n\n\
+             # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
+             # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
+             # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
              # screen: empty for the main one\nscreen = {screen}\n",
-            self.feel.bounce, self.feel.length
+            self.feel.bounce, self.feel.length, self.strength, self.speed, self.waves
         )
     }
 }
@@ -96,6 +150,13 @@ mod tests {
             feel: Feel { bounce: 0.45, length: 0.6 },
             show_song: false,
             timers: vec![3, 45],
+            colours: Colours::Still,
+            strength: 0.3,
+            speed: 2.5,
+            waves: 0.0,
+            screenshots: false,
+            copied: false,
+            guided: true,
             screen: Some(r"\\.\DISPLAY2".into()),
         };
         assert_eq!(Settings::parse(&s.write()), s);

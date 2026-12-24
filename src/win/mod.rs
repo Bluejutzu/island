@@ -1,11 +1,16 @@
 pub mod app;
 mod canvas;
+mod carry;
+mod gadgets;
 mod ink;
+mod light;
 mod media;
+mod others;
 mod screens;
 mod sound;
 mod store;
 mod tray;
+mod watch;
 mod window;
 
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};

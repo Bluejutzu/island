@@ -29,7 +29,7 @@ $middle = [int]($screen.Width / 2)
 $failed = 0
 
 function Picture($name) {
-  $b = New-Object System.Drawing.Bitmap $screen.Width, 300
+  $b = New-Object System.Drawing.Bitmap $screen.Width, 340
   $g = [System.Drawing.Graphics]::FromImage($b)
   $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
   $b.Save((Join-Path (Resolve-Path $Pictures) "$name.png")); $g.Dispose(); $b.Dispose()
@@ -62,6 +62,10 @@ function Busy($what, $limit) {
   $used = $island.TotalProcessorTime.TotalMilliseconds - $before
   Check $what ($used -lt $limit) "$used ms of processor time in 5 s"
 }
+function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $y); Check $what ($at -eq $who) $at }
+function Click-At($x, $y, $ms = 900) { Move-To ($middle + $x) $y 250; Click; Start-Sleep -Milliseconds $ms }
+function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
+function Settings { Get-Content (Join-Path $env:APPDATA "Island\settings.txt") -Raw }
 function Move-To($x, $y, $ms = 700) { [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds $ms }
 
 # a light window behind it, so the shape and its shadow can be seen
@@ -69,16 +73,34 @@ $behind = New-Object System.Windows.Forms.Form -Property @{ Text = "Behind"; For
 $behind.SetBounds(0, 0, $screen.Width, $screen.Height - 100)
 $behind.Show(); $behind.Activate(); [System.Windows.Forms.Application]::DoEvents()
 
+# its own settings and shelf, so yours stay as they are
+$scratch = Join-Path $env:TEMP ("island-" + [guid]::NewGuid())
+New-Item -ItemType Directory $scratch | Out-Null
+$before = $env:APPDATA; $env:APPDATA = $scratch
 $front = [Win]::GetForegroundWindow()
 $island = Start-Process $Program -PassThru
 try {
-  Move-To $middle 600 2500
+  Move-To $middle 600 350; Picture "01-guide-arriving"; Start-Sleep -Milliseconds 2000
   [System.Windows.Forms.Application]::DoEvents()
   Check "keeps running" (-not $island.HasExited) "exit code $($island.ExitCode)"
   Check "doesn't take the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+  Shows "the first run shows you around" 0 100; Picture "02-guide-welcome"
+  Click-At 164 160 260; Picture "03-guide-look-arriving"; Start-Sleep -Milliseconds 1100; Picture "04-guide-look"
+  Click-At 102 120; Shows "it floats right away" 0 4 "Behind"; Picture "05-guide-floating"
+  Click-At -102 120; Shows "and grows from the edge again" 0 4
+  Click-At 164 194 1400; Picture "06-guide-colours"
+  Click-At 133 95; Picture "07-guide-colours-off"
+  Check "colours can be off" ((Settings) -match "colours = off") "settings file"
+  Click-At -133 95; Click-At 60 136
+  Check "and flow, as strong as you like" ((Settings) -match "(?s)colours = flow.*strength = 0\.5") "settings file"
+  Click-At 164 234 1400; Picture "08-guide-shows"
+  Click-At 164 200 1400; Picture "09-guide-done"
+  Click-At 164 202 200; Move-To $middle 600 1500
+  Check "it's shown only once" ((Settings) -match "guide = seen") "settings file"
+
   Picture "1-rest"
-  Check "the lip catches clicks" ([Win]::At($middle, 4) -eq "Island") ([Win]::At($middle, 4))
-  Check "just below it they pass" ([Win]::At($middle, 40) -eq "Behind") ([Win]::At($middle, 40))
+  Shows "the lip catches clicks" 0 4
+  Shows "just below it they pass" 0 40 "Behind"
 
   Move-To $middle 60; Picture "2-near"
   Move-To $middle 6 400
@@ -87,8 +109,12 @@ try {
   Start-Sleep -Milliseconds 1200; Picture "4-open"
   Check "opens on click" ([Win]::At($middle, 50) -eq "Island") ([Win]::At($middle, 50))
   Check "clicks pass beside it" ([Win]::At($middle - 230, 40) -eq "Behind") ([Win]::At($middle - 230, 40))
-  Check "clicks pass through its shadow" ([Win]::At($middle, 84) -eq "Behind") ([Win]::At($middle, 84))
+  Check "clicks pass through its shadow" ([Win]::At($middle, 126) -eq "Behind") ([Win]::At($middle, 126))
   Check "still hasn't taken the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+  Click-At -30 94 1100; Picture "4a-shelf-empty"
+  Click-At 30 118 1100; Picture "4b-clock"
+  Click-At 90 130 1100; Picture "4c-controls"
+  Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Move-To $middle 600 1500; Picture "5-closed"
   Check "closes when you leave" ([Win]::At($middle, 50) -eq "Behind") ([Win]::At($middle, 50))
   Busy "sleeps while nothing moves" 100
@@ -98,7 +124,7 @@ try {
   Heard "ready"
   Start-Sleep -Seconds 2; Picture "6-song"
   Check "the song shows by itself" ([Win]::At($middle - 120, 20) -eq "Island") ([Win]::At($middle - 120, 20))
-  Busy "stays light while the bars dance" 500
+  Busy "stays light while the bars dance" 600
   Move-To $middle 20; Click "middle"; Heard "pause"
   Start-Sleep -Milliseconds 1200; Picture "7-song-paused"
   Click "middle"; Heard "play"
@@ -114,6 +140,16 @@ try {
   Move-To $middle 112; Click; Heard "seek 107"
   Start-Sleep -Milliseconds 1200; Picture "11-player-seek"
   Check "never took the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+  Click-At -116 152 400; Heard "shuffle on"
+  Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
+  Busy "stays light while the colours flow" 900
+  Click-At 30 199 1100; Click-At 145 37 900
+  Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
+  Shows "the stopwatch splits off" 209 20
+  Shows "with a gap in between" 148 34 "Behind"
+  Click-At 209 20 1200; Picture "11c-stopwatch"
+  Click-At 161 45 300; Move-To $middle 600 1500
+  Shows "and goes away again" 209 20 "Behind"
   Move-To $middle 600 1000
   $music.Kill(); Start-Sleep -Seconds 3
   Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
@@ -123,13 +159,80 @@ try {
   Move-To $middle 600 1500; Picture "13-timer"
   Check "a timer starts from the menu" ([Win]::At($middle - 50, 20) -eq "Island") ([Win]::At($middle - 50, 20))
   Move-To $middle 20; Click; Start-Sleep -Milliseconds 1200; Picture "14-timer-open"
-  Move-To ($middle + 120) 46; Click; Move-To $middle 600 1500
-  Check "and stops" ([Win]::At($middle - 60, 30) -eq "Behind") ([Win]::At($middle - 60, 30))
+  Move-To ($middle + 161) 45; Click; Move-To $middle 600 1500
+  Shows "and stops" -60 30 "Behind"
+
+  # typing one takes the keyboard, and gives it back
+  Click-At 0 6 1100; Click-At 30 93 1100; Click-At -60 37 500
+  Check "typing goes to the island" ([Win]::GetForegroundWindow() -ne $front) "window in front"
+  foreach ($k in 0x54, 0x45, 0x41, 0x20, 0x35) { Press $k }
+  Picture "15-typing"; Press 0x0D; Start-Sleep -Milliseconds 800; Picture "16-typed"
+  Check "then you get the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+  Move-To $middle 600 1500
+  Shows "the typed timer runs" -50 20
+  Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+
+  [System.Windows.Forms.Clipboard]::SetText("#FF8A5C"); Pump 1200; Picture "17-copied-colour"
+  Shows "a copied colour shows" 0 30
+  Pump 4000
+  [System.Windows.Forms.Clipboard]::SetText("nothing special"); Pump 1200
+  Shows "other text doesn't" 0 34 "Behind"
+
+  # drag a file onto it; the mouse needs someone else to move it meanwhile
+  $file = Join-Path $scratch "Holiday photo.png"
+  $photo = New-Object System.Drawing.Bitmap 320, 200
+  $g = [System.Drawing.Graphics]::FromImage($photo); $g.Clear([System.Drawing.Color]::SeaGreen)
+  $g.FillEllipse([System.Drawing.Brushes]::Coral, 170, 40, 90, 90); $g.Dispose(); $photo.Save($file)
+  $hand = [powershell]::Create().AddScript({
+    param($middle)
+    Start-Sleep -Milliseconds 500
+    foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle, 400 - $i * 13); Start-Sleep -Milliseconds 25 }
+    foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle + $i % 2, 20); Start-Sleep -Milliseconds 30 }
+    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  }).AddArgument($middle)
+  Move-To $middle 400 300
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
+  $files = New-Object System.Collections.Specialized.StringCollection; [void]$files.Add($file)
+  $data = New-Object System.Windows.Forms.DataObject; $data.SetFileDropList($files)
+  $job = $hand.BeginInvoke()
+  $effect = $behind.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]"Copy, Move, Link")
+  $hand.EndInvoke($job); $hand.Dispose(); Pump 1500; Picture "18-shelf"
+  $shelf = Join-Path $env:APPDATA "Island\shelf.txt"
+  $kept = Get-Content $shelf -ErrorAction SilentlyContinue
+  Check "a dropped file is kept" ($kept -eq $file) "$kept, $effect"
+  Check "and stays where it was" (Test-Path $file) $file
+
+  # and out again onto the window behind
+  $script:got = $null
+  $behind.AllowDrop = $true
+  $behind.Add_DragEnter({ $_.Effect = "Copy" }); $behind.Add_DragOver({ $_.Effect = "Copy" })
+  $behind.Add_DragDrop({ $script:got = @($_.Data.GetFileDropList())[0] })
+  Move-To ($middle - 162) 90 300
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 200
+  foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle - 162, 90 + $i * 12); Pump 40 }
+  Picture "19-dragging-out"
+  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 1500
+  Check "it can be dragged out again" ($script:got -eq $file) $script:got
+  Check "and has left the shelf" (-not (Get-Content $shelf)) "shelf file"
+  Check "but not the disk" (Test-Path $file) $file
+
+  $shots = Join-Path ([Environment]::GetFolderPath("MyPictures")) "Screenshots"
+  $new = -not (Test-Path $shots)
+  if ($new) { New-Item -ItemType Directory $shots | Out-Null; Pump 1000 }
+  $shot = Join-Path $shots "Island check.png"
+  Copy-Item $file $shot; (Get-Item $shot).CreationTime = Get-Date; Pump 1500; Picture "20-screenshot"
+  Shows "a new screenshot shows" 0 30
+  Click-At 0 20 1300; Picture "21-screenshot-shelf"
+  Check "and lands on the shelf" ((Get-Content $shelf) -eq $shot) (Get-Content $shelf)
+  Remove-Item $shot; if ($new) { Remove-Item $shots -Recurse }
+  Move-To $middle 600 1200
+  Busy "still sleeps after all that" 100
   $island.Refresh()
   Write-Host ("memory: {0:N1} MB" -f ($island.PrivateMemorySize64 / 1MB))
 } finally {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()
+  $env:APPDATA = $before
 }
 exit $failed

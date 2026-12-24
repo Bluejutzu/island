@@ -1,0 +1,464 @@
+//! Where everything that can be clicked sits, and what a click lands on.
+//! Measured from the top left corner of the island. Drawing uses the same list,
+//! so what you see is what you hit.
+
+use crate::brain::View;
+
+/// Every open page is this wide, so the tabs stay where they are.
+pub const WIDTH: f32 = 440.0;
+/// The strip with the tabs below each page.
+pub const TABS: f32 = 38.0;
+/// What the row with the progress bar takes up, when there is one.
+const ROW: f32 = 34.0;
+/// Files next to each other on the shelf.
+pub const SHOWN: usize = 5;
+/// The most timers to choose from that fit in a row.
+pub const PRESETS: usize = 5;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    #[default]
+    Music,
+    Shelf,
+    Clock,
+    Controls,
+}
+
+impl Tab {
+    pub const ALL: [Self; 4] = [Self::Music, Self::Shelf, Self::Clock, Self::Controls];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Button {
+    Previous,
+    Toggle,
+    Next,
+    Shuffle,
+    Repeat,
+    /// The cover, which brings up the app that plays.
+    Cover,
+    /// The speaker.
+    Mute,
+    AddMinute,
+    /// Pauses the stopwatch.
+    Hold,
+    StopTimer,
+    /// One of the timers to choose from.
+    Preset(usize),
+    /// Where a timer can be typed.
+    Field,
+    Stopwatch,
+    /// A file on the shelf, counted from the first one in sight.
+    Tile(usize),
+    Remove(usize),
+    /// Drags the whole shelf.
+    All,
+    Clear,
+    Microphone,
+    Awake,
+    Tab(Tab),
+    /// The guide's footer: back or skip, and on or done.
+    Back,
+    Go,
+    /// One of the guide's choices next to each other.
+    Pick(usize),
+    /// One of its switches.
+    Switch(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slider {
+    Progress,
+    Volume,
+    Light,
+    /// Of the song's colours, in the guide.
+    Strength,
+    Speed,
+    Waves,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hit {
+    Button(Button),
+    /// How far along a bar, from 0 to 1.
+    Bar(Slider, f32),
+}
+
+/// The first-run guide, step by step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Welcome,
+    Look,
+    Colours,
+    Shows,
+    Done,
+}
+
+impl Step {
+    pub const ALL: [Self; 5] = [Self::Welcome, Self::Look, Self::Colours, Self::Shows, Self::Done];
+
+    pub fn next(self) -> Option<Self> {
+        Self::ALL.get(self as usize + 1).copied()
+    }
+
+    pub fn back(self) -> Option<Self> {
+        Self::ALL.get((self as usize).checked_sub(1)?).copied()
+    }
+
+    pub fn height(self) -> f32 {
+        match self {
+            Self::Welcome => 190.0,
+            Self::Look => 224.0,
+            Self::Colours => 264.0,
+            Self::Shows => 230.0,
+            Self::Done => 232.0,
+        }
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        let foot = self.height() - 46.0;
+        let mut list = vec![
+            (Button::Back, Area::new(16.0, foot, 86.0, foot + 32.0)),
+            (Button::Go, Area::new(344.0, foot, 424.0, foot + 32.0)),
+        ];
+        let half = |i: usize| if i.is_multiple_of(2) { (20.0, 215.0) } else { (225.0, 420.0) };
+        match self {
+            Self::Look => list.extend((0..2).map(|i| {
+                let (left, right) = half(i);
+                (Button::Pick(i), Area::new(left, 78.0, right, 164.0))
+            })),
+            Self::Colours => list.extend((0..3).map(|i| {
+                let left = 20.0 + 400.0 / 3.0 * i as f32;
+                (Button::Pick(i), Area::new(left, 78.0, left + 400.0 / 3.0, 112.0))
+            })),
+            Self::Shows => list.extend((0..4).map(|i| {
+                let ((left, right), top) = (half(i), 78.0 + 48.0 * (i / 2) as f32);
+                (Button::Switch(i), Area::new(left, top, right, top + 40.0))
+            })),
+            Self::Welcome | Self::Done => {}
+        }
+        list
+    }
+}
+
+/// A place for a button.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Area {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+}
+
+impl Area {
+    const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
+        Self { left, top, right, bottom }
+    }
+
+    fn around(x: f32, y: f32, r: f32) -> Self {
+        Self::new(x - r, y - r, x + r, y + r)
+    }
+
+    pub fn middle(self) -> (f32, f32) {
+        ((self.left + self.right) / 2.0, (self.top + self.bottom) / 2.0)
+    }
+
+    fn holds(self, x: f32, y: f32, spare: f32) -> bool {
+        (self.left - spare..=self.right + spare).contains(&x)
+            && (self.top - spare..=self.bottom + spare).contains(&y)
+    }
+}
+
+/// A line to drag along.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Track {
+    pub left: f32,
+    pub right: f32,
+    pub y: f32,
+}
+
+impl Track {
+    /// Where along it a point is, also when it's past either end.
+    pub fn along(self, x: f32) -> f32 {
+        ((x - self.left) / (self.right - self.left)).clamp(0.0, 1.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Layout {
+    /// Of the song in seconds, or `None` when the player doesn't say.
+    pub length: Option<f32>,
+    /// There is a volume to change.
+    pub volume: bool,
+}
+
+/// What the open island can show, above its tabs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Page {
+    Player(Layout),
+    /// The music page while nothing plays.
+    Nothing,
+    /// How many files are in sight.
+    Shelf(usize),
+    /// A timer or stopwatch that runs.
+    Running {
+        stopwatch: bool,
+    },
+    /// The same page when none does, with this many to choose from.
+    Clock(usize),
+    Controls {
+        volume: bool,
+        light: bool,
+        microphone: bool,
+        gadgets: bool,
+    },
+}
+
+impl Page {
+    pub fn tab(self) -> Tab {
+        match self {
+            Self::Player(_) | Self::Nothing => Tab::Music,
+            Self::Shelf(_) => Tab::Shelf,
+            Self::Running { .. } | Self::Clock(_) => Tab::Clock,
+            Self::Controls { .. } => Tab::Controls,
+        }
+    }
+
+    /// Without the tabs.
+    pub fn height(self) -> f32 {
+        match self {
+            Self::Player(l) if l.length.is_some() => 184.0,
+            Self::Player(_) => 184.0 - ROW,
+            Self::Nothing => 78.0,
+            Self::Shelf(0) => 102.0,
+            Self::Shelf(_) => 142.0,
+            Self::Running { .. } => 88.0,
+            Self::Clock(_) => 114.0,
+            Self::Controls { gadgets, .. } => {
+                self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
+            }
+        }
+    }
+
+    /// Where the row of switches on the controls page starts.
+    fn chips(self) -> f32 {
+        let Self::Controls { volume, light, .. } = self else { return 0.0 };
+        18.0 + 36.0 * (volume as u8 + light as u8) as f32
+    }
+
+    /// The middle height of the batteries on the controls page.
+    pub fn batteries(self) -> f32 {
+        self.chips() + 62.0
+    }
+}
+
+/// Where the tab of a page of this height sits.
+fn tab(t: Tab, height: f32) -> Area {
+    let x = WIDTH / 2.0 + (t as usize as f32 - 1.5) * 60.0;
+    Area::new(x - 24.0, height + 1.0, x + 24.0, height + 29.0)
+}
+
+pub fn buttons(view: View) -> Vec<(Button, Area)> {
+    let page = match view {
+        View::Open(page) => page,
+        View::Rang => {
+            return vec![
+                (Button::AddMinute, Area::new(164.0, 24.0, 250.0, 68.0)),
+                (Button::StopTimer, Area::new(260.0, 24.0, 330.0, 68.0)),
+            ];
+        }
+        View::Guide(step) => return step.buttons(),
+        _ => return Vec::new(),
+    };
+    let mut list: Vec<_> =
+        Tab::ALL.into_iter().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
+    match page {
+        Page::Player(l) => {
+            let y = page.height() - 32.0;
+            list.extend([
+                (Button::Previous, Area::around(160.0, y, 22.0)),
+                (Button::Toggle, Area::around(220.0, y, 24.0)),
+                (Button::Next, Area::around(280.0, y, 22.0)),
+                (Button::Shuffle, Area::around(104.0, y, 18.0)),
+                (Button::Repeat, Area::around(336.0, y, 18.0)),
+                (Button::Cover, Area::new(20.0, 20.0, 92.0, 92.0)),
+            ]);
+            if l.volume {
+                list.push((Button::Mute, Area::new(306.0, 68.0, 328.0, 90.0)));
+            }
+        }
+        Page::Nothing => {}
+        Page::Shelf(count) => {
+            for i in 0..count {
+                let left = 20.0 + 81.0 * i as f32;
+                // the cross lies on top of its file, so it comes first
+                list.push((Button::Remove(i), Area::new(left + 54., 44., left + 74., 64.)));
+                list.push((Button::Tile(i), Area::new(left, 42.0, left + 76.0, 136.0)));
+            }
+            if count > 0 {
+                list.push((Button::Clear, Area::new(362.0, 11.0, 424.0, 35.0)));
+                list.push((Button::All, Area::new(12.0, 11.0, 200.0, 35.0)));
+            }
+        }
+        Page::Running { stopwatch } => {
+            let first = if stopwatch { Button::Hold } else { Button::AddMinute };
+            list.push((first, Area::new(240.0, 24.0, 330.0, 66.0)));
+            list.push((Button::StopTimer, Area::new(342.0, 24.0, 420.0, 66.0)));
+        }
+        Page::Clock(presets) => {
+            list.push((Button::Field, Area::new(20.0, 18.0, 300.0, 56.0)));
+            list.push((Button::Stopwatch, Area::new(310.0, 18.0, 420.0, 56.0)));
+            let n = presets.clamp(1, PRESETS);
+            let wide = (400.0 - 10.0 * (n - 1) as f32) / n as f32;
+            for i in 0..presets.min(PRESETS) {
+                let left = 20.0 + (wide + 10.0) * i as f32;
+                list.push((Button::Preset(i), Area::new(left, 68.0, left + wide, 104.0)));
+            }
+        }
+        Page::Controls { volume, microphone, .. } => {
+            if volume {
+                list.push((Button::Mute, Area::new(14.0, 18.0, 46.0, 46.0)));
+            }
+            let (top, bottom) = (page.chips(), page.chips() + 42.0);
+            if microphone {
+                list.push((Button::Microphone, Area::new(20.0, top, 215.0, bottom)));
+            }
+            let left = if microphone { 225.0 } else { 20.0 };
+            list.push((Button::Awake, Area::new(left, top, 420.0, bottom)));
+        }
+    }
+    list
+}
+
+pub fn tracks(view: View) -> Vec<(Slider, Track)> {
+    match view {
+        View::Level(slider) => vec![(slider, Track { left: 50.0, right: 246.0, y: 23.0 })],
+        View::Open(Page::Player(l)) => {
+            let mut list = Vec::new();
+            if let Some(length) = l.length {
+                // the rest of its row is for the times, which need more room
+                // from an hour on
+                let inset = if length >= 3600.0 { 76.0 } else { 60.0 };
+                let track = Track { left: inset, right: WIDTH - inset, y: 112.0 };
+                list.push((Slider::Progress, track));
+            }
+            if l.volume {
+                list.push((Slider::Volume, Track { left: 332.0, right: 420.0, y: 79.0 }));
+            }
+            list
+        }
+        View::Open(Page::Controls { volume, light, .. }) => {
+            let track = |row: f32| Track { left: 56.0, right: 376.0, y: 32.0 + 36.0 * row };
+            let mut list = Vec::new();
+            if volume {
+                list.push((Slider::Volume, track(0.0)));
+            }
+            if light {
+                list.push((Slider::Light, track(volume as u8 as f32)));
+            }
+            list
+        }
+        View::Guide(Step::Colours) => [Slider::Strength, Slider::Speed, Slider::Waves]
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| (s, Track { left: 116.0, right: 414.0, y: 136.0 + 26.0 * i as f32 }))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+pub fn area(view: View, button: Button) -> Option<Area> {
+    buttons(view).into_iter().find(|(b, _)| *b == button).map(|(_, a)| a)
+}
+
+pub fn track(view: View, slider: Slider) -> Option<Track> {
+    tracks(view).into_iter().find(|(s, _)| *s == slider).map(|(_, t)| t)
+}
+
+pub fn hit(view: View, x: f32, y: f32) -> Option<Hit> {
+    let on = |t: &Track| (t.left - 6.0..=t.right + 6.0).contains(&x) && (y - t.y).abs() <= 12.0;
+    if let Some((slider, t)) = tracks(view).into_iter().find(|(_, t)| on(t)) {
+        return Some(Hit::Bar(slider, t.along(x)));
+    }
+    let list = buttons(view);
+    // right on it first, then close enough
+    [0.0, 4.0]
+        .into_iter()
+        .find_map(|spare| list.iter().find(|(_, a)| a.holds(x, y, spare)))
+        .map(|(b, _)| Hit::Button(*b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn views() -> Vec<View> {
+        let mut list = vec![View::Rang];
+        for on in [false, true] {
+            for length in [None, Some(200.0), Some(9000.0)] {
+                list.push(View::Open(Page::Player(Layout { length, volume: on })));
+            }
+            for (light, gadgets) in [(false, true), (true, false), (true, true)] {
+                let page = Page::Controls { volume: on, light, microphone: on, gadgets };
+                list.push(View::Open(page));
+            }
+            list.push(View::Open(Page::Running { stopwatch: on }));
+        }
+        list.extend(Step::ALL.map(View::Guide));
+        list.push(View::Open(Page::Nothing));
+        list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n))));
+        list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
+        list
+    }
+
+    #[test]
+    fn a_click_in_the_middle_lands_on_it() {
+        for view in views() {
+            for (b, a) in buttons(view) {
+                let (x, y) = a.middle();
+                assert_eq!(hit(view, x, y), Some(Hit::Button(b)), "{view:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn everything_fits_on_its_page() {
+        for view in views() {
+            let (width, height) = match view {
+                View::Open(page) => (WIDTH, page.height() + TABS),
+                View::Guide(step) => (WIDTH, step.height()),
+                _ => (350.0, 92.0),
+            };
+            let list = buttons(view);
+            for (b, a) in &list {
+                let inside =
+                    a.left >= 0.0 && a.right <= width && a.top >= 0.0 && a.bottom <= height;
+                assert!(inside && a.left < a.right && a.top < a.bottom, "{b:?} {view:?}");
+                for (other, o) in &list {
+                    let cross = matches!((b, other), (Button::Remove(i), Button::Tile(j)) if i == j)
+                        || matches!((other, b), (Button::Remove(i), Button::Tile(j)) if i == j);
+                    let apart = a.right <= o.left
+                        || o.right <= a.left
+                        || a.bottom <= o.top
+                        || o.bottom <= a.top;
+                    assert!(b == other || cross || apart, "{b:?} on {other:?} in {view:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_bar_runs_from_end_to_end() {
+        let v = View::Open(Page::Player(Layout { length: Some(200.0), volume: true }));
+        assert_eq!(hit(v, 60.0, 112.0), Some(Hit::Bar(Slider::Progress, 0.0)));
+        assert_eq!(hit(v, 220.0, 105.0), Some(Hit::Bar(Slider::Progress, 0.5)));
+        assert_eq!(hit(v, 384.0, 112.0), Some(Hit::Bar(Slider::Progress, 1.0)));
+        assert_eq!(hit(v, 376.0, 79.0), Some(Hit::Bar(Slider::Volume, 0.5)));
+        assert_eq!(track(v, Slider::Progress).unwrap().along(-500.0), 0.0);
+        assert_eq!(track(v, Slider::Light), None);
+        let level = View::Level(Slider::Light);
+        assert_eq!(hit(level, 148.0, 23.0), Some(Hit::Bar(Slider::Light, 0.5)));
+        assert_eq!(hit(level, 20.0, 23.0), None);
+        assert_eq!(hit(View::Rest, 50.0, 6.0), None);
+    }
+}

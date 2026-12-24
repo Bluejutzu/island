@@ -1,48 +1,96 @@
-//! What's written and drawn on the island. Its background is one solid colour,
-//! so anything faded is simply a colour closer to that.
+//! What's written and drawn on the island.
 
 use std::mem::ManuallyDrop;
+use std::sync::Arc;
 
 use island::brain::View;
-use island::motion::{Art, Pose};
-use island::player::{Button, Hit, Layout, VOLUME_BAR, WIDTH, timer_button};
+use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
+use island::flow::{BLACK, Flow, mix};
+use island::motion::{Art, Pose, Side};
+use island::places::{Area, Button, Hit, Layout, Page, Slider, Step, Tab, WIDTH, area, track};
 use island::power::Power;
-use island::song::{Colour, Song, clock};
+use island::settings::Look;
+use island::song::{Colour, PEACH, Repeat, Song, WAVE, clock};
 use island::timer::Face;
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::core::{BOOL, HSTRING, Interface, Result, w};
+use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
+use super::carry::Picture;
 use super::sound::Volume;
 
-pub const BLACK: Colour = [0.04, 0.04, 0.043];
-const WHITE: Colour = [1.0, 1.0, 1.0];
-const GREY: Colour = [0.663, 0.663, 0.69];
-const GROOVE: Colour = [0.173, 0.173, 0.188];
-const TILE: Colour = [0.122, 0.122, 0.133];
-const AMBER: Colour = [1.0, 0.694, 0.29];
-const DARK_AMBER: Colour = [0.227, 0.165, 0.071];
-const GREEN: Colour = [0.42, 0.85, 0.55];
-const RED: Colour = [1.0, 0.49, 0.455];
+/// Red, green, blue and opacity.
+type Paint = [f32; 4];
+
+const WHITE: Paint = [1.0, 1.0, 1.0, 1.0];
+const GREY: Paint = [1.0, 1.0, 1.0, 0.66];
+const FAINT: Paint = [1.0, 1.0, 1.0, 0.34];
+const GROOVE: Paint = [1.0, 1.0, 1.0, 0.16];
+const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
+const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
+const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
+const RED: Paint = [1.0, 0.49, 0.455, 1.0];
+
+const fn full(c: Colour) -> Paint {
+    [c[0], c[1], c[2], 1.0]
+}
+
+fn thin(c: Paint, by: f32) -> Paint {
+    [c[0], c[1], c[2], c[3] * by]
+}
+
+/// Signs from Windows' own icon font.
+mod sign {
+    pub const MUSIC: char = '\u{E8D6}';
+    pub const SHELF: char = '\u{E7B8}';
+    pub const CLOCK: char = '\u{E916}';
+    pub const CONTROLS: char = '\u{E9E9}';
+    pub const SHUFFLE: char = '\u{E8B1}';
+    pub const REPEAT: char = '\u{E8EE}';
+    pub const REPEAT_ONE: char = '\u{E8ED}';
+    pub const LINK: char = '\u{E71B}';
+    pub const HEADPHONES: char = '\u{E7F6}';
+    pub const CAMERA: char = '\u{E722}';
+    pub const MICROPHONE: char = '\u{E720}';
+    pub const SUN: char = '\u{E706}';
+    pub const CUP: char = '\u{EC32}';
+    pub const PHOTO: char = '\u{E91B}';
+    pub const POINTER: char = '\u{E962}';
+    pub const MENU: char = '\u{E700}';
+}
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scene {
     pub pose: Pose,
     pub art: Art,
-    /// The shape is moving, so its content may stick out.
+    pub side: Side,
+    /// A shape is moving, so its content may stick out.
     pub moving: bool,
+    pub view: View,
     /// How visible each view is, from 0 to 1, by its slot.
     pub seen: [f32; View::COUNT],
-    /// The same for the timer next to the song.
-    pub beside: f32,
+    /// Seconds since `view` came up, for things that arrive one by one.
+    pub age: f32,
+    /// The song's colours, and how much of them.
+    pub flow: Option<Flow>,
+    pub tint: f32,
     pub playing: Option<Playing>,
     pub timer: Option<Face>,
     pub volume: Option<Volume>,
-    pub power: Option<Power>,
+    pub light: Option<u8>,
+    pub note: Option<Note>,
+    pub shelf: Option<ShelfFace>,
+    pub clock: Option<ClockFace>,
+    pub controls: Option<Controls>,
+    pub guide: Option<Guide>,
+    /// Where the mark behind the chosen tab is, counted in tabs.
+    pub tab: f32,
+    /// Someone is listening or watching, and something is on the shelf.
+    pub dots: [f32; 3],
     /// What the pointer is on, and whether the button is down on it.
     pub hover: Option<Hit>,
     pub pressed: bool,
@@ -53,8 +101,8 @@ impl Scene {
         self.hover == Some(Hit::Button(b))
     }
 
-    fn over_bar(&self) -> bool {
-        matches!(self.hover, Some(Hit::Bar(_)))
+    fn over_bar(&self, s: Slider) -> bool {
+        matches!(self.hover, Some(Hit::Bar(on, _)) if on == s)
     }
 }
 
@@ -65,21 +113,106 @@ pub struct Playing {
     pub position: f32,
     pub part: f32,
     pub bars: [f32; 5],
+    pub wave: [f32; WAVE],
     /// Fades in the title and cover of a new song.
     pub fresh: f32,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Note {
+    pub words: String,
+    pub icon: Icon,
+}
+
+#[derive(Clone, Debug)]
+pub enum Icon {
+    Battery(Power),
+    Microphone,
+    Camera,
+    Headphones(u8),
+    Swatch([u8; 3]),
+    Link,
+    /// A new screenshot, as soon as there's a picture of it.
+    Photo(Option<Arc<Picture>>),
+    Shelf,
+}
+
+impl PartialEq for Icon {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Photo(a), Self::Photo(b)) => a.is_some() == b.is_some(),
+            (Self::Battery(a), Self::Battery(b)) => a == b,
+            (Self::Headphones(a), Self::Headphones(b)) => a == b,
+            (Self::Swatch(a), Self::Swatch(b)) => a == b,
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct File {
+    pub name: String,
+    pub picture: Option<Arc<Picture>>,
+}
+
+impl PartialEq for File {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name && self.picture.is_some() == other.picture.is_some()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShelfFace {
+    pub files: Vec<File>,
+    pub count: usize,
+    /// Files are held over the island right now.
+    pub dropping: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClockFace {
+    /// What's being typed, or `None` when nobody is.
+    pub typed: Option<String>,
+    /// It was entered but makes no sense.
+    pub wrong: bool,
+    pub presets: Vec<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Controls {
+    /// Muted, and who listens.
+    pub microphone: Option<(bool, Option<String>)>,
+    pub awake: bool,
+    pub batteries: Vec<(String, u8)>,
+}
+
+/// The first run. Everything that glides is a number of places along.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Guide {
+    pub step: Step,
+    pub dot: f32,
+    pub look: Look,
+    pub colours: f32,
+    pub levels: [f32; 3],
+    pub switches: [f32; 4],
+}
+
 struct Texts {
+    write: IDWriteFactory,
     title: IDWriteTextFormat,
     small_title: IDWriteTextFormat,
     artist: IDWriteTextFormat,
     time: IDWriteTextFormat,
     time_right: IDWriteTextFormat,
+    time_middle: IDWriteTextFormat,
     note: IDWriteTextFormat,
     hint: IDWriteTextFormat,
     big: IDWriteTextFormat,
     label: IDWriteTextFormat,
     number: IDWriteTextFormat,
+    heading: IDWriteTextFormat,
+    signs: IDWriteTextFormat,
+    small_signs: IDWriteTextFormat,
 }
 
 /// The cover at the size it's drawn, so it stays sharp.
@@ -94,6 +227,7 @@ pub struct Ink {
     /// What a moving shape's content is cut to. Has to outlive the drawing.
     mask: Option<(ID2D1Layer, Option<ID2D1Geometry>)>,
     prints: [Option<Print>; 2],
+    pictures: Vec<(Arc<Picture>, ID2D1Bitmap)>,
     round: ID2D1StrokeStyle,
     texts: Texts,
 }
@@ -103,35 +237,80 @@ struct Pen<'a> {
     ink: &'a Ink,
     t: &'a ID2D1RenderTarget,
     brush: ID2D1SolidColorBrush,
+    /// How visible everything is right now.
     see: f32,
+    /// Where the current view is, and how visible all of it is.
+    place: Matrix3x2,
+    seen: f32,
+    age: f32,
 }
 
 fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
     D2D_RECT_F { left, top, right, bottom }
 }
 
-fn mix(from: Colour, to: Colour, part: f32) -> Colour {
-    std::array::from_fn(|i| from[i] + (to[i] - from[i]) * part)
+fn of(a: Area) -> D2D_RECT_F {
+    rect(a.left, a.top, a.right, a.bottom)
 }
 
-fn solid(c: Colour) -> D2D1_COLOR_F {
-    D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: 1.0 }
-}
-
-/// First `inner`, then `outer`.
-fn then(inner: Matrix3x2, o: Matrix3x2) -> Matrix3x2 {
+/// First `inner`, then `o`.
+fn then(i: Matrix3x2, o: Matrix3x2) -> Matrix3x2 {
     Matrix3x2 {
-        m11: inner.m11 * o.m11,
-        m12: 0.0,
-        m21: 0.0,
-        m22: inner.m22 * o.m22,
-        m31: inner.m31 * o.m11 + o.m31,
-        m32: inner.m32 * o.m22 + o.m32,
+        m11: i.m11 * o.m11 + i.m12 * o.m21,
+        m12: i.m11 * o.m12 + i.m12 * o.m22,
+        m21: i.m21 * o.m11 + i.m22 * o.m21,
+        m22: i.m21 * o.m12 + i.m22 * o.m22,
+        m31: i.m31 * o.m11 + i.m32 * o.m21 + o.m31,
+        m32: i.m31 * o.m12 + i.m32 * o.m22 + o.m32,
     }
 }
 
 fn stretch(by: f32, x: f32, y: f32) -> Matrix3x2 {
     Matrix3x2 { m11: by, m12: 0.0, m21: 0.0, m22: by, m31: x, m32: y }
+}
+
+/// Turned and scaled around a point, then moved down.
+fn around(x: f32, y: f32, by: f32, degrees: f32, down: f32) -> Matrix3x2 {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let (c, s) = (cos * by, sin * by);
+    Matrix3x2 {
+        m11: c,
+        m12: s,
+        m21: -s,
+        m22: c,
+        m31: x - x * c + y * s,
+        m32: y - x * s - y * c + down,
+    }
+}
+
+/// Copies pixels to the graphics card.
+fn upload(t: &ID2D1RenderTarget, w: u32, h: u32, pixels: &[[u8; 4]]) -> Result<ID2D1Bitmap> {
+    let kind = D2D1_BITMAP_PROPERTIES {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: 96.0,
+        dpiY: 96.0,
+    };
+    let size = D2D_SIZE_U { width: w, height: h };
+    unsafe { t.CreateBitmap(size, Some(pixels.as_ptr().cast()), w * 4, &kind) }
+}
+
+/// A brush that paints a picture stretched over a place.
+fn picture_brush(
+    t: &ID2D1RenderTarget,
+    bitmap: &ID2D1Bitmap,
+    to: Matrix3x2,
+    opacity: f32,
+) -> Result<ID2D1BitmapBrush> {
+    let kind = D2D1_BITMAP_BRUSH_PROPERTIES {
+        extendModeX: D2D1_EXTEND_MODE_CLAMP,
+        extendModeY: D2D1_EXTEND_MODE_CLAMP,
+        interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+    };
+    let how = D2D1_BRUSH_PROPERTIES { opacity, transform: to };
+    unsafe { t.CreateBitmapBrush(bitmap, Some(&kind), Some(&how)) }
 }
 
 impl Ink {
@@ -151,6 +330,7 @@ impl Ink {
                 factory: factory.clone(),
                 mask: None,
                 prints: [None, None],
+                pictures: Vec::new(),
                 round,
                 texts: Texts::new()?,
             })
@@ -161,55 +341,119 @@ impl Ink {
     pub fn forget(&mut self) {
         self.mask = None;
         self.prints = [None, None];
+        self.pictures.clear();
+    }
+
+    /// How wide a note's words are, in units.
+    pub fn measure(&self, words: &str) -> f32 {
+        self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
     }
 
     /// `world` places units on the screen's pixels, `scale` of them to a unit.
-    /// `middle` is the middle of the island in units.
+    /// `middle` is the middle of the island in units. `side` is the shape of
+    /// the second island while that's out.
     pub fn draw(
         &mut self,
         t: &ID2D1RenderTarget,
         shape: &ID2D1PathGeometry,
+        side: Option<&ID2D1PathGeometry>,
         scene: &Scene,
         world: Matrix3x2,
         middle: f32,
     ) -> Result<()> {
         unsafe {
-            let brush = t.CreateSolidColorBrush(&solid(BLACK), None)?;
+            let brush = t.CreateSolidColorBrush(&solid(full(BLACK)), None)?;
             t.SetTransform(&world);
+            if let Some(side) = side {
+                t.FillGeometry(side, &brush, None);
+            }
             t.FillGeometry(shape, &brush, None);
-            if scene.seen.iter().all(|s| *s <= 0.0) {
+            let Pose { width, height, gap, .. } = scene.pose;
+            if let Some(flow) = scene.flow.filter(|_| scene.tint > 0.0) {
+                let (across, down) = Flow::size(width, height);
+                let pixels = flow.pixels(width, height);
+                let bitmap = upload(t, across as u32, down as u32, &pixels)?;
+                let to = Matrix3x2 {
+                    m11: width / across as f32,
+                    m12: 0.0,
+                    m21: 0.0,
+                    m22: height / down as f32,
+                    m31: middle - width / 2.0,
+                    m32: gap,
+                };
+                t.FillGeometry(shape, &picture_brush(t, &bitmap, to, scene.tint)?, None);
+            }
+            if scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0) {
                 return Ok(());
             }
             if let Some(p) = &scene.playing {
                 self.print(t, p, world.m11)?;
             }
+            self.collect(t, scene)?;
             t.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-            // only what's inside these bounds gets wiped the next time
-            let Pose { width, height, gap, .. } = scene.pose;
-            let bounds = rect(middle - width / 2.0, gap, middle + width / 2.0, gap + height);
-            t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
             self.mask = None;
             if scene.moving {
-                let layer = t.CreateLayer(None)?;
-                let mask = D2D1_LAYER_PARAMETERS {
+                self.mask = Some((t.CreateLayer(None)?, Some(shape.cast()?)));
+            }
+            // only what's inside these bounds gets wiped the next time
+            let bounds = rect(middle - width / 2.0, gap, middle + width / 2.0, gap + height);
+            t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
+            if let Some((layer, shape)) = &self.mask {
+                let mut mask = D2D1_LAYER_PARAMETERS {
                     contentBounds: rect(-1e6, -1e6, 1e6, 1e6),
-                    geometricMask: ManuallyDrop::new(Some(shape.cast()?)),
+                    geometricMask: ManuallyDrop::new(shape.clone()),
                     maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                     maskTransform: stretch(1.0, 0.0, 0.0),
                     opacity: 1.0,
                     ..Default::default()
                 };
-                t.PushLayer(&mask, &layer);
-                self.mask = Some((layer, ManuallyDrop::into_inner(mask.geometricMask)));
+                t.PushLayer(&mask, layer);
+                ManuallyDrop::drop(&mut mask.geometricMask);
             }
-            let mut pen = Pen { ink: self, t, brush, see: 1.0 };
+            let mut pen = Pen { ink: self, t, brush, see: 1.0, place: world, seen: 1.0, age: 9.0 };
             let done = pen.contents(scene, world, middle);
+            t.SetTransform(&world);
             if self.mask.is_some() {
                 t.PopLayer();
             }
             t.PopAxisAlignedClip();
-            done
+            done?;
+            if let (Some(_), Some(face)) = (side, &scene.timer) {
+                let Side { x, width, height } = scene.side;
+                let left = middle + x - width / 2.0;
+                let bounds = rect(left, gap, left + width, gap + height);
+                t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
+                let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
+                // arrives as it gets clear of the first one
+                let clear = (x - scene.pose.width / 2.0) / (width * 0.5);
+                let see = clear.clamp(0.0, 1.0);
+                let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
+                t.SetTransform(&place);
+                let pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
+                let done = pen.small_timer(face, width);
+                t.SetTransform(&world);
+                t.PopAxisAlignedClip();
+                done?;
+            }
+            Ok(())
         }
+    }
+
+    /// The small pictures of files, as long as they're on show.
+    fn collect(&mut self, t: &ID2D1RenderTarget, scene: &Scene) -> Result<()> {
+        let note = scene.note.as_ref().and_then(|n| match &n.icon {
+            Icon::Photo(p) => p.as_ref(),
+            _ => None,
+        });
+        let files = scene.shelf.iter().flat_map(|s| &s.files).filter_map(|f| f.picture.as_ref());
+        let want: Vec<_> = files.chain(note).collect();
+        self.pictures.retain(|(p, _)| want.iter().any(|w| Arc::ptr_eq(w, p)));
+        for p in want {
+            if !self.pictures.iter().any(|(have, _)| Arc::ptr_eq(have, p)) {
+                self.pictures.push((p.clone(), upload(t, p.width, p.height, &p.pixels)?));
+            }
+        }
+        Ok(())
     }
 
     /// Makes sure both sizes of the cover are ready.
@@ -221,21 +465,15 @@ impl Ink {
                 continue;
             }
             let (_, pixels) = cover.shrunk(side);
-            let size = D2D_SIZE_U { width: side as u32, height: side as u32 };
-            let kind = D2D1_BITMAP_PROPERTIES {
-                pixelFormat: D2D1_PIXEL_FORMAT {
-                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                    alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-                },
-                dpiX: 96.0,
-                dpiY: 96.0,
-            };
-            let data = Some(pixels.as_ptr().cast());
-            let bitmap = unsafe { t.CreateBitmap(size, data, side as u32 * 4, &kind)? };
+            let bitmap = upload(t, side as u32, side as u32, &pixels)?;
             *slot = Some(Print { cover: cover.id, side, bitmap });
         }
         Ok(())
     }
+}
+
+fn solid(c: Paint) -> D2D1_COLOR_F {
+    D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] }
 }
 
 impl Pen<'_> {
@@ -248,63 +486,105 @@ impl Pen<'_> {
             let x = middle - w / 2.0 + w / 2.0 * (1.0 - zoom);
             then(stretch(zoom, x, top + h / 2.0 * (1.0 - zoom)), world)
         };
-        let texts = &self.ink.texts;
-        let seen = |v: View| scene.seen[v.slot()];
-        let world_at = |m: Matrix3x2| unsafe { self.t.SetTransform(&m) };
-        if seen(View::Nothing) > 0.0 {
-            self.see = seen(View::Nothing);
-            world_at(place(270.0, 76.0, gap, self.see));
-            self.text("Nothing playing", &texts.note, WHITE, rect(0.0, 15.0, 270.0, 39.0));
-            let hint = "Start something in any app";
-            self.text(hint, &texts.hint, GREY, rect(0.0, 38.0, 270.0, 58.0));
-        }
-        if let (Some(v), true) = (&scene.volume, seen(View::Volume) > 0.0) {
-            self.see = seen(View::Volume);
-            world_at(place(304.0, 46.0, gap, self.see));
-            self.volume(v, scene.over_bar())?;
-        }
-        if let (Some(p), true) = (&scene.power, seen(View::Power) > 0.0) {
-            self.see = seen(View::Power);
-            world_at(place(222.0, 40.0, gap, self.see));
-            self.power(p);
-        }
-        if let Some(face) = &scene.timer {
-            if seen(View::Timer) > 0.0 {
-                self.see = seen(View::Timer);
-                world_at(place(124.0, 40.0, gap + (height - 40.0) / 2.0, self.see));
-                self.ring(face, 22.0, 20.0)?;
-                self.text(&face.text, &texts.number, AMBER, rect(38.0, 0.0, 108.0, 40.0));
+        let now = scene.view.slot();
+        // the view that's leaving had all its things long ago
+        let age = |slot: usize| if slot == now { scene.age } else { 9.0 };
+        for (slot, seen) in scene.seen.into_iter().enumerate().filter(|(_, s)| *s > 0.0) {
+            self.age = age(slot);
+            // pages stay put while others come and go around them
+            let top = |h: f32| gap + if h <= 46.0 { (height - h) / 2.0 } else { 0.0 };
+            let at = |s: &mut Self, w: f32, h: f32| s.enter(place(w, h, top(h), seen), seen);
+            match slot {
+                2 => {
+                    at(self, 124.0, 40.0);
+                    if let Some(face) = &scene.timer {
+                        self.small_timer(face, 124.0)?;
+                    }
+                }
+                3 => {
+                    at(self, 304.0, 46.0);
+                    self.level(scene)?;
+                }
+                4 => {
+                    if let Some(n) = &scene.note {
+                        let wide = self.ink.measure(&n.words).min(300.0) + 64.0;
+                        at(self, wide, 40.0);
+                        self.note(n, wide)?;
+                    }
+                }
+                5 => {
+                    at(self, 350.0, 92.0);
+                    if let Some(face) = &scene.timer {
+                        self.open_timer(face, scene, View::Rang);
+                    }
+                }
+                7 => {
+                    at(self, WIDTH, 78.0);
+                    let texts = &self.ink.texts;
+                    self.text("Nothing playing", &texts.note, WHITE, rect(0., 18., WIDTH, 42.));
+                    let hint = "Start something in any app";
+                    self.text(hint, &texts.hint, GREY, rect(0.0, 42.0, WIDTH, 62.0));
+                }
+                8 => {
+                    if let Some(s) = &scene.shelf {
+                        at(self, WIDTH, 142.0);
+                        self.shelf(s, scene)?;
+                    }
+                }
+                9 => {
+                    if let Some(face) = &scene.timer {
+                        at(self, WIDTH, 88.0);
+                        let view = View::Open(Page::Running { stopwatch: face.stopwatch });
+                        self.open_timer(face, scene, view);
+                    }
+                }
+                10 => {
+                    if let Some(c) = &scene.clock {
+                        at(self, WIDTH, 114.0);
+                        self.clock(c, scene);
+                    }
+                }
+                11 => {
+                    if let Some(c) = &scene.controls {
+                        at(self, WIDTH, 150.0);
+                        self.controls(c, scene)?;
+                    }
+                }
+                12 => {
+                    if let Some(g) = &scene.guide {
+                        at(self, WIDTH, g.step.height());
+                        self.guide(g, scene)?;
+                    }
+                }
+                _ => {}
             }
-            if seen(View::TimerOpen) > 0.0 {
-                self.see = seen(View::TimerOpen);
-                world_at(place(350.0, 92.0, gap, self.see));
-                self.open_timer(face, scene);
-            }
         }
+        let tabs = scene.seen[6..12].iter().copied().fold(0.0, f32::max);
+        if tabs > 0.0 {
+            // hangs on to the bottom edge
+            let top = gap + height - 38.0;
+            self.enter(then(stretch(1.0, middle - WIDTH / 2.0, top), world), tabs);
+            self.tabs(scene);
+        }
+        self.dots(scene, world, middle);
         let Some(p) = &scene.playing else { return Ok(()) };
-        let (song, player) = (seen(View::Song { timer: false }), scene.seen[2]);
+        let (song, player) = (scene.seen[1], scene.seen[6]);
         if song > 0.0 {
-            // keeps to the left edge, so it doesn't jump when the timer joins it
             let zoom = 0.92 + 0.08 * song;
             let (left, top) = (middle - width / 2.0, gap + height / 2.0 - 20.0 * zoom);
-            world_at(then(stretch(zoom, left, top), world));
-            self.see = song;
+            self.enter(then(stretch(zoom, left, top), world), song);
             self.song(p);
-            if let Some(face) = &scene.timer {
-                self.see = song * scene.beside;
-                self.pill(GROOVE, rect(268.0, 12.0, 269.0, 28.0));
-                self.ring(face, 288.0, 20.0)?;
-                self.text(&face.text, &texts.number, AMBER, rect(298.0, 0.0, 340.0, 40.0));
-            }
         }
         if player > 0.0 {
-            let layout = Layout { length: p.what.timeline.map(|t| t.length) };
-            world_at(place(WIDTH, layout.height(), gap, player));
-            self.see = player;
-            self.player(p, layout, scene)?;
+            let layout = Layout {
+                length: p.what.timeline.map(|t| t.length),
+                volume: scene.volume.is_some(),
+            };
+            let page = Page::Player(layout);
+            self.enter(place(WIDTH, page.height(), gap, player), player);
+            self.player(p, View::Open(page), scene)?;
         }
-        world_at(world);
-        self.see = song.max(player);
+        self.enter(world, song.max(player));
         let art = scene.art;
         if self.see > 0.0 {
             self.cover(p, middle - width / 2.0 + art.x, gap + art.y, art.side)?;
@@ -312,41 +592,711 @@ impl Pen<'_> {
         Ok(())
     }
 
-    fn volume(&self, v: &Volume, over: bool) -> Result<()> {
+    fn enter(&mut self, place: Matrix3x2, seen: f32) {
+        (self.place, self.seen, self.see) = (place, seen, seen);
+        unsafe { self.t.SetTransform(&place) };
+    }
+
+    /// What's drawn next is the `i`th to arrive: from a little lower down.
+    fn arrive(&mut self, i: usize) {
+        let part = ease(DECEL, (self.age - 0.05 - STAGGER * i as f32) / 0.5);
+        self.see = self.seen * (part * 1.5).min(1.0);
+        let place = then(stretch(1.0, 0.0, 14.0 * (1.0 - part)), self.place);
+        unsafe { self.t.SetTransform(&place) };
+    }
+
+    /// The same for icons, which spring up.
+    fn spring(&mut self, i: usize, x: f32, y: f32, turned: f32) {
+        let t = ((self.age - 0.05 - 0.05 * i as f32) / 0.6).clamp(0.0, 1.0);
+        let part = ease(SPRING, t);
+        self.see = self.seen * (t * 4.0).min(1.0);
+        let how = around(x, y, 0.6 + 0.4 * part, turned * part, 18.0 * (1.0 - part));
+        unsafe { self.t.SetTransform(&then(how, self.place)) };
+    }
+
+    fn settle(&mut self) {
+        self.see = self.seen;
+        unsafe { self.t.SetTransform(&self.place) };
+    }
+
+    fn colour(&self, c: Paint) -> &ID2D1SolidColorBrush {
+        unsafe { self.brush.SetColor(&solid(thin(c, self.see))) };
+        &self.brush
+    }
+
+    /// The same, but not see-through: closer to black instead.
+    fn plain(&self, c: Paint) -> &ID2D1SolidColorBrush {
+        let c = mix(BLACK, [c[0], c[1], c[2]], c[3] * self.see);
+        unsafe { self.brush.SetColor(&solid(full(c))) };
+        &self.brush
+    }
+
+    fn text(&self, words: &str, format: &IDWriteTextFormat, c: Paint, r: D2D_RECT_F) {
+        let words: Vec<u16> = words.encode_utf16().collect();
+        let options = D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
+        let measure = DWRITE_MEASURING_MODE_NATURAL;
+        unsafe { self.t.DrawText(&words, format, &r, self.colour(c), options, measure) };
+    }
+
+    fn sign(&self, sign: char, large: bool, c: Paint, x: f32, y: f32) {
+        let texts = &self.ink.texts;
+        let format = if large { &texts.signs } else { &texts.small_signs };
+        let words = [sign as u16];
+        let r = rect(x - 20.0, y - 20.0, x + 20.0, y + 20.0);
+        let (options, measure) = (D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+        unsafe { self.t.DrawText(&words, format, &r, self.colour(c), options, measure) };
+    }
+
+    fn line(&self, from: (f32, f32), to: (f32, f32), wide: f32, c: Paint) {
+        let at = |p: (f32, f32)| Vector2 { x: p.0, y: p.1 };
+        unsafe { self.t.DrawLine(at(from), at(to), self.colour(c), wide, &self.ink.round) };
+    }
+
+    fn pill(&self, c: Paint, r: D2D_RECT_F) {
+        let radius = ((r.right - r.left) / 2.0).min((r.bottom - r.top) / 2.0);
+        self.rounded(c, r, radius);
+    }
+
+    fn rounded(&self, c: Paint, rect: D2D_RECT_F, radius: f32) {
+        let r = D2D1_ROUNDED_RECT { rect, radiusX: radius, radiusY: radius };
+        unsafe { self.t.FillRoundedRectangle(&r, self.colour(c)) };
+    }
+
+    fn dot(&self, c: Paint, x: f32, y: f32, r: f32) {
+        self.rounded(c, rect(x - r, y - r, x + r, y + r), r);
+    }
+
+    /// A button with words on it, which gives a little when pressed.
+    fn button(&self, b: Button, words: &str, back: Paint, ink: Paint, view: View, scene: &Scene) {
+        let Some(a) = area(view, b) else { return };
+        let r = self.back(b, a, back, scene);
+        self.text(words, &self.ink.texts.label, ink, r);
+    }
+
+    /// Only its background. Returns where that ended up.
+    fn back(&self, b: Button, a: Area, back: Paint, scene: &Scene) -> D2D_RECT_F {
+        let over = scene.over(b);
+        let give = if over && scene.pressed { 2.0 } else { 0.0 };
+        let r = rect(a.left + give, a.top + give, a.right - give, a.bottom - give);
+        let round = ((a.bottom - a.top) / 2.0).min(14.0);
+        self.rounded(back, r, round);
+        if over {
+            self.rounded(TILE, r, round);
+        }
+        r
+    }
+
+    /// A bar to drag along, filled up to `part`.
+    fn bar(&self, view: View, s: Slider, part: f32, c: Paint, scene: &Scene) {
+        let Some(t) = track(view, s) else { return };
+        let half = if scene.over_bar(s) { 4.0 } else { 3.0 };
+        self.pill(GROOVE, rect(t.left, t.y - half, t.right, t.y + half));
+        if part > 0.0 || s == Slider::Progress {
+            // the round end needs some length to be round
+            let to = (t.left + (t.right - t.left) * part).max(t.left + 2.0 * half);
+            self.pill(c, rect(t.left, t.y - half, to, t.y + half));
+        }
+    }
+
+    /// From its left edge, with `y` in the middle.
+    fn speaker(&self, x: f32, y: f32, v: &Volume, c: Paint) -> Result<()> {
         let level = if v.muted { 0.0 } else { v.percent as f32 / 100.0 };
-        let line = |x1: f32, y1: f32, x2: f32, y2: f32| unsafe {
-            let (from, to) = (Vector2 { x: x1, y: y1 }, Vector2 { x: x2, y: y2 });
-            self.t.DrawLine(from, to, self.colour(WHITE), 1.7, &self.ink.round);
-        };
-        // the speaker, then its waves or a cross
-        let edge =
-            [(20.0, 20.5), (23.0, 20.5), (27.0, 17.0), (27.0, 29.0), (23.0, 25.5), (20.0, 25.5)];
-        self.shape(&edge, 1.6, WHITE)?;
+        let edge = [(0.0, -2.5), (3.0, -2.5), (7.0, -6.0), (7.0, 6.0), (3.0, 2.5), (0.0, 2.5)];
+        self.shape(&edge.map(|(dx, dy)| (x + dx, y + dy)), 1.6, c)?;
         if level <= 0.0 {
-            line(31.5, 20.5, 36.5, 25.5);
-            line(36.5, 20.5, 31.5, 25.5);
-        } else {
-            let side = std::f32::consts::FRAC_PI_2;
-            for (r, from) in [(4.5, 0.0), (9.0, 0.45)] {
-                if level > from {
-                    self.arc(27.0, 23.0, r, side - 0.8, side + 0.8, 1.7, WHITE)?;
-                }
+            self.line((x + 11.5, y - 2.5), (x + 16.5, y + 2.5), 1.7, c);
+            self.line((x + 16.5, y - 2.5), (x + 11.5, y + 2.5), 1.7, c);
+            return Ok(());
+        }
+        let side = std::f32::consts::FRAC_PI_2;
+        for (r, from) in [(4.5, 0.0), (9.0, 0.45)] {
+            if level > from {
+                self.arc(x + 7.0, y, r, side - 0.8, side + 0.8, 1.7, c)?;
             }
         }
-        let (left, right, y) = VOLUME_BAR;
-        let half = if over { 5.0 } else { 4.0 };
-        self.pill(GROOVE, rect(left, y - half, right, y + half));
-        if level > 0.0 {
-            let to = (left + (right - left) * level).max(left + 2.0 * half);
-            self.pill(WHITE, rect(left, y - half, to, y + half));
+        Ok(())
+    }
+
+    fn level(&self, scene: &Scene) -> Result<()> {
+        let light = scene.view == View::Level(Slider::Light);
+        let slider = if light { Slider::Light } else { Slider::Volume };
+        let view = View::Level(slider);
+        let (part, number) = match (&scene.volume, scene.light) {
+            (_, Some(p)) if light => (p as f32 / 100.0, p.to_string()),
+            (Some(v), _) if !v.muted => (v.percent as f32 / 100.0, v.percent.to_string()),
+            _ => (0.0, "Off".into()),
+        };
+        if light {
+            self.sign(sign::SUN, true, WHITE, 29.0, 23.0);
+        } else if let Some(v) = &scene.volume {
+            self.speaker(20.0, 23.0, v, WHITE)?;
         }
-        let number = if v.muted { "Off".into() } else { v.percent.to_string() };
+        self.bar(view, slider, part, WHITE, scene);
         self.text(&number, &self.ink.texts.number, WHITE, rect(250.0, 0.0, 286.0, 46.0));
         Ok(())
     }
 
+    fn battery(&self, x: f32, y: f32, percent: u8, c: Paint) {
+        self.line_box(rect(x, y - 7.0, x + 26.0, y + 7.0), 4.0, 1.5, thin(c, 0.5));
+        self.rounded(thin(c, 0.5), rect(x + 27.0, y - 2.5, x + 29.0, y + 2.5), 1.0);
+        let to = x + 3.0 + 20.0 * (percent as f32 / 100.0).max(0.1);
+        self.rounded(c, rect(x + 3.0, y - 4.0, to, y + 4.0), 1.6);
+    }
+
+    fn line_box(&self, r: D2D_RECT_F, radius: f32, wide: f32, c: Paint) {
+        let h = wide / 2.0;
+        let rect = rect(r.left + h, r.top + h, r.right - h, r.bottom - h);
+        let r = D2D1_ROUNDED_RECT { rect, radiusX: radius - h, radiusY: radius - h };
+        unsafe { self.t.DrawRoundedRectangle(&r, self.colour(c), wide, None) };
+    }
+
+    fn note(&self, n: &Note, wide: f32) -> Result<()> {
+        let mut left = 46.0;
+        match &n.icon {
+            Icon::Battery(p) => {
+                let c = if p.plugged {
+                    GREEN
+                } else if p.low() {
+                    RED
+                } else {
+                    WHITE
+                };
+                self.battery(16.0, 20.0, p.percent, c);
+                left = 54.0;
+            }
+            Icon::Headphones(_) => self.sign(sign::HEADPHONES, true, WHITE, 28.0, 20.0),
+            Icon::Microphone => self.sign(sign::MICROPHONE, true, AMBER, 28.0, 20.0),
+            Icon::Camera => self.sign(sign::CAMERA, true, GREEN, 28.0, 20.0),
+            Icon::Link => self.sign(sign::LINK, true, WHITE, 28.0, 20.0),
+            Icon::Shelf => self.sign(sign::SHELF, true, WHITE, 28.0, 20.0),
+            Icon::Swatch(c) => {
+                let c = c.map(|v| v as f32 / 255.0);
+                self.rounded(full(c), rect(16.0, 9.0, 38.0, 31.0), 6.0);
+                self.line_box(rect(16.0, 9.0, 38.0, 31.0), 6.0, 1.0, GROOVE);
+            }
+            Icon::Photo(Some(p)) => self.picture(p, rect(12.0, 7.0, 40.0, 33.0), 4.0)?,
+            Icon::Photo(None) => self.sign(sign::PHOTO, true, WHITE, 28.0, 20.0),
+        }
+        let r = rect(left, 0.0, wide - 6.0, 40.0);
+        self.text(&n.words, &self.ink.texts.small_title, WHITE, r);
+        Ok(())
+    }
+
+    /// As large as fits, without stretching it.
+    fn picture(&self, p: &Arc<Picture>, r: D2D_RECT_F, radius: f32) -> Result<()> {
+        let Some((_, bitmap)) = self.ink.pictures.iter().find(|(have, _)| Arc::ptr_eq(have, p))
+        else {
+            return Ok(());
+        };
+        let (wide, high) = (r.right - r.left, r.bottom - r.top);
+        let (w, h) = (p.width as f32, p.height as f32);
+        let by = (wide / w).min(high / h);
+        let (left, top) = (r.left + (wide - w * by) / 2.0, r.top + (high - h * by) / 2.0);
+        let brush = picture_brush(self.t, bitmap, stretch(by, left, top), self.see)?;
+        let rect = rect(left, top, left + w * by, top + h * by);
+        let r = D2D1_ROUNDED_RECT { rect, radiusX: radius, radiusY: radius };
+        unsafe { self.t.FillRoundedRectangle(&r, &brush) };
+        Ok(())
+    }
+
+    /// What's left of the time, as part of a circle.
+    fn ring(&self, face: &Face, x: f32, y: f32) -> Result<()> {
+        const R: f32 = 8.0;
+        let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: R, radiusY: R };
+        unsafe { self.t.DrawEllipse(&whole, self.colour(thin(AMBER, 0.27)), 2.8, None) };
+        let part = face.part.clamp(0.0, 0.9999);
+        if part > 0.0 {
+            self.arc(x, y, R, 0.0, part * std::f32::consts::TAU, 2.8, AMBER)?;
+        }
+        Ok(())
+    }
+
+    fn small_timer(&self, face: &Face, wide: f32) -> Result<()> {
+        self.ring(face, 22.0, 20.0)?;
+        let c = if face.held { thin(AMBER, 0.6) } else { AMBER };
+        self.text(&face.text, &self.ink.texts.number, c, rect(34.0, 0.0, wide - 14.0, 40.0));
+        Ok(())
+    }
+
+    fn open_timer(&self, face: &Face, scene: &Scene, view: View) {
+        let texts = &self.ink.texts;
+        self.text(&face.label, &texts.artist, GREY, rect(20.0, 14.0, 230.0, 34.0));
+        self.text(&face.text, &texts.big, AMBER, rect(20.0, 33.0, 230.0, 75.0));
+        let light = [1.0, 0.78, 0.486, 1.0];
+        let back = thin(AMBER, 0.2);
+        self.button(Button::AddMinute, "+1 min", back, light, view, scene);
+        let words = if face.held { "Go on" } else { "Pause" };
+        self.button(Button::Hold, words, back, light, view, scene);
+        self.button(Button::StopTimer, "Stop", GROOVE, WHITE, view, scene);
+    }
+
+    fn clock(&mut self, c: &ClockFace, scene: &Scene) {
+        let view = View::Open(Page::Clock(c.presets.len()));
+        let texts = &self.ink.texts;
+        self.arrive(0);
+        if let Some(a) = area(view, Button::Field) {
+            let r = of(a);
+            let edge = match &c.typed {
+                _ if c.wrong => RED,
+                Some(_) => full(PEACH),
+                None => GROOVE,
+            };
+            self.rounded(TILE, r, 12.0);
+            self.line_box(r, 12.0, 1.4, edge);
+            let inside = rect(r.left + 14.0, r.top, r.right - 10.0, r.bottom);
+            match c.typed.as_deref() {
+                Some(t) if !t.is_empty() => {
+                    self.text(t, &texts.small_title, WHITE, inside);
+                }
+                _ => self.text("Type “tea 5” or “90s”", &texts.artist, GREY, inside),
+            }
+            if let Some(t) = &c.typed {
+                let wide = self.ink.measure(t).min(inside.right - inside.left);
+                let x = inside.left + wide + 1.5;
+                self.line((x, r.top + 11.0), (x, r.bottom - 11.0), 1.4, full(PEACH));
+            }
+        }
+        self.arrive(1);
+        self.button(Button::Stopwatch, "Stopwatch", GROOVE, WHITE, view, scene);
+        for (i, minutes) in c.presets.iter().enumerate() {
+            self.arrive(2 + i);
+            let words = format!("{minutes} min");
+            self.button(Button::Preset(i), &words, TILE, WHITE, view, scene);
+        }
+        self.settle();
+    }
+
+    fn shelf(&mut self, s: &ShelfFace, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Shelf(s.files.len()));
+        let texts = &self.ink.texts;
+        if s.files.is_empty() {
+            self.arrive(0);
+            let r = rect(20.0, 16.0, 420.0, 92.0);
+            self.rounded(if s.dropping { GROOVE } else { TILE }, r, 16.0);
+            let (words, hint) = if s.dropping {
+                ("Let go to keep them here", "The files stay where they are")
+            } else {
+                ("Drop files here", "Then drag them out wherever you need them")
+            };
+            self.text(words, &texts.note, WHITE, rect(20.0, 30.0, 420.0, 54.0));
+            self.text(hint, &texts.hint, GREY, rect(20.0, 54.0, 420.0, 74.0));
+            self.settle();
+            return Ok(());
+        }
+        let count = match s.count {
+            _ if s.dropping => "Let go to keep them here".into(),
+            1 => "1 file".into(),
+            n if n > s.files.len() => format!("{n} files, scroll for more"),
+            n => format!("{n} files"),
+        };
+        if let Some(a) = area(view, Button::All) {
+            if scene.over(Button::All) {
+                self.pill(TILE, of(a));
+            }
+            self.text(&count, &texts.small_title, WHITE, rect(20.0, 11.0, 260.0, 35.0));
+        }
+        self.button(Button::Clear, "Clear", TILE, GREY, view, scene);
+        for (i, f) in s.files.iter().enumerate() {
+            let Some(a) = area(view, Button::Tile(i)) else { continue };
+            self.arrive(i);
+            let over = scene.over(Button::Tile(i)) || scene.over(Button::Remove(i));
+            self.rounded(if over { GROOVE } else { TILE }, of(a), 12.0);
+            match &f.picture {
+                Some(p) => {
+                    let r = rect(a.left + 6.0, a.top + 6.0, a.right - 6.0, a.top + 66.0);
+                    self.picture(p, r, 5.0)?;
+                }
+                None => self.sign(sign::SHELF, true, FAINT, a.middle().0, a.top + 36.0),
+            }
+            let r = rect(a.left + 5.0, a.top + 68.0, a.right - 5.0, a.bottom - 4.0);
+            self.text(&f.name, &texts.time_middle, GREY, r);
+            if over && let Some(x) = area(view, Button::Remove(i)) {
+                let (cx, cy) = x.middle();
+                let c = if scene.over(Button::Remove(i)) {
+                    [0.45, 0.45, 0.47, 1.0]
+                } else {
+                    [0.2, 0.2, 0.21, 1.0]
+                };
+                self.dot(c, cx, cy, 9.0);
+                self.line((cx - 2.8, cy - 2.8), (cx + 2.8, cy + 2.8), 1.5, WHITE);
+                self.line((cx - 2.8, cy + 2.8), (cx + 2.8, cy - 2.8), 1.5, WHITE);
+            }
+        }
+        self.settle();
+        Ok(())
+    }
+
+    fn controls(&mut self, c: &Controls, scene: &Scene) -> Result<()> {
+        let page = Page::Controls {
+            volume: scene.volume.is_some(),
+            light: scene.light.is_some(),
+            microphone: c.microphone.is_some(),
+            gadgets: !c.batteries.is_empty(),
+        };
+        let view = View::Open(page);
+        let texts = &self.ink.texts;
+        let mut row = 0;
+        let number = |t: island::places::Track| rect(380.0, t.y - 12.0, 420.0, t.y + 12.0);
+        if let (Some(v), Some(t)) = (&scene.volume, track(view, Slider::Volume)) {
+            self.arrive(row);
+            row += 1;
+            let c = if scene.over(Button::Mute) { WHITE } else { GREY };
+            self.speaker(22.0, t.y, v, c)?;
+            let part = if v.muted { 0.0 } else { v.percent as f32 / 100.0 };
+            self.bar(view, Slider::Volume, part, WHITE, scene);
+            let words = if v.muted { "Off".into() } else { v.percent.to_string() };
+            self.text(&words, &texts.number, WHITE, number(t));
+        }
+        if let (Some(p), Some(t)) = (scene.light, track(view, Slider::Light)) {
+            self.arrive(row);
+            row += 1;
+            self.sign(sign::SUN, true, GREY, 31.0, t.y);
+            self.bar(view, Slider::Light, p as f32 / 100.0, WHITE, scene);
+            self.text(&p.to_string(), &texts.number, WHITE, number(t));
+        }
+        let chip = |s: &Self,
+                    b: Button,
+                    sign: char,
+                    on: Option<Paint>,
+                    title: &str,
+                    about: &str| {
+            let Some(a) = area(view, b) else { return };
+            s.back(b, a, on.map_or(TILE, |c| thin(c, 0.26)), scene);
+            s.sign(sign, true, on.unwrap_or(GREY), a.left + 23.0, (a.top + a.bottom) / 2.0);
+            let left = a.left + 44.0;
+            s.text(
+                title,
+                &texts.small_title,
+                WHITE,
+                rect(left, a.top + 3., a.right - 8., a.top + 23.),
+            );
+            s.text(about, &texts.time, GREY, rect(left, a.top + 21., a.right - 8., a.bottom - 3.));
+        };
+        self.arrive(row);
+        if let Some((muted, by)) = &c.microphone {
+            let about = match by {
+                _ if *muted => "Off for every app".into(),
+                Some(app) => format!("{app} is listening"),
+                None => "Nobody is listening".into(),
+            };
+            let on = if *muted { Some(RED) } else { by.as_ref().map(|_| AMBER) };
+            chip(self, Button::Microphone, sign::MICROPHONE, on, "Microphone", &about);
+            if *muted && let Some(a) = area(view, Button::Microphone) {
+                let (x, y) = (a.left + 23.0, (a.top + a.bottom) / 2.0);
+                self.line((x - 7.0, y - 7.0), (x + 7.0, y + 7.0), 1.7, RED);
+            }
+        }
+        self.arrive(row + 1);
+        let about = if c.awake { "The screen stays on" } else { "Sleeps as usual" };
+        chip(self, Button::Awake, sign::CUP, c.awake.then_some(full(PEACH)), "Keep awake", about);
+        let y = page.batteries();
+        let wide = 400.0 / c.batteries.len().clamp(1, 3) as f32;
+        for (i, (name, percent)) in c.batteries.iter().take(3).enumerate() {
+            self.arrive(row + 2 + i);
+            let left = 20.0 + wide * i as f32;
+            let c = if *percent <= 20 { RED } else { GREY };
+            self.battery(left, y, *percent, c);
+            let r = rect(left + 38.0, y - 12.0, left + wide - 8.0, y + 12.0);
+            self.text(&format!("{name}, {percent}%"), &texts.time, GREY, r);
+        }
+        self.settle();
+        Ok(())
+    }
+
+    fn tabs(&self, scene: &Scene) {
+        // the same for every page, so any of them will do
+        let at = |t: Tab| {
+            let list = area(View::Open(Page::Nothing), Button::Tab(t));
+            list.map(|a| Area { top: 1.0, bottom: 29.0, ..a })
+        };
+        let (Some(first), Some(second)) = (at(Tab::Music), at(Tab::Shelf)) else { return };
+        let along = (second.left - first.left) * scene.tab;
+        self.pill(GROOVE, rect(first.left + along, 1.0, first.right + along, 29.0));
+        let signs = [sign::MUSIC, sign::SHELF, sign::CLOCK, sign::CONTROLS];
+        for (t, sign) in Tab::ALL.into_iter().zip(signs) {
+            let Some(a) = at(t) else { continue };
+            let near = 1.0 - (scene.tab - t as usize as f32).abs().min(1.0);
+            let lift: f32 = if scene.over(Button::Tab(t)) { 0.8 } else { 0.5 };
+            let c = thin(WHITE, lift.max(near));
+            self.sign(sign, false, c, a.middle().0, 15.0);
+        }
+    }
+
+    fn dots(&mut self, scene: &Scene, world: Matrix3x2, middle: f32) {
+        let Pose { width, height, gap, .. } = scene.pose;
+        let y = gap + height / 2.0;
+        let inset = if scene.view == View::Rest { 12.0 } else { 7.5 };
+        let r = (height / 6.0).clamp(1.8, 2.4);
+        let [listening, watching, shelf] = scene.dots;
+        for (seen, c, x) in [
+            (listening * (1.0 - watching), AMBER, middle + width / 2.0 - inset),
+            (watching, GREEN, middle + width / 2.0 - inset),
+            (shelf, GREY, middle - width / 2.0 + inset),
+        ] {
+            if seen > 0.0 {
+                self.enter(world, seen);
+                self.dot(c, x, y, r);
+            }
+        }
+    }
+
+    fn song(&mut self, p: &Playing) {
+        self.see = self.seen * p.fresh;
+        self.text(&p.what.title, &self.ink.texts.small_title, WHITE, rect(46., 0., 217., 40.));
+        self.see = self.seen;
+        for (i, bar) in p.bars.iter().enumerate() {
+            let (x, half) = (229.0 + 6.0 * i as f32, 9.0 * bar);
+            self.pill(full(p.what.accent), rect(x, 20.0 - half, x + 3.0, 20.0 + half));
+        }
+    }
+
+    fn player(&mut self, p: &Playing, view: View, scene: &Scene) -> Result<()> {
+        let texts = &self.ink.texts;
+        let accent = full(p.what.accent);
+        self.see = self.seen * p.fresh;
+        const END: f32 = 296.0;
+        if p.what.artist.is_empty() {
+            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 20.0, END, 92.0));
+        } else {
+            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 31.0, END, 57.0));
+            self.text(&p.what.artist, &texts.artist, GREY, rect(108.0, 57.0, END, 79.0));
+        }
+        self.see = self.seen;
+        // the sound, and how loud it is
+        let y = if scene.volume.is_some() { 42.0 } else { 56.0 };
+        for (i, bar) in p.wave.iter().enumerate() {
+            let (x, half) = (310.0 + 7.1 * i as f32, 19.0 * bar);
+            self.pill(accent, rect(x, y - half, x + 3.4, y + half));
+        }
+        if let (Some(v), Some(t)) = (&scene.volume, track(view, Slider::Volume)) {
+            let c = if scene.over(Button::Mute) { WHITE } else { GREY };
+            self.speaker(309.0, t.y, v, c)?;
+            let part = if v.muted { 0.0 } else { v.percent as f32 / 100.0 };
+            self.bar(view, Slider::Volume, part, WHITE, scene);
+        }
+        if let Some(t) = track(view, Slider::Progress) {
+            self.bar(view, Slider::Progress, p.part, accent, scene);
+            let length = clock(p.what.timeline.map_or(0.0, |t| t.length));
+            let start = rect(20.0, t.y - 10.0, t.left, t.y + 10.0);
+            self.text(&clock(p.position), &texts.time, GREY, start);
+            let end = rect(t.right, t.y - 10.0, WIDTH - 20.0, t.y + 10.0);
+            self.text(&length, &texts.time_right, GREY, end);
+        }
+        for (button, can) in [
+            (Button::Previous, p.what.previous),
+            (Button::Toggle, p.what.toggle),
+            (Button::Next, p.what.next),
+        ] {
+            let Some(a) = area(view, button) else { continue };
+            let ((x, y), over) = (a.middle(), can && scene.over(button));
+            if over {
+                self.pill(GROOVE, of(a));
+            }
+            let c = if can { WHITE } else { FAINT };
+            let press = if over && scene.pressed { 0.86 } else { 1.0 };
+            self.icon(button, p.what.playing, c, x, y, press)?;
+        }
+        let repeat = p.what.repeat;
+        let again = if repeat == Some(Repeat::One) { sign::REPEAT_ONE } else { sign::REPEAT };
+        for (button, sign, on) in [
+            (Button::Shuffle, sign::SHUFFLE, p.what.shuffle),
+            (Button::Repeat, again, repeat.map(|r| r != Repeat::Off)),
+        ] {
+            let (Some(on), Some(a)) = (on, area(view, button)) else { continue };
+            if scene.over(button) {
+                self.pill(GROOVE, of(a));
+            }
+            let (x, y) = a.middle();
+            self.sign(sign, true, if on { accent } else { GREY }, x, y);
+            if on {
+                self.dot(accent, x, y + 13.0, 1.6);
+            }
+        }
+        Ok(())
+    }
+
+    fn guide(&mut self, g: &Guide, scene: &Scene) -> Result<()> {
+        let view = View::Guide(g.step);
+        let texts = &self.ink.texts;
+        let line = |s: &Self, words: &str, y: f32| {
+            s.text(words, &texts.hint, GREY, rect(16.0, y, WIDTH - 16.0, y + 20.0));
+        };
+        match g.step {
+            Step::Welcome => {
+                let icons = [
+                    (sign::MUSIC, WIDTH / 2.0 - 46.0, 40.0, -14.0, WHITE),
+                    (sign::SHELF, WIDTH / 2.0, 32.0, 0.0, full(PEACH)),
+                    (sign::CLOCK, WIDTH / 2.0 + 46.0, 40.0, 14.0, WHITE),
+                ];
+                for (i, (sign, x, y, turned, c)) in icons.into_iter().enumerate() {
+                    self.spring(i, x, y, turned);
+                    self.rounded(GROOVE, rect(x - 17.0, y - 17.0, x + 17.0, y + 17.0), 11.0);
+                    self.sign(sign, true, c, x, y);
+                }
+                self.heading("Welcome to your island", 66.0)?;
+                self.arrive(4);
+                line(self, "Make it yours in a few clicks. You can change it all later.", 101.0);
+            }
+            Step::Look => {
+                self.heading("Where should it sit?", 14.0)?;
+                self.arrive(2);
+                line(self, "It changes right away, so look up.", 48.0);
+                for (i, (look, words)) in
+                    [(Look::Edge, "Grows from the edge"), (Look::Floating, "Floats")]
+                        .into_iter()
+                        .enumerate()
+                {
+                    let Some(a) = area(view, Button::Pick(i)) else { continue };
+                    self.arrive(3 + i);
+                    let on = g.look == look;
+                    let r = self.back(Button::Pick(i), a, if on { GROOVE } else { TILE }, scene);
+                    if on {
+                        self.line_box(r, 14.0, 1.6, full(PEACH));
+                    }
+                    // a small screen with an island on it
+                    let x = a.middle().0;
+                    self.rounded(
+                        [0.0, 0.0, 0.0, 0.5],
+                        rect(x - 44., r.top + 10., x + 44., r.top + 54.),
+                        6.0,
+                    );
+                    let top = r.top + 10.0;
+                    if look == Look::Edge {
+                        self.rounded(WHITE, rect(x - 17.0, top, x + 17.0, top + 11.0), 5.0);
+                        self.rounded(WHITE, rect(x - 17.0, top, x + 17.0, top + 5.0), 0.0);
+                    } else {
+                        self.pill(WHITE, rect(x - 17.0, top + 5.0, x + 17.0, top + 16.0));
+                    }
+                    let words_at = rect(r.left, r.bottom - 28.0, r.right, r.bottom - 6.0);
+                    self.text(words, &texts.label, WHITE, words_at);
+                }
+            }
+            Step::Colours => {
+                self.heading("How should songs look?", 14.0)?;
+                self.arrive(2);
+                line(self, "The cover’s colours, behind the song. This is a preview.", 48.0);
+                self.arrive(3);
+                let cells: Vec<_> = (0..3).filter_map(|i| area(view, Button::Pick(i))).collect();
+                if let [first, .., last] = cells[..] {
+                    let whole = rect(first.left, first.top, last.right, last.bottom);
+                    self.rounded(TILE, whole, 13.0);
+                    let wide = first.right - first.left;
+                    let left = first.left + wide * g.colours;
+                    let mark = rect(left + 3., first.top + 3., left + wide - 3., first.bottom - 3.);
+                    self.rounded([1.0, 1.0, 1.0, 0.24], mark, 10.5);
+                    for (i, (a, words)) in cells.iter().zip(["Flowing", "Still", "Off"]).enumerate()
+                    {
+                        let near = 1.0 - (g.colours - i as f32).abs().min(1.0);
+                        let lift: f32 = if scene.over(Button::Pick(i)) { 0.9 } else { 0.66 };
+                        self.text(words, &texts.label, thin(WHITE, lift.max(near)), of(*a));
+                    }
+                }
+                // what isn't on has nothing to set
+                let on = (2.0 - g.colours).clamp(0.0, 1.0);
+                let flows = (1.0 - g.colours).clamp(0.0, 1.0);
+                let sliders = [
+                    (Slider::Strength, "Strength", on),
+                    (Slider::Speed, "Speed", flows),
+                    (Slider::Waves, "Waves", on),
+                ];
+                for (i, (slider, words, on)) in sliders.into_iter().enumerate() {
+                    let Some(t) = track(view, slider) else { continue };
+                    self.arrive(4 + i);
+                    self.see *= 0.35 + 0.65 * on;
+                    let r = rect(26.0, t.y - 11.0, t.left - 8.0, t.y + 11.0);
+                    self.text(words, &texts.artist, WHITE, r);
+                    self.bar(view, slider, g.levels[i], full(PEACH), scene);
+                }
+            }
+            Step::Shows => {
+                self.heading("What should it show?", 14.0)?;
+                self.arrive(2);
+                line(self, "Timers, volume and calls always get their place.", 48.0);
+                let names = ["Songs", "New screenshots", "Copied colours", "Start with Windows"];
+                for (i, words) in names.into_iter().enumerate() {
+                    let Some(a) = area(view, Button::Switch(i)) else { continue };
+                    self.arrive(3 + i);
+                    let r = self.back(Button::Switch(i), a, TILE, scene);
+                    let left = rect(r.left + 14.0, r.top, r.right - 50.0, r.bottom);
+                    self.text(words, &texts.artist, WHITE, left);
+                    let (on, y) = (g.switches[i], a.middle().1);
+                    let (x, end) = (a.right - 46.0, a.right - 14.0);
+                    self.pill(GROOVE, rect(x, y - 9.0, end, y + 9.0));
+                    self.pill(thin(full(PEACH), on), rect(x, y - 9.0, end, y + 9.0));
+                    let knob = x + 9.0 + 14.0 * on;
+                    self.dot(full(mix([1.0; 3], BLACK, on)), knob, y, 6.5);
+                }
+            }
+            Step::Done => {
+                self.heading("That’s it", 14.0)?;
+                let tips = [
+                    (sign::POINTER, "Click it to open, middle-click to pause"),
+                    (sign::CONTROLS, "Scroll on it to change the volume"),
+                    (sign::SHELF, "Drop files on it, then drag them out again"),
+                    (sign::MENU, "Right-click it for timers and everything else"),
+                ];
+                for (i, (sign, words)) in tips.into_iter().enumerate() {
+                    let y = 70.0 + 30.0 * i as f32;
+                    self.spring(i + 2, 64.0, y, 0.0);
+                    self.sign(sign, true, full(PEACH), 64.0, y);
+                    self.arrive(3 + i);
+                    self.text(words, &texts.artist, WHITE, rect(92.0, y - 12.0, 424.0, y + 12.0));
+                }
+            }
+        }
+        self.settle();
+        // the footer stays while the steps change above it
+        let y = g.step.height() - 30.0;
+        let mut x = WIDTH / 2.0 - 36.0;
+        for i in 0..Step::ALL.len() {
+            let near = 1.0 - (g.dot - i as f32).abs().min(1.0);
+            let wide = 6.0 + 12.0 * near;
+            let c = [mix([1.0; 3], PEACH, near), [0.3 + 0.7 * near; 3]];
+            let c = [c[0][0], c[0][1], c[0][2], c[1][0]];
+            self.pill(c, rect(x, y - 3.0, x + wide, y + 3.0));
+            x += wide + 8.0;
+        }
+        let back = if g.step == Step::Welcome { "Skip" } else { "Back" };
+        let over = scene.over(Button::Back);
+        let quiet = if over { TILE } else { thin(TILE, 0.0) };
+        self.button(Button::Back, back, quiet, if over { WHITE } else { GREY }, view, scene);
+        let go = match g.step {
+            Step::Welcome => "Start",
+            Step::Done => "Done",
+            _ => "Next",
+        };
+        self.button(Button::Go, go, full(PEACH), [0.12, 0.08, 0.06, 1.0], view, scene);
+        Ok(())
+    }
+
+    /// Letter by letter, each turning upright as it lands.
+    fn heading(&mut self, words: &str, top: f32) -> Result<()> {
+        let format = &self.ink.texts.heading;
+        let starts = self.ink.texts.letters(words, format)?;
+        let whole = starts.last().copied().unwrap_or(0.0);
+        let left = (WIDTH - whole) / 2.0;
+        for (i, letter) in words.chars().enumerate() {
+            let part = ease(DECEL, (self.age - 0.05 - LETTERS * i as f32) / 0.6);
+            if part <= 0.0 || letter == ' ' {
+                continue;
+            }
+            let (x, end) = (left + starts[i], left + starts[i + 1]);
+            self.see = self.seen * (part * 1.4).min(1.0);
+            let how =
+                around((x + end) / 2.0, top + 16.0, 1.0, 4.0 * (1.0 - part), 10.0 * (1.0 - part));
+            unsafe { self.t.SetTransform(&then(how, self.place)) };
+            let mut buffer = [0u16; 2];
+            let r = rect(x, top, end + 20.0, top + 32.0);
+            let (options, measure) = (D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+            let one = letter.encode_utf16(&mut buffer);
+            unsafe { self.t.DrawText(one, format, &r, self.colour(WHITE), options, measure) };
+        }
+        self.settle();
+        Ok(())
+    }
+
     /// A shape with corners, softened by an outline of the same colour.
-    fn shape(&self, corners: &[(f32, f32)], soft: f32, c: Colour) -> Result<()> {
+    fn shape(&self, corners: &[(f32, f32)], soft: f32, c: Paint) -> Result<()> {
         let at = |i: usize| Vector2 { x: corners[i].0, y: corners[i].1 };
         unsafe {
             let path = self.ink.factory.CreatePathGeometry()?;
@@ -355,32 +1305,17 @@ impl Pen<'_> {
             (1..corners.len()).for_each(|i| sink.AddLine(at(i)));
             sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             sink.Close()?;
-            let brush = self.colour(c);
+            // fill and outline overlap, so this one can't be see-through
+            let brush = self.plain(c);
             self.t.FillGeometry(&path, brush, None);
             self.t.DrawGeometry(&path, brush, soft, &self.ink.round);
         }
         Ok(())
     }
 
-    fn power(&self, p: &Power) {
-        let c = if p.plugged {
-            GREEN
-        } else if p.low() {
-            RED
-        } else {
-            WHITE
-        };
-        self.rounded(mix(BLACK, c, 0.45), rect(16.0, 13.0, 42.0, 27.0), 4.0);
-        self.rounded(BLACK, rect(17.5, 14.5, 40.5, 25.5), 2.8);
-        self.rounded(mix(BLACK, c, 0.45), rect(43.0, 17.5, 45.0, 22.5), 1.0);
-        let to = 19.0 + 20.0 * (p.percent as f32 / 100.0).max(0.1);
-        self.rounded(c, rect(19.0, 16.0, to, 24.0), 1.6);
-        self.text(&p.words(), &self.ink.texts.small_title, WHITE, rect(56.0, 0.0, 216.0, 40.0));
-    }
-
     /// Part of a circle, in radians clockwise from the top.
     #[allow(clippy::too_many_arguments)]
-    fn arc(&self, x: f32, y: f32, r: f32, from: f32, to: f32, wide: f32, c: Colour) -> Result<()> {
+    fn arc(&self, x: f32, y: f32, r: f32, from: f32, to: f32, wide: f32, c: Paint) -> Result<()> {
         // curves of at most a quarter each, which can't be told from the real thing
         let parts = ((to - from) / std::f32::consts::FRAC_PI_2).ceil().max(1.0);
         let step = (to - from) / parts;
@@ -408,113 +1343,7 @@ impl Pen<'_> {
         Ok(())
     }
 
-    /// What's left of the time, as part of a circle.
-    fn ring(&self, face: &Face, x: f32, y: f32) -> Result<()> {
-        const R: f32 = 8.0;
-        let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: R, radiusY: R };
-        unsafe {
-            self.t.DrawEllipse(&whole, self.colour(mix(BLACK, AMBER, 0.27)), 2.8, None);
-            let part = face.part.clamp(0.0, 0.9999);
-            if part <= 0.0 {
-                return Ok(());
-            }
-            self.arc(x, y, R, 0.0, part * std::f32::consts::TAU, 2.8, AMBER)?;
-        }
-        Ok(())
-    }
-
-    fn open_timer(&self, face: &Face, scene: &Scene) {
-        let texts = &self.ink.texts;
-        let label =
-            if face.rang { "Time’s up".into() } else { format!("{} minute timer", face.minutes) };
-        self.text(&label, &texts.artist, GREY, rect(20.0, 16.0, 160.0, 36.0));
-        self.text(&face.text, &texts.big, AMBER, rect(20.0, 35.0, 164.0, 77.0));
-        for (b, words, back, ink) in [
-            (Button::AddMinute, "+1 min", DARK_AMBER, [1.0, 0.78, 0.486]),
-            (Button::StopTimer, "Stop", GROOVE, WHITE),
-        ] {
-            let (left, right) = timer_button(b);
-            let lift = if scene.over(b) { 0.1 } else { 0.0 };
-            let give = if scene.over(b) && scene.pressed { 2.0 } else { 0.0 };
-            let place = rect(left + give, 24.0 + give, right - give, 68.0 - give);
-            self.pill(mix(back, WHITE, lift), place);
-            self.text(words, &texts.label, ink, place);
-        }
-    }
-
-    fn colour(&self, c: Colour) -> &ID2D1SolidColorBrush {
-        unsafe { self.brush.SetColor(&solid(mix(BLACK, c, self.see))) };
-        &self.brush
-    }
-
-    fn text(&self, words: &str, format: &IDWriteTextFormat, c: Colour, r: D2D_RECT_F) {
-        let words: Vec<u16> = words.encode_utf16().collect();
-        let options = D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
-        let measure = DWRITE_MEASURING_MODE_NATURAL;
-        unsafe { self.t.DrawText(&words, format, &r, self.colour(c), options, measure) };
-    }
-
-    fn pill(&self, c: Colour, r: D2D_RECT_F) {
-        let radius = ((r.right - r.left) / 2.0).min((r.bottom - r.top) / 2.0);
-        self.rounded(c, r, radius);
-    }
-
-    fn rounded(&self, c: Colour, rect: D2D_RECT_F, radius: f32) {
-        let r = D2D1_ROUNDED_RECT { rect, radiusX: radius, radiusY: radius };
-        unsafe { self.t.FillRoundedRectangle(&r, self.colour(c)) };
-    }
-
-    fn song(&mut self, p: &Playing) {
-        let seen = self.see;
-        self.see = seen * p.fresh;
-        self.text(&p.what.title, &self.ink.texts.small_title, WHITE, rect(46., 0., 217., 40.));
-        self.see = seen;
-        for (i, bar) in p.bars.iter().enumerate() {
-            let (x, half) = (229.0 + 6.0 * i as f32, 9.0 * bar);
-            self.pill(p.what.accent, rect(x, 20.0 - half, x + 3.0, 20.0 + half));
-        }
-    }
-
-    fn player(&mut self, p: &Playing, layout: Layout, scene: &Scene) -> Result<()> {
-        let texts = &self.ink.texts;
-        let seen = self.see;
-        self.see = seen * p.fresh;
-        if p.what.artist.is_empty() {
-            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 20.0, 380.0, 92.0));
-        } else {
-            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 31.0, 380.0, 57.0));
-            self.text(&p.what.artist, &texts.artist, GREY, rect(108.0, 57.0, 380.0, 79.0));
-        }
-        self.see = seen;
-        if let Some((left, right, y)) = layout.bar() {
-            let half = if scene.over_bar() { 4.0 } else { 3.0 };
-            self.pill(GROOVE, rect(left, y - half, right, y + half));
-            let to = left + (right - left) * p.part;
-            // the round end needs some length to be round
-            self.pill(p.what.accent, rect(left, y - half, to.max(left + 2.0 * half), y + half));
-            let length = clock(layout.length.unwrap_or(0.0));
-            self.text(&clock(p.position), &texts.time, GREY, rect(20., y - 10., left, y + 10.));
-            let end = rect(right, y - 10.0, WIDTH - 20.0, y + 10.0);
-            self.text(&length, &texts.time_right, GREY, end);
-        }
-        for (button, can) in [
-            (Button::Previous, p.what.previous),
-            (Button::Toggle, p.what.toggle),
-            (Button::Next, p.what.next),
-        ] {
-            let (x, y, r) = layout.button(button);
-            let over = can && scene.over(button);
-            if over {
-                self.rounded(TILE, rect(x - r, y - r, x + r, y + r), r);
-            }
-            let c = if can { WHITE } else { mix(BLACK, WHITE, 0.3) };
-            let press = if over && scene.pressed { 0.86 } else { 1.0 };
-            self.icon(button, p.what.playing, c, x, y, press)?;
-        }
-        Ok(())
-    }
-
-    fn icon(&self, b: Button, playing: bool, c: Colour, x: f32, y: f32, by: f32) -> Result<()> {
+    fn icon(&self, b: Button, playing: bool, c: Paint, x: f32, y: f32, by: f32) -> Result<()> {
         // a triangle from its flat side to its tip, with softened corners
         let triangle = |flat: f32, tip: f32, half: f32| {
             let corner = |dx: f32, dy: f32| (x + dx * by, y + dy * by);
@@ -541,13 +1370,13 @@ impl Pen<'_> {
         // the largest side is the open one; anything on the way down uses it too
         let print = &self.ink.prints[(side > 36.0) as usize];
         let print = print.as_ref().filter(|b| Some(b.cover) == p.what.cover.as_ref().map(|c| c.id));
-        if print.is_none() || p.fresh < 1.0 {
+        if print.is_none() || p.fresh * self.see < 1.0 {
             self.rounded(GROOVE, place, radius);
             let u = side / 28.0;
             let (cx, cy) = (x + side / 2.0, y + side / 2.0);
             let at = |dx: f32, dy: f32| Vector2 { x: cx + dx * u, y: cy + dy * u };
             unsafe {
-                let brush = self.colour(p.what.accent);
+                let brush = self.colour(full(p.what.accent));
                 let head =
                     D2D1_ELLIPSE { point: at(-1.6, 4.4), radiusX: 3.0 * u, radiusY: 2.5 * u };
                 self.t.FillEllipse(&head, brush);
@@ -556,23 +1385,10 @@ impl Pen<'_> {
             }
         }
         let Some(print) = print else { return Ok(()) };
-        unsafe {
-            let by = side / print.side as f32;
-            let brush = self.t.CreateBitmapBrush(
-                &print.bitmap,
-                Some(&D2D1_BITMAP_BRUSH_PROPERTIES {
-                    extendModeX: D2D1_EXTEND_MODE_CLAMP,
-                    extendModeY: D2D1_EXTEND_MODE_CLAMP,
-                    interpolationMode: D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
-                }),
-                Some(&D2D1_BRUSH_PROPERTIES {
-                    opacity: self.see * p.fresh,
-                    transform: stretch(by, x, y),
-                }),
-            )?;
-            let r = D2D1_ROUNDED_RECT { rect: place, radiusX: radius, radiusY: radius };
-            self.t.FillRoundedRectangle(&r, &brush);
-        }
+        let by = side / print.side as f32;
+        let brush = picture_brush(self.t, &print.bitmap, stretch(by, x, y), self.see * p.fresh)?;
+        let r = D2D1_ROUNDED_RECT { rect: place, radiusX: radius, radiusY: radius };
+        unsafe { self.t.FillRoundedRectangle(&r, &brush) };
         Ok(())
     }
 }
@@ -581,19 +1397,22 @@ impl Texts {
     fn new() -> Result<Self> {
         unsafe {
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
-            // Windows 11 has a newer cut of its font
+            // Windows 11 has newer cuts of its fonts
             let mut fonts = None;
             write.GetSystemFontCollection(&mut fonts, false)?;
-            let (mut at, mut there) = (0, BOOL(0));
-            if let Some(f) = &fonts {
-                f.FindFamilyName(w!("Segoe UI Variable Text"), &mut at, &mut there)?;
-            }
-            let family =
-                HSTRING::from(if there.as_bool() { "Segoe UI Variable Text" } else { "Segoe UI" });
-            let make = |size: f32, weight, align| -> Result<IDWriteTextFormat> {
+            let first = |names: [PCWSTR; 2]| -> Result<HSTRING> {
+                let (mut at, mut there) = (0, BOOL(0));
+                if let Some(f) = &fonts {
+                    f.FindFamilyName(names[0], &mut at, &mut there)?;
+                }
+                Ok(names[!there.as_bool() as usize].to_hstring())
+            };
+            let family = first([w!("Segoe UI Variable Text"), w!("Segoe UI")])?;
+            let signs = first([w!("Segoe Fluent Icons"), w!("Segoe MDL2 Assets")])?;
+            let from = |family: &HSTRING, size: f32, weight, align| -> Result<IDWriteTextFormat> {
                 let normal = (DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL);
                 let f = write.CreateTextFormat(
-                    &family,
+                    family,
                     None,
                     weight,
                     normal.0,
@@ -612,12 +1431,18 @@ impl Texts {
                 f.SetTrimming(&trim, &dots)?;
                 Ok(f)
             };
+            let make = |size: f32, weight, align| from(&family, size, weight, align);
             let (left, middle, right) = (
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
                 DWRITE_TEXT_ALIGNMENT_TRAILING,
             );
+            let normal = DWRITE_FONT_WEIGHT_NORMAL;
             Ok(Self {
+                heading: make(23.0, DWRITE_FONT_WEIGHT_BOLD, left)?,
+                signs: from(&signs, 16.0, normal, middle)?,
+                small_signs: from(&signs, 14.0, normal, middle)?,
+                time_middle: make(12.0, normal, middle)?,
                 title: make(17.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
                 small_title: make(14.0, DWRITE_FONT_WEIGHT_MEDIUM, left)?,
                 artist: make(14.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
@@ -628,7 +1453,28 @@ impl Texts {
                 big: make(32.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
                 label: make(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 number: make(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, right)?,
+                write,
             })
         }
+    }
+
+    fn layout(&self, words: &str, format: &IDWriteTextFormat) -> Result<IDWriteTextLayout> {
+        let words: Vec<u16> = words.encode_utf16().collect();
+        unsafe { self.write.CreateTextLayout(&words, format, 4000.0, 100.0) }
+    }
+
+    fn width(&self, words: &str, format: &IDWriteTextFormat) -> Result<f32> {
+        let mut m = DWRITE_TEXT_METRICS::default();
+        unsafe { self.layout(words, format)?.GetMetrics(&mut m)? };
+        Ok(m.widthIncludingTrailingWhitespace)
+    }
+
+    /// Where each letter starts, and where the last one ends.
+    fn letters(&self, words: &str, format: &IDWriteTextFormat) -> Result<Vec<f32>> {
+        let mut list = vec![0.0];
+        for (at, c) in words.char_indices() {
+            list.push(self.width(&words[..at + c.len_utf8()], format)?);
+        }
+        Ok(list)
     }
 }

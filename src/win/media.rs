@@ -6,13 +6,14 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use island::song::{Colour, Cover, PEACH, Song, Timeline};
+use island::song::{Colour, Cover, PEACH, Repeat, Song, Timeline, shades};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
+use windows::Media::MediaPlaybackAutoRepeatMode as RepeatMode;
 use windows::Storage::Streams::IRandomAccessStreamReference;
 use windows::Win32::Foundation::{ERROR_TIMEOUT, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Imaging::*;
@@ -40,6 +41,8 @@ pub enum Ask {
     Next,
     /// Seconds from the start of the song.
     Seek(f32),
+    Shuffle(bool),
+    Repeat(Repeat),
     /// Something about the playing changed.
     Look,
     /// The title, artist or cover changed.
@@ -94,7 +97,9 @@ struct Label {
     title: String,
     artist: String,
     accent: Colour,
+    palette: [Colour; 4],
     cover: Option<Arc<Cover>>,
+    app: String,
 }
 
 struct Player {
@@ -269,12 +274,22 @@ impl Desk {
         // between two songs, stay as it was
         self.playing = status == Status::Playing || (status == Status::Changing && self.playing);
         let can = info.Controls()?;
-        let Label { title, artist, accent, cover } = self.label.clone();
+        let Label { title, artist, accent, palette, cover, app } = self.label.clone();
         let toggle = can.IsPlayPauseToggleEnabled()?
             || if self.playing { can.IsPauseEnabled()? } else { can.IsPlayEnabled()? };
         let rate = info.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0) as f32;
         let seekable = can.IsPlaybackPositionEnabled()?;
+        let shuffle = info.IsShuffleActive().and_then(|s| s.Value()).ok();
+        let repeat = info.AutoRepeatMode().and_then(|r| r.Value()).ok().map(|r| match r {
+            RepeatMode::Track => Repeat::One,
+            RepeatMode::List => Repeat::All,
+            _ => Repeat::Off,
+        });
         Ok(Song {
+            shuffle: shuffle.filter(|_| can.IsShuffleEnabled().unwrap_or(false)),
+            repeat: repeat.filter(|_| can.IsRepeatEnabled().unwrap_or(false)),
+            palette,
+            app,
             title,
             artist,
             playing: self.playing,
@@ -325,10 +340,13 @@ impl Desk {
             .ok()
             .flatten()
             .map(Arc::new);
+        let accent = cover.as_ref().map_or(PEACH, |c| c.accent());
         Ok(Label {
+            palette: cover.as_ref().map_or_else(|| shades(accent), |c| c.palette()),
+            app,
             title: if title.is_empty() { "Untitled".into() } else { title },
             artist,
-            accent: cover.as_ref().map_or(PEACH, |c| c.accent()),
+            accent,
             cover,
         })
     }
@@ -383,6 +401,12 @@ impl Desk {
                 let start = s.GetTimelineProperties()?.StartTime()?.duration;
                 s.TryChangePlaybackPositionAsync(start + (to as f64 * 1e7) as i64)?
             }
+            Ask::Shuffle(on) => s.TryChangeShuffleActiveAsync(on)?,
+            Ask::Repeat(how) => s.TryChangeAutoRepeatModeAsync(match how {
+                Repeat::Off => RepeatMode::None,
+                Repeat::One => RepeatMode::Track,
+                Repeat::All => RepeatMode::List,
+            })?,
             // some only know one of the two, others only the toggle
             _ if s.GetPlaybackInfo()?.Controls()?.IsPlayPauseToggleEnabled()? => {
                 s.TryTogglePlayPauseAsync()?

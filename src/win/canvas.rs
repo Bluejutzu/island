@@ -1,6 +1,6 @@
 //! Draws the outline with Direct2D into memory, then hands it to a layered window.
 
-use island::motion::Pose;
+use island::motion::{Pose, Side};
 use island::outline::{Outline, Segment, grown, outline};
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -18,7 +18,7 @@ use super::screens::Screen;
 use super::window::Windows;
 
 /// Room for the open island, its bounce and its shadow, in units of 1/96 inch.
-const ROOM: (f32, f32) = (600.0, 270.0);
+const ROOM: (f32, f32) = (700.0, 340.0);
 
 /// The shadow is this many faint copies of the shape, each larger than the last.
 const SHADOW_RINGS: i32 = 9;
@@ -133,7 +133,7 @@ pub struct Canvas {
     shadow: Sheet,
     screen: Screen,
     /// The shape that's on the sheets now, and the pixels it takes up.
-    drawn: Option<(Pose, RECT)>,
+    drawn: Option<(Pose, Option<Side>, RECT)>,
     /// The windows haven't seen these sheets yet.
     fresh: bool,
 }
@@ -166,6 +166,11 @@ impl Canvas {
     /// The middle of the island, in units from the left of the window.
     pub fn middle(&self) -> f32 {
         self.island.size.cx as f32 / 2.0 / self.screen.scale
+    }
+
+    /// How wide a note's words are, in units.
+    pub fn measure(&self, words: &str) -> f32 {
+        self.ink.measure(words)
     }
 
     pub fn move_to(&mut self, screen: Screen) -> Result<()> {
@@ -202,9 +207,10 @@ impl Canvas {
 
     /// The pixels a pose can touch, shadow included. In rough steps, because
     /// Direct2D has to start over whenever the size changes.
-    fn reach(&self, p: Pose) -> RECT {
+    fn reach(&self, p: Pose, side: Option<Side>) -> RECT {
         let (size, s) = (self.island.size, self.screen.scale);
-        let half = p.width / 2.0 + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
+        let past = side.map_or(0.0, |s| s.x + s.width / 2.0);
+        let half = past.max(p.width / 2.0) + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
         let bottom = p.gap + p.height + SHADOW_REACH + SHADOW_DROP + 2.0;
         let up = |v: f32| ((v * s).ceil() as i32 + 31) & !31;
         let left = (size.cx / 2 - up(half)).max(0);
@@ -221,11 +227,14 @@ impl Canvas {
         };
         let pose = scene.pose;
         let middle = self.middle();
+        let side = Some(scene.side).filter(|s| s.out());
         let shape = self.geometry(&outline(pose, middle, 0.0))?;
-        let reach = self.reach(pose);
+        let second =
+            side.map(|s| self.geometry(&outline(s.pose(pose), middle + s.x, 0.0))).transpose()?;
+        let reach = self.reach(pose, side);
         // what was there before has to be wiped too
         let pixels = match self.drawn {
-            Some((_, r)) => RECT {
+            Some((.., r)) => RECT {
                 left: r.left.min(reach.left),
                 top: 0,
                 right: r.right.max(reach.right),
@@ -235,7 +244,7 @@ impl Canvas {
                 RECT { left: 0, top: 0, right: self.island.size.cx, bottom: self.island.size.cy }
             }
         };
-        let shadow = self.drawn.is_none_or(|(p, _)| p != pose);
+        let shadow = self.drawn.is_none_or(|(p, s, _)| (p, s) != (pose, side));
         self.drawn = None; // until all of it worked
         let s = self.screen.scale;
         let world =
@@ -249,18 +258,35 @@ impl Canvas {
                 let size = (pose.height / 40.0).clamp(0.35, 1.0);
                 for ring in 1..=SHADOW_RINGS {
                     let by = size * SHADOW_REACH * ring as f32 / SHADOW_RINGS as f32;
-                    let ring = outline(grown(pose, by, size * SHADOW_DROP), middle, 0.0);
-                    t.FillGeometry(&self.geometry(&ring)?, &ink, None);
+                    let ring = |p: Pose, x: f32| {
+                        self.geometry(&outline(grown(p, by, size * SHADOW_DROP), x, 0.0))
+                    };
+                    let first = ring(pose, middle)?;
+                    let Some(s) = side else {
+                        t.FillGeometry(&first, &ink, None);
+                        continue;
+                    };
+                    // each up to halfway, so it isn't darker where the two meet
+                    let half = (pose.width / 2.0 + s.x - s.width / 2.0) / 2.0 + middle;
+                    let second = ring(s.pose(pose), middle + s.x)?;
+                    for (shape, left, right) in [(first, 0.0, half), (second, half, ROOM.0 + 1.0)] {
+                        let part = D2D_RECT_F { left, top: 0.0, right, bottom: ROOM.1 + 1.0 };
+                        t.PushAxisAlignedClip(&part, D2D1_ANTIALIAS_MODE_ALIASED);
+                        t.FillGeometry(&shape, &ink, None);
+                        t.PopAxisAlignedClip();
+                    }
                 }
                 Ok(())
             })?;
         }
         let ink = &mut self.ink;
-        draw(&target, &self.island, pixels, |t| ink.draw(t, &shape, scene, world, middle))?;
+        draw(&target, &self.island, pixels, |t| {
+            ink.draw(t, &shape, second.as_ref(), scene, world, middle)
+        })?;
         if shadow {
             self.shadow.cut_out(&mut self.island, pixels);
         }
-        self.drawn = Some((pose, reach));
+        self.drawn = Some((pose, side, reach));
         Ok(Changed { pixels, shadow })
     }
 
@@ -332,13 +358,15 @@ fn properties() -> D2D1_RENDER_TARGET_PROPERTIES {
 mod tests {
     use super::*;
 
-    use crate::win::ink::Playing;
+    use crate::win::carry::Picture;
+    use crate::win::ink::*;
     use crate::win::sound::Volume;
-    use island::brain::{Brain, Notice, Signals, View, art};
-    use island::player::{Button, Hit, Layout};
+    use island::brain::{Brain, Notice, Signals, View, art, side};
+    use island::flow::Flow;
+    use island::places::{Button, Hit, Layout, Slider, Step, Tab};
     use island::power::Power;
     use island::settings::Look;
-    use island::song::{Cover, Song, Timeline, bars};
+    use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::timer::Timer;
     use std::sync::Arc;
 
@@ -350,13 +378,24 @@ mod tests {
         Scene {
             pose,
             art,
+            side: side(pose, View::Rest, false),
             moving: false,
+            view: View::Rest,
             seen: [0.0; View::COUNT],
-            beside: 0.0,
+            age: 9.0,
+            flow: None,
+            tint: 0.0,
             playing: None,
             timer: None,
             volume: None,
-            power: None,
+            light: None,
+            note: None,
+            shelf: None,
+            clock: None,
+            controls: None,
+            guide: None,
+            tab: 0.0,
+            dots: [0.0; 3],
             hover: None,
             pressed: false,
         }
@@ -402,7 +441,7 @@ mod tests {
             rate: 1.,
             seekable: true,
         });
-        let accent = cover.as_ref().map_or(island::song::PEACH, |c| c.accent());
+        let accent = cover.as_ref().map_or(PEACH, |c| c.accent());
         Playing {
             what: Song {
                 title: title.into(),
@@ -412,40 +451,60 @@ mod tests {
                 toggle: true,
                 next: true,
                 timeline,
+                palette: cover.as_ref().map_or(shades(accent), |c| c.palette()),
                 cover,
                 accent,
+                shuffle: Some(true),
+                repeat: Some(Repeat::Off),
+                app: "Player.exe".into(),
             },
             position: 74.0,
             part: 74.0 / 214.0,
             bars: bars(0.4, 1.0),
+            wave: wave(0.4, 1.0),
             fresh: 1.0,
         }
     }
 
     fn scene(look: Look, open: bool, playing: Option<Playing>) -> Scene {
-        let song = empty(LIP);
-        settle(look, open, None, Scene { playing, ..song })
+        settle(look, open.then_some(Tab::Music), None, Scene { playing, ..empty(LIP) })
     }
 
     /// The view that belongs to what's in the scene, once everything stands still.
-    fn settle(look: Look, open: bool, notice: Option<Notice>, scene: Scene) -> Scene {
+    fn settle(look: Look, open: Option<Tab>, notice: Option<Notice>, scene: Scene) -> Scene {
         let mut brain = Brain::default();
-        if open {
-            brain.click();
+        if let Some(tab) = open {
+            brain.open(tab);
         }
         let p = scene.playing.as_ref();
+        let volume = scene.volume.is_some();
         let view = brain.view(Signals {
-            player: p.map(|p| Layout { length: p.what.timeline.map(|t| t.length) }),
+            player: p.map(|p| Layout { length: p.what.timeline.map(|t| t.length), volume }),
             show_song: true,
-            timer: scene.timer.is_some(),
+            timer: scene.timer.as_ref().map(|t| t.stopwatch),
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
             notice,
+            guide: scene.guide.as_ref().map(|g| g.step),
+            shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
+            dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
+            presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
+            light: scene.light.is_some(),
+            volume,
+            microphone: scene.controls.as_ref().is_some_and(|c| c.microphone.is_some()),
+            gadgets: scene.controls.as_ref().is_some_and(|c| !c.batteries.is_empty()),
         });
         let pose = brain.pose(look, view);
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
-        let beside = if scene.timer.is_some() { 1.0 } else { 0.0 };
-        Scene { pose, art: art(view, pose), seen, beside, ..scene }
+        let art = art(view, pose);
+        let side = side(pose, view, scene.timer.is_some());
+        let tab = view.tab().map_or(0.0, |t| t as usize as f32);
+        Scene { view, pose, art, side, seen, tab, ..scene }
+    }
+
+    fn coloured(scene: Scene, palette: [island::song::Colour; 4]) -> Scene {
+        let flow = Flow { colours: palette, time: 20.0, strength: 0.85, waves: 0.6 };
+        Scene { flow: Some(flow), tint: 1.0, ..scene }
     }
 
     /// Opacity at a point given in units, measured from the middle of the top edge.
@@ -469,14 +528,18 @@ mod tests {
         for scale in [1.0, 1.5] {
             let mut c = canvas(scale);
             let p = playing("Low Tide", Some(cover()), Some(214.0));
-            c.draw_both(&scene(Look::Edge, true, Some(p))).unwrap();
+            let volume = Some(Volume { percent: 50, muted: false });
+            let s = Scene { playing: Some(p), volume, ..empty(LIP) };
+            c.draw_both(&settle(Look::Edge, Some(Tab::Music), None, s)).unwrap();
             let at = |x, y| pixel(&c, &c.island, x, y);
             let near = |a: [u8; 4], b: [u8; 4]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) < 6);
             // the cover: sky at its top left, sea at its bottom
-            assert!(near(at(-170.0, 32.0), [154, 196, 255, 255]), "{:?}", at(-170.0, 32.0));
-            assert!(near(at(-144.0, 86.0), [63, 56, 18, 255]), "{:?}", at(-144.0, 86.0));
+            assert!(near(at(-190.0, 32.0), [154, 196, 255, 255]), "{:?}", at(-190.0, 32.0));
+            assert!(near(at(-164.0, 86.0), [63, 56, 18, 255]), "{:?}", at(-164.0, 86.0));
             // the bar: filled with the accent, then empty
             assert!(at(-120.0, 112.0)[2] > 200 && at(100.0, 112.0)[2] < 60);
+            // the volume: half full, half empty
+            assert!(at(120.0, 79.0)[0] > 240 && at(190.0, 79.0)[0] < 60);
             // the pause button's two bars and the gap between them
             assert!(at(-5.0, 152.0)[0] > 240 && at(5.0, 152.0)[0] > 240 && at(0.0, 152.0)[0] < 20);
             // still solid everywhere, so no click falls through the text
@@ -500,6 +563,47 @@ mod tests {
             assert!(all(&mut kept.island) == all(&mut new.island), "island {:?}", step.pose);
             assert!(all(&mut kept.shadow) == all(&mut new.shadow), "shadow {:?}", step.pose);
         }
+    }
+
+    /// The colours fill the island and nothing else, darkest at the top.
+    #[test]
+    fn colours_stay_inside() {
+        let mut c = canvas(1.0);
+        let s = coloured(empty(OPEN), [[0.2, 0.4, 1.0]; 4]);
+        c.draw_both(&s).unwrap();
+        let at = |x, y| pixel(&c, &c.island, x, y);
+        assert!(at(0.0, 100.0)[0] > at(0.0, 3.0)[0] + 25, "{:?}", at(0.0, 100.0));
+        assert_eq!((at(0.0, 60.0)[3], at(-190.0, 60.0)[3], at(0.0, 125.0)[3]), (255, 0, 0));
+        assert_eq!(all(&mut c.shadow), all(&mut drawn(1.0, OPEN).shadow));
+    }
+
+    /// The timer next to the song: solid, with a gap a click falls through.
+    #[test]
+    fn a_second_island_splits_off() {
+        let with_timer = |look| {
+            let timer = Some(Timer::minutes(5, 0.0).face(48.0));
+            let playing = Some(playing("Low Tide", Some(cover()), None));
+            settle(look, None, None, Scene { playing, timer, ..empty(LIP) })
+        };
+        let mut c = canvas(1.0);
+        let s = with_timer(Look::Floating);
+        c.draw_both(&s).unwrap();
+        let y = 30.0;
+        let gap = (s.pose.width / 2.0 + s.side.x - s.side.width / 2.0) / 2.0;
+        for (x, want) in [(0.0, 255), (gap, 0), (s.side.x, 255)] {
+            assert_eq!(opacity(&c, &c.island, x, y), want, "at {x}");
+        }
+        // both throw a shadow, and it isn't darker between them
+        let below = |x| opacity(&c, &c.shadow, x, s.pose.gap + s.pose.height + 4.0);
+        assert!(
+            below(s.side.x) > 20 && below(gap) <= below(0.0),
+            "{} {}",
+            below(s.side.x),
+            below(gap)
+        );
+        c.draw_both(&empty(LIP)).unwrap();
+        assert!(all(&mut c.island) == all(&mut drawn(1.0, LIP).island), "something stayed behind");
+        assert!(all(&mut c.shadow) == all(&mut drawn(1.0, LIP).shadow), "a shadow stayed behind");
     }
 
     #[test]
@@ -527,47 +631,147 @@ mod tests {
         let song = playing("Low Tide", Some(cover()), Some(214.0));
         let (edge, float) = (Look::Edge, Look::Floating);
         let over = |b| Some(Hit::Button(b));
+        let volume = |percent, muted| Some(Volume { percent, muted });
+        let player = |look, playing: Playing, volume| {
+            let palette = playing.what.palette;
+            let s = Scene { playing: Some(playing), volume, ..empty(LIP) };
+            coloured(settle(look, Some(Tab::Music), None, s), palette)
+        };
+        let compact = |look, playing: Playing| {
+            let palette = playing.what.palette;
+            coloured(scene(look, false, Some(playing)), palette)
+        };
         let over_next = Scene {
             hover: over(Button::Next),
             pressed: true,
-            ..scene(edge, true, Some(song.clone()))
+            ..player(edge, song.clone(), volume(62, false))
         };
         let face = |at: f64| {
-            let mut t = Timer::start(5, 0.0);
+            let mut t = Timer::minutes(5, 0.0);
             t.ring(at);
             t.face(at)
         };
-        let with_timer = |open, playing| {
-            settle(edge, open, None, Scene { playing, timer: Some(face(48.0)), ..empty(LIP) })
+        let with_timer = |look, open, playing| {
+            settle(look, open, None, Scene { playing, timer: Some(face(48.0)), ..empty(LIP) })
         };
-        let rang = face(300.0);
-        let volume = |percent, muted| {
-            let volume = Some(Volume { percent, muted });
-            settle(edge, false, Some(Notice::Volume), Scene { volume, ..empty(LIP) })
+        let stopwatch = Scene { timer: Some(Timer::stopwatch(0.0).face(83.0)), ..empty(LIP) };
+        let level = |slider, volume, light| {
+            let s = Scene { volume, light, ..empty(LIP) };
+            settle(edge, None, Some(Notice::Level(slider)), s)
         };
+        let ink = Canvas::new(canvas(1.0).screen).unwrap();
+        let note = |words: &str, icon| {
+            let wide = ink.measure(words).min(300.0) + 64.0;
+            let note = Some(Note { words: words.into(), icon });
+            settle(edge, None, Some(Notice::Note(wide)), Scene { note, ..empty(LIP) })
+        };
+        let picture = |w: u32, h: u32| {
+            let pixel = |i: u32| {
+                let (x, y) = (i % w * 255 / w, i / w * 255 / h);
+                [200 - (y / 2) as u8, 120 + (x / 3) as u8, x as u8, 255]
+            };
+            let pixels = (0..w * h).map(pixel).collect();
+            Some(Arc::new(Picture { path: "a.png".into(), width: w, height: h, pixels }))
+        };
+        let file = |name: &str, picture| File { name: name.into(), picture };
+        let files = [
+            file("Screenshot 2026-12-24 101500.png", picture(128, 72)),
+            file("logo.svg", None),
+            file("portrait.jpg", picture(60, 128)),
+            file("Invoice.pdf", None),
+            file("beach.webp", picture(120, 120)),
+        ];
+        let shelf = |count: usize, dropping| {
+            let shown = files[..count.min(5)].to_vec();
+            let shelf = Some(ShelfFace { files: shown, count, dropping });
+            settle(edge, Some(Tab::Shelf), None, Scene { shelf, ..empty(LIP) })
+        };
+        let clock = |typed: Option<&str>, wrong| {
+            let typed = typed.map(String::from);
+            let clock = Some(ClockFace { typed, wrong, presets: vec![1, 5, 10, 25] });
+            settle(edge, Some(Tab::Clock), None, Scene { clock, ..empty(LIP) })
+        };
+        let controls = |microphone, awake, light, batteries: &[(&str, u8)]| {
+            let batteries = batteries.iter().map(|(n, p)| (n.to_string(), *p)).collect();
+            let controls = Some(Controls { microphone, awake, batteries });
+            let s = Scene { controls, light, volume: volume(40, false), ..empty(LIP) };
+            settle(edge, Some(Tab::Controls), None, s)
+        };
+        let guide = |step: Step, colours, age| {
+            let guide = Some(Guide {
+                step,
+                dot: step as usize as f32,
+                look: edge,
+                colours,
+                levels: [0.85, 0.33, 0.6],
+                switches: [1.0, 1.0, 1.0, 0.0],
+            });
+            let s = settle(edge, None, None, Scene { guide, age, ..empty(LIP) });
+            coloured(s, song.what.palette)
+        };
+        let dots = Scene { dots: [1.0, 0.0, 1.0], ..empty(LIP) };
         let power = |percent, plugged| {
-            let power = Some(Power { percent, plugged });
-            settle(edge, false, Some(Notice::Power), Scene { power, ..empty(LIP) })
+            let p = Power { percent, plugged };
+            note(&p.words(), Icon::Battery(p))
         };
         let views = [
-            ("compact", scene(edge, false, Some(song.clone()))),
-            ("compact-long", scene(edge, false, Some(paused.clone()))),
-            ("player", scene(edge, true, Some(song.clone()))),
+            ("compact", compact(edge, song.clone())),
+            ("compact-long", compact(edge, paused.clone())),
+            ("compact-off", scene(edge, false, Some(song.clone()))),
+            ("player", player(edge, song.clone(), volume(62, false))),
             ("player-hover", over_next),
-            ("song-timer", with_timer(false, Some(song.clone()))),
-            ("timer", with_timer(false, None)),
-            ("timer-open", Scene { hover: over(Button::AddMinute), ..with_timer(true, None) }),
-            ("timer-rang", settle(edge, false, None, Scene { timer: Some(rang), ..empty(LIP) })),
-            ("volume", volume(62, false)),
-            ("volume-low", volume(3, false)),
-            ("volume-off", volume(62, true)),
-            ("power-plugged", power(64, true)),
-            ("power-low", power(9, false)),
-            ("player-paused", scene(edge, true, Some(paused))),
-            ("player-live", scene(edge, true, Some(live))),
+            ("player-off", scene(edge, true, Some(song.clone()))),
+            ("player-paused", player(edge, paused, volume(0, true))),
+            ("player-live", player(edge, live, volume(30, false))),
+            ("song-timer", with_timer(edge, None, Some(song.clone()))),
+            ("float-song-timer", with_timer(float, None, Some(song.clone()))),
+            ("timer", with_timer(edge, None, None)),
+            ("timer-open", with_timer(edge, Some(Tab::Clock), None)),
+            ("stopwatch", settle(edge, Some(Tab::Clock), None, stopwatch)),
+            (
+                "timer-rang",
+                settle(edge, None, None, Scene { timer: Some(face(300.0)), ..empty(LIP) }),
+            ),
+            ("clock", clock(None, false)),
+            ("clock-typing", clock(Some("tea 5"), false)),
+            ("clock-wrong", clock(Some("tea"), true)),
+            ("volume", level(Slider::Volume, volume(62, false), None)),
+            ("volume-off", level(Slider::Volume, volume(62, true), None)),
+            ("light", level(Slider::Light, None, Some(70))),
+            ("note-plugged", power(64, true)),
+            ("note-low", power(9, false)),
+            ("note-colour", note("#FF8A5C", Icon::Swatch([255, 138, 92]))),
+            ("note-link", note("Open github.com", Icon::Link)),
+            ("note-photo", note("Screenshot on the shelf", Icon::Photo(picture(128, 72)))),
+            ("note-microphone", note("Discord is listening", Icon::Microphone)),
+            ("note-camera", note("Zoom uses the camera", Icon::Camera)),
+            ("note-headphones", note("WH-1000XM5, 80%", Icon::Headphones(80))),
+            ("shelf-empty", shelf(0, false)),
+            ("shelf-dropping", shelf(0, true)),
+            ("shelf", Scene { hover: over(Button::Tile(2)), ..shelf(5, false) }),
+            ("shelf-many", shelf(9, false)),
+            (
+                "controls",
+                controls(
+                    Some((false, Some("Discord".into()))),
+                    true,
+                    Some(70),
+                    &[("WH-1000XM5", 80), ("MX Master 3", 15)],
+                ),
+            ),
+            ("controls-muted", controls(Some((true, None)), false, None, &[])),
             ("nothing", scene(edge, true, None)),
-            ("float-compact", scene(float, false, Some(song.clone()))),
-            ("float-player", scene(float, true, Some(song))),
+            ("dots", dots),
+            ("float-compact", compact(float, song.clone())),
+            ("float-player", player(float, song.clone(), volume(62, false))),
+            ("guide-1", guide(Step::Welcome, 0.0, 9.0)),
+            ("guide-1-arriving", guide(Step::Welcome, 0.0, 0.3)),
+            ("guide-2", guide(Step::Look, 0.0, 9.0)),
+            ("guide-3", guide(Step::Colours, 0.0, 9.0)),
+            ("guide-3-off", Scene { tint: 0.0, ..guide(Step::Colours, 2.0, 9.0) }),
+            ("guide-4", guide(Step::Shows, 0.0, 9.0)),
+            ("guide-4-arriving", guide(Step::Shows, 0.0, 0.35)),
+            ("guide-5", guide(Step::Done, 0.0, 9.0)),
         ];
         std::fs::create_dir_all("pictures").unwrap();
         for (name, scene) in views {
@@ -660,7 +864,14 @@ mod tests {
             let dancing = time(scene(Look::Edge, false, song()), |s, i| {
                 s.playing.as_mut().unwrap().bars = bars(i as f64 / 30.0, 1.0);
             });
-            println!("scaled {scale}: {opening:.2} ms opening, {dancing:.2} ms dancing");
+            let palette = cover().palette();
+            let flowing = time(coloured(scene(Look::Edge, true, song()), palette), |s, i| {
+                s.playing.as_mut().unwrap().wave = wave(i as f64 / 30.0, 1.0);
+                s.flow.as_mut().unwrap().time = i / 30.0;
+            });
+            println!(
+                "scaled {scale}: {opening:.2} ms opening, {dancing:.2} ms dancing, {flowing:.2} ms flowing"
+            );
         }
     }
 }

@@ -1,0 +1,134 @@
+//! Files held for a moment, on their way from one window to another. The shelf
+//! only remembers where they are; it never copies, moves or deletes them.
+
+use std::path::{Path, PathBuf};
+
+use crate::places::SHOWN;
+
+/// More than this is a folder, not a shelf.
+const MOST: usize = 60;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shelf {
+    /// The newest first.
+    items: Vec<PathBuf>,
+    first: usize,
+}
+
+impl Shelf {
+    /// One path on each line.
+    pub fn parse(text: &str) -> Self {
+        let lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+        Self { items: lines.take(MOST).map(PathBuf::from).collect(), first: 0 }
+    }
+
+    pub fn write(&self) -> String {
+        self.items.iter().map(|p| format!("{}\n", p.display())).collect()
+    }
+
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// In front, in the order they came. One that's already there moves up.
+    pub fn add(&mut self, new: Vec<PathBuf>) {
+        self.items.retain(|p| !new.contains(p));
+        self.items.splice(0..0, new);
+        self.items.truncate(MOST);
+        self.first = 0;
+    }
+
+    pub fn all(&self) -> &[PathBuf] {
+        &self.items
+    }
+
+    pub fn in_sight(&self) -> &[PathBuf] {
+        &self.items[self.first..(self.first + SHOWN).min(self.items.len())]
+    }
+
+    /// How many come before and after the ones in sight.
+    pub fn hidden(&self) -> (usize, usize) {
+        (self.first, self.items.len().saturating_sub(self.first + SHOWN))
+    }
+
+    /// One of those in sight.
+    pub fn get(&self, i: usize) -> Option<&PathBuf> {
+        self.in_sight().get(i)
+    }
+
+    pub fn remove(&mut self, path: &Path) {
+        self.items.retain(|p| p != path);
+        self.scroll(0);
+    }
+
+    /// Forgets the ones that aren't there any more. True if there were any.
+    pub fn tidy(&mut self, there: impl Fn(&Path) -> bool) -> bool {
+        let before = self.items.len();
+        self.items.retain(|p| there(p));
+        self.scroll(0);
+        self.items.len() != before
+    }
+
+    pub fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn scroll(&mut self, by: isize) {
+        let last = self.items.len().saturating_sub(SHOWN);
+        self.first = self.first.saturating_add_signed(by).min(last);
+    }
+}
+
+pub fn name(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into())
+}
+
+/// Whether bmux can convert it.
+pub fn is_picture(path: &Path) -> bool {
+    let kind = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    ["png", "jpg", "jpeg", "webp", "avif"].contains(&kind.as_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shelf(n: usize) -> Shelf {
+        let mut s = Shelf::default();
+        s.add((0..n).map(|i| PathBuf::from(format!("{i}.png"))).collect());
+        s
+    }
+
+    #[test]
+    fn the_newest_comes_first_and_only_once() {
+        let mut s = shelf(3);
+        s.add(vec!["2.png".into(), "new.txt".into()]);
+        assert_eq!(s.write(), "2.png\nnew.txt\n0.png\n1.png\n");
+        assert_eq!(Shelf::parse(&s.write()), s);
+        s.add((0..100).map(|i| PathBuf::from(format!("x{i}"))).collect());
+        assert_eq!(s.len(), MOST);
+    }
+
+    #[test]
+    fn scrolls_no_further_than_there_are_files() {
+        let mut s = shelf(8);
+        assert_eq!((s.in_sight().len(), s.hidden()), (5, (0, 3)));
+        s.scroll(-1);
+        assert_eq!(s.hidden(), (0, 3));
+        s.scroll(9);
+        assert_eq!((s.hidden(), name(s.get(0).unwrap()).as_str()), ((3, 0), "3.png"));
+        s.remove(Path::new("7.png"));
+        assert_eq!((s.in_sight().len(), s.hidden()), (5, (2, 0)));
+        assert!(s.tidy(|p| p == Path::new("1.png")) && !s.tidy(|_| true));
+        assert_eq!((s.len(), s.hidden(), s.get(1)), (1, (0, 0), None));
+    }
+
+    #[test]
+    fn knows_pictures() {
+        assert!(is_picture(Path::new("a/b.JPG")) && !is_picture(Path::new("png")));
+    }
+}

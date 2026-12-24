@@ -3,6 +3,8 @@
 
 use std::f32::consts::TAU;
 
+use crate::ease::{ACCEL, DECEL, ease};
+
 /// Steps are this short whatever the frame rate, so 60 Hz and 240 Hz feel alike.
 const STEP: f32 = 1.0 / 480.0;
 /// A frame that took longer than this (sleep, a busy PC) counts as this long.
@@ -76,19 +78,43 @@ pub struct Art {
     pub side: f32,
 }
 
+/// The second, smaller island that splits off to the right of the first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Side {
+    /// From the middle of the first to the middle of this one. While that's 0
+    /// it hides behind the first.
+    pub x: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Side {
+    pub fn out(self) -> bool {
+        self.x > 1.0
+    }
+
+    /// Its shape, hanging the same way as `main` does.
+    pub fn pose(self, main: Pose) -> Pose {
+        let Self { width, height, .. } = self;
+        let radius = (height * 0.45).min(20.0);
+        let shoulder = if main.shoulder < 0.0 { -radius } else { (height * 0.35).min(14.0) };
+        Pose { width, height, radius, shoulder, gap: main.gap }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Body {
-    springs: [Spring; 8],
+    springs: [Spring; 11],
     growing: bool,
 }
 
 impl Body {
-    pub fn new(p: Pose, a: Art) -> Self {
-        Self { springs: Self::list(p, a).map(Spring::resting), growing: false }
+    pub fn new(p: Pose, a: Art, b: Side) -> Self {
+        Self { springs: Self::list(p, a, b).map(Spring::resting), growing: false }
     }
 
-    fn list(p: Pose, a: Art) -> [f32; 8] {
-        [p.width, p.height, p.radius, p.shoulder, p.gap, a.x, a.y, a.side]
+    fn list(p: Pose, a: Art, b: Side) -> [f32; 11] {
+        [p.width, p.height, p.radius, p.shoulder, p.gap, a.x, a.y, a.side, b.x, b.width, b.height]
     }
 
     pub fn target(&self) -> Pose {
@@ -100,20 +126,30 @@ impl Body {
     }
 
     pub fn art(&self) -> Art {
-        let [.., x, y, side] = self.springs.map(|s| s.at);
+        let [.., x, y, side, _, _, _] = self.springs.map(|s| s.at);
         Art { x, y, side }
     }
 
-    fn pose(v: [f32; 8]) -> Pose {
+    pub fn side(&self) -> Side {
+        let [.., x, width, height] = self.springs.map(|s| s.at);
+        Side { x, width, height }
+    }
+
+    pub fn side_target(&self) -> Side {
+        let [.., x, width, height] = self.springs.map(|s| s.to);
+        Side { x, width, height }
+    }
+
+    fn pose(v: [f32; 11]) -> Pose {
         Pose { width: v[0], height: v[1], radius: v[2], shoulder: v[3], gap: v[4] }
     }
 
-    pub fn aim(&mut self, p: Pose, a: Art) {
+    pub fn aim(&mut self, p: Pose, a: Art, b: Side) {
         let was = self.target();
         if p != was {
             self.growing = p.width * p.height >= was.width * was.height;
         }
-        for (s, to) in self.springs.iter_mut().zip(Self::list(p, a)) {
+        for (s, to) in self.springs.iter_mut().zip(Self::list(p, a, b)) {
             s.to = to;
         }
     }
@@ -152,8 +188,8 @@ pub struct Fade {
 
 impl Fade {
     const WAIT: f32 = 0.06;
-    const IN: f32 = 0.42;
-    const OUT: f32 = 0.13;
+    const IN: f32 = 0.5;
+    const OUT: f32 = 0.18;
 
     pub fn show(&mut self, shown: bool) {
         if shown != self.shown {
@@ -181,10 +217,10 @@ impl Fade {
     /// From 0, gone, to 1, all there.
     pub fn now(&self) -> f32 {
         if self.shown {
-            let left = 1.0 - ((self.time - Self::WAIT) / Self::IN).clamp(0.0, 1.0);
-            self.from + (1.0 - self.from) * (1.0 - left * left * left)
+            let part = ease(DECEL, (self.time - Self::WAIT) / Self::IN);
+            self.from + (1.0 - self.from) * part
         } else {
-            self.from * (1.0 - (self.time / Self::OUT).min(1.0))
+            self.from * (1.0 - ease(ACCEL, self.time / Self::OUT))
         }
     }
 }
@@ -196,6 +232,7 @@ mod tests {
     const SMALL: Pose = Pose { width: 104.0, height: 12.0, radius: 7.0, shoulder: 5.0, gap: 0.0 };
     const BIG: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
     const ART: Art = Art { x: 8.0, y: 6.0, side: 28.0 };
+    const IN: Side = Side { x: 0.0, width: 60.0, height: 10.0 };
 
     /// Runs until still; returns the lowest and highest width and the seconds taken.
     fn run(body: &mut Body, hz: f32) -> (f32, f32, f32) {
@@ -212,8 +249,8 @@ mod tests {
 
     #[test]
     fn opening_overshoots_a_little() {
-        let mut b = Body::new(SMALL, ART);
-        b.aim(BIG, ART);
+        let mut b = Body::new(SMALL, ART, IN);
+        b.aim(BIG, ART, IN);
         let (_, high, t) = run(&mut b, 60.0);
         let over = (high - BIG.width) / (BIG.width - SMALL.width);
         assert!((0.03..0.06).contains(&over), "overshoot {over}");
@@ -223,8 +260,8 @@ mod tests {
 
     #[test]
     fn closing_never_goes_past() {
-        let mut b = Body::new(BIG, ART);
-        b.aim(SMALL, ART);
+        let mut b = Body::new(BIG, ART, IN);
+        b.aim(SMALL, ART, IN);
         let (low, _, _) = run(&mut b, 60.0);
         assert!(low >= SMALL.width - 0.1, "went to {low}");
     }
@@ -232,8 +269,8 @@ mod tests {
     #[test]
     fn feels_the_same_at_any_refresh_rate() {
         let width_after = |hz: f32| {
-            let mut b = Body::new(SMALL, ART);
-            b.aim(BIG, ART);
+            let mut b = Body::new(SMALL, ART, IN);
+            b.aim(BIG, ART, IN);
             for _ in 0..(hz * 0.1) as i32 {
                 b.step(1.0 / hz, Feel::default());
             }
@@ -246,21 +283,21 @@ mod tests {
 
     #[test]
     fn interrupting_keeps_the_speed() {
-        let mut b = Body::new(SMALL, ART);
-        b.aim(BIG, ART);
+        let mut b = Body::new(SMALL, ART, IN);
+        b.aim(BIG, ART, IN);
         for _ in 0..5 {
             b.step(1.0 / 60.0, Feel::default());
         }
         let before = b.springs[0];
-        b.aim(SMALL, ART);
+        b.aim(SMALL, ART, IN);
         assert_eq!((b.springs[0].at, b.springs[0].speed), (before.at, before.speed));
         assert!(before.speed > 0.0);
     }
 
     #[test]
     fn survives_a_long_pause() {
-        let mut b = Body::new(SMALL, ART);
-        b.aim(BIG, ART);
+        let mut b = Body::new(SMALL, ART, IN);
+        b.aim(BIG, ART, IN);
         b.step(3600.0, Feel::default());
         assert!(b.now().width < BIG.width * 1.2);
         run(&mut b, 60.0);
@@ -272,13 +309,13 @@ mod tests {
         f.show(true);
         f.step(0.05);
         assert_eq!(f.now(), 0.0);
-        f.step(0.05);
-        f.step(0.05);
+        f.step(0.03);
         let halfway = f.now();
-        assert!((0.2..0.8).contains(&halfway), "{halfway}");
+        assert!((0.1..0.9).contains(&halfway), "{halfway}");
         f.show(false);
         assert_eq!(f.now(), halfway);
-        f.step(0.04);
+        f.step(0.05);
+        f.step(0.05);
         let lower = f.now();
         f.show(true);
         assert!(lower > 0.0 && f.now() == lower && f.moving());
