@@ -432,10 +432,12 @@ pub fn as_file(sheets: &mut [&mut Sheet], wall: [u8; 3]) -> Vec<u8> {
     out.extend((-cy).to_le_bytes());
     out.extend([1, 0, 32, 0]);
     out.extend([0; 24]);
+    // once for each sheet, as this waits for everything that's still being drawn
+    let layers: Vec<_> = sheets.iter_mut().map(|s| s.pixels()).collect();
     for i in 0..(cx * cy) as usize {
         let mut under = wall;
-        for s in sheets.iter_mut() {
-            let p = s.pixels()[i];
+        for layer in &layers {
+            let p = layer[i];
             for (u, top) in under.iter_mut().zip(p) {
                 *u = (top as u32 + *u as u32 * (255 - p[3] as u32) / 255).min(255) as u8;
             }
