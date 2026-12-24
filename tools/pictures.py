@@ -85,7 +85,76 @@ def window(to, name):
     wall.save(TO / f"{to}.webp", quality=88, method=6)
 
 
-scene("hero", "player", 1800, 840)
+def body(name):
+    """Only the island itself, round on all sides."""
+    drawn = np.array(cut(name))
+    row = drawn[24, :, 3]  # below where it widens towards the edge
+    middle = drawn.shape[1] // 2
+    left = middle - np.argmax(row[middle::-1] < 250) + 1
+    right = middle + np.argmax(row[middle:] < 250)
+    bottom = np.argmax(drawn[:, middle, 3] < 250)
+    return Image.fromarray(drawn[:bottom, left:right], "RGBA")
+
+
+def card(picture, scale, radius=74):
+    """With round corners and a rim that catches the light."""
+    much = 2
+    size = (round(picture.width * scale), round(picture.height * scale))
+    picture = picture.convert("RGB").resize(size, Image.LANCZOS)
+    big = (size[0] * much, size[1] * much)
+    radius = min(radius * scale * much, big[1] / 2)
+    mask, rim = Image.new("L", big), Image.new("L", big)
+    around = (0, 0, big[0] - 1, big[1] - 1)
+    ImageDraw.Draw(mask).rounded_rectangle(around, radius, 255)
+    ImageDraw.Draw(rim).rounded_rectangle(around, radius, outline=255, width=3)
+    light = np.linspace(0.42, 0.10, size[1])[:, None] * np.array(rim.resize(size, Image.LANCZOS))
+    picture.paste((255, 226, 205), mask=Image.fromarray(light.astype(np.uint8)))
+    picture.putalpha(mask.resize(size, Image.LANCZOS))
+    return picture
+
+
+def lean(picture, slope, room=90):
+    """Leans it, with room around for its shadow."""
+    wide, high = picture.width + 2 * room, picture.height + 2 * room
+    up = round(abs(slope) * wide)
+    loose = Image.new("RGBA", (wide, high + up))
+    loose.paste(picture, (room, room + (up if slope < 0 else 0)))
+    how = (1, 0, 0, -slope, 1, 0)
+    return loose.transform(loose.size, Image.AFFINE, how, Image.BICUBIC)
+
+
+def banner(wide=2000, high=900, slope=-0.13):
+    """Pages of the island at different heights over the sea."""
+    wall = wallpaper(wide, high).convert("RGBA")
+    page = Image.fromarray(load("panel-apps").astype(np.uint8), "RGB")
+    # what, how large, where its middle is, how far away and how high above the sea
+    things = [
+        (card(page, 1.12, 14), (1610, 250), 0.30, 14),
+        (card(body("going"), 0.86), (905, 205), 0.34, 16),
+        (card(body("turn-busy"), 0.92), (715, 335), 0.17, 22),
+        (card(body("player"), 1.0), (500, 505), 0.0, 34),
+        (card(body("asks-claude"), 0.88), (1420, 560), 0.0, 32),
+        (card(body("chat-waiting"), 0.76), (872, 694), 0.0, 24),
+        (card(body("song-timer"), 0.80), (330, 800), 0.0, 24),
+        (card(body("note-caps"), 0.86), (705, 830), 0.0, 24),
+        (card(body("note-headphones"), 0.86), (1150, 775), 0.0, 24),
+        (card(body("timer"), 0.92), (1500, 795), 0.0, 24),
+    ]
+    haze = Image.new("RGBA", (1, 1), (150, 62, 106, 255))
+    for picture, (x, y), far, above in things:
+        leaning = lean(picture, slope)
+        at = (x - leaning.width // 2, y - leaning.height // 2)
+        solid = leaning.getchannel("A")
+        # what's far away is in the evening air
+        leaning = Image.blend(leaning, haze.resize(leaning.size), far * 0.75)
+        leaning.putalpha(solid)
+        shadow = solid.filter(ImageFilter.GaussianBlur(above)).point(lambda v: round(v * 0.62))
+        wall.paste((24, 6, 34, 255), (at[0] + above // 3, at[1] + above), shadow)
+        wall.paste(leaning, at, solid)
+    wall.convert("RGB").save(TO / "hero.webp", quality=90, method=6)
+
+
+banner()
 scene("song-and-timer", "song-timer")
 scene("going-on", "going")
 scene("question", "asks-claude")

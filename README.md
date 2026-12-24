@@ -1,9 +1,49 @@
-# Island
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/wordmark-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/wordmark-light.png" />
+    <img src="docs/wordmark-dark.png" width="400" alt="Island" />
+  </picture>
+</p>
 
-A dynamic island for Windows.
+<p align="center">A dynamic island for Windows. Your music, timers, files and AI chats, at the top of the screen.</p>
 
-It waits as a thin lip on the top edge of the screen, swells as the pointer gets
-close, opens when you click it and closes when you leave.
+<p align="center">
+  <a href="https://github.com/Bluejutzu/island/releases/latest"><strong>Download</strong></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#settings">Settings</a> ·
+  <a href="#the-island-command">Command</a> ·
+  <a href="#building">Building</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Bluejutzu/island/releases/latest"><img src="https://img.shields.io/github/v/release/Bluejutzu/island?label=release&color=ef5b58" alt="Latest release" /></a>
+  <a href="https://github.com/Bluejutzu/island/actions/workflows/build.yml"><img src="https://github.com/Bluejutzu/island/actions/workflows/build.yml/badge.svg" alt="Checks" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-ff9a66" alt="MIT" /></a>
+</p>
+
+<p align="center">
+  <img src="docs/hero.webp" width="100%" alt="Pages of the island leaning over a sea at sunset: a song, what Claude is doing, a question it asks, the settings and short notes" />
+</p>
+
+It waits as a thin lip on the top edge of the screen, swells as the pointer gets close,
+opens when you click it and closes when you leave.
+
+## What you get
+
+- **Everything in one place.** Music, timers, files, volume, your scripts, Claude Code and
+  Codex. When several things go on at once, a second island splits off, and a swipe
+  switches between them.
+- **Light.** A program of under 2 MB, drawn by Windows itself, with no browser inside. It
+  sleeps while nothing moves.
+- **Yours.** The look, the movement, the colours, the buttons, who may use it: nearly
+  everything can be changed or turned off, in a window or in a text file.
+- **Out of the way.** It makes room for games and films by itself. If it covers your tabs,
+  push it up into the edge, and rest the pointer there to get it back.
+- **Private.** No account, no ads, no tracking. A history shows you who was on the island
+  and what for, and [PRIVACY.md](PRIVACY.md) says what it looks at and what it saves.
 
 ## Install
 
@@ -59,9 +99,19 @@ Scroll on the island for the volume, of the PC or only of the app that plays, or
 lip is amber while an app listens, green while one uses the camera, and grey while
 there's something on the shelf.
 
+## Screenshots
+
+| A song and a timer | Everything going on | Claude asks first |
+| --- | --- | --- |
+| ![A song, with a timer beside it](docs/song-and-timer.webp) | ![A song, two chats and a timer in a list](docs/going-on.webp) | ![Allow, deny, or answer in the terminal](docs/question.webp) |
+| **What it's doing** | **The shelf** | **Timers** |
+| ![Time, steps, files and lines of a chat](docs/turn.webp) | ![Five files waiting on the shelf](docs/shelf.webp) | ![Type a timer or pick one](docs/clock.webp) |
+| **Controls** | **The first start** | **Apps** |
+| ![Volume, brightness, microphone and batteries](docs/controls.webp) | ![Connecting apps](docs/first-start.webp) | ![The directory of apps in the settings](docs/settings-apps.webp) |
+
 ## Settings
 
-Right-click the island, or the peach icon near the clock, for its menu: timers,
+Right-click the island, or its icon near the clock, for its menu: timers,
 keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window of
 their own, where everything applies right away. The button at its top left folds the
 names of the pages in. The settings are kept in a text file, which *General* opens.
@@ -81,6 +131,10 @@ also says who used the microphone and the camera, and for how long. It holds the
 300 things, never leaves your PC (`history.txt`, next to the settings), and can be cleared
 there or turned off under *General*. Commands are in it the way they were asked, so one
 with a password in it is too.
+
+| Colours that follow the song | Hiding until you need it |
+| --- | --- |
+| ![The page for the colours behind a song](docs/settings-colours.webp) | ![The page for hiding the island](docs/settings-hiding.webp) |
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
@@ -182,10 +236,6 @@ To do it by hand, call `island claude` or `island codex` from the hooks
 `PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `PostToolUseFailure`, `Stop` and
 `SessionEnd`.
 
-Links you copy show the site's logo. Those come from
-[Simple Icons](https://simpleicons.org) and
-[Bootstrap Icons](https://icons.getbootstrap.com), are part of the program and belong to their owners.
-
 ## Building
 
 On Windows, with [Rust](https://rustup.rs) installed:
@@ -211,6 +261,9 @@ the sound and the media controls.
 player from `examples`. GitHub runs it on every push and keeps the pictures.
 `tools/install-check.ps1` does the same for the installer and the updates.
 
+After a library changed, `python tools/notices.py` writes [THIRD-PARTY.txt](THIRD-PARTY.txt)
+again. `tools/pictures.py` puts the pictures up here together, and `tools/icon.py` the icon.
+
 ## Releasing
 
 Once, on your own PC, make the keys that releases are signed with:
@@ -226,3 +279,11 @@ safe that isn't in here. If the keys are lost, installed islands can't update an
 After that, run the *Release* workflow and pick `patch`, `minor` or `major`. It checks
 everything, builds, signs, and only then tags the version and publishes it. A rehearsal
 does all but the last step.
+
+## Licence
+
+[MIT](LICENSE). What it uses from others, and their licences, is in
+[THIRD-PARTY.txt](THIRD-PARTY.txt), which *Settings › Updates* opens as well. The logos of
+apps and sites come from [Simple Icons](https://simpleicons.org) and
+[Bootstrap Icons](https://icons.getbootstrap.com), are part of the program and belong to
+their owners. That goes for the logo a link you copy shows, too.
