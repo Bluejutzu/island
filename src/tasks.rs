@@ -3,6 +3,7 @@
 
 use crate::marks::Logo;
 use crate::song::clock;
+use crate::turn::{Detail, Turn, TurnFace};
 
 /// A task nobody spoke of for this long is forgotten, in seconds. Whoever
 /// started it may be gone.
@@ -62,6 +63,8 @@ pub struct Task {
     /// Whoever said it is still there, and says so when it's over.
     pub held: bool,
     pub logo: Option<Logo>,
+    /// What a chat did in this turn.
+    doings: Turn,
     began: f64,
     /// When its state changed.
     since: f64,
@@ -84,6 +87,8 @@ pub struct News {
     pub part: Option<f32>,
     pub held: bool,
     pub logo: Option<Logo>,
+    /// More about a chat.
+    pub detail: Detail,
 }
 
 /// What a task looks like at one moment.
@@ -128,6 +133,14 @@ impl Task {
         };
         let about = about.to_owned();
         TaskFace { title, words, about, state: self.state, text, part, logo: self.logo.clone() }
+    }
+
+    /// For the page of a chat. What you and it wrote is left out unless it's to
+    /// be `said`.
+    pub fn page(&self, now: f64, said: bool) -> TurnFace {
+        let over = self.state.is_over();
+        let until = if over { self.since } else { now };
+        self.doings.face(until - self.began, now, over, said)
     }
 
     fn ends(&self, stays: f64) -> f64 {
@@ -180,24 +193,31 @@ impl Tasks {
 
     /// False when it's about something that isn't there.
     pub fn hear(&mut self, news: News, now: f64) -> bool {
-        let News { id, title, about, state, chat, known, part, held, logo, .. } = news;
+        let News { id, title, about, state, chat, known, part, held, logo, detail, .. } = news;
         let Some(t) = self.list.iter_mut().find(|t| t.id == id) else {
             if known || state.is_over() {
                 return false;
             }
             let (began, since, heard) = (now, now, now);
-            let t = Task { id, title, about, state, chat, part, held, logo, began, since, heard };
+            let mut doings = Turn::default();
+            doings.hear(&about, detail, now);
+            #[rustfmt::skip]
+            let t = Task { id, title, about, state, chat, part, held, logo, doings, began, since, heard };
             self.list.insert(0, t);
             self.list.truncate(MOST);
             return true;
         };
         t.heard = now;
+        let another = !known && chat && state == State::Busy;
+        if another {
+            t.doings.begin();
+        }
+        t.doings.hear(&about, detail, now);
         let late = known && state == State::Busy && now - t.since < LATE;
         if late && t.state != State::Busy {
             return true;
         }
-        if !known && chat && state == State::Busy {
-            // another turn
+        if another {
             t.began = now;
             t.about.clear();
         }

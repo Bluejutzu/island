@@ -57,6 +57,17 @@ impl Default for Bars {
     }
 }
 
+/// What happens when a chat is done or needs you.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Turns {
+    /// Its page opens for a while.
+    #[default]
+    Open,
+    /// A few words.
+    Note,
+    Quiet,
+}
+
 /// How long a paused song stays on the island.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Paused {
@@ -125,6 +136,9 @@ pub struct Settings {
     pub commands: bool,
     /// Whose turn it is in the chats of Claude Code and Codex.
     pub chats: bool,
+    pub turns: Turns,
+    /// What you and they wrote may show on their page.
+    pub said: bool,
     /// Minutes a chat stays when it's done.
     pub stays: f32,
     /// A second thing going on gets an island of its own beside the first.
@@ -172,6 +186,8 @@ impl Default for Settings {
             updates: Updates::default(),
             commands: true,
             chats: true,
+            turns: Turns::Open,
+            said: true,
             stays: 5.0,
             second: true,
             swipe: true,
@@ -214,6 +230,11 @@ impl Settings {
                 "commands" if value == "off" => s.commands = false,
                 "chats" if value == "show" => s.chats = true,
                 "chats" if value == "hide" => s.chats = false,
+                "turns" if value == "open" => s.turns = Turns::Open,
+                "turns" if value == "note" => s.turns = Turns::Note,
+                "turns" if value == "quiet" => s.turns = Turns::Quiet,
+                "said" if value == "show" => s.said = true,
+                "said" if value == "hide" => s.said = false,
                 "stays" => s.stays = number(0.0, STAYS).unwrap_or(s.stays),
                 "second" if value == "show" => s.second = true,
                 "second" if value == "hide" => s.second = false,
@@ -292,7 +313,12 @@ impl Settings {
             Updates::Off => "off",
         };
         let commands = if self.commands { "on" } else { "off" };
-        let (chats, second) = (shows(self.chats), shows(self.second));
+        let (chats, second, said) = (shows(self.chats), shows(self.second), shows(self.said));
+        let turns = match self.turns {
+            Turns::Open => "open",
+            Turns::Note => "note",
+            Turns::Quiet => "quiet",
+        };
         let swipe = if self.swipe { "on" } else { "off" };
         let quiet = self.quiet.join(", ");
         let history = if self.history { "keep" } else { "off" };
@@ -359,6 +385,9 @@ impl Settings {
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
              # chats: show whose turn it is in Claude Code and Codex, or hide\nchats = {chats}\n\n\
+             # turns: when one is done or needs you, open its page for a while, note, or quiet\n\
+             turns = {turns}\n\n\
+             # said: show what you and they wrote on that page, or hide\nsaid = {said}\n\n\
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
@@ -473,6 +502,8 @@ mod tests {
             own_volume: true,
             mixer: false,
             chats: false,
+            turns: Turns::Quiet,
+            said: false,
             stays: 12.0,
             second: false,
             swipe: false,

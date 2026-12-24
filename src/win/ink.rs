@@ -14,8 +14,8 @@ use island::flow::{BLACK, Flow, mix};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, APART, Area, Button, DETAIL, Hit, LINE, LINKS, Layout, Page, Slider, Step, TABS, Tab,
-    Track, WIDTH, area, small_names, track,
+    self, APART, ASKED, Area, Button, Chat, DETAIL, Hit, LINE, LINKS, Layout, Page, SMALL, STEP,
+    Slider, Step, TABS, Tab, Track, WIDTH, area, small_names, track,
 };
 use island::power::Power;
 use island::settings::{Extra, Extras, Look};
@@ -24,6 +24,7 @@ use island::talk::Question;
 use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
+use island::turn::{Kind, TurnFace};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
@@ -58,6 +59,19 @@ pub const fn full(c: Colour) -> Paint {
 
 pub fn thin(c: Paint, by: f32) -> Paint {
     [c[0], c[1], c[2], c[3] * by]
+}
+
+fn sign_of(step: Kind) -> char {
+    match step {
+        Kind::Run => sign::TERMINAL,
+        Kind::Read => sign::PAGE,
+        Kind::Look => sign::SEARCH,
+        Kind::Change => sign::PEN,
+        Kind::Web => sign::GLOBE,
+        Kind::Helper => sign::HELPER,
+        Kind::Plan => sign::PLAN,
+        Kind::Other => sign::STEP,
+    }
 }
 
 /// The colour of whose turn it is.
@@ -103,6 +117,12 @@ mod sign {
     pub const GOING: char = '\u{E7C4}';
     pub const GLOBE: char = '\u{E774}';
     pub const TERMINAL: char = '\u{E756}';
+    pub const PAGE: char = '\u{E8A5}';
+    pub const SEARCH: char = '\u{E721}';
+    pub const PEN: char = '\u{E70F}';
+    pub const HELPER: char = '\u{E77B}';
+    pub const PLAN: char = '\u{E9D5}';
+    pub const STEP: char = '\u{E945}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -134,6 +154,7 @@ pub struct Scene {
     /// The things going on that are in sight on their page, and how many there
     /// are.
     pub going: Vec<Going>,
+    pub chat: Option<ChatFace>,
     pub count: usize,
     /// How far the content was pulled aside, and from where the next one comes in.
     pub pulled: f32,
@@ -186,6 +207,7 @@ impl Scene {
             task_by: None,
             second: None,
             going: Vec::new(),
+            chat: None,
             count: 0,
             pulled: 0.0,
             turn: Turn::default(),
@@ -245,6 +267,18 @@ pub struct Turn {
     pub from: f32,
     /// How far it still has to go, from 1 to 0.
     pub left: f32,
+}
+
+/// One chat, looked at more closely.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ChatFace {
+    pub task: TaskFace,
+    pub by: Option<Emblem>,
+    pub turn: TurnFace,
+    pub size: Chat,
+    /// How many lines the answer has, and how many of them were scrolled by.
+    pub long: usize,
+    pub scrolled: f32,
 }
 
 /// Something that's going on besides what's in the middle.
@@ -696,6 +730,16 @@ impl Ink {
         self.texts.width(words, &self.texts.time).unwrap_or(60.0)
     }
 
+    /// How many lines what was asked and answered in a chat take.
+    pub fn measure_chat(&self, turn: &TurnFace) -> (usize, usize) {
+        let asked = if turn.asked.is_empty() {
+            0
+        } else {
+            self.measure_about(&turn.asked, WIDTH - 52.0).clamp(1, ASKED)
+        };
+        (asked, self.measure_lines(&turn.answer))
+    }
+
     /// How wide a note's words are, in units.
     pub fn measure(&self, words: &str) -> f32 {
         self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
@@ -866,7 +910,8 @@ impl Ink {
             Second::Task(_, by) => by.as_ref(),
             _ => None,
         });
-        let by = by.chain(more).filter_map(Emblem::picture);
+        let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
+        let by = by.chain(chat).chain(more).filter_map(Emblem::picture);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -1041,6 +1086,12 @@ impl<'a> Pen<'a> {
                 12 => {
                     at(self, WIDTH, Page::Going(scene.going.len()).height());
                     self.going(scene)?;
+                }
+                16 => {
+                    if let Some(c) = &scene.chat {
+                        at(self, WIDTH, Page::Chat(c.size).height());
+                        self.chat(c, scene)?;
+                    }
                 }
                 13 => {
                     if let Some(g) = &scene.guide {
@@ -1562,6 +1613,133 @@ impl<'a> Pen<'a> {
                 self.line((x - 4.5, y - 4.5), (x + 4.5, y + 4.5), 1.7, c);
                 self.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), 1.7, c);
             }
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// What one of the agents did since it was asked, and what it says.
+    fn chat(&mut self, chat: &ChatFace, scene: &Scene) -> Result<()> {
+        let ChatFace { task, by, turn, size, .. } = chat;
+        let view = View::Open(Page::Chat(*size));
+        let c = tone(task.state);
+        let end = if size.window { 344.0 } else { 382.0 };
+        self.arrive(0);
+        self.ring(task.part, c, 58.0, 31.0, 14.0)?;
+        if let Some(by) = by {
+            self.emblem(by, 58.0, 31.0, 15.0)?;
+        }
+        for b in [Button::List, Button::Window, Button::Forget] {
+            let Some(a) = area(view, b) else { continue };
+            let over = scene.over(b);
+            self.back(b, a, if over { TILE } else { thin(TILE, 0.0) }, scene);
+            let (x, y) = a.middle();
+            let c = if over { WHITE } else { GREY };
+            match b {
+                Button::List => {
+                    self.line((x + 2.5, y - 5.5), (x - 3.0, y), 1.7, c);
+                    self.line((x - 3.0, y), (x + 2.5, y + 5.5), 1.7, c);
+                }
+                // out of its corner
+                Button::Window => {
+                    self.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), 1.7, c);
+                    self.line((x - 2.5, y - 4.5), (x + 4.5, y - 4.5), 1.7, c);
+                    self.line((x + 4.5, y - 4.5), (x + 4.5, y + 2.5), 1.7, c);
+                }
+                _ => {
+                    self.line((x - 4.5, y - 4.5), (x + 4.5, y + 4.5), 1.7, c);
+                    self.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), 1.7, c);
+                }
+            }
+        }
+        let texts = &self.ink.texts;
+        let word = match task.state {
+            State::Busy => "Working",
+            State::Waiting => "Needs you",
+            State::Done => "Your turn",
+            State::Failed => "Stopped",
+        };
+        let wide = self.ink.measure_small(word) + 20.0;
+        let r = rect(end - wide, 20.0, end, 42.0);
+        self.rounded(thin(c, 0.16), r, 11.0);
+        self.text(word, &texts.time_middle, c, r);
+        let right = end - wide - 8.0;
+        self.text(&task.title, &texts.small_title, WHITE, rect(84.0, 12.0, right, 33.0));
+        self.text(&turn.about, &texts.time, GREY, rect(84.0, 31.0, right, 49.0));
+
+        let failed = format!("{} failed", turn.failed);
+        let lines = match (turn.added, turn.removed) {
+            (0, 0) => "0".into(),
+            (a, 0) => format!("+{a}"),
+            (0, r) => format!("−{r}"),
+            (a, r) => format!("+{a} −{r}"),
+        };
+        for (i, (value, name)) in [
+            (turn.took.as_str(), "Time"),
+            (&turn.count.to_string(), if turn.failed > 0 { &failed } else { "Steps" }),
+            (&turn.changed.to_string(), "Files changed"),
+            (&lines, "Lines"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.arrive(1 + i);
+            let a = places::number(i);
+            let texts = &self.ink.texts;
+            self.rounded(TILE, rect(a.left, a.top, a.right, a.bottom), 13.0);
+            let ink = if value == "0" { GREY } else { WHITE };
+            let r = rect(a.left + 4.0, a.top + 5.0, a.right - 4.0, a.top + 26.0);
+            self.text(value, &texts.label, ink, r);
+            let ink = if i == 1 && turn.failed > 0 { tone(State::Failed) } else { GREY };
+            let r = rect(a.left + 4.0, a.top + 24.0, a.right - 4.0, a.bottom - 4.0);
+            self.text(name, &texts.time_middle, ink, r);
+        }
+
+        self.arrive(5);
+        if size.asked > 0 {
+            let (top, high) = (size.asked_at(), SMALL * size.asked as f32);
+            let bar = rect(20.0, top + 2.0, 22.5, top + high - 1.0);
+            self.rounded(thin(c, 0.7), bar, 1.2);
+            let r = rect(32.0, top, WIDTH - 20.0, top + high + 1.0);
+            self.text(&turn.asked, &self.ink.texts.about, GREY, r);
+        }
+        if size.answer > 0 {
+            let (top, high) = (size.answer_at(), LINE * size.answer as f32);
+            self.clip(rect(0.0, top, WIDTH, top + high));
+            self.arrive(6);
+            let y = top - LINE * chat.scrolled;
+            let r = rect(20.0, y, WIDTH - 24.0, y + LINE * chat.long as f32 + 1.0);
+            self.text(&turn.answer, &self.ink.texts.long, WHITE, r);
+            self.unclip();
+            if chat.long > size.answer {
+                let all = chat.long as f32;
+                let long = high * size.answer as f32 / all;
+                let y = top + high * chat.scrolled / all;
+                self.rounded(GROOVE, rect(WIDTH - 13.0, y, WIDTH - 10.0, y + long), 1.5);
+            }
+        }
+        for (i, s) in turn.steps.iter().enumerate() {
+            self.arrive(6 + i);
+            let y = size.steps_at() + STEP * (i as f32 + 0.5);
+            let ink = match i {
+                _ if s.failed => tone(State::Failed),
+                0 => WHITE,
+                _ => GREY,
+            };
+            self.sign(sign_of(s.kind), false, if i == 0 { c } else { ink }, 30.0, y);
+            let texts = &self.ink.texts;
+            let r = rect(48.0, y - 11.0, WIDTH - 76.0, y + 11.0);
+            self.text(&s.words, &texts.artist, ink, r);
+            let words = if s.failed { "Failed" } else { &s.text };
+            let r = rect(WIDTH - 74.0, y - 11.0, WIDTH - 22.0, y + 11.0);
+            self.text(words, &texts.time_right, if s.failed { ink } else { GREY }, r);
+        }
+        if size.files {
+            self.arrive(9);
+            let y = size.files_at() + 9.0;
+            self.sign(sign_of(Kind::Change), false, GREY, 30.0, y);
+            let r = rect(48.0, y - 9.0, WIDTH - 20.0, y + 9.0);
+            self.text(&turn.files, &self.ink.texts.time, GREY, r);
         }
         self.settle();
         Ok(())

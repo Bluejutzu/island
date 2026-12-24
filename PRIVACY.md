@@ -10,12 +10,12 @@ The same is in the settings, under *Privacy*.
 - **Microphone and camera**: Which app is using them, from the list Windows keeps. The island never listens or watches itself.
 - **What you copy**: Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 - **New screenshots**: The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
-- **Claude Code, Codex and your terminal**: Only once you connect them or use the island command: the folder, what they’re doing or want to do, and whose turn it is. Their hooks hand over your prompt as well, which is thrown away right there.
+- **Claude Code, Codex and your terminal**: Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
 - **Your PC**: The pointer, whether something fills the screen, volume, brightness, batteries and Caps Lock. No other keys, except what you type into the island itself.
 
 ## What it saves, only on this PC
 
-- **The history**: The last 300 times an app was on the island: who, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. You can clear it, or switch it off under General.
+- **The history**: The last 300 times an app was on the island: who, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 - **Settings and shelf**: What you choose here, and where the files on the shelf are. The files themselves stay where they were.
 - **Elsewhere**: Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 

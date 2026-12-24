@@ -83,9 +83,14 @@ function Heard($word) {
   Check "the player hears '$word'" ($new -eq $word) $new
 }
 function Busy($what, $limit) {
-  $island.Refresh(); $before = $island.TotalProcessorTime.TotalMilliseconds
-  Start-Sleep -Seconds 5; $island.Refresh()
-  $used = $island.TotalProcessorTime.TotalMilliseconds - $before
+  # these machines are shared, so one slow stretch says nothing
+  foreach ($try in 1..3) {
+    $island.Refresh(); $before = $island.TotalProcessorTime.TotalMilliseconds
+    Start-Sleep -Seconds 5; $island.Refresh()
+    $used = $island.TotalProcessorTime.TotalMilliseconds - $before
+    if ($used -lt $limit) { break }
+    Write-Host "        $what`: $used ms, once more"
+  }
   Check $what ($used -lt $limit) "$used ms of processor time in 5 s"
 }
 function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $y); Check $what ($at -eq $who) $at }
@@ -221,7 +226,7 @@ try {
   Shows "the stopwatch splits off" 209 20
   Shows "with a gap in between" 148 34 "Behind"
   # swipe to what else is going on
-  function Drag-Island($from, $by) {
+  function Drag-Island([int]$from, [int]$by) {
     Move-To ($middle + $from) 20 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
     foreach ($i in 1..8) { [void][Win]::SetCursorPos($middle + $from + $by * $i / 8, 20); Start-Sleep -Milliseconds 25 }
     [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
@@ -511,12 +516,28 @@ try {
   Shows "a chat shows while it works" 0 20
   Hook "codex" "two" "UserPromptSubmit"; Pump 1500; Picture "31e-two-chats"
   Shows "two of them at once" 130 20
-  Hook "claude" "one" "Stop"; Pump 700; Picture "31f-chat-done"
+  Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
+  # looking at its window already, a few words are enough
+  Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 700; Picture "31f-chat-done-note"
   Shows "it says when it's your turn" 0 30
-  Pump 4000; Picture "31g-your-turn"
-  Click-At 0 20 1300; Picture "31h-going-on"
-  Shows "with a click they're all there" 0 80
-  Click-At 182 33 900; Picture "31i-going-on-less"
+  Shows "in a few words if you see the chat" 0 100 "Behind"
+  Pump 4000
+  $other = Start-Process mspaint -PassThru -ErrorAction SilentlyContinue
+  if (-not $other) { $other = Start-Process notepad -PassThru }
+  Pump 2500; Write-Host "in front: $([Win]::Front())"
+  Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan","model":"claude-opus-4-8"'
+  Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
+  Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 1500; Picture "31g-turn"
+  Shows "its page opens when you're elsewhere" 0 100
+  Pump 9500; Shows "and closes by itself" 0 100 (([Win]::At($middle + 300, 100)))
+  if (-not $other.HasExited) { $other.Kill() }
+  $behind.Activate(); Pump 600; $front = [Win]::GetForegroundWindow()
+  Click-At 0 20 1300; Picture "31h-turn-opened"
+  Shows "a click on it opens the page" 0 100
+  Click-At -195 31 1200; Picture "31i-going-on"
+  Shows "and from there to all of them" 0 80
+  Click-At 0 33 1200; Picture "31j-codex"
+  Click-At 186 31 1200; Picture "31k-going-on-less"
   Move-To $middle 600 1500
   Hook "claude" "one" "SessionEnd"; Hook "codex" "two" "SessionEnd"; Pump 1500
   Shows "and they go when the chat ends" 0 20 "Behind"
@@ -531,8 +552,8 @@ try {
   Check "and what you answered to others" ($history -match "Deploy\?${t}to production${t}.*${t}Later") "history file"
   Check "and who was turned away" ($history -match "Not now${t}.*${t}Turned away") "history file"
   Check "and whose songs showed" ($history -match "played${t}1${t}Fake_player") "history file"
-  Check "and one line for each turn" (([regex]::Matches($history, "Worked for you")).Count -eq 2) "history file"
-  Check "but never what you said" ($history -notmatch "secret") "history file"
+  Check "and one line for each turn" (([regex]::Matches($history, "Worked for you")).Count -eq 3) "history file"
+  Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
   Write-Host $history
   Open-Settings; $corner = [Win]::Corner()
   In-Settings 60 346 1300; Picture "31a-settings-history" 768

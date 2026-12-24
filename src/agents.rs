@@ -6,6 +6,7 @@ use serde_json::Value;
 use crate::marks::{Logo, Mark};
 use crate::talk::{DETAIL, Origin, Question, Said, clean, hidden};
 use crate::tasks::{News, State};
+use crate::turn::{self, Detail, Kind};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agent {
@@ -67,12 +68,13 @@ fn find<'a>(inputs: &'a Inputs, names: &[&str]) -> &'a str {
     names.iter().find_map(of).unwrap_or_default()
 }
 
+const PATCHES: [&str; 3] = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
+
 /// The first file in a patch of Codex.
 fn patched(patch: &str) -> &str {
-    let starts = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
     patch
         .lines()
-        .find_map(|l| starts.iter().find_map(|s| l.strip_prefix(s)))
+        .find_map(|l| PATCHES.iter().find_map(|s| l.strip_prefix(s)))
         .unwrap_or_default()
         .trim()
 }
@@ -130,6 +132,68 @@ fn doing(tool: &str, inputs: &Inputs) -> String {
         _ => format!("Uses {}", parts(tool).0),
     };
     clean(&words, 60)
+}
+
+/// What there is to know about a step before it happens.
+fn step(tool: &str, input: &Value) -> Detail {
+    let word = |v: &Value, name: &str| v[name].as_str().unwrap_or_default().to_owned();
+    let mut d = Detail::default();
+    let swap = |d: &mut Detail, old: &str, new: &str| {
+        let (added, removed) = turn::changed(old, new);
+        d.added += added;
+        d.removed += removed;
+    };
+    let kind = match tool {
+        "Bash" | "PowerShell" => Kind::Run,
+        "Read" => Kind::Read,
+        "Glob" | "Grep" => Kind::Look,
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+            let file = ["file_path", "notebook_path"].map(|n| word(input, n)).concat();
+            d.files.extend(Some(file).filter(|f| !f.is_empty()));
+            let one = [input.clone()];
+            for e in input["edits"].as_array().map_or(&one[..], Vec::as_slice) {
+                let new = ["new_string", "content", "new_source"].map(|n| word(e, n)).concat();
+                swap(&mut d, &word(e, "old_string"), &new);
+            }
+            Kind::Change
+        }
+        "apply_patch" => {
+            for l in input["command"].as_str().unwrap_or_default().lines() {
+                let file = PATCHES.iter().find_map(|p| l.strip_prefix(p));
+                d.files.extend(file.map(|f| f.trim().to_owned()));
+                d.added += l.starts_with('+') as u32;
+                d.removed += l.starts_with('-') as u32;
+            }
+            Kind::Change
+        }
+        "WebFetch" | "WebSearch" => Kind::Web,
+        "Task" | "Agent" => Kind::Helper,
+        "TodoWrite" | "TaskCreate" | "TaskUpdate" | "update_plan" => Kind::Plan,
+        _ => Kind::Other,
+    };
+    Detail { step: Some(kind), ..d }
+}
+
+/// The first thing it wants to know, with what there is to choose from.
+fn question(input: &Value) -> String {
+    let q = &input["questions"][0];
+    let labels = q["options"].as_array().into_iter().flatten();
+    let labels: Vec<_> = labels.filter_map(|o| o["label"].as_str()).collect();
+    let words = q["question"].as_str().unwrap_or_default();
+    turn::plain(&format!("{words}\n{}", labels.join(" / ")))
+}
+
+/// How much it may do by itself, in a word or two.
+fn manner(name: &str) -> &str {
+    match name {
+        "default" => "Asks first",
+        "acceptEdits" => "Edits freely",
+        "plan" => "Only plans",
+        "auto" => "Decides itself",
+        "dontAsk" => "Only what’s allowed",
+        "bypassPermissions" => "Never asks",
+        other => other,
+    }
 }
 
 /// How much it may do by itself.
@@ -194,16 +258,27 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         let all = hook["tool_input"].as_object().into_iter().flatten();
         all.filter(|(_, v)| some(v)).map(|(n, v)| (n.clone(), as_text(v))).collect()
     };
+    // a helper has its own
+    let model =
+        if word("agent_id").is_empty() { turn::model(word("model")) } else { String::new() };
+    let known = || Detail {
+        model: model.clone(),
+        manner: manner(word("permission_mode")).into(),
+        ..Detail::default()
+    };
     let news = || News {
         id: chat.clone(),
         chat: true,
         known: true,
         logo: agent.logo(),
+        detail: known(),
         ..News::default()
     };
-    let turn = |state, does: &str| {
+    let turn = |state, does: &str, answer: String| {
         let words = format!("{name} {does}{}", place(folder));
-        Said::Task(News { state, words, ..news() })
+        let runs = hook["background_tasks"].as_array().map_or(0, |a| a.len() as u32);
+        let detail = Detail { answer, runs, ..known() };
+        Said::Task(News { state, words, detail, ..news() })
     };
     let origin = Origin { folder: folder.into(), chat: chat.clone(), ..Origin::default() };
     let said = match word("hook_event_name") {
@@ -214,20 +289,38 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         "Notification" if word("notification_type") != "idle_prompt" => {
             Said::Note { words: clean(word("message"), 80), logo: agent.logo() }
         }
-        "Stop" => turn(State::Done, "is done"),
+        "Stop" => turn(State::Done, "is done", turn::plain(word("last_assistant_message"))),
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
             let title = clean(last(folder), 30);
             let title = if title.is_empty() { name.into() } else { title };
             let about = clean(word("session_title"), 60);
-            Said::Task(News { title, about, known: false, ..news() })
+            let detail = Detail { asked: turn::plain(word("prompt")), ..known() };
+            Said::Task(News { title, about, known: false, detail, ..news() })
         }
         "PreToolUse" => match tool {
-            "AskUserQuestion" => turn(State::Waiting, "has a question"),
-            "ExitPlanMode" => turn(State::Waiting, "has a plan"),
-            _ => Said::Task(News { about: doing(tool, &inputs()), ..news() }),
+            "AskUserQuestion" => {
+                turn(State::Waiting, "has a question", question(&hook["tool_input"]))
+            }
+            "ExitPlanMode" => {
+                let plan = hook["tool_input"]["plan"].as_str().unwrap_or_default();
+                turn(State::Waiting, "has a plan", turn::plain(plan))
+            }
+            _ => {
+                let (d, about) = (step(tool, &hook["tool_input"]), doing(tool, &inputs()));
+                let detail = Detail { model: known().model, manner: known().manner, ..d };
+                Said::Task(News { about, detail, ..news() })
+            }
         },
-        "StopFailure" => turn(State::Failed, "stopped by an error"),
+        "PostToolUseFailure" => {
+            let detail = Detail { failed: true, ..known() };
+            Said::Task(News { about: doing(tool, &inputs()), detail, ..news() })
+        }
+        "StopFailure" => {
+            let why = word("last_assistant_message");
+            let why = if why.is_empty() { word("error_details") } else { why };
+            turn(State::Failed, "stopped by an error", turn::plain(why))
+        }
         // you did that yourself, so there's nothing to say
         "Interrupt" | "SessionEnd" => Said::Drop(chat),
         _ => return None,
@@ -323,10 +416,12 @@ mod tests {
             let hook = json!({
                 "session_id": "7f", "cwd": r"C:\code\shop", "hook_event_name": event,
                 "tool_name": tool, "tool_input": input, "session_title": "Fix the cart",
-                "prompt": "my secret",
+                "prompt": "Fix *the* `cart`", "model": "claude-opus-4-8",
+                "permission_mode": "plan", "last_assistant_message": "All **done**.",
+                "background_tasks": [{ "id": "1" }], "error": "exit 1",
             });
             let (said, from) = super::hear(Agent::Claude, &hook)?;
-            assert!(!said.write_from(&from).contains("secret"));
+            assert_eq!(Said::read(&said.write_from(&from)), Some(said.clone()));
             Some(said)
         };
         let task = |event: &str, tool: &str, input| match hear(event, tool, input) {
@@ -338,6 +433,9 @@ mod tests {
         };
         let n = task("UserPromptSubmit", "", Value::Null);
         assert_eq!((n.title.as_str(), n.about.as_str(), n.known), ("shop", "Fix the cart", false));
+        let d = &n.detail;
+        assert_eq!((d.asked.as_str(), d.model.as_str()), ("Fix *the* cart", "Opus 4.8"));
+        assert_eq!(d.manner, "Only plans");
         for (tool, input, about) in [
             ("Bash", json!({ "command": "npm test\nls" }), "Runs npm test ls"),
             ("Edit", json!({ "file_path": r"C:\code\shop\src\cart.ts" }), "Changes cart.ts"),
@@ -348,10 +446,25 @@ mod tests {
             assert_eq!((n.about.as_str(), n.state, n.known), (about, State::Busy, true));
             assert!(n.words.is_empty());
         }
+        let edit = json!({ "file_path": "a.ts", "old_string": "a\nb", "new_string": "a\nc\nd" });
+        let d = task("PreToolUse", "Edit", edit).detail;
+        assert_eq!((d.step, d.added, d.removed), (Some(Kind::Change), 2, 1));
+        assert_eq!(d.files, ["a.ts"]);
+        let edits =
+            json!({ "file_path": "a", "edits": [{ "new_string": "x" }, { "old_string": "y" }] });
+        let d = task("PreToolUse", "MultiEdit", edits).detail;
+        assert_eq!((d.added, d.removed), (1, 1));
+        let n = task("PostToolUseFailure", "Bash", json!({ "command": "npm test" }));
+        assert!(n.detail.failed && n.about == "Runs npm test" && n.words.is_empty());
+        let asks = json!({ "questions": [{ "question": "Which one?",
+            "options": [{ "label": "Postgres" }, { "label": "SQLite" }] }] });
+        let n = task("PreToolUse", "AskUserQuestion", asks);
+        assert_eq!(n.detail.answer, "Which one? Postgres / SQLite");
         let n = task("PreToolUse", "AskUserQuestion", json!({ "questions": [] }));
         assert_eq!((n.words.as_str(), n.state), ("Claude has a question, in shop", State::Waiting));
         let n = task("Stop", "", Value::Null);
         assert_eq!((n.words.as_str(), n.state), ("Claude is done, in shop", State::Done));
+        assert_eq!((n.detail.answer.as_str(), n.detail.runs), ("All done.", 1));
         assert_eq!(task("StopFailure", "", Value::Null).state, State::Failed);
         for event in ["SessionEnd", "Interrupt"] {
             assert_eq!(hear(event, "", Value::Null), Some(Said::Drop("claude-7f".into())));

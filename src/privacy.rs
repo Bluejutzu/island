@@ -65,8 +65,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Chat,
                 "Claude Code, Codex and your terminal",
                 "Only once you connect them or use the island command: the folder, what they’re \
-                 doing or want to do, and whose turn it is. Their hooks hand over your prompt as \
-                 well, which is thrown away right there.",
+                 doing or want to do, what you ask and what they answer. That’s for the page of a \
+                 chat, and forgotten when it leaves the island.",
             ),
             item(
                 Sign::Pc,
@@ -84,7 +84,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "The history",
                 "The last 300 times an app was on the island: who, what it wanted, in which \
                  folder, and what came of it. Also a song now and then, and who used the \
-                 microphone or camera. You can clear it, or switch it off under General.",
+                 microphone or camera. Commands are in it as they were asked, with any \
+                 password in them. You can clear it, or switch it off under General.",
             ),
             item(
                 Sign::Shelf,

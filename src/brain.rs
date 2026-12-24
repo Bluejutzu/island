@@ -2,7 +2,7 @@
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
 use crate::motion::{Art, Pose, Side};
-use crate::places::{self, HINT, Layout, Page, Slider, Step, TABS, Tab};
+use crate::places::{self, Chat, HINT, Layout, Page, Slider, Step, TABS, Tab};
 use crate::settings::Look;
 
 /// The pointer starts to matter this close.
@@ -40,7 +40,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 17;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -61,6 +61,7 @@ impl View {
             Self::Guide(_) => 13,
             Self::Task(_) => 14,
             Self::Asks(_) => 15,
+            Self::Open(Page::Chat(_)) => 16,
         }
     }
 
@@ -102,6 +103,8 @@ pub struct Signals {
     pub main: Option<Main>,
     /// How many of the things going on are in sight on their page.
     pub going: usize,
+    /// One of them is looked at more closely.
+    pub chat: Option<Chat>,
     /// There's a timer, and whether it's a stopwatch.
     pub timer: Option<bool>,
     /// The timer is ringing.
@@ -127,7 +130,7 @@ impl Signals {
     fn page(self, tab: Tab) -> Page {
         match tab {
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
-            Tab::Going => Page::Going(self.going),
+            Tab::Going => self.chat.map_or(Page::Going(self.going), Page::Chat),
             Tab::Shelf => Page::Shelf(self.shelf),
             Tab::Clock => match self.timer {
                 Some(stopwatch) => Page::Running { stopwatch },
@@ -178,6 +181,8 @@ pub struct Brain {
     tabs: bool,
     /// Where the pointer was when it picked a tab.
     picked: Option<(f32, f32)>,
+    /// It opened by itself, and closes then unless the pointer comes.
+    until: Option<f64>,
 }
 
 impl Brain {
@@ -205,6 +210,14 @@ impl Brain {
             self.left_at = None;
         } else if self.left_at.is_none() {
             self.left_at = Some(now);
+        }
+        if self.over {
+            self.until = None;
+        }
+        match self.until {
+            Some(until) if now >= until => self.close(),
+            Some(_) => self.left_at = None,
+            None => {}
         }
         if let Some(left) = self.left_at
             && now - left >= if self.far { GONE } else { STRAY }
@@ -244,12 +257,25 @@ impl Brain {
         self.picked = self.tabs.then_some(self.at);
         self.open = Some(tab);
         self.left_at = None;
+        self.until = None;
+    }
+
+    /// Opens by itself, for a while.
+    pub fn show(&mut self, tab: Tab, until: f64) {
+        self.open(tab);
+        self.until = Some(until);
+    }
+
+    /// When it closes, if it opened by itself and nobody came.
+    pub fn shows_until(&self) -> Option<f64> {
+        self.until
     }
 
     pub fn close(&mut self) {
         self.open = None;
         self.left_at = None;
         self.shrank = None;
+        self.until = None;
         self.tabs = false;
         self.picked = None;
     }
@@ -588,6 +614,7 @@ mod tests {
         all.extend(pages.map(View::Open));
         all.push(View::Guide(Step::Welcome));
         all.extend([View::Task(200.0), View::Asks(Asking::default())]);
+        all.push(View::Open(Page::Chat(Chat::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }
@@ -621,6 +648,26 @@ mod tests {
         assert!(!b.waiting());
         b.pointer(20.0, (0.0, 20.0), 2.0);
         b.pointer(20.0, (0.0, 20.0), 2.5);
+        assert!(!b.is_open());
+    }
+
+    #[test]
+    fn what_opens_by_itself_closes_by_itself() {
+        let mut b = Brain::default();
+        b.show(Tab::Going, 6.0);
+        for t in [0.0, 3.0, 5.9] {
+            b.pointer(400.0, (0.0, 0.0), t);
+            assert!(b.is_open());
+        }
+        b.pointer(400.0, (0.0, 0.0), 6.0);
+        assert!(!b.is_open());
+        // unless someone comes to look
+        b.show(Tab::Going, 16.0);
+        b.pointer(0.0, (0.0, 0.0), 12.0);
+        b.pointer(0.0, (0.0, 0.0), 30.0);
+        assert!(b.is_open() && b.shows_until().is_none());
+        b.pointer(400.0, (0.0, 400.0), 31.0);
+        b.pointer(400.0, (0.0, 400.0), 31.3);
         assert!(!b.is_open());
     }
 

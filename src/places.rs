@@ -100,6 +100,10 @@ pub enum Button {
     End(usize),
     /// One of the apps the guide connects.
     Link(usize),
+    /// From one chat back to everything going on, to its window, or take it off.
+    List,
+    Window,
+    Forget,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -269,6 +273,56 @@ pub fn small_names(bars: bool) -> (f32, f32) {
     (46.0, if bars { 217.0 } else { 256.0 })
 }
 
+/// What there is to show of a chat: how many lines, or steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Chat {
+    pub asked: usize,
+    pub answer: usize,
+    pub steps: usize,
+    pub files: bool,
+    /// Its window is known.
+    pub window: bool,
+}
+
+/// The most lines of what was asked and answered.
+pub const ASKED: usize = 2;
+pub const ANSWERED: usize = 5;
+/// How high a line of the smaller text and a step are.
+pub const SMALL: f32 = 16.0;
+pub const STEP: f32 = 25.0;
+/// The four numbers of a chat.
+pub const NUMBERS: (f32, f32) = (62.0, 108.0);
+
+impl Chat {
+    pub fn asked_at(self) -> f32 {
+        NUMBERS.1 + 11.0
+    }
+
+    pub fn answer_at(self) -> f32 {
+        let high = SMALL * self.asked as f32;
+        self.asked_at() + high + if self.asked > 0 { 7.0 } else { 0.0 }
+    }
+
+    pub fn steps_at(self) -> f32 {
+        let high = LINE * self.answer as f32;
+        self.answer_at() + high + if self.answer > 0 { 7.0 } else { 0.0 }
+    }
+
+    pub fn files_at(self) -> f32 {
+        self.steps_at() + STEP * self.steps as f32 + if self.steps > 0 { 4.0 } else { 0.0 }
+    }
+
+    fn height(self) -> f32 {
+        self.files_at() + if self.files { 23.0 } else { 0.0 }
+    }
+}
+
+/// One of the four numbers.
+pub fn number(i: usize) -> Area {
+    let left = 16.0 + 103.0 * i as f32;
+    Area::new(left, NUMBERS.0, left + 99.0, NUMBERS.1)
+}
+
 /// What the open island can show, above its tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
@@ -277,6 +331,8 @@ pub enum Page {
     Nothing,
     /// How many of the things going on are in sight.
     Going(usize),
+    /// One of them, if that's a chat.
+    Chat(Chat),
     /// How many files are in sight.
     Shelf(usize),
     /// A timer or stopwatch that runs.
@@ -299,7 +355,7 @@ impl Page {
     pub fn tab(self) -> Tab {
         match self {
             Self::Player(_) | Self::Nothing => Tab::Music,
-            Self::Going(_) => Tab::Going,
+            Self::Going(_) | Self::Chat(_) => Tab::Going,
             Self::Shelf(_) => Tab::Shelf,
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
@@ -313,6 +369,7 @@ impl Page {
             Self::Player(_) => 184.0 - ROW,
             Self::Nothing | Self::Going(0) => 78.0,
             Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
+            Self::Chat(c) => c.height(),
             Self::Shelf(0) => 102.0,
             Self::Shelf(_) => 142.0,
             Self::Running { .. } => 88.0,
@@ -406,6 +463,13 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 let top = 10.0 + ROW_HIGH * i as f32;
                 list.push((Button::Going(i), Area::new(12.0, top, 380.0, top + 46.0)));
                 list.push((Button::End(i), Area::new(384.0, top + 5.0, 420.0, top + 41.0)));
+            }
+        }
+        Page::Chat(c) => {
+            list.push((Button::List, Area::new(10.0, 13.0, 40.0, 49.0)));
+            list.push((Button::Forget, Area::new(388.0, 13.0, 424.0, 49.0)));
+            if c.window {
+                list.push((Button::Window, Area::new(350.0, 13.0, 386.0, 49.0)));
             }
         }
         Page::Shelf(count) => {
@@ -552,6 +616,10 @@ mod tests {
         }
         list.push(View::Open(Page::Nothing));
         list.extend((0..=GOING).map(|n| View::Open(Page::Going(n))));
+        for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
+            let (files, window) = (asked > 0, answer == 0);
+            list.push(View::Open(Page::Chat(Chat { asked, answer, steps, files, window })));
+        }
         list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n))));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
         list

@@ -4,7 +4,7 @@
 use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::places::{Area, Track};
-use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, STAYS, Settings};
+use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, STAYS, Settings, Turns};
 use crate::title::When;
 use crate::update::Updates;
 
@@ -250,11 +250,13 @@ pub enum Toggle {
     /// An island beside the first.
     Second,
     Swipe,
+    /// What was written in a chat.
+    Said,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 13;
+    const EXTRAS: usize = 14;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -273,6 +275,7 @@ impl Toggle {
             Self::Chats => s.chats,
             Self::Second => s.second,
             Self::Swipe => s.swipe,
+            Self::Said => s.said,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -292,6 +295,7 @@ impl Toggle {
             Self::Chats => &mut s.chats,
             Self::Second => &mut s.second,
             Self::Swipe => &mut s.swipe,
+            Self::Said => &mut s.said,
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -312,6 +316,7 @@ impl Toggle {
             Self::Chats,
             Self::Second,
             Self::Swipe,
+            Self::Said,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -331,6 +336,7 @@ impl Toggle {
             Self::Chats => 10,
             Self::Second => 11,
             Self::Swipe => 12,
+            Self::Said => 13,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -413,6 +419,7 @@ pub enum Part {
     Screen(usize),
     Colours(Colours),
     Paused(Paused),
+    Turns(Turns),
     /// When long titles glide by.
     Titles(When),
     /// Whether scrolling is for the volume of the app that plays.
@@ -656,9 +663,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.extend(all.into_iter().enumerate().map(|(i, p)| (p, half(i, 232.0))));
         }
         Section::Activity => {
-            for (i, t) in [Toggle::Chats, Toggle::Second, Toggle::Swipe].into_iter().enumerate() {
+            for (i, t) in
+                [Toggle::Chats, Toggle::Said, Toggle::Second, Toggle::Swipe].into_iter().enumerate()
+            {
                 list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
             }
+            let all = [Turns::Open, Turns::Note, Turns::Quiet].map(Part::Turns);
+            list.extend(all.into_iter().zip(cells(3, 314.0, 36.0, 0.0, start)));
         }
         Section::Privacy => {
             list.push((Part::Log, go(73.0)));
@@ -744,7 +755,7 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
         Section::Bars => at(306.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
-        Section::Activity => at(282.0, &[Dial::Stays]),
+        Section::Activity => at(404.0, &[Dial::Stays]),
         _ => Vec::new(),
     }
 }

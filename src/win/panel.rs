@@ -13,7 +13,7 @@ use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Page, WIDTH};
 use island::privacy::{self, Item, Sign};
-use island::settings::{Amount, Colours, Extra, Look, Paused, Settings};
+use island::settings::{Amount, Colours, Extra, Look, Paused, Settings, Turns};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -566,6 +566,7 @@ struct Marks {
     colours: Glide,
     screen: Glide,
     paused: Glide,
+    turns: Glide,
     titles: Glide,
     updates: Glide,
     own: Glide,
@@ -589,6 +590,7 @@ impl Marks {
             colours,
             screen,
             paused,
+            turns,
             titles,
             updates,
             own,
@@ -602,7 +604,7 @@ impl Marks {
             switches,
             flip,
         } = self;
-        [section, look, colours, screen, paused, titles, updates, own, amount, below, who]
+        [section, look, colours, screen, paused, turns, titles, updates, own, amount, below, who]
             .into_iter()
             .chain([kind, which, side, scroll, flip])
             .chain(switches)
@@ -615,6 +617,7 @@ impl Marks {
         self.colours.aim(s.colours as usize as f32);
         self.screen.aim(f.screen as f32);
         self.paused.aim(s.paused as usize as f32);
+        self.turns.aim(s.turns as usize as f32);
         self.titles.aim(s.titles.when as usize as f32);
         self.updates.aim(s.updates as usize as f32);
         self.own.aim(s.own_volume as u8 as f32);
@@ -755,6 +758,7 @@ impl SettingsWindow {
             colours: rest(0.0),
             screen: rest(0.0),
             paused: rest(0.0),
+            turns: rest(0.0),
             titles: rest(0.0),
             updates: rest(0.0),
             own: rest(0.0),
@@ -1440,14 +1444,18 @@ impl Frame<'_> {
             Section::Activity => {
                 let about = "Claude Code and Codex, once they’re connected under Apps";
                 toggle(&mut pen, 1, Toggle::Chats, "Show whose turn it is", about);
+                let about = "On the page of a chat. It’s never saved";
+                toggle(&mut pen, 2, Toggle::Said, "What you ask and what they answer", about);
                 let about = "A timer beside the song, or whoever needs you";
-                toggle(&mut pen, 2, Toggle::Second, "A second island", about);
+                toggle(&mut pen, 3, Toggle::Second, "A second island", about);
                 let about = "Drag it, two fingers on a touchpad, or Shift and the wheel";
-                toggle(&mut pen, 3, Toggle::Swipe, "Swipe to the next one", about);
-                pen.arrive(4);
-                let words = "How long a chat stays when it’s your turn";
-                let r = rect(start + 2.0, 236.0, end, 260.0);
-                pen.text(words, &texts.artist, GREY, r);
+                toggle(&mut pen, 4, Toggle::Swipe, "Swipe to the next one", about);
+                let all = [Turns::Open, Turns::Note, Turns::Quiet].map(Part::Turns);
+                let names = ["Opens its page", "A few words", "Nothing"];
+                choose(&mut pen, 5, &all, &names, self.marks.turns.now());
+                label(&pen, "When it’s your turn", 288.0);
+                pen.arrive(6);
+                label(&pen, "How long a chat stays after that", 362.0);
             }
             Section::Privacy => self.privacy(&mut pen, &list)?,
             Section::Apps | Section::History => {}

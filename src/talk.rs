@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::agents::Agent;
 use crate::marks::Logo;
 use crate::tasks::{News, State};
+use crate::turn::Detail;
 
 /// The most answers a question can have.
 pub const ANSWERS: usize = 4;
@@ -174,7 +175,17 @@ impl Said {
         match self {
             Self::Note { words, .. } => line("note", words),
             Self::Task(News {
-                id, title, about, state, chat, known, words, part, held, ..
+                id,
+                title,
+                about,
+                state,
+                chat,
+                known,
+                words,
+                part,
+                held,
+                detail,
+                ..
             }) => {
                 line("task", id);
                 for (name, value) in [("title", title), ("about", about), ("words", words)] {
@@ -196,6 +207,7 @@ impl Said {
                 if *held {
                     line("held", "yes");
                 }
+                detail.lines().iter().for_each(|(n, v)| line(n, v));
             }
             Self::End { id, words, well, .. } => {
                 line("end", id);
@@ -254,6 +266,7 @@ impl Said {
                     part: part.map(|p| p.clamp(0.0, 1.0)),
                     held: one("held") == "yes",
                     logo,
+                    detail: Detail::read(all),
                 })
             }
             "end" => Self::End {

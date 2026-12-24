@@ -28,7 +28,7 @@ fn events(agent: Agent, stops: bool) -> Vec<(&'static str, Value)> {
         ("PermissionRequest", ask),
         ("Stop", soon()),
         ("UserPromptSubmit", soon()),
-        ("PreToolUse", aside),
+        ("PreToolUse", aside.clone()),
         ("SessionEnd", sooner()),
     ];
     if stops {
@@ -36,6 +36,7 @@ fn events(agent: Agent, stops: bool) -> Vec<(&'static str, Value)> {
     }
     if agent == Agent::Claude {
         list.push(("StopFailure", soon()));
+        list.push(("PostToolUseFailure", aside));
     }
     list
 }
@@ -237,7 +238,7 @@ mod tests {
         for agent in Agent::ALL {
             for (event, how) in events(agent, true) {
                 assert_eq!(how["timeout"].is_null(), event == "PermissionRequest", "{event}");
-                assert_eq!(how["async"] == true, event == "PreToolUse", "{event}");
+                assert_eq!(how["async"] == true, event.contains("ToolUse"), "{event}");
             }
         }
     }

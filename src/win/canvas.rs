@@ -4,6 +4,7 @@ use island::brain::solid;
 use island::motion::{Pose, Side};
 use island::outline::{Outline, Segment, grown, outline};
 use island::tasks::TaskFace;
+use island::turn::TurnFace;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -240,6 +241,10 @@ impl Canvas {
         self.ink.measure_task(task)
     }
 
+    pub fn measure_chat(&self, turn: &TurnFace) -> (usize, usize) {
+        self.ink.measure_chat(turn)
+    }
+
     pub fn measure_lines(&self, words: &str) -> usize {
         self.ink.measure_lines(words)
     }
@@ -429,7 +434,7 @@ mod tests {
     use island::brain::{Brain, Main, Notice, Signals, View, art, side};
     use island::flow::Flow;
     use island::marks::{Logo, Mark};
-    use island::places::{Button, Hit, Slider, Step, Tab};
+    use island::places::{self, Button, Chat, Hit, Slider, Step, Tab};
     use island::power::Power;
     use island::settings::{Amount, Extras, Look};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
@@ -438,6 +443,7 @@ mod tests {
     use island::tasks::{News, State, Tasks};
     use island::timer::Timer;
     use island::title::Slide;
+    use island::turn::{Detail, Kind, Turn as Doings};
     use std::sync::Arc;
 
     const OPEN: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
@@ -553,6 +559,7 @@ mod tests {
                 scene.task.as_ref().map(|t| Main::Task(canvas(1.0).measure_task(t)))
             },
             going: scene.going.len(),
+            chat: scene.chat.as_ref().map(|c| c.size),
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
             notice,
@@ -874,6 +881,51 @@ mod tests {
             // the song is only beside it
             Scene { playing: Some(song.clone()), acts: (3, 1.0, 1.0), ..s }
         };
+        let turn = |state, mark: &str, answer: &str, steps: usize, hover| {
+            let Second::Task(task, by) = beside(state, mark) else { unreachable!() };
+            let mut t = Doings::default();
+            let (model, manner) = ("Opus 4.8".into(), "Edits freely".into());
+            let asked = "The cart shows the wrong total when a coupon and free shipping \
+                         come together. Find out why, fix it and add a test for that.";
+            let runs = (state == State::Done) as u32;
+            t.hear("", Detail { asked: asked.into(), model, manner, ..Detail::default() }, 0.0);
+            for (i, (kind, words, file)) in [
+                (Kind::Read, "Reads cart.ts", ""),
+                (Kind::Look, "Looks for applyCoupon", ""),
+                (Kind::Change, "Changes cart.ts", "src/cart.ts"),
+                (Kind::Change, "Changes cart.test.ts", "tests/cart.test.ts"),
+                (Kind::Run, "Runs npm test -- --run cart", ""),
+                (Kind::Run, "Runs npm test", ""),
+            ]
+            .into_iter()
+            .enumerate()
+            .take(steps)
+            {
+                let files: Vec<_> =
+                    Some(file.to_owned()).filter(|f| !f.is_empty()).into_iter().collect();
+                let (added, removed) = if files.is_empty() { (0, 0) } else { (21, 4) };
+                let d = Detail { step: Some(kind), files, added, removed, ..Detail::default() };
+                t.hear(words, d, 10.0 * i as f64);
+            }
+            if steps > 5 {
+                let d = Detail { failed: true, step: Some(Kind::Run), ..Detail::default() };
+                t.hear("Runs npm test -- --run cart", d, 48.0);
+            }
+            t.hear("", Detail { answer: answer.into(), runs, ..Detail::default() }, 60.0);
+            let turn = t.face(83.0, 62.0, state.is_over(), true);
+            let (asked, long) = canvas(1.0).measure_chat(&turn);
+            let (answer, files) = (long.min(places::ANSWERED), !turn.files.is_empty());
+            let window = state != State::Failed;
+            let size = Chat { asked, answer, steps: turn.steps.len(), files, window };
+            let scrolled = if long > answer { 1.0 } else { 0.0 };
+            let chat = Some(ChatFace { task, by, turn, size, long, scrolled });
+            settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) })
+        };
+        let done = "Found it: applyCoupon ran before the shipping was taken off, so the coupon \
+                    counted twice. • The total is now worked out in one place • Two tests cover \
+                    a coupon with and without free shipping. All 48 tests pass. You may want to \
+                    look at the old orders as well, because 12 of them could have been charged \
+                    too little. Shall I write a script that lists them, or leave that to you?";
         let going = |n: usize| {
             let row = |what, title: &str, about: &str, text: &str| {
                 let (title, about, text) = (title.into(), about.into(), text.into());
@@ -1001,6 +1053,15 @@ mod tests {
             ("chat-done", chat(State::Done, "chatgpt", Some(Second::Timer(face(48.0))))),
             ("chat-failed", chat(State::Failed, "claude", None)),
             ("chat-turning", turning(0.5)),
+            ("turn-busy", turn(State::Busy, "claude", "", 6, None)),
+            ("turn-new", turn(State::Busy, "chatgpt", "", 0, None)),
+            ("turn-done", turn(State::Done, "claude", done, 6, over(Button::Window))),
+            ("turn-short", turn(State::Done, "chatgpt", "Done, all tests pass.", 5, None)),
+            ("turn-asks", turn(State::Waiting, "claude", "Which one? Postgres / SQLite", 2, None)),
+            (
+                "turn-failed",
+                turn(State::Failed, "claude", "API Error: Rate limit reached", 3, None),
+            ),
             ("going", going(4)),
             ("going-few", going(2)),
             ("going-none", going(0)),

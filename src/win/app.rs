@@ -24,13 +24,13 @@ use island::places::{
     self, APPS, Button, GOING, Hit, LINKS, Layout, PRESETS, Slider, Step, Tab, small_names,
 };
 use island::power::Power;
-use island::settings::{Colours, Extra, Look, Settings};
+use island::settings::{Colours, Extra, Look, Settings, Turns};
 use island::shelf::{self, Shelf};
 use island::song::{Colour, Listening, Song};
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
 use island::talk::{Question, Reply, Said, clean};
-use island::tasks::{State, TaskFace, Tasks};
+use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::{self, Timer};
 use island::title::{REST, Ride, Slide, When};
 use island::update::{Able, Newest, Status, Updates, Version};
@@ -50,8 +50,8 @@ use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
 use super::hear::Hearing;
 use super::ink::{
-    AppFace, Asked, Badge, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide, Icon,
-    LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn,
+    AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
+    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn,
 };
 use super::light::Light;
 use super::media::{Ask, Media};
@@ -96,6 +96,10 @@ const ARRIVED: f32 = 1.2;
 const DRAG: f32 = 5.0;
 /// How long the dots of what's going on show after a swipe, in seconds.
 const DOTS_SHOW: f64 = 1.4;
+/// How long the page of a chat shows that opened by itself.
+const SHOWS: f64 = 9.0;
+/// The view with it.
+const CHAT: usize = 16;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
 const LONGEST_NAME: usize = 40;
@@ -124,7 +128,7 @@ enum Tap {
     Open(Tab),
     Link(String),
     Update,
-    /// Brings up where this task runs.
+    /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
 }
 
@@ -228,12 +232,17 @@ struct Glides {
     /// The next one comes in, from 0 to 1.
     turn: Glide,
     act: Glide,
+    /// The first line of a chat's answer.
+    line: Glide,
 }
 
 impl Glides {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
-        let Self { tab, strip, step, colours, switches, links, pulled, turn, act } = self;
-        [tab, strip, step, colours, pulled, turn, act].into_iter().chain(switches).chain(links)
+        let Self { tab, strip, step, colours, switches, links, pulled, turn, act, line } = self;
+        [tab, strip, step, colours, pulled, turn, act, line]
+            .into_iter()
+            .chain(switches)
+            .chain(links)
     }
 }
 
@@ -308,6 +317,11 @@ struct App {
     beside: Option<Second>,
     /// The first thing in sight on the page with all of them.
     going_from: usize,
+    /// The chat that's looked at more closely, how that looks, how many lines its
+    /// answer has, and which is the first one in sight.
+    chat: Option<String>,
+    chat_face: Option<ChatFace>,
+    chat_from: usize,
     /// How wide each task is, and the window it runs in.
     widths: HashMap<String, f32>,
     homes: HashMap<String, isize>,
@@ -469,6 +483,7 @@ impl App {
                 pulled: resting(0.0),
                 turn: resting(1.0),
                 act: resting(0.0),
+                line: resting(0.0),
             },
             guide: (!settings.guided).then_some(Step::Welcome),
             guide_step: Step::Welcome,
@@ -496,6 +511,9 @@ impl App {
             over: false,
             beside: None,
             going_from: 0,
+            chat: None,
+            chat_face: None,
+            chat_from: 0,
             widths: HashMap::new(),
             homes: HashMap::new(),
             drift: 0.0,
@@ -623,6 +641,7 @@ impl App {
                 Some(Tab::Going) => self.all().len().min(GOING),
                 _ => 0,
             },
+            chat: self.chat_face.as_ref().map(|c| c.size),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
             rang: self.timer.as_ref().is_some_and(Timer::rang),
             notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
@@ -756,17 +775,112 @@ impl App {
         match &a {
             Going::Song => self.open(Tab::Music),
             Going::Timer => self.open(Tab::Clock),
+            Going::Task(id) if self.tasks.get(id).is_some_and(|t| t.chat) => {
+                self.open(Tab::Going);
+                self.look_at(Some(id.clone()));
+            }
             Going::Task(id) => {
-                let home = self.homes.get(id).copied().unwrap_or_default();
-                if home != 0 {
-                    others::to_front(HWND(home as *mut _));
-                    self.brain.close();
-                } else {
+                if !self.bring_window(id) {
                     self.open(Tab::Going);
                 }
             }
         }
         self.stage.pick(a);
+    }
+
+    /// Brings what a task runs in to the front, if that's known.
+    fn bring_window(&mut self, id: &str) -> bool {
+        let home = self.homes.get(id).copied().unwrap_or_default();
+        if home != 0 {
+            others::to_front(HWND(home as *mut _));
+            self.brain.close();
+        }
+        home != 0
+    }
+
+    /// The page of what's on the small island.
+    fn unfold(&mut self, a: Going) {
+        match a {
+            Going::Song => self.open(Tab::Music),
+            Going::Timer => self.open(Tab::Clock),
+            Going::Task(id) => {
+                self.open(Tab::Going);
+                self.look_at(Some(id).filter(|id| self.tasks.get(id).is_some_and(|t| t.chat)));
+            }
+        }
+    }
+
+    /// Goes to the page of a chat, or back to everything that's going on.
+    fn look_at(&mut self, chat: Option<String>) {
+        if chat != self.chat {
+            self.chat_from = 0;
+            self.glides.line = Glide::resting(0.0);
+        }
+        self.chat = chat;
+        self.see_chat();
+    }
+
+    /// How the chat that's looked at is getting on.
+    fn see_chat(&mut self) {
+        let open = self.brain.page_open() == Some(Tab::Going);
+        let task = self.chat.as_ref().filter(|_| open).and_then(|id| self.tasks.get(id));
+        let Some(t) = task else {
+            // while it closes it stays as it was
+            if open || self.fades.views[CHAT].now() <= 0.0 {
+                (self.chat, self.chat_face) = (None, None);
+            }
+            return;
+        };
+        let now = self.now();
+        let (task, turn) = (t.face(now), t.page(now, self.settings.said));
+        let window = self.homes.get(&t.id).is_some_and(|w| *w != 0);
+        let by = self.emblem(task.logo.as_ref());
+        let before = self
+            .chat_face
+            .take()
+            .filter(|c| c.turn.asked == turn.asked && c.turn.answer == turn.answer && c.long > 0);
+        // only new words have to be measured
+        let (asked, long) = match before {
+            Some(c) => (c.size.asked, c.long),
+            None => self.canvas.measure_chat(&turn),
+        };
+        let answer = long.min(places::ANSWERED);
+        let files = !turn.files.is_empty();
+        let size = places::Chat { asked, answer, steps: turn.steps.len(), files, window };
+        self.chat_from = self.chat_from.min(long - answer);
+        self.chat_face = Some(ChatFace { task, by, turn, size, long, scrolled: 0.0 });
+    }
+
+    /// A chat is done or needs you. Its page opens by itself, unless you're busy
+    /// with the island or look at the chat already.
+    fn announce(&mut self, news: &tasks::News) {
+        let id = &news.id;
+        let known = self.settings.chats && self.tasks.has(id);
+        let home = self.homes.get(id).copied().unwrap_or_default();
+        let there = home != 0 && unsafe { GetForegroundWindow() }.0 as isize == home;
+        let alone = self.brain.shows_until().is_some()
+            || matches!(
+                self.view(),
+                View::Rest | View::Song | View::Timer | View::Task(_) | View::Note(_)
+            );
+        let wants = self.settings.turns;
+        if news.chat && wants == Turns::Quiet {
+            return;
+        }
+        if news.chat && known && wants == Turns::Open && alone && !there && !self.away {
+            self.open(Tab::Going);
+            self.brain.show(Tab::Going, self.now() + SHOWS);
+            self.look_at(Some(id.clone()));
+            self.stage.pick(Going::Task(id.clone()));
+            return;
+        }
+        let icon = match news.state {
+            State::Done => Icon::Ended(true),
+            State::Failed => Icon::Ended(false),
+            _ => Icon::Words,
+        };
+        let tap = Tap::Task(id.clone());
+        self.say_for(news.logo.clone(), news.words.clone(), icon, tap);
     }
 
     fn layout(&self, song: &Song) -> Layout {
@@ -851,6 +965,7 @@ impl App {
     }
 
     fn aim(&mut self, view: View, playing: bool) {
+        self.glides.line.aim(self.chat_from as f32);
         let mut pose = self.brain.pose(self.settings.look, view);
         if self.away {
             pose = away(self.settings.look, pose);
@@ -991,10 +1106,13 @@ impl App {
         if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
             within(s);
         }
+        if let Some(until) = self.brain.shows_until() {
+            within(until - now);
+        }
         if now < self.dots_until {
             within(self.dots_until - now);
         }
-        let page = matches!(view, View::Open(places::Page::Going(_)));
+        let page = view.tab() == Some(Tab::Going);
         if page || matches!(view, View::Task(_)) || self.body.side().out() {
             within(self.tasks.changes_in(now).unwrap_or(f64::MAX));
         }
@@ -1143,6 +1261,7 @@ impl App {
             guide,
             task,
             asks,
+            chat,
         ] = seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
         let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
@@ -1195,6 +1314,11 @@ impl App {
             second,
             count: if going { self.all().len() } else { 0 },
             going: rows,
+            chat: self
+                .chat_face
+                .clone()
+                .filter(|_| chat)
+                .map(|c| ChatFace { scrolled: self.glides.line.now(), ..c }),
             pulled: self.glides.pulled.now(),
             turn: Turn { from: self.turned, left: 1.0 - self.glides.turn.now() },
             acts: {
@@ -1340,7 +1464,8 @@ impl App {
         // neither a drag nor typing closes anything, nor does its own menu
         let holds = self.held.is_some() || self.pull.is_some();
         let busy = holds || self.typing.is_some() || self.menu.is_some();
-        self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds;
+        let shows = self.brain.shows_until().is_some_and(|t| self.now() >= t);
+        self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds || shows;
         self.over = d <= 0.0;
         self.brain.pointer(if busy { 0.0 } else { d }, (x, y), self.now());
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
@@ -1558,15 +1683,11 @@ impl App {
             self.glides.pulled.aim(0.0);
             match self.second().filter(|_| p.beside) {
                 _ if far && self.settings.swipe => {}
-                Some(second) => {
-                    let tab = match second {
-                        Going::Song => Tab::Music,
-                        Going::Timer => Tab::Clock,
-                        Going::Task(_) => Tab::Going,
-                    };
-                    self.open(tab);
-                }
-                None => self.open(self.signals().first()),
+                Some(second) => self.unfold(second),
+                None => match self.main() {
+                    Some(main) => self.unfold(main),
+                    None => self.open(self.signals().first()),
+                },
             }
         }
         match self.held.take() {
@@ -1665,7 +1786,10 @@ impl App {
                 }
             }
             Button::Awake => self.stay_awake(!self.awake),
-            Button::Tab(tab) => self.open(tab),
+            Button::Tab(tab) => {
+                self.look_at(None);
+                self.open(tab);
+            }
             Button::Back => match self.guide.and_then(Step::back) {
                 Some(step) => self.guide = Some(step),
                 None => self.end_guide(),
@@ -1682,6 +1806,21 @@ impl App {
             Button::Going(i) => {
                 if let Some(a) = self.all().get(self.going_from + i).cloned() {
                     self.go_to(a);
+                }
+            }
+            Button::List => self.look_at(None),
+            Button::Window => {
+                if let Some(id) = self.chat.clone() {
+                    self.bring_window(&id);
+                }
+            }
+            Button::Forget => {
+                if let Some(id) = self.chat.take() {
+                    self.tasks.end(&id);
+                    self.see_tasks();
+                }
+                if self.all().is_empty() {
+                    self.brain.close();
                 }
             }
             Button::End(i) => match self.all().get(self.going_from + i).cloned() {
@@ -1882,13 +2021,14 @@ impl App {
                     }
                     self.see_tasks();
                 }
-                News::Said(Said::Quit, _, _, reply) => {
+                News::Said(said, _, _, reply) if *said == Said::Quit => {
                     let _ = reply.send(Reply::Ok);
                     self.leaving = true;
                     self.look_around()?;
                 }
                 News::Said(said, from, whence, reply) => {
                     let (chat, home) = (whence.origin.chat.clone(), whence.caller.window);
+                    let said = *said;
                     let mut entry = self.describe(&said, *whence);
                     let quiet = |q: &String| q.eq_ignore_ascii_case(&entry.who);
                     if !self.settings.commands || self.settings.quiet.iter().any(quiet) {
@@ -2111,23 +2251,20 @@ impl App {
             Said::Note { words, logo } => self.say_for(logo, words, Icon::Words, Tap::Nothing),
             Said::Task(news) => {
                 let id = &news.id;
-                if !news.words.is_empty() {
-                    let icon = match news.state {
-                        State::Done => Icon::Ended(true),
-                        State::Failed => Icon::Ended(false),
-                        _ => Icon::Words,
-                    };
-                    let tap = Tap::Task(id.clone());
-                    self.say_for(news.logo.clone(), news.words.clone(), icon, tap);
-                }
                 if news.chat && !self.settings.chats {
+                    if !news.words.is_empty() {
+                        self.announce(&news);
+                    }
                     return true;
                 }
                 if news.held && !self.held_tasks.iter().any(|(_, have)| have == id) {
                     self.held_tasks.push((from, id.clone()));
                 }
-                self.tasks.hear(news, now);
+                self.tasks.hear(news.clone(), now);
                 self.see_tasks();
+                if !news.words.is_empty() {
+                    self.announce(&news);
+                }
             }
             Said::End { id, words, well, logo } => {
                 let logo = logo.or(self.tasks.end(&id));
@@ -2170,6 +2307,7 @@ impl App {
         let wide = |t: &island::tasks::Task| (t.id.clone(), self.canvas.measure_task(&t.face(now)));
         self.widths = self.tasks.all().iter().map(wide).collect();
         self.homes.retain(|id, _| self.tasks.has(id));
+        self.see_chat();
     }
 
     fn answer(&mut self, reply: Reply) {
@@ -2346,6 +2484,10 @@ impl App {
             self.set_voice(Some(i), by_notches);
         } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
+        } else if let (View::Open(places::Page::Chat(_)), Some(c)) = (view, &self.chat_face) {
+            let most = c.long - c.size.answer;
+            let to = self.chat_from.saturating_add_signed(-by.signum() as isize);
+            self.chat_from = to.min(most);
         } else if view.tab() == Some(Tab::Going) {
             let most = self.all().len().saturating_sub(GOING);
             self.going_from =
@@ -2850,6 +2992,7 @@ impl App {
             }
             Part::Colours(c) => self.change(|s| s.colours = c),
             Part::Paused(how) => self.change(|s| s.paused = how),
+            Part::Turns(how) => self.change(|s| s.turns = how),
             Part::Titles(when) => {
                 self.change(|s| s.titles.when = when);
                 self.song_since = self.now();

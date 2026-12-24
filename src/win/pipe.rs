@@ -29,7 +29,7 @@ const CALLERS: u32 = 16;
 
 pub enum News {
     /// Something was said by this caller, who waits for a reply.
-    Said(Said, u64, Box<Whence>, Sender<Reply>),
+    Said(Box<Said>, u64, Box<Whence>, Sender<Reply>),
     /// This caller hung up.
     Gone(u64),
 }
@@ -133,7 +133,7 @@ fn serve(pipe: &mut File, caller: u64, tell: &impl Fn(News)) -> Option<()> {
         };
         let (reply, answer) = channel();
         let whence = Box::new(Whence { origin: Origin::read(&message), caller: from.clone() });
-        tell(News::Said(said, caller, whence, reply));
+        tell(News::Said(Box::new(said), caller, whence, reply));
         let answer = loop {
             match answer.recv_timeout(Duration::from_millis(200)) {
                 Ok(a) => break a,

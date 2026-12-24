@@ -42,7 +42,9 @@ around* in the settings does that again.
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
   whoever needs you, and *Going on* lists them all. A click there goes to the window.
 - **Claude Code and Codex** show whose turn it is: working, waiting for you, done or
-  stopped by an error. They can also [ask on the island](#claude-code-and-codex).
+  stopped by an error. Then a page opens with what you asked, the answer, the time it
+  took, the steps, and how many files and lines changed. While they work it shows what
+  they do right now. They can also [ask on the island](#claude-code-and-codex).
 - **Tasks and questions** from your own scripts: see [the command](#the-island-command).
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
   name to mute it), muting the microphone for every app, keeping
@@ -109,6 +111,8 @@ with a password in it is too.
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
 | `chats`       | `show` whose turn it is in Claude Code and Codex, or `hide` | show      |
+| `turns`       | When one is done or needs you: `open` its page, `note` or `quiet` | open |
+| `said`        | `show` what you ask and what they answer on that page, or `hide` | show  |
 | `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
@@ -153,7 +157,11 @@ the file was. Codex wants you to allow new hooks once: type `/hooks` there.
 From then on the island shows whose turn it is, and asks whether they may do something,
 with the whole command and *Allow*, *Deny* and *In the terminal*. What it can't show in
 full, or while the island is hidden, is asked in the terminal as usual, and so are changes
-to files. The history lists those as well. What you write to them is never shown or kept.
+to files. The history lists those as well.
+
+A click on a chat opens its page, and the arrow there brings its window to the front. What
+you and they write is only on that page, never saved, and forgotten when the chat leaves
+the island. You can also leave it out.
 
 This works wherever Claude Code and Codex run on this PC, so also in editors. Plain chats
 in the Claude and ChatGPT apps don't tell anyone how far they are. If you interrupt an
@@ -161,7 +169,8 @@ answer, Claude Code only says so from version 2.1.335 on. Before that, click the
 next to it.
 
 To do it by hand, call `island claude` or `island codex` from the hooks
-`PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `Stop` and `SessionEnd`.
+`PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `PostToolUseFailure`, `Stop` and
+`SessionEnd`.
 
 Links you copy show the site's logo. Those come from
 [Simple Icons](https://simpleicons.org) and
