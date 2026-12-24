@@ -8,15 +8,32 @@ use std::cell::RefCell;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
 pub const TRAY_MESSAGE: u32 = WM_APP + 1;
+pub const SONG_MESSAGE: u32 = WM_APP + 2;
+pub const VOLUME_MESSAGE: u32 = WM_APP + 3;
+pub const SPEAKER_MESSAGE: u32 = WM_APP + 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
-    Click,
-    TrayMenu,
+    /// The left button, in pixels from the window's top left corner.
+    Down(i32, i32),
+    Up(i32, i32),
+    /// Something else took the mouse while the button was down.
+    Lost,
+    MiddleClick,
+    /// 120 for each notch, more than 0 away from you.
+    Wheel(i32),
+    /// News about what's playing.
+    Song,
+    Volume,
+    /// The sound comes from another device now.
+    Speaker,
+    /// Asked for from the tray icon or the island itself.
+    Menu,
     /// Explorer restarted and forgot our icon.
     TrayLost,
     ScreensChanged,
@@ -36,7 +53,10 @@ pub fn take_events() -> Vec<Event> {
 
 fn note(e: Event) {
     EVENTS.with_borrow_mut(|list| {
-        if !list.contains(&e) {
+        // two quick clicks in one place are still two clicks
+        let counts =
+            matches!(e, Event::Down(..) | Event::Up(..) | Event::MiddleClick | Event::Wheel(_));
+        if counts || !list.contains(&e) {
             list.push(e);
         }
     });
@@ -113,13 +133,29 @@ impl Drop for Windows {
 }
 
 extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    let (x, y) = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
     match message {
-        WM_LBUTTONDOWN => note(Event::Click),
+        WM_LBUTTONDOWN => {
+            // so a drag along the progress bar may leave the window
+            unsafe { SetCapture(window) };
+            note(Event::Down(x, y));
+        }
+        WM_LBUTTONUP => {
+            note(Event::Up(x, y));
+            let _ = unsafe { ReleaseCapture() };
+        }
+        WM_CAPTURECHANGED => note(Event::Lost),
+        WM_MBUTTONDOWN => note(Event::MiddleClick),
+        WM_MOUSEWHEEL => note(Event::Wheel((w.0 >> 16) as i16 as i32)),
+        WM_RBUTTONUP => note(Event::Menu),
+        SONG_MESSAGE => note(Event::Song),
+        VOLUME_MESSAGE => note(Event::Volume),
+        SPEAKER_MESSAGE => note(Event::Speaker),
         // never take the keyboard away from what you're working in
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE as isize),
         TRAY_MESSAGE => {
             if matches!(l.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) {
-                note(Event::TrayMenu);
+                note(Event::Menu);
             }
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => note(Event::ScreensChanged),

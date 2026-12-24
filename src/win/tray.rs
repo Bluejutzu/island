@@ -12,6 +12,10 @@ use super::window::TRAY_MESSAGE;
 pub enum Choice {
     Look(Look),
     Screen(String),
+    ShowSong(bool),
+    /// Minutes.
+    StartTimer(u32),
+    StopTimer,
     Pause,
     Resume,
     StartWithWindows(bool),
@@ -58,10 +62,25 @@ impl Tray {
         on: &Screen,
         paused: bool,
         starts: bool,
+        timer: bool,
     ) -> Result<Option<Choice>> {
         let mut menu = Menu::new()?;
+        menu.group("Start a timer", |menu| {
+            for &m in &now.timers {
+                let label = if m == 1 { "1 minute".into() } else { format!("{m} minutes") };
+                menu.item(&label, false, Choice::StartTimer(m))?;
+            }
+            Ok(())
+        })?;
+        if timer {
+            menu.item("Stop the timer", false, Choice::StopTimer)?;
+        }
+        menu.line()?;
         menu.item("Grows from the edge", now.look == Look::Edge, Choice::Look(Look::Edge))?;
         menu.item("Floats", now.look == Look::Floating, Choice::Look(Look::Floating))?;
+        menu.line()?;
+        let show = now.show_song;
+        menu.item("Show the song while it plays", show, Choice::ShowSong(!show))?;
         menu.line()?;
         let screens = screens::all();
         if screens.len() > 1 {
@@ -108,6 +127,17 @@ impl Menu {
         self.choices.push(choice);
         let flags = MF_STRING | if ticked { MF_CHECKED } else { MF_UNCHECKED };
         unsafe { AppendMenuW(self.handle, flags, self.choices.len(), &HSTRING::from(label)) }
+    }
+
+    /// A menu within the menu.
+    fn group(&mut self, label: &str, fill: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let inner = unsafe { CreatePopupMenu()? };
+        let outer = std::mem::replace(&mut self.handle, inner);
+        let filled = fill(self);
+        self.handle = outer;
+        // from here on it goes away together with the outer one
+        unsafe { AppendMenuW(outer, MF_POPUP, inner.0 as usize, &HSTRING::from(label))? };
+        filled
     }
 
     fn line(&mut self) -> Result<()> {

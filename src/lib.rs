@@ -4,4 +4,8 @@
 pub mod brain;
 pub mod motion;
 pub mod outline;
+pub mod player;
+pub mod power;
 pub mod settings;
+pub mod song;
+pub mod timer;

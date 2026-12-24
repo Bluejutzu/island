@@ -68,19 +68,27 @@ pub struct Pose {
     pub gap: f32,
 }
 
+/// Where the cover sits, measured from the top left corner of the shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Art {
+    pub x: f32,
+    pub y: f32,
+    pub side: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Body {
-    springs: [Spring; 5],
+    springs: [Spring; 8],
     growing: bool,
 }
 
 impl Body {
-    pub fn new(p: Pose) -> Self {
-        Self { springs: Self::list(p).map(Spring::resting), growing: false }
+    pub fn new(p: Pose, a: Art) -> Self {
+        Self { springs: Self::list(p, a).map(Spring::resting), growing: false }
     }
 
-    fn list(p: Pose) -> [f32; 5] {
-        [p.width, p.height, p.radius, p.shoulder, p.gap]
+    fn list(p: Pose, a: Art) -> [f32; 8] {
+        [p.width, p.height, p.radius, p.shoulder, p.gap, a.x, a.y, a.side]
     }
 
     pub fn target(&self) -> Pose {
@@ -91,17 +99,21 @@ impl Body {
         Self::pose(self.springs.map(|s| s.at))
     }
 
-    fn pose(v: [f32; 5]) -> Pose {
+    pub fn art(&self) -> Art {
+        let [.., x, y, side] = self.springs.map(|s| s.at);
+        Art { x, y, side }
+    }
+
+    fn pose(v: [f32; 8]) -> Pose {
         Pose { width: v[0], height: v[1], radius: v[2], shoulder: v[3], gap: v[4] }
     }
 
-    pub fn aim(&mut self, p: Pose) {
+    pub fn aim(&mut self, p: Pose, a: Art) {
         let was = self.target();
-        if p == was {
-            return;
+        if p != was {
+            self.growing = p.width * p.height >= was.width * was.height;
         }
-        self.growing = p.width * p.height >= was.width * was.height;
-        for (s, to) in self.springs.iter_mut().zip(Self::list(p)) {
+        for (s, to) in self.springs.iter_mut().zip(Self::list(p, a)) {
             s.to = to;
         }
     }
@@ -129,12 +141,61 @@ impl Body {
     }
 }
 
+/// Content that arrives softly just after the shape starts to grow, and gets out
+/// of the way quickly.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fade {
+    shown: bool,
+    from: f32,
+    time: f32,
+}
+
+impl Fade {
+    const WAIT: f32 = 0.06;
+    const IN: f32 = 0.42;
+    const OUT: f32 = 0.13;
+
+    pub fn show(&mut self, shown: bool) {
+        if shown != self.shown {
+            *self = Self { shown, from: self.now(), time: 0.0 };
+        }
+    }
+
+    /// Starts over from nothing, for new content in the same place.
+    pub fn again(&mut self) {
+        (self.from, self.time) = (0.0, 0.0);
+    }
+
+    pub fn jump(&mut self) {
+        self.time = 1.0;
+    }
+
+    pub fn step(&mut self, dt: f32) {
+        self.time = (self.time + dt.clamp(0.0, LONGEST_FRAME)).min(1.0);
+    }
+
+    pub fn moving(&self) -> bool {
+        self.now() != if self.shown { 1.0 } else { 0.0 }
+    }
+
+    /// From 0, gone, to 1, all there.
+    pub fn now(&self) -> f32 {
+        if self.shown {
+            let left = 1.0 - ((self.time - Self::WAIT) / Self::IN).clamp(0.0, 1.0);
+            self.from + (1.0 - self.from) * (1.0 - left * left * left)
+        } else {
+            self.from * (1.0 - (self.time / Self::OUT).min(1.0))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const SMALL: Pose = Pose { width: 104.0, height: 12.0, radius: 7.0, shoulder: 5.0, gap: 0.0 };
     const BIG: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
+    const ART: Art = Art { x: 8.0, y: 6.0, side: 28.0 };
 
     /// Runs until still; returns the lowest and highest width and the seconds taken.
     fn run(body: &mut Body, hz: f32) -> (f32, f32, f32) {
@@ -151,8 +212,8 @@ mod tests {
 
     #[test]
     fn opening_overshoots_a_little() {
-        let mut b = Body::new(SMALL);
-        b.aim(BIG);
+        let mut b = Body::new(SMALL, ART);
+        b.aim(BIG, ART);
         let (_, high, t) = run(&mut b, 60.0);
         let over = (high - BIG.width) / (BIG.width - SMALL.width);
         assert!((0.03..0.06).contains(&over), "overshoot {over}");
@@ -162,8 +223,8 @@ mod tests {
 
     #[test]
     fn closing_never_goes_past() {
-        let mut b = Body::new(BIG);
-        b.aim(SMALL);
+        let mut b = Body::new(BIG, ART);
+        b.aim(SMALL, ART);
         let (low, _, _) = run(&mut b, 60.0);
         assert!(low >= SMALL.width - 0.1, "went to {low}");
     }
@@ -171,8 +232,8 @@ mod tests {
     #[test]
     fn feels_the_same_at_any_refresh_rate() {
         let width_after = |hz: f32| {
-            let mut b = Body::new(SMALL);
-            b.aim(BIG);
+            let mut b = Body::new(SMALL, ART);
+            b.aim(BIG, ART);
             for _ in 0..(hz * 0.1) as i32 {
                 b.step(1.0 / hz, Feel::default());
             }
@@ -185,23 +246,49 @@ mod tests {
 
     #[test]
     fn interrupting_keeps_the_speed() {
-        let mut b = Body::new(SMALL);
-        b.aim(BIG);
+        let mut b = Body::new(SMALL, ART);
+        b.aim(BIG, ART);
         for _ in 0..5 {
             b.step(1.0 / 60.0, Feel::default());
         }
         let before = b.springs[0];
-        b.aim(SMALL);
+        b.aim(SMALL, ART);
         assert_eq!((b.springs[0].at, b.springs[0].speed), (before.at, before.speed));
         assert!(before.speed > 0.0);
     }
 
     #[test]
     fn survives_a_long_pause() {
-        let mut b = Body::new(SMALL);
-        b.aim(BIG);
+        let mut b = Body::new(SMALL, ART);
+        b.aim(BIG, ART);
         b.step(3600.0, Feel::default());
         assert!(b.now().width < BIG.width * 1.2);
         run(&mut b, 60.0);
+    }
+
+    #[test]
+    fn fades_never_jump() {
+        let mut f = Fade::default();
+        f.show(true);
+        f.step(0.05);
+        assert_eq!(f.now(), 0.0);
+        f.step(0.05);
+        f.step(0.05);
+        let halfway = f.now();
+        assert!((0.2..0.8).contains(&halfway), "{halfway}");
+        f.show(false);
+        assert_eq!(f.now(), halfway);
+        f.step(0.04);
+        let lower = f.now();
+        f.show(true);
+        assert!(lower > 0.0 && f.now() == lower && f.moving());
+        for _ in 0..12 {
+            f.step(0.05);
+        }
+        assert!(f.now() == 1.0 && !f.moving());
+        f.again();
+        assert!(f.now() == 0.0 && f.moving());
+        f.jump();
+        assert!(!f.moving());
     }
 }

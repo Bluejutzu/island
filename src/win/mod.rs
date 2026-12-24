@@ -1,6 +1,9 @@
 pub mod app;
 mod canvas;
+mod ink;
+mod media;
 mod screens;
+mod sound;
 mod store;
 mod tray;
 mod window;

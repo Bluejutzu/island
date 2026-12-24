@@ -1,6 +1,8 @@
 use island::brain::{Area, is_full_screen};
+use island::power::Power;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{QUNS_PRESENTATION_MODE, SHQueryUserNotificationState};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -85,6 +87,15 @@ pub fn taken(screen: &Screen, windows: &Windows) -> bool {
             &from_wide(&class),
         )
     }
+}
+
+/// `None` on a PC without a battery.
+pub fn power() -> Option<Power> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut s) }.ok()?;
+    // 128 stands for no battery, 255 for not knowing
+    let there = s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100 && s.ACLineStatus <= 1;
+    there.then_some(Power { percent: s.BatteryLifePercent, plugged: s.ACLineStatus == 1 })
 }
 
 /// "Animation effects" in Windows' accessibility settings.

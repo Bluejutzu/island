@@ -1,7 +1,8 @@
 //! Decides which pose the island wants, from where the pointer is and what was
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
-use crate::motion::Pose;
+use crate::motion::{Art, Pose};
+use crate::player::{self, Layout};
 use crate::settings::Look;
 
 /// The pointer starts to matter this close.
@@ -12,9 +13,66 @@ const STRAY: f64 = 0.42;
 const GONE: f64 = 0.22;
 const FAR: f32 = 120.0;
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum View {
+    /// The thin lip.
+    Rest,
+    /// Cover, title and dancing bars, with the timer next to them if one runs.
+    Song {
+        timer: bool,
+    },
+    Player(Layout),
+    /// Opened while there's nothing to show.
+    Nothing,
+    Timer,
+    TimerOpen,
+    Volume,
+    Power,
+}
+
+impl View {
+    pub const COUNT: usize = 8;
+
+    /// Each kind of view has a number, whatever is in it.
+    pub fn slot(self) -> usize {
+        match self {
+            Self::Rest => 0,
+            Self::Song { .. } => 1,
+            Self::Player(_) => 2,
+            Self::Nothing => 3,
+            Self::Timer => 4,
+            Self::TimerOpen => 5,
+            Self::Volume => 6,
+            Self::Power => 7,
+        }
+    }
+}
+
+/// Something that shows for a moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Notice {
+    Volume,
+    Power,
+}
+
+/// Everything that wants a place on the island.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Signals {
+    /// There is a song to control.
+    pub player: Option<Layout>,
+    /// The song should be seen without opening the island.
+    pub show_song: bool,
+    pub timer: bool,
+    /// The timer is ringing.
+    pub rang: bool,
+    pub notice: Option<Notice>,
+}
+
 #[derive(Debug, Default)]
 pub struct Brain {
     open: bool,
+    /// Opened to see the timer rather than the player.
+    timer: bool,
     near: f32,
     over: bool,
     far: bool,
@@ -51,6 +109,12 @@ impl Brain {
 
     pub fn click(&mut self) {
         self.open = !self.open;
+        self.timer = false;
+        self.left_at = None;
+    }
+
+    pub fn open_timer(&mut self) {
+        (self.open, self.timer) = (true, true);
         self.left_at = None;
     }
 
@@ -59,17 +123,47 @@ impl Brain {
         self.left_at = None;
     }
 
-    pub fn pose(&self, look: Look) -> Pose {
-        let (width, height, radius, shoulder) = if self.open {
-            (360.0, 120.0, 34.0, 22.0)
-        } else {
-            let on = if self.over { 1.0 } else { 0.0 };
-            (
+    /// The one that matters most right now.
+    pub fn view(&self, s: Signals) -> View {
+        if s.rang {
+            return View::TimerOpen;
+        }
+        if self.open {
+            return match s.player {
+                _ if s.timer && self.timer => View::TimerOpen,
+                Some(layout) => View::Player(layout),
+                None if s.timer => View::TimerOpen,
+                None => View::Nothing,
+            };
+        }
+        match s.notice {
+            Some(Notice::Volume) => View::Volume,
+            Some(Notice::Power) => View::Power,
+            None if s.show_song && s.player.is_some() => View::Song { timer: s.timer },
+            None if s.timer => View::Timer,
+            None => View::Rest,
+        }
+    }
+
+    pub fn pose(&self, look: Look, view: View) -> Pose {
+        let on = if self.over { 1.0 } else { 0.0 };
+        let (width, height, radius, shoulder) = match view {
+            View::Rest => (
                 104.0 + 30.0 * self.near + 10.0 * on,
                 12.0 + 8.0 * self.near + 4.0 * on,
                 7.0 + 4.0 * self.near + 2.0 * on,
                 5.0 + 3.0 * self.near,
-            )
+            ),
+            View::Song { timer } => {
+                let width = if timer { 352.0 } else { 270.0 };
+                (width + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0)
+            }
+            View::Timer => (124.0 + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
+            View::TimerOpen => (350.0, 92.0, 34.0, 22.0),
+            View::Volume => (304.0, 46.0, 22.0, 18.0),
+            View::Power => (222.0, 40.0, 18.0, 14.0),
+            View::Player(layout) => (player::WIDTH, layout.height(), 36.0, 22.0),
+            View::Nothing => (270.0, 76.0, 30.0, 18.0),
         };
         match look {
             Look::Edge => Pose { width, height, radius, shoulder, gap: 0.0 },
@@ -78,6 +172,14 @@ impl Brain {
                 Pose { width, height, radius, shoulder: -radius, gap: 10.0 }
             }
         }
+    }
+}
+
+/// The cover travels between its small and its large place.
+pub fn art(view: View, pose: Pose) -> Art {
+    match view {
+        View::Player(_) => Art { x: 20.0, y: 20.0, side: 72.0 },
+        _ => Art { x: 8.0, y: (pose.height - 28.0) / 2.0, side: 28.0 },
     }
 }
 
@@ -97,7 +199,7 @@ pub type Area = [i32; 4];
 /// maximised window can cover the whole screen too when the taskbar hides
 /// itself, but it still has its title bar. The desktop always fills the screen.
 pub fn is_full_screen(window: Area, screen: Area, maximised_with_title: bool, class: &str) -> bool {
-    let shell = ["Progman", "WorkerW", "XamlExplorerHostIslandWindow"];
+    let shell = ["Progman", "WorkerW", "XamlExplorerHostIslandWindow", "#32769"];
     let covers = window[0] <= screen[0]
         && window[1] <= screen[1]
         && window[2] >= screen[2]
@@ -117,6 +219,7 @@ mod tests {
         assert!(!is_full_screen([1920, 0, 3840, 1040], screen, false, "Notepad"));
         assert!(!is_full_screen([0, 0, 1920, 1080], screen, false, "UnityWndClass"));
         assert!(!is_full_screen(screen, screen, false, "Progman"));
+        assert!(!is_full_screen(screen, screen, false, "#32769"));
     }
 
     #[test]
@@ -124,7 +227,7 @@ mod tests {
         let mut b = Brain::default();
         let mut width_at = |d| {
             b.pointer(d, 0.0);
-            b.pose(Look::Edge).width
+            b.pose(Look::Edge, View::Rest).width
         };
         assert_eq!(width_at(500.0), 104.0);
         assert!(width_at(70.0) > 104.0);
@@ -140,6 +243,32 @@ mod tests {
         assert!(!b.is_open());
         b.click();
         assert!(b.is_open());
+    }
+
+    #[test]
+    fn shows_what_there_is_to_show() {
+        let mut b = Brain::default();
+        let layout = Layout { length: Some(200.0) };
+        let nothing = Signals::default();
+        let song = Signals { player: Some(layout), show_song: true, ..nothing };
+        let timer = Signals { timer: true, ..nothing };
+        let both = Signals { timer: true, ..song };
+        assert_eq!(b.view(nothing), View::Rest);
+        assert_eq!(b.view(Signals { show_song: false, ..song }), View::Rest);
+        assert_eq!(b.view(song), View::Song { timer: false });
+        assert_eq!(b.view(both), View::Song { timer: true });
+        assert_eq!(b.view(timer), View::Timer);
+        assert_eq!(b.view(Signals { notice: Some(Notice::Volume), ..both }), View::Volume);
+        b.click();
+        assert_eq!(b.view(nothing), View::Nothing);
+        assert_eq!(b.view(Signals { notice: Some(Notice::Volume), ..both }), View::Player(layout));
+        assert_eq!(b.view(timer), View::TimerOpen);
+        b.click();
+        b.open_timer();
+        assert_eq!(b.view(both), View::TimerOpen);
+        assert_eq!(b.view(song), View::Player(layout));
+        // a ringing timer goes before everything
+        assert_eq!(b.view(Signals { rang: true, ..both }), View::TimerOpen);
     }
 
     #[test]

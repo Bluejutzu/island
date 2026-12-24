@@ -10,11 +10,24 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
+            windows-
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo build --release
-      - name: Time a frame
+      - run: cargo clippy --release --all-targets -- -D warnings
+      - run: cargo build --release --bins --examples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: island
+          path: target/release/island.exe
+      - run: cargo test --release
+      - name: Time a frame and draw every view
         run: cargo test --release --bin island -- --ignored --nocapture
       - name: Try it on a real desktop
         run: tools/smoke.ps1
@@ -24,7 +37,3 @@ jobs:
           name: pictures
           path: pictures
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: island
-          path: target/release/island.exe
