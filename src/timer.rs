@@ -50,6 +50,11 @@ impl Timer {
         }
     }
 
+    /// `sleep 30` pauses the music at the end instead of ringing.
+    pub fn sleeps(&self) -> bool {
+        self.label.eq_ignore_ascii_case("sleep") && !self.is_stopwatch()
+    }
+
     pub fn rang(&self) -> bool {
         matches!(self.kind, Kind::Down { rang: true, .. })
     }
@@ -198,6 +203,16 @@ fn unit(word: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_a_sleep_timer() {
+        let timer = |text| {
+            let (label, seconds) = parse(text).unwrap();
+            Timer::start(label, seconds, 0.0)
+        };
+        assert!(timer("sleep 30").sleeps() && timer("30 Sleep").sleeps());
+        assert!(!timer("tea 5").sleeps() && !Timer::stopwatch(0.0).sleeps());
+    }
 
     #[test]
     fn counts_down_and_rings_once() {

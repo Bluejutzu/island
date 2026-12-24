@@ -1,0 +1,140 @@
+name: Release
+# Run it by hand and pick what to do. It tests everything, builds and signs, and only
+# then tags the version and publishes it. A pushed tag like v1.2.3 does the same for the
+# version that's in Cargo.toml. The keys come from tools/keys.ps1.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to release
+        type: choice
+        options:
+          - rehearsal (publishes nothing)
+          - the version in Cargo.toml
+          - patch
+          - minor
+          - major
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        env:
+          WHAT: ${{ inputs.what || 'tag' }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          SIGNING: ${{ secrets.ISLAND_SIGNING_KEY != '' && secrets.ISLAND_CERTIFICATE != '' && secrets.ISLAND_CERTIFICATE_PASSWORD != '' }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          now=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          IFS=. read -r major minor patch <<< "$now"
+          publish=true
+          case "$WHAT" in
+            rehearsal*) version=$now publish=false ;;
+            tag) version=${GITHUB_REF_NAME#v}
+              [ "$version" = "$now" ] || fail "The tag says $version, but Cargo.toml says $now." ;;
+            the*) version=$now ;;
+            patch) version=$major.$minor.$((patch + 1)) ;;
+            minor) version=$major.$((minor + 1)).0 ;;
+            major) version=$((major + 1)).0.0 ;;
+          esac
+          if $publish; then
+            [ "$SIGNING" = true ] || fail "The keys are missing. Run tools/keys.ps1 once on your PC, then try again."
+            if [ "$WHAT" != tag ]; then
+              [ "$GITHUB_REF_NAME" = "$MAIN" ] || fail "Releases are made from $MAIN."
+              ! git rev-parse -q --verify "refs/tags/v$version" || fail "v$version is out already."
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "$WHAT: Island $version, published: $publish, with your keys: $SIGNING" >> "$GITHUB_STEP_SUMMARY"
+  check:
+    needs: plan
+    uses: ./.github/workflows/build.yml
+  package:
+    needs: plan
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/version.sh "$VERSION"
+        shell: bash
+      - name: Build and sign
+        env:
+          ISLAND_SIGNING_KEY: ${{ secrets.ISLAND_SIGNING_KEY }}
+          ISLAND_CERTIFICATE: ${{ secrets.ISLAND_CERTIFICATE }}
+          ISLAND_CERTIFICATE_PASSWORD: ${{ secrets.ISLAND_CERTIFICATE_PASSWORD }}
+        run: tools/package.ps1 -Version $env:VERSION -To dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: dist
+          if-no-files-found: error
+  publish:
+    needs: [plan, check, package]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      MAIN: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS
+      # GitHub only offers this for public repositories
+      - uses: actions/attest-build-provenance@v3
+        if: ${{ !github.event.repository.private }}
+        with:
+          subject-path: dist/*
+      - name: Tag and publish
+        run: |
+          tag=v$VERSION
+          before=$(git describe --tags --abbrev=0 --match 'v*' --exclude "$tag" 2>/dev/null || true)
+          {
+            echo "## Install"
+            echo
+            echo "Download **Island-Setup.exe** below and run it. It needs no administrator. Windows may warn about an unknown publisher: *More info*, then *Run anyway*."
+            echo
+            echo "\`island.exe\` is the program alone, without an installer. From source: \`cargo install --git https://github.com/$GITHUB_REPOSITORY --tag $tag\`"
+            echo
+            echo "## What's Changed"
+            echo
+            git log --no-merges --pretty='- %s' ${before:+"$before.."}HEAD | grep -v '^- Release v' || true
+            if [ -n "$before" ]; then
+              echo
+              echo "**Full diff:** https://github.com/$GITHUB_REPOSITORY/compare/$before...$tag"
+            fi
+          } > notes.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git rev-parse -q --verify "refs/tags/$tag"; then
+            tools/version.sh "$VERSION"
+            git diff --quiet || git commit -am "Release $tag"
+            git tag -a "$tag" -m "Island $VERSION"
+            # both or neither, so a tag always has its version on the branch
+            git push --atomic origin "HEAD:refs/heads/$MAIN" "refs/tags/$tag"
+          fi
+          gh release create "$tag" dist/Island-Setup.exe dist/island.exe dist/update.txt dist/SHA256SUMS \
+            --verify-tag --title "Island $VERSION" --notes-file notes.md
+          echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"

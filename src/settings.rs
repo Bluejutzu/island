@@ -3,6 +3,8 @@
 
 use crate::apps::{Apps, Who};
 use crate::motion::Feel;
+use crate::title::{Titles, When};
+use crate::update::Updates;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Look {
@@ -76,6 +78,11 @@ impl Paused {
     }
 }
 
+/// Seconds between two rounds of a title, and units in a second, at least and
+/// at most.
+pub const EVERY: (f32, f32) = (5.0, 300.0);
+pub const PACE: (f32, f32) = (4.0, 60.0);
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// What the player shows besides the song.
@@ -86,8 +93,8 @@ pub struct Settings {
     pub show_song: bool,
     /// A new song shows for a moment even without that.
     pub peek: bool,
-    /// Long names glide by instead of ending in dots.
-    pub glide: bool,
+    /// Long names glide by.
+    pub titles: Titles,
     pub paused: Paused,
     /// Whose songs show.
     pub apps: Apps,
@@ -113,6 +120,9 @@ pub struct Settings {
     pub tabs: bool,
     /// Say so when a colour or link is copied.
     pub copied: bool,
+    pub updates: Updates,
+    /// The `island` command may show and ask things.
+    pub commands: bool,
     /// The introduction was shown.
     pub guided: bool,
     /// Windows' name for the screen to use, or `None` for the main one.
@@ -127,7 +137,7 @@ impl Default for Settings {
             feel: Feel::default(),
             show_song: true,
             peek: true,
-            glide: true,
+            titles: Titles::default(),
             paused: Paused::default(),
             apps: Apps::default(),
             bars: Bars::default(),
@@ -142,6 +152,8 @@ impl Default for Settings {
             screenshots: true,
             copied: true,
             tabs: false,
+            updates: Updates::default(),
+            commands: true,
             guided: false,
             screen: None,
         }
@@ -166,8 +178,16 @@ impl Settings {
                 "song" if value == "hide" => s.show_song = false,
                 "peek" if value == "show" => s.peek = true,
                 "peek" if value == "hide" => s.peek = false,
-                "titles" if value == "glide" => s.glide = true,
-                "titles" if value == "cut" => s.glide = false,
+                "titles" if value == "cut" => s.titles.when = When::Never,
+                "titles" if value == "once" => s.titles.when = When::Once,
+                "titles" if value == "repeat" => s.titles.when = When::Every,
+                "every" => s.titles.every = number(EVERY.0, EVERY.1).unwrap_or(s.titles.every),
+                "pace" => s.titles.pace = number(PACE.0, PACE.1).unwrap_or(s.titles.pace),
+                "updates" if value == "auto" => s.updates = Updates::Alone,
+                "updates" if value == "tell" => s.updates = Updates::Tell,
+                "updates" if value == "off" => s.updates = Updates::Off,
+                "commands" if value == "on" => s.commands = true,
+                "commands" if value == "off" => s.commands = false,
                 "paused" if value == "leave" => s.paused = Paused::Leaves,
                 "paused" if value == "linger" => s.paused = Paused::Lingers,
                 "paused" if value == "stay" => s.paused = Paused::Stays,
@@ -225,7 +245,17 @@ impl Settings {
         let shows = |on: bool| if on { "show" } else { "hide" };
         let song = shows(self.show_song);
         let peek = shows(self.peek);
-        let titles = if self.glide { "glide" } else { "cut" };
+        let titles = match self.titles.when {
+            When::Never => "cut",
+            When::Once => "once",
+            When::Every => "repeat",
+        };
+        let updates = match self.updates {
+            Updates::Alone => "auto",
+            Updates::Tell => "tell",
+            Updates::Off => "off",
+        };
+        let commands = if self.commands { "on" } else { "off" };
         let paused = match self.paused {
             Paused::Leaves => "leave",
             Paused::Lingers => "linger",
@@ -263,7 +293,9 @@ impl Settings {
              # length: seconds, bigger is slower\nlength = {:.2}\n\n\
              # song: show, or hide to keep the island small while music plays\nsong = {song}\n\n\
              # peek: show a new song for a moment even then, or hide\npeek = {peek}\n\n\
-             # titles: glide when they're too long, or cut\ntitles = {titles}\n\n\
+             # titles: what those do that are too long: cut, once for each song, or repeat\ntitles = {titles}\n\n\
+             # every: seconds until they repeat, 5 to 300\nevery = {:.0}\n\n\
+             # pace: how fast they glide, 4 to 60\npace = {:.1}\n\n\
              # paused: a song you pause can leave, linger for a few seconds, or stay\npaused = {paused}\n\n\
              # apps: whose songs show: all, no browsers, or picked\napps = {apps}\n\n\
              # with, without: apps that always or never count, whatever apps says\n\
@@ -283,11 +315,15 @@ impl Settings {
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
              # tabs: hover to have them only at the bottom edge, or always\ntabs = {tabs}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
+             # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
+             # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
              # screen: empty for the main one\nscreen = {screen}\n",
             self.feel.bounce,
             self.feel.length,
+            self.titles.every,
+            self.titles.pace,
             self.bars.lively,
             self.strength,
             self.speed,
@@ -372,7 +408,9 @@ mod tests {
             feel: Feel { bounce: 0.45, length: 0.6 },
             show_song: false,
             peek: false,
-            glide: false,
+            titles: Titles { when: When::Every, every: 45.0, pace: 20.0 },
+            updates: Updates::Alone,
+            commands: false,
             paused: Paused::Stays,
             apps: Apps {
                 who: Who::Picked,

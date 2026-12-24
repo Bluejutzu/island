@@ -4,17 +4,19 @@ use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
 use island::badge::is_round;
-use island::brain::{SONG, View, art, side};
+use island::brain::{Asking, SONG, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    Area, Button, Hit, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH, area, small_names,
-    track,
+    self, Area, Button, DETAIL, Hit, LINE, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH,
+    area, small_names, track,
 };
 use island::power::Power;
 use island::settings::{Extra, Extras, Look};
 use island::song::{Colour, PEACH, Repeat, Song, clock};
+use island::talk::Question;
+use island::tasks::TaskFace;
 use island::timer::Face;
 use island::title::{GAP, Slide};
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -52,6 +54,9 @@ pub fn thin(c: Paint, by: f32) -> Paint {
     [c[0], c[1], c[2], c[3] * by]
 }
 
+/// Room for how far a task is, at its right end.
+const COUNTER: f32 = 48.0;
+
 /// Signs from Windows' own icon font.
 mod sign {
     pub const MUSIC: char = '\u{E8D6}';
@@ -72,6 +77,8 @@ mod sign {
     pub const LOOK: char = '\u{E771}';
     pub const MENU: char = '\u{E700}';
     pub const APP: char = '\u{E767}';
+    pub const UPDATE: char = '\u{E896}';
+    pub const WORDS: char = '\u{E8BD}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -95,6 +102,9 @@ pub struct Scene {
     /// The bars rise from the bottom.
     pub below: bool,
     pub timer: Option<Face>,
+    /// What another program is busy with.
+    pub task: Option<TaskFace>,
+    pub asked: Option<Asked>,
     pub volume: Option<Volume>,
     /// The app that plays, when its volume is the one to change.
     pub own: Option<AppFace>,
@@ -134,6 +144,8 @@ impl Scene {
             extras: Extras::default(),
             below: false,
             timer: None,
+            task: None,
+            asked: None,
             volume: None,
             own: None,
             level: Slider::Volume,
@@ -230,6 +242,11 @@ pub enum Icon {
     Look,
     /// Caps Lock, on or off.
     Caps(bool),
+    /// Something another program was busy with went well, or not.
+    Ended(bool),
+    /// What it just wanted to say.
+    Words,
+    Update,
 }
 
 impl PartialEq for Icon {
@@ -239,9 +256,24 @@ impl PartialEq for Icon {
             (Self::Battery(a), Self::Battery(b)) => a == b,
             (Self::Headphones(a), Self::Headphones(b)) => a == b,
             (Self::Swatch(a), Self::Swatch(b)) => a == b,
-            (Self::Caps(a), Self::Caps(b)) => a == b,
+            (Self::Caps(a), Self::Caps(b)) | (Self::Ended(a), Self::Ended(b)) => a == b,
             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
         }
+    }
+}
+
+/// A question another program waits to have answered.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub question: Question,
+    pub lines: usize,
+    /// How many more come after it.
+    pub waiting: usize,
+}
+
+impl Asked {
+    pub fn size(&self) -> Asking {
+        Asking { lines: self.lines, answers: self.question.answers.len() }
     }
 }
 
@@ -308,6 +340,8 @@ pub struct Texts {
     pub label: IDWriteTextFormat,
     pub number: IDWriteTextFormat,
     pub heading: IDWriteTextFormat,
+    /// Goes on in the next line.
+    pub long: IDWriteTextFormat,
     pub signs: IDWriteTextFormat,
     pub small_signs: IDWriteTextFormat,
 }
@@ -465,6 +499,27 @@ impl Ink {
         self.pictures.clear();
     }
 
+    /// How wide a task is with everything on it.
+    pub fn measure_task(&self, task: &TaskFace) -> f32 {
+        self.measure(&task.title).min(220.0) + 40.0 + 14.0 + COUNTER + 1.0
+    }
+
+    /// How many lines the details of a question take.
+    pub fn measure_lines(&self, words: &str) -> usize {
+        let long = &self.texts.long;
+        let lines = |l: IDWriteTextLayout| unsafe {
+            l.SetMaxWidth(WIDTH - 44.0)?;
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok(m.lineCount as usize)
+        };
+        if words.is_empty() {
+            0
+        } else {
+            self.texts.layout(words, long).and_then(lines).unwrap_or(99)
+        }
+    }
+
     /// How wide a note's words are, in units.
     pub fn measure(&self, words: &str) -> f32 {
         self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
@@ -591,7 +646,7 @@ impl Ink {
             }
             t.PopAxisAlignedClip();
             done?;
-            if let (Some(_), Some(face)) = (side, &scene.timer) {
+            if side.is_some() && (scene.timer.is_some() || scene.task.is_some()) {
                 let Side { x, width, height } = scene.side;
                 let left = middle + x - width / 2.0;
                 let bounds = rect(left, gap, left + width, gap + height);
@@ -603,7 +658,11 @@ impl Ink {
                 let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
                 t.SetTransform(&place);
                 let pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
-                let done = pen.small_timer(face, width);
+                let done = match (&scene.timer, &scene.task) {
+                    (Some(face), _) => pen.small_timer(face, width),
+                    (_, Some(task)) => pen.small_task(task, width),
+                    _ => Ok(()),
+                };
                 t.SetTransform(&world);
                 t.PopAxisAlignedClip();
                 done?;
@@ -787,6 +846,21 @@ impl<'a> Pen<'a> {
                         self.guide(g, scene)?;
                     }
                 }
+                13 => {
+                    if let Some(task) = &scene.task {
+                        let wide = self.ink.measure_task(task);
+                        at(self, wide, 40.0);
+                        let words = rect(40.0, 0.0, wide - 14.0 - COUNTER, 40.0);
+                        self.text(&task.title, &self.ink.texts.small_title, WHITE, words);
+                        self.small_task(task, wide)?;
+                    }
+                }
+                14 => {
+                    if let Some(a) = &scene.asked {
+                        at(self, WIDTH, places::asks_height(a.size()));
+                        self.question(a, scene);
+                    }
+                }
                 _ => {}
             }
         }
@@ -868,7 +942,7 @@ impl<'a> Pen<'a> {
 
     /// The same for a name that may be too long, which then glides by and fades at
     /// both ends.
-    fn name(
+    pub fn name(
         &self,
         words: &str,
         format: &IDWriteTextFormat,
@@ -1077,6 +1151,16 @@ impl<'a> Pen<'a> {
                 self.shape(&arrow, 1.6, c)?;
                 self.line((25.0, 28.0), (31.0, 28.0), 2.2, c);
             }
+            Icon::Ended(true) => {
+                self.line((21.0, 20.5), (26.0, 25.5), 2.4, GREEN);
+                self.line((26.0, 25.5), (35.5, 15.0), 2.4, GREEN);
+            }
+            Icon::Ended(false) => {
+                self.line((22.0, 14.0), (34.0, 26.0), 2.4, RED);
+                self.line((34.0, 14.0), (22.0, 26.0), 2.4, RED);
+            }
+            Icon::Words => self.sign(sign::WORDS, true, WHITE, 28.0, 20.0),
+            Icon::Update => self.sign(sign::UPDATE, true, full(PEACH), 28.0, 20.0),
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
                 self.rounded(full(c), rect(16.0, 9.0, 38.0, 31.0), 6.0);
@@ -1107,20 +1191,45 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
-    /// What's left of the time, as part of a circle.
-    fn ring(&self, face: &Face, x: f32, y: f32) -> Result<()> {
+    /// Part of a circle, for what's left of the time or how far something is.
+    fn ring(&self, part: f32, c: Paint, x: f32, y: f32) -> Result<()> {
         const R: f32 = 8.0;
         let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: R, radiusY: R };
-        unsafe { self.t.DrawEllipse(&whole, self.colour(thin(AMBER, 0.27)), 2.8, None) };
-        let part = face.part.clamp(0.0, 0.9999);
+        unsafe { self.t.DrawEllipse(&whole, self.colour(thin(c, 0.27)), 2.8, None) };
+        let part = part.clamp(0.0, 0.9999);
         if part > 0.0 {
-            self.arc(x, y, R, 0.0, part * std::f32::consts::TAU, 2.8, AMBER)?;
+            self.arc(x, y, R, 0.0, part * std::f32::consts::TAU, 2.8, c)?;
         }
         Ok(())
     }
 
+    /// Without its title.
+    fn small_task(&self, task: &TaskFace, wide: f32) -> Result<()> {
+        let c = full(PEACH);
+        self.ring(task.part, c, 22.0, 20.0)?;
+        self.text(&task.text, &self.ink.texts.number, c, rect(34.0, 0.0, wide - 14.0, 40.0));
+        Ok(())
+    }
+
+    fn question(&self, a: &Asked, scene: &Scene) {
+        let (texts, q, view) = (&self.ink.texts, &a.question, View::Asks(a.size()));
+        let more = if a.waiting > 0 { 60.0 } else { 0.0 };
+        let r = rect(22.0, 13.0, WIDTH - 22.0 - more, 39.0);
+        self.text(&q.title, &texts.title, WHITE, r);
+        if a.waiting > 0 {
+            let r = rect(WIDTH - 82.0, 13.0, WIDTH - 22.0, 39.0);
+            self.text(&format!("+{}", a.waiting), &texts.time_right, GREY, r);
+        }
+        let r = rect(22.0, DETAIL, WIDTH - 22.0, DETAIL + LINE * a.lines as f32 + 1.0);
+        self.text(&q.detail, &texts.long, GREY, r);
+        for (i, words) in q.answers.iter().enumerate() {
+            let (back, ink) = if i == 0 { (full(PEACH), DARK) } else { (GROOVE, WHITE) };
+            self.button(Button::Answer(i), words, back, ink, view, scene);
+        }
+    }
+
     fn small_timer(&self, face: &Face, wide: f32) -> Result<()> {
-        self.ring(face, 22.0, 20.0)?;
+        self.ring(face.part, AMBER, 22.0, 20.0)?;
         let c = if face.held { thin(AMBER, 0.6) } else { AMBER };
         self.text(&face.text, &self.ink.texts.number, c, rect(34.0, 0.0, wide - 14.0, 40.0));
         Ok(())
@@ -1156,7 +1265,7 @@ impl<'a> Pen<'a> {
                 Some(t) if !t.is_empty() => {
                     self.text(t, &texts.small_title, WHITE, inside);
                 }
-                _ => self.text("Type “tea 5” or “90s”", &texts.artist, GREY, inside),
+                _ => self.text("“tea 5”, “90s” or “sleep 30”", &texts.artist, GREY, inside),
             }
             if let Some(t) = &c.typed {
                 let wide = self.ink.measure(t).min(inside.right - inside.left);
@@ -1837,6 +1946,11 @@ impl Texts {
                 Ok(f)
             };
             let make = |size: f32, weight, align| from(&family, size, weight, align);
+            let long = make(14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING)?;
+            long.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
+            long.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+            // the same for letters of another font, or they'd need more room
+            long.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, LINE, LINE * 0.8)?;
             let (left, middle, right) = (
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -1845,6 +1959,7 @@ impl Texts {
             let normal = DWRITE_FONT_WEIGHT_NORMAL;
             Ok(Self {
                 heading: make(23.0, DWRITE_FONT_WEIGHT_BOLD, left)?,
+                long,
                 signs: from(&signs, 16.0, normal, middle)?,
                 small_signs: from(&signs, 14.0, normal, middle)?,
                 time_middle: make(12.0, normal, middle)?,

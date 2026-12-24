@@ -1,0 +1,3 @@
+1b567d648dbb32e8c48522dbd4e3d76ded9b0033ce448cbf8f93762e90dc756424110b8871e598dcaa7333987ba19b92cdcd41f874bc00dee30249509de0d170
+80d709e6e9f6d61eeb792794af928941f8498ad8f72889930ab6fa7bb0bdf5cd3cba5d970cdd5f04abe72f51af2ffd920460e87d9fba3058d7805a018e0990ab
+A public key and a signature over "version = 1.2.3", only for a test. The other half is gone.

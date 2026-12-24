@@ -5,6 +5,22 @@ A dynamic island for Windows.
 It waits as a thin lip on the top edge of the screen, swells as the pointer gets
 close, opens when you click it and closes when you leave.
 
+## Install
+
+Download **Island-Setup.exe** from the [newest release](https://github.com/bluejutzu/island/releases/latest)
+and run it. It installs for you only, so it needs no administrator, and shows up in
+*Installed apps* to uninstall it again. Windows doesn't know who made it, so it may warn
+about an unknown publisher: click *More info*, then *Run anyway*.
+
+It looks for a new version once a day and tells you. A click installs it. In
+*Settings › Updates* it can also do that by itself, or never look. It only installs what
+was signed with the key of this project.
+
+`island.exe` from the same page is the program alone, which runs from anywhere but
+doesn't install its updates. To build it yourself, see [Building](#building).
+
+## What it does
+
 The first time it shows you around and lets you choose how it looks. *Show me
 around* in the settings does that again.
 
@@ -13,13 +29,16 @@ around* in the settings does that again.
   to what you hear, bass on the left. The cover's colours flow behind it, and the
   icon of the app sits on its corner. Click the cover to get to the app,
   or the Genius mark for the song's page there. Middle-click the island to pause at any size.
-  Long titles glide by, and you choose which apps count.
+  A long title glides by once, or as often as you like, and you choose which apps count.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
   pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
-  stopwatch. While music plays it splits off into a second island.
+  stopwatch. While music plays it splits off into a second island. `sleep 30`
+  pauses the music at the end instead of ringing.
+- **Tasks and questions** from your own scripts, and from Claude Code: see
+  [the command](#the-island-command).
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
   name to mute it), muting the microphone for every app, keeping
   the PC awake, and the batteries of Bluetooth devices.
@@ -47,7 +66,9 @@ their own, where everything applies right away. They're kept in a text file, whi
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
 | `song`        | `show`, or `hide` to keep it small while music plays     | show         |
 | `peek`        | `show` a new song for a moment even then, or `hide`      | show         |
-| `titles`      | `glide` when they're too long, or `cut`                  | glide        |
+| `titles`      | Too long ones glide by `once` per song, `repeat` or are `cut` | once    |
+| `every`       | Seconds until they `repeat`, from 5 to 300               | 30           |
+| `pace`        | How fast they glide, from 4 to 60                        | 14           |
 | `paused`      | A song you pause can `leave`, `linger` for 8 seconds or `stay` | linger |
 | `apps`        | Whose songs show: `all`, `no browsers` or `picked`       | all          |
 | `with`, `without` | Apps that always or never count, such as `Spotify.exe` | none       |
@@ -63,6 +84,8 @@ their own, where everything applies right away. They're kept in a text file, whi
 | `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon` | all |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
+| `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
+| `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` to have them come out at the bottom edge, or `always` | hover |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
@@ -71,8 +94,41 @@ Genius only hears of a song when you click its mark. The bars listen to what the
 show. Of your keys, it only ever asks whether Caps Lock is on. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
-It hides while a full-screen game, film or presentation is in front, and doesn't
-animate if animation effects are turned off in Windows.
+It disappears into the edge while a full-screen game, film or presentation is in front,
+comes back afterwards, and doesn't animate if animation effects are turned off in Windows.
+
+## The island command
+
+The installer adds `island` to your terminals:
+
+```
+island push "Backup" --progress 40       how far something is
+island push "Backup" --done              and that it's done
+island run cargo build --release         runs it and tells you how it ended
+island ask "Deploy?" Yes No              waits for a click and prints the answer
+island shelf photo.png                   puts a file on the shelf
+island timer tea 5                       starts a timer
+```
+
+`island help` has the rest. Only programs you run yourself can reach it, and nothing
+goes over the network.
+
+**Claude Code** can ask on the island whether it may do something. Add this to
+`~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [
+      { "matcher": "Bash|WebFetch", "hooks": [{ "type": "command", "command": "island claude" }] }
+    ],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "island claude" }] }]
+  }
+}
+```
+
+It shows the whole command with *Allow*, *Deny* and *In the terminal*. What it can't show
+in full, or while the island is hidden, is asked in the terminal as usual.
 
 ## Building
 
@@ -82,9 +138,35 @@ On Windows, with [Rust](https://rustup.rs) installed:
 cargo run --release
 ```
 
+Or install a release from its source, here 1.2.3:
+
+```
+cargo install --git https://github.com/bluejutzu/island --tag v1.2.3
+```
+
+There the command is called `island-command`. One you built yourself never replaces
+itself with a download.
+
 `src` holds the parts that don't need Windows (springs, outline, what to show when),
 which `cargo test` checks on any system. `src/win` holds the windows, the drawing,
 the sound and the media controls.
 
 `tools/smoke.ps1` tries the whole thing on a real desktop, with a pretend music
 player from `examples`. GitHub runs it on every push and keeps the pictures.
+`tools/install-check.ps1` does the same for the installer and the updates.
+
+## Releasing
+
+Once, on your own PC, make the keys that releases are signed with:
+
+```
+powershell -ExecutionPolicy Bypass -File tools\keys.ps1 -To island-keys
+powershell -ExecutionPolicy Bypass -File tools\keys.ps1 -From island-keys
+```
+
+The second line stores them as secrets of the repository. Then move the folder somewhere
+safe that isn't in here. If the keys are lost, installed islands can't update any more.
+
+After that, run the *Release* workflow and pick `patch`, `minor` or `major`. It checks
+everything, builds, signs, and only then tags the version and publishes it. A rehearsal
+does all but the last step.

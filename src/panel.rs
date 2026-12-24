@@ -3,7 +3,9 @@
 
 use crate::apps::Who;
 use crate::places::{Area, Track};
-use crate::settings::{Amount, Colours, Extra, Look, Paused, Settings};
+use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, Settings};
+use crate::title::When;
+use crate::update::Updates;
 
 /// What the menu does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -135,7 +137,7 @@ impl Menu {
 }
 
 pub const WIDE: f32 = 640.0;
-pub const HIGH: f32 = 420.0;
+pub const HIGH: f32 = 460.0;
 /// Where the pages start, next to their names.
 pub const LEFT: f32 = 192.0;
 pub const RIGHT: f32 = WIDE - 28.0;
@@ -145,36 +147,42 @@ pub enum Section {
     #[default]
     Look,
     Songs,
+    Titles,
     Colours,
     Bars,
     Player,
     Apps,
     Shelf,
     General,
+    Updates,
 }
 
 impl Section {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Look,
         Self::Songs,
+        Self::Titles,
         Self::Colours,
         Self::Bars,
         Self::Player,
         Self::Apps,
         Self::Shelf,
         Self::General,
+        Self::Updates,
     ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Look => "Look",
             Self::Songs => "Songs",
+            Self::Titles => "Long titles",
             Self::Colours => "Colours",
             Self::Bars => "Bars",
             Self::Player => "Player",
             Self::Apps => "Apps",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
+            Self::Updates => "Updates",
         }
     }
 }
@@ -187,7 +195,8 @@ pub enum Toggle {
     Start,
     Tabs,
     Peek,
-    Glide,
+    /// The `island` command may show and ask things.
+    Commands,
     Caps,
     Mixer,
     Extra(Extra),
@@ -206,7 +215,7 @@ impl Toggle {
             Self::Start => false,
             Self::Tabs => s.tabs,
             Self::Peek => s.peek,
-            Self::Glide => s.glide,
+            Self::Commands => s.commands,
             Self::Caps => s.caps,
             Self::Mixer => s.mixer,
             Self::Extra(e) => s.extras.has(e),
@@ -221,7 +230,7 @@ impl Toggle {
             Self::Start => return,
             Self::Tabs => &mut s.tabs,
             Self::Peek => &mut s.peek,
-            Self::Glide => &mut s.glide,
+            Self::Commands => &mut s.commands,
             Self::Caps => &mut s.caps,
             Self::Mixer => &mut s.mixer,
             Self::Extra(e) => return s.extras.flip(e),
@@ -237,7 +246,7 @@ impl Toggle {
             Self::Start,
             Self::Tabs,
             Self::Peek,
-            Self::Glide,
+            Self::Commands,
             Self::Caps,
             Self::Mixer,
         ];
@@ -252,7 +261,7 @@ impl Toggle {
             Self::Start => 3,
             Self::Tabs => 4,
             Self::Peek => 5,
-            Self::Glide => 6,
+            Self::Commands => 6,
             Self::Caps => 7,
             Self::Mixer => 8,
             Self::Extra(e) => Self::EXTRAS + e as usize,
@@ -269,6 +278,9 @@ pub enum Dial {
     Waves,
     /// Of the bars.
     Lively,
+    /// Seconds until a title glides by again, and how fast it does.
+    Every,
+    Glide,
 }
 
 impl Dial {
@@ -280,11 +292,14 @@ impl Dial {
             Self::Speed => "Speed",
             Self::Waves => "Waves",
             Self::Lively => "Liveliness",
+            Self::Every => "Every",
+            Self::Glide => "Speed",
         }
     }
 
     /// How far along its bar it is, from 0 to 1.
     pub fn of(self, s: &Settings) -> f32 {
+        let along = |v: f32, (from, to): (f32, f32)| (v - from) / (to - from);
         let part = match self {
             Self::Bounce => s.feel.bounce / 0.6,
             // further right is faster
@@ -293,11 +308,14 @@ impl Dial {
             Self::Speed => s.speed / 3.0,
             Self::Waves => s.waves,
             Self::Lively => s.bars.lively,
+            Self::Every => along(s.titles.every, OFTEN),
+            Self::Glide => along(s.titles.pace, PACE),
         };
         part.clamp(0.0, 1.0)
     }
 
     pub fn set(self, s: &mut Settings, part: f32) {
+        let along = |(from, to): (f32, f32)| from + part * (to - from);
         match self {
             Self::Bounce => s.feel.bounce = part * 0.6,
             Self::Pace => s.feel.length = 0.2 + (1.0 - part) * 0.8,
@@ -305,9 +323,15 @@ impl Dial {
             Self::Speed => s.speed = part * 3.0,
             Self::Waves => s.waves = part,
             Self::Lively => s.bars.lively = part,
+            Self::Every => s.titles.every = along(OFTEN),
+            Self::Glide => s.titles.pace = along(PACE),
         }
     }
 }
+
+/// What the bar for the seconds between two rounds of a title goes to. The file
+/// takes longer ones.
+const OFTEN: (f32, f32) = (EVERY.0, 120.0);
 
 /// Something to click in the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -317,6 +341,8 @@ pub enum Part {
     Screen(usize),
     Colours(Colours),
     Paused(Paused),
+    /// When long titles glide by.
+    Titles(When),
     /// Whether scrolling is for the volume of the app that plays.
     Own(bool),
     Amount(Amount),
@@ -331,6 +357,11 @@ pub enum Part {
     /// Shows the introduction once more.
     Guide,
     File,
+    Updates(Updates),
+    /// Looks for a new version, or installs the one that was found.
+    Check,
+    /// Shows what's new in this version.
+    News,
 }
 
 /// The most apps on the list of those that count.
@@ -351,8 +382,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         .into_iter()
         .enumerate()
         .map(|(i, s)| {
-            let top = 60.0 + 38.0 * i as f32;
-            (Part::Section(s), area(14.0, top, 168.0, top + 34.0))
+            let top = 60.0 + 36.0 * i as f32;
+            (Part::Section(s), area(14.0, top, 168.0, top + 33.0))
         })
         .collect();
     // next to each other on one line
@@ -364,6 +395,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         })
     };
     let row = |top: f32| area(LEFT, top, RIGHT, top + 46.0);
+    // a button at the right end of one
+    let go = |top: f32| area(RIGHT - 92.0, top, RIGHT - 10.0, top + 32.0);
     // two next to each other, line by line
     let half = |i: usize, top: f32| {
         let (left, top) = (LEFT + 214.0 * (i % 2) as f32, top + 48.0 * (i / 2) as f32);
@@ -380,13 +413,17 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
         }
         Section::Songs => {
-            for (i, t) in [Toggle::Song, Toggle::Peek, Toggle::Glide].into_iter().enumerate() {
+            for (i, t) in [Toggle::Song, Toggle::Peek].into_iter().enumerate() {
                 list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
             }
             let all = [Paused::Leaves, Paused::Lingers, Paused::Stays].map(Part::Paused);
-            list.extend(all.into_iter().zip(cells(3, 254.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 218.0, 36.0, 0.0, LEFT)));
             let all = [false, true].map(Part::Own);
-            list.extend(all.into_iter().zip(cells(2, 330.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(2, 306.0, 36.0, 0.0, LEFT)));
+        }
+        Section::Titles => {
+            let all = [When::Never, When::Once, When::Every].map(Part::Titles);
+            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, LEFT)));
         }
         Section::Colours => {
             let all = [Colours::Flow, Colours::Still, Colours::Off].map(Part::Colours);
@@ -419,11 +456,18 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
         }
         Section::General => {
-            list.push((Part::Toggle(Toggle::Start), row(66.0)));
-            list.push((Part::Toggle(Toggle::Caps), row(120.0)));
-            list.push((Part::Toggle(Toggle::Mixer), row(174.0)));
-            list.push((Part::Guide, area(RIGHT - 92.0, 235.0, RIGHT - 10.0, 267.0)));
-            list.push((Part::File, area(RIGHT - 92.0, 289.0, RIGHT - 10.0, 321.0)));
+            let all = [Toggle::Start, Toggle::Caps, Toggle::Mixer, Toggle::Commands];
+            for (i, t) in all.into_iter().enumerate() {
+                list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
+            }
+            list.push((Part::Guide, go(289.0)));
+            list.push((Part::File, go(343.0)));
+        }
+        Section::Updates => {
+            list.push((Part::Check, go(73.0)));
+            list.push((Part::News, go(127.0)));
+            let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
+            list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, LEFT)));
         }
     }
     list
@@ -439,6 +483,7 @@ pub fn dials(section: Section) -> Vec<(Dial, Track)> {
         Section::Look => at(208.0, &[Dial::Bounce, Dial::Pace]),
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
         Section::Bars => at(306.0, &[Dial::Lively]),
+        Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
         _ => Vec::new(),
     }
 }
@@ -547,7 +592,7 @@ mod tests {
     fn dials_come_back_the_same() {
         let mut s = Settings::default();
         let all = [Dial::Bounce, Dial::Pace, Dial::Strength, Dial::Speed, Dial::Waves];
-        for d in all.into_iter().chain([Dial::Lively]) {
+        for d in all.into_iter().chain([Dial::Lively, Dial::Every, Dial::Glide]) {
             for part in [0.0, 0.3, 1.0] {
                 d.set(&mut s, part);
                 assert!((d.of(&s) - part).abs() < 1e-4, "{d:?}");

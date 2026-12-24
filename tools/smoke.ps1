@@ -3,6 +3,7 @@
 # Build the pretend music player first: cargo build --release --example fake_player
 param(
   [string]$Program = "target\release\island.exe",
+  [string]$Command = "target\release\island-command.exe",
   [string]$Player = "target\release\examples\fake_player.exe",
   [string]$Pictures = "pictures"
 )
@@ -202,6 +203,7 @@ try {
   Move-To $middle 600 1000
 
   # a long title glides by; without colours and bars nothing else moves there
+  Set-Island "titles" "repeat"; Set-Island "pace" "40"; Set-Island "every" "5"
   Set-Island "colours" "off"; Set-Island "player" "volume, progress, shuffle, genius, icon"
   Click-At 0 20 1200; Click-At 60 152 300; Heard "next"
   Move-To $middle 600 1200; Picture "11e-long-title"
@@ -209,12 +211,17 @@ try {
   Start-Sleep -Milliseconds 3500; Picture "11f-long-title-glides"
   $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
   Check "a long title glides by" ($moved -gt 300) "$moved of 19200 changed"
+  Set-Island "pace" "60"; Set-Island "titles" "once" 14000
+  $title = Look-At ($middle - 88) 8 200 24
+  Start-Sleep -Milliseconds 6000
+  $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
+  Check "once is only once" ($moved -lt 40) "$moved of 19200 changed"
   Set-Island "titles" "cut"; Picture "11g-long-title-cut"
   $title = Look-At ($middle - 88) 8 200 24
   Start-Sleep -Milliseconds 3500
   $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
   Check "or stays cut" ($moved -lt 40) "$moved of 19200 changed"
-  Set-Island "titles" "glide"; Set-Island "colours" "flow"
+  Set-Island "titles" "once"; Set-Island "pace" "14"; Set-Island "colours" "flow"
   Set-Island "player" "bars, volume, progress, shuffle, genius, icon"
   Set-Island "bars" "many"; Set-Island "rise" "bottom"; Picture "11h-many-bars"
   Click-At 0 20 1200; Picture "11i-many-bars-open"; Move-To $middle 600 1200
@@ -289,26 +296,34 @@ try {
   Picture "22-settings" 700
   In-Settings 500 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
   In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-  In-Settings 60 115 1300; Picture "23-settings-songs" 700
+  In-Settings 60 112 1300; Picture "23-settings-songs" 700
   In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
   In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
-  In-Settings 560 272; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
-  In-Settings 400 272; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
-  In-Settings 60 153 1300; Picture "23a-settings-colours" 700
+  In-Settings 560 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
+  In-Settings 400 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
+  In-Settings 60 148 1300; Picture "23e-settings-titles" 700
+  In-Settings 540 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+  Picture "23f-settings-titles-gliding" 700
+  In-Settings 260 208; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
+  In-Settings 400 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+  In-Settings 60 184 1300; Picture "23a-settings-colours" 700
   In-Settings 450 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-  In-Settings 60 191 1300; Picture "23b-settings-bars" 700
+  In-Settings 60 220 1300; Picture "23b-settings-bars" 700
   In-Settings 540 208; In-Settings 500 258; Picture "23c-settings-bars-many" 700
   Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
   In-Settings 400 208; In-Settings 300 258
-  In-Settings 60 267 1300; Picture "23d-settings-apps" 700
+  In-Settings 60 292 1300; Picture "23d-settings-apps" 700
   In-Settings 300 160; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
   In-Settings 300 160; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
-  In-Settings 60 229 1300; Picture "24-settings-player" 700
+  In-Settings 60 256 1300; Picture "24-settings-player" 700
   In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
   Picture "24a-settings-player-less" 700
   In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-  In-Settings 60 305 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 343 1300; Picture "26-settings-general" 700
+  In-Settings 60 328 1300; Picture "25-settings-shelf" 700
+  In-Settings 60 364 1300; Picture "26-settings-general" 700
+  In-Settings 60 400 1300; Picture "27-settings-updates" 700
+  In-Settings 540 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
+  In-Settings 400 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
   [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
   Move-To ($corner.X + 260) ($corner.Y + 28) 200
@@ -384,9 +399,51 @@ try {
   Check "and lands on the shelf" ([Win]::Long((Get-Content $shelf)) -eq [Win]::Long($shot)) (Get-Content $shelf)
   Remove-Item $shot; if ($new) { Remove-Item $shots -Recurse }
   Move-To $middle 600 1200
+
+  # the command
+  function Say { & $Command @args | Out-Null; $LASTEXITCODE }
+  Check "it hears the command" ((Say push Backup --progress 40) -eq 0) "exit code"
+  Pump 900; Picture "28-task"; Shows "a task shows" -60 20
+  [void](Say push Backup --done); Pump 900; Picture "29-task-done"; Shows "and when it's done" 0 30
+  Pump 3500; Shows "for a moment only" 0 34 "Behind"
+  $said = Join-Path $scratch "said.txt"
+  $ask = Start-Process $Command 'ask "Deploy?" --text "to production" Yes Later No' -PassThru -WindowStyle Hidden -RedirectStandardOutput $said
+  $null = $ask.Handle
+  Pump 1800; Picture "30-question"; Shows "it asks a question" 0 90
+  Check "without taking the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+  Click-At 0 90 300; [void]$ask.WaitForExit(5000)
+  Check "and passes on the answer" ((Get-Content $said) -eq "Later" -and $ask.ExitCode -eq 1) "$(Get-Content $said), $($ask.ExitCode)"
+  Move-To $middle 600 1200
+  & $Command run --title Build cmd /c "exit 3"; $code = $LASTEXITCODE; Pump 700; Picture "31-run-failed"
+  Check "a program ends the same way" ($code -eq 3) "exit code $code"
+  Pump 4000
+
+  # something that fills the whole screen
+  $film = New-Object System.Windows.Forms.Form -Property @{ Text = "Film"; FormBorderStyle = "None"; StartPosition = "Manual"; BackColor = [System.Drawing.Color]::FromArgb(150, 190, 230) }
+  $film.Bounds = $screen
+  $film.Show(); $film.Activate(); [System.Windows.Forms.Application]::DoEvents()
+  $frames = @()
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.ElapsedMilliseconds -lt 2500) {
+    [System.Windows.Forms.Application]::DoEvents()
+    $frames += , (Look-At ($middle - 60) 0 120 14); Start-Sleep -Milliseconds 8
+  }
+  $kinds = 1; for ($i = 1; $i -lt $frames.Count; $i++) { if ([Win]::Differ($frames[$i - 1], $frames[$i]) -gt 20) { $kinds++ } }
+  Shows "it disappears for a full-screen film" 0 4 "Film"
+  Picture "32-film" 120
+  $dark = 0; $last = $frames[-1]; for ($i = 0; $i -lt $last.Length; $i += 4) { if ($last[$i] -lt 200) { $dark++ } }
+  Check "completely" ($dark -eq 0) "$dark pixels left"
+  Check "and moves on its way out" ($kinds -ge 5) "$kinds different pictures of $($frames.Count)"
+  Check "it asks nothing meanwhile" ((Say ask "Now?") -eq 2) "exit code"
+  $film.Close(); $behind.Activate(); Pump 2500
+  Shows "it comes back after the film" 0 4
+  Picture "33-back" 120
+
   Busy "still sleeps after all that" 100
   $island.Refresh()
   Write-Host ("memory: {0:N1} MB" -f ($island.PrivateMemorySize64 / 1MB))
+  $island.Refresh(); & $Program --quit; $gone = $island.WaitForExit(5000)
+  Check "it leaves when asked to" $gone "quit"
 } finally {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }

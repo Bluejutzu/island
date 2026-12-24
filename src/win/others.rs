@@ -62,18 +62,25 @@ fn status(path: &str) -> Result<u32> {
             Web::new(WinHttpOpenRequest(site.0, w!("HEAD"), &path, None, None, none, secure))?;
         WinHttpSendRequest(page.0, None, None, 0, 0, 0)?;
         WinHttpReceiveResponse(page.0, std::ptr::null_mut())?;
-        let (mut status, mut size) = (0u32, 4u32);
-        let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
-        let out = Some(&raw mut status as *mut _);
-        WinHttpQueryHeaders(page.0, what, None, out, &mut size, std::ptr::null_mut())?;
-        Ok(status)
+        page.status()
     }
 }
 
-struct Web(*mut std::ffi::c_void);
+/// Something of WinHTTP's.
+pub struct Web(pub *mut std::ffi::c_void);
 
 impl Web {
-    fn new(handle: *mut std::ffi::c_void) -> Result<Self> {
+    /// What the site answered a request with, 200 when all is well.
+    pub fn status(&self) -> Result<u32> {
+        let (mut status, mut size) = (0u32, 4u32);
+        let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
+        let out = Some(&raw mut status as *mut _);
+        let none = std::ptr::null_mut();
+        unsafe { WinHttpQueryHeaders(self.0, what, None, out, &mut size, none)? };
+        Ok(status)
+    }
+
+    pub fn new(handle: *mut std::ffi::c_void) -> Result<Self> {
         if handle.is_null() { Err(Error::from_thread()) } else { Ok(Self(handle)) }
     }
 }

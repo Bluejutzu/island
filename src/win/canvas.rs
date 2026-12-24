@@ -1,7 +1,9 @@
 //! Draws the outline with Direct2D into memory, then hands it to a layered window.
 
+use island::brain::solid;
 use island::motion::{Pose, Side};
 use island::outline::{Outline, Segment, grown, outline};
+use island::tasks::TaskFace;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -154,6 +156,8 @@ pub struct Canvas {
     screen: Screen,
     /// The shape that's on the sheets now, and the pixels it takes up.
     drawn: Option<(Pose, Option<Side>, RECT)>,
+    /// How solid the windows are.
+    opacity: u8,
     /// The windows haven't seen these sheets yet.
     fresh: bool,
 }
@@ -171,6 +175,7 @@ impl Canvas {
                 shadow: Sheet::new(size)?,
                 screen,
                 drawn: None,
+                opacity: 0,
                 fresh: true,
             })
         }
@@ -223,10 +228,20 @@ impl Canvas {
         let at = POINT { x: (area[0] + area[2] - size.cx) / 2, y: area[1] };
         let everything = std::mem::take(&mut self.fresh);
         let only = |r: RECT| (!everything).then_some(r);
-        if everything || changed.shadow {
-            self.shadow.give_to(windows.shadow, at, only(changed.pixels), 255)?;
+        let opacity = (solid(scene.pose) * 255.0).round() as u8;
+        let faded = std::mem::replace(&mut self.opacity, opacity) != opacity;
+        if everything || changed.shadow || faded {
+            self.shadow.give_to(windows.shadow, at, only(changed.pixels), opacity)?;
         }
-        self.island.give_to(windows.island, at, only(changed.pixels), 255)
+        self.island.give_to(windows.island, at, only(changed.pixels), opacity)
+    }
+
+    pub fn measure_task(&self, task: &TaskFace) -> f32 {
+        self.ink.measure_task(task)
+    }
+
+    pub fn measure_lines(&self, words: &str) -> usize {
+        self.ink.measure_lines(words)
     }
 
     /// The pixels a pose can touch, shadow included. In rough steps, because
@@ -418,6 +433,7 @@ mod tests {
     use island::settings::{Amount, Extras, Look};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
+    use island::talk::Question;
     use island::timer::Timer;
     use island::title::Slide;
     use std::sync::Arc;
@@ -532,6 +548,8 @@ mod tests {
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
             notice,
             guide: scene.guide.as_ref().map(|g| g.step),
+            task: scene.task.as_ref().map(|_| 0.0),
+            asks: scene.asked.as_ref().map(Asked::size),
             shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
@@ -545,7 +563,7 @@ mod tests {
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
         let art = art(view, pose);
-        let side = side(pose, view, scene.timer.is_some());
+        let side = side(pose, view, scene.timer.is_some() || scene.task.is_some());
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         Scene { view, pose, art, side, seen, tab, level, ..scene }
@@ -803,6 +821,32 @@ mod tests {
             let s = if open { player(edge, p, volume(62, false)) } else { compact(edge, p) };
             Scene { below: amount == Amount::Many, ..s }
         };
+        let task = |with_song: bool| {
+            let face = TaskFace { title: "cargo build".into(), text: "40%".into(), part: 0.4 };
+            let mut b = Brain::default().pose(edge, View::Rest);
+            b.width = canvas(1.0).measure_task(&face);
+            let s = Scene { task: Some(face), ..empty(LIP) };
+            if with_song {
+                return settle(edge, None, None, Scene { playing: Some(song.clone()), ..s });
+            }
+            let view = View::Task(b.width);
+            Scene { pose: Brain::default().pose(edge, view), ..settle(edge, None, None, s) }
+        };
+        let command = "git push --force-with-lease origin main && gh release create v1.2.0 \
+                       --title \"Island 1.2.0\" --notes-file notes.md dist/Island-Setup.exe";
+        let asks = |answers: &[&str], detail: &str| {
+            let question = Question {
+                title: if detail.is_empty() { "Deploy?" } else { "Claude wants to run, in island" }
+                    .into(),
+                detail: detail.into(),
+                answers: answers.iter().map(|a| a.to_string()).collect(),
+                whole: true,
+            };
+            let lines = canvas(1.0).measure_lines(detail);
+            let waiting = answers.len() - 2;
+            let asked = Some(Asked { question, lines, waiting });
+            settle(edge, None, None, Scene { asked, hover: over(Button::Answer(1)), ..empty(LIP) })
+        };
         let dots = Scene { dots: [1.0, 0.0, 1.0], ..empty(LIP) };
         let power = |percent, plugged| {
             let p = Power { percent, plugged };
@@ -872,6 +916,14 @@ mod tests {
             ("dots", dots),
             ("float-compact", compact(float, song.clone())),
             ("float-player", player(float, song.clone(), volume(62, false))),
+            ("task", task(false)),
+            ("song-task", task(true)),
+            ("asks", asks(&["Yes", "No"], "")),
+            ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command)),
+            ("note-done", note("Backup is done", Icon::Ended(true))),
+            ("note-failed", note("cargo build failed", Icon::Ended(false))),
+            ("note-words", note("Dinner is ready", Icon::Words)),
+            ("note-update", note("Island 1.3.0 is ready, click to install", Icon::Update)),
             ("guide-1", guide(Step::Welcome, 0.0, 9.0)),
             ("guide-1-arriving", guide(Step::Welcome, 0.0, 0.3)),
             ("guide-2", guide(Step::Look, 0.0, 9.0)),

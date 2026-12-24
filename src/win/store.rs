@@ -69,13 +69,29 @@ pub fn starts_with_windows() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, None, None) }.is_ok()
 }
 
+/// The island was started from somewhere else before it was installed, and would
+/// be again.
+pub fn start_from_here() -> Result<()> {
+    let mut before = [0u16; 600];
+    let mut size = size_of_val(&before) as u32;
+    let out = Some(before.as_mut_ptr().cast());
+    unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, out, Some(&mut size))
+            .ok()?
+    };
+    if super::from_wide(&before) == command() { Ok(()) } else { start_with_windows(true) }
+}
+
+fn command() -> String {
+    format!("\"{}\"", env::current_exe().unwrap_or_default().display())
+}
+
 pub fn start_with_windows(on: bool) -> Result<()> {
     unsafe {
         if !on {
             return RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME).ok();
         }
-        let program = env::current_exe().unwrap_or_default();
-        let command = HSTRING::from(format!("\"{}\"", program.display()));
+        let command = HSTRING::from(command());
         let bytes = (command.len() as u32 + 1) * 2;
         let data = Some(command.as_ptr() as *const _);
         RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, data, bytes).ok()

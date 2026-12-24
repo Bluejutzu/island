@@ -28,13 +28,17 @@ pub enum View {
     Note(f32),
     /// The time is up.
     Rang,
+    /// What another program is busy with, this wide.
+    Task(f32),
+    /// It asks something.
+    Asks(Asking),
     Open(Page),
     /// The first run.
     Guide(Step),
 }
 
 impl View {
-    pub const COUNT: usize = 13;
+    pub const COUNT: usize = 15;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -52,12 +56,22 @@ impl View {
             Self::Open(Page::Clock(_)) => 10,
             Self::Open(Page::Controls { .. }) => 11,
             Self::Guide(_) => 12,
+            Self::Task(_) => 13,
+            Self::Asks(_) => 14,
         }
     }
 
     pub fn tab(self) -> Option<Tab> {
         if let Self::Open(page) = self { Some(page.tab()) } else { None }
     }
+}
+
+/// The size of a question: how many lines its details take, and how many
+/// answers there are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asking {
+    pub lines: usize,
+    pub answers: usize,
 }
 
 /// Something that shows for a moment.
@@ -81,6 +95,9 @@ pub struct Signals {
     pub rang: bool,
     pub notice: Option<Notice>,
     pub guide: Option<Step>,
+    /// How wide it is.
+    pub task: Option<f32>,
+    pub asks: Option<Asking>,
     /// Files in sight on the shelf.
     pub shelf: usize,
     /// Something is being dragged onto the island.
@@ -225,6 +242,9 @@ impl Brain {
         if let Some(step) = s.guide {
             return View::Guide(step);
         }
+        if let Some(asking) = s.asks {
+            return View::Asks(asking);
+        }
         if let Some(tab) = self.open {
             return View::Open(s.page(tab));
         }
@@ -233,7 +253,7 @@ impl Brain {
             Some(Notice::Note(width)) => View::Note(width),
             None if s.show_song && s.player.is_some() => View::Song,
             None if s.timer.is_some() => View::Timer,
-            None => View::Rest,
+            None => s.task.map_or(View::Rest, View::Task),
         }
     }
 
@@ -250,7 +270,8 @@ impl Brain {
             View::Song => (SONG + 10.0 * on, 40.0, 18.0, 14.0),
             View::Timer => (124.0 + 10.0 * on, 40.0, 18.0, 14.0),
             View::Level(_) => (304.0, 46.0, 22.0, 18.0),
-            View::Note(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
+            View::Note(width) | View::Task(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
+            View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
             View::Open(page) => {
                 let strip = if self.tabs { TABS } else { HINT };
@@ -268,9 +289,21 @@ impl Brain {
     }
 }
 
-/// The timer splits off when the song takes the middle.
-pub fn side(main: Pose, view: View, timer: bool) -> Side {
-    if view != View::Song || !timer {
+/// Where the island goes when it makes room for a film: up into the edge, until
+/// nothing is left of it.
+pub fn away(look: Look, from: Pose) -> Pose {
+    let shoulder = if look == Look::Edge { 0.0 } else { -0.01 };
+    Pose { width: from.width * 0.55, height: 0.0, radius: 0.0, shoulder, gap: 0.0 }
+}
+
+/// It also fades over its last bit of height, so nothing pops.
+pub fn solid(pose: Pose) -> f32 {
+    (pose.height / 10.0).clamp(0.0, 1.0)
+}
+
+/// The timer or a task splits off when the song takes the middle.
+pub fn side(main: Pose, view: View, second: bool) -> Side {
+    if view != View::Song || !second {
         let height = main.height * 0.8;
         return Side { x: 0.0, width: (main.width * 0.7).min(96.0), height };
     }
@@ -338,6 +371,46 @@ mod tests {
         assert_eq!(width_at(500.0), 104.0);
         assert!(width_at(70.0) > 104.0);
         assert!(width_at(0.0) > width_at(70.0));
+    }
+
+    #[test]
+    fn nothing_is_left_when_it_goes_away() {
+        for look in [Look::Edge, Look::Floating] {
+            let all = [View::Rest, View::Song, View::Open(Page::Nothing)];
+            for view in all {
+                let from = Brain::default().pose(look, view);
+                assert_eq!(solid(from), 1.0, "{view:?}");
+                let to = away(look, from);
+                assert_eq!((solid(to), to.gap, to.height), (0.0, 0.0, 0.0));
+                let (a, b) = (art(view, from), side(from, view, false));
+                let mut body = crate::motion::Body::new(from, a, b);
+                body.aim(to, art(View::Rest, to), side(to, View::Rest, false));
+                let (mut before, mut frames) = (from.height, 0);
+                while body.moving() {
+                    body.step(1.0 / 60.0, Default::default());
+                    let now = body.now();
+                    // straight up, without coming back down on the way
+                    assert!(now.height <= before && now.height > -0.1, "{now:?}");
+                    (before, frames) = (now.height, frames + 1);
+                }
+                assert!((8..60).contains(&frames), "{frames}");
+                assert_eq!(solid(body.now()), 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_question_comes_before_what_is_open() {
+        let mut b = Brain::default();
+        b.open(Tab::Music);
+        let asking = Asking { lines: 2, answers: 3 };
+        let s = Signals { asks: Some(asking), task: Some(180.0), ..Default::default() };
+        assert_eq!(b.view(s), View::Asks(asking));
+        assert_eq!(b.view(Signals { rang: true, ..s }), View::Rang);
+        b.close();
+        assert_eq!(b.view(Signals { asks: None, ..s }), View::Task(180.0));
+        let timer = Signals { asks: None, timer: Some(false), ..s };
+        assert_eq!(b.view(timer), View::Timer);
     }
 
     #[test]
@@ -477,6 +550,7 @@ mod tests {
         all.push(View::Rang);
         all.extend(pages.map(View::Open));
         all.push(View::Guide(Step::Welcome));
+        all.extend([View::Task(200.0), View::Asks(Asking::default())]);
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

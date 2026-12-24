@@ -6,7 +6,13 @@ mod win;
 
 #[cfg(windows)]
 fn main() {
-    if let Err(e) = win::app::run() {
+    let word = std::env::args().nth(1).unwrap_or_default();
+    if word == "--quit" {
+        // the installer asks for that, and nobody may be there to hear it
+        let _ = island::call::Call::new().and_then(|mut c| c.say(&island::talk::Said::Quit));
+        return;
+    }
+    if let Err(e) = win::app::run(word == "--updated") {
         win::tell(&format!("Island had to stop.\n\n{e}"));
     }
 }

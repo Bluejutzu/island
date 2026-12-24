@@ -22,6 +22,8 @@ pub const PICTURE_MESSAGE: u32 = WM_APP + 5;
 pub const LIGHT_MESSAGE: u32 = WM_APP + 6;
 pub const GADGET_MESSAGE: u32 = WM_APP + 7;
 pub const CONVERTED_MESSAGE: u32 = WM_APP + 8;
+pub const COMMAND_MESSAGE: u32 = WM_APP + 9;
+pub const UPDATE_MESSAGE: u32 = WM_APP + 10;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -50,6 +52,10 @@ pub enum Event {
     Light(bool),
     Gadgets,
     Converted,
+    /// The `island` command said something.
+    Command,
+    /// About a new version.
+    Update,
     /// 120 for each notch, more than 0 away from you.
     Wheel(i32),
     /// News about what's playing.
@@ -197,6 +203,8 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         LIGHT_MESSAGE => note(Event::Light(w.0 == 1)),
         GADGET_MESSAGE => note(Event::Gadgets),
         CONVERTED_MESSAGE => note(Event::Converted),
+        COMMAND_MESSAGE => note(Event::Command),
+        UPDATE_MESSAGE => note(Event::Update),
         SONG_MESSAGE => note(Event::Song),
         VOLUME_MESSAGE => note(Event::Volume),
         SPEAKER_MESSAGE => note(Event::Speaker),

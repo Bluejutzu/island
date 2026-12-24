@@ -1,14 +1,14 @@
 //! The main loop. While something moves it draws once per screen refresh; while
 //! nothing does it sleeps, waking only to see where the pointer is.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use island::apps::{self, Apps};
-use island::brain::{Brain, Notice, REACH, Signals, View, art, distance, side};
+use island::brain::{Asking, Brain, Notice, REACH, Signals, View, art, away, distance, side};
 use island::clip::Clip;
 use island::ease::Glide;
 use island::flow::{Flow, mix};
@@ -21,8 +21,11 @@ use island::settings::{Colours, Extra, Look, Settings};
 use island::shelf::{self, Shelf};
 use island::song::{Colour, Listening, Song};
 use island::spectrum::Dance;
+use island::talk::{Question, Reply, Said};
+use island::tasks::{TaskFace, Tasks};
 use island::timer::{self, Timer};
-use island::title::{Slide, glide};
+use island::title::{REST, Ride, Slide, When};
+use island::update::{Able, Newest, Status, Updates, Version};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
@@ -39,16 +42,18 @@ use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
 use super::hear::Hearing;
 use super::ink::{
-    AppFace, Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace,
+    AppFace, Asked, Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace,
 };
 use super::light::Light;
 use super::media::{Ask, Media};
 use super::others::{self, Bmux};
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
+use super::pipe::{self, News};
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
 use super::store::{self, Store};
 use super::tray::Tray;
+use super::update::{self, Updater};
 use super::watch::{Privacy, Screenshots};
 use super::window::{Event, Windows, take_events};
 
@@ -83,6 +88,11 @@ const DRAG: f32 = 5.0;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
 const LONGEST_NAME: usize = 40;
+/// More questions than this can't wait at once.
+const QUESTIONS: usize = 8;
+/// A question that just came up takes no clicks for this long. They were meant
+/// for what was there before.
+const TOO_SOON: Duration = Duration::from_millis(600);
 /// Where the colours stand when they don't flow.
 const STILL: f32 = 20.0;
 /// To show them before any song has played.
@@ -102,6 +112,15 @@ enum Tap {
     Nothing,
     Open(Tab),
     Link(String),
+    Update,
+}
+
+/// A question, and who wants to know.
+struct Waiting {
+    question: Question,
+    lines: usize,
+    from: u64,
+    reply: Sender<Reply>,
 }
 
 #[derive(Clone)]
@@ -172,11 +191,17 @@ impl Glides {
 struct App {
     /// Those that could play a song lately.
     apps: Vec<String>,
+    /// The question on show, also while it fades out, and since when.
+    asked: Option<Asked>,
+    asked_at: Instant,
     awake: bool,
+    /// On its way up into the edge, or already there.
+    away: bool,
     bmux: Bmux,
     brain: Brain,
     body: Body,
     canvas: Canvas,
+    commands: Receiver<News>,
     /// Caps Lock is on.
     caps: bool,
     /// Whose songs the media controls were told to look for.
@@ -201,10 +226,14 @@ struct App {
     held: Option<Hit>,
     held_at: (i32, i32),
     hover: Option<Hit>,
+    /// Tasks that end when whoever started them is gone.
+    held_tasks: Vec<(u64, String)>,
     /// The icons of apps by name or file, once they're there.
     icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
     last_frame: Option<Instant>,
+    /// It quits as soon as it's out of sight.
+    leaving: bool,
     /// The bar that showed last.
     level: Slider,
     light: Light,
@@ -230,6 +259,7 @@ struct App {
     pointer_close: bool,
     power: Option<Power>,
     privacy: Privacy,
+    questions: VecDeque<Waiting>,
     quiet_at: Option<f64>,
     saying: Option<Saying>,
     screen: Screen,
@@ -246,11 +276,18 @@ struct App {
     started: Instant,
     starts: bool,
     store: Store,
+    tasks: Tasks,
+    /// The newest one, also while it fades out, and how wide that is.
+    task: Option<TaskFace>,
+    task_wide: f32,
     timer: Option<Timer>,
     /// The last one, while it fades out.
     old_timer: Option<Timer>,
     tray: Tray,
     typing: Option<Typing>,
+    updater: Updater,
+    /// It was just updated, and nobody has heard yet.
+    updated: bool,
     view: View,
     view_since: Instant,
     /// The programs that make sound, in the order `sound` has them, and when they
@@ -262,7 +299,7 @@ struct App {
     windows: Windows,
 }
 
-pub fn run() -> Result<()> {
+pub fn run(updated: bool) -> Result<()> {
     unsafe {
         // held until the program ends, so a second copy leaves quietly
         let _only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
@@ -272,7 +309,7 @@ pub fn run() -> Result<()> {
         let _ = OleInitialize(None);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    App::new()?.run()
+    App::new(updated)?.run()
 }
 
 fn find_screen(settings: &Settings) -> Option<Screen> {
@@ -307,28 +344,36 @@ fn units_of(colours: Colours) -> f32 {
 }
 
 impl App {
-    fn new() -> Result<Self> {
+    fn new(updated: bool) -> Result<Self> {
         let mut store = Store::new();
         let settings = store.read_if_changed().unwrap_or_default();
         let screen = find_screen(&settings).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
         let window = windows.island;
         let brain = Brain::default();
-        let pose = brain.pose(settings.look, View::Rest);
+        // comes out of the edge
+        let pose = away(settings.look, brain.pose(settings.look, View::Rest));
         let started = Instant::now();
         // a PC without sound still gets its island
         let sound = Sound::new(window).ok();
         // without this only the shelf is missing
         let _ = carry::welcome(window);
         let resting = Glide::resting;
+        if update::is_installed() {
+            let _ = store::start_from_here();
+        }
         Ok(Self {
             apps: Vec::new(),
+            asked: None,
+            asked_at: started,
+            away: false,
             awake: false,
             bmux: Bmux::find(),
             body: Body::new(pose, art(View::Rest, pose), side(pose, View::Rest, false)),
             brain,
             canvas: Canvas::new(screen.clone())?,
             caps: caps_lock(),
+            commands: pipe::start(window),
             counted: settings.apps.clone(),
             drawn: None,
             dropping: false,
@@ -350,10 +395,12 @@ impl App {
             guide_step: Step::Welcome,
             held: None,
             held_at: (0, 0),
+            held_tasks: Vec::new(),
             hover: None,
             icons: HashMap::new(),
             last_dance: None,
             last_frame: None,
+            leaving: false,
             level: Slider::Volume,
             light: Light::start(window, &screen),
             listening: Listening::new(settings.paused.for_long()),
@@ -371,6 +418,7 @@ impl App {
             pointer_close: false,
             power: screens::power(),
             privacy: Privacy::new(),
+            questions: VecDeque::new(),
             quiet_at: None,
             saying: None,
             screen,
@@ -388,10 +436,15 @@ impl App {
             started,
             starts: store::starts_with_windows(),
             store,
+            tasks: Tasks::default(),
+            task: None,
+            task_wide: 0.0,
             timer: None,
             old_timer: None,
             tray: Tray::new(window)?,
             typing: None,
+            updater: Updater::new(window),
+            updated,
             view: View::Rest,
             view_since: started,
             windows,
@@ -428,6 +481,9 @@ impl App {
             self.see_caps();
             let panels = self.panels()?;
             let next = if self.shown { self.frame()? } else { Next::Whenever };
+            if self.leaving && !self.shown {
+                return Ok(());
+            }
             if matches!(next, Next::Refresh) {
                 continue;
             }
@@ -470,6 +526,8 @@ impl App {
             rang: self.timer.as_ref().is_some_and(Timer::rang),
             notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
             guide: self.guide,
+            task: self.tasks.newest().map(|_| self.task_wide),
+            asks: self.asks(),
             shelf: self.shelf.in_sight().len(),
             dropping: self.dropping,
             presets: self.settings.timers.len().min(PRESETS),
@@ -487,7 +545,14 @@ impl App {
     }
 
     fn view(&self) -> View {
-        self.brain.view(self.signals())
+        if self.away { View::Rest } else { self.brain.view(self.signals()) }
+    }
+
+    /// Whoever is in the middle of something gets to finish that first.
+    fn asks(&self) -> Option<Asking> {
+        let answers = matches!(self.held, None | Some(Hit::Button(Button::Answer(_))));
+        let q = self.questions.front().filter(|_| answers && self.typing.is_none())?;
+        Some(Asking { lines: q.lines, answers: q.question.answers.len() })
     }
 
     /// Follows the pointer, moves everything along and draws it.
@@ -516,6 +581,10 @@ impl App {
         self.find_thumbs();
         self.paint()?;
         if !self.moving() {
+            if self.away {
+                self.windows.hide();
+                (self.shown, self.away) = (false, false);
+            }
             return Ok(self.next(view, playing));
         }
         next_refresh(now);
@@ -530,6 +599,9 @@ impl App {
         };
         if !same {
             self.view_since = Instant::now();
+            if matches!(view, View::Asks(_)) {
+                self.asked_at = Instant::now();
+            }
         }
         if let Some(tab) = view.tab() {
             self.glides.tab.aim(tab as usize as f32);
@@ -548,8 +620,12 @@ impl App {
     }
 
     fn aim(&mut self, view: View, playing: bool) {
-        let pose = self.brain.pose(self.settings.look, view);
-        self.body.aim(pose, art(view, pose), side(pose, view, self.timer.is_some()));
+        let mut pose = self.brain.pose(self.settings.look, view);
+        if self.away {
+            pose = away(self.settings.look, pose);
+        }
+        let second = self.timer.is_some() || self.tasks.newest().is_some();
+        self.body.aim(pose, art(view, pose), side(pose, view, second));
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
             // the lip has nothing to show
             fade.show(slot == view.slot() && view != View::Rest);
@@ -561,12 +637,12 @@ impl App {
         self.fades.badge.show(true);
         self.fades.hue.show(true);
         self.fades.dancing.show(playing);
-        let small = matches!(view, View::Rest | View::Song | View::Timer);
+        let small = !self.away && matches!(view, View::Rest | View::Song | View::Timer);
         let live = self.privacy.live();
         let [listening, watching, shelf] = &mut self.fades.dots;
         listening.show(small && live.microphone.is_some());
         watching.show(small && live.camera.is_some());
-        shelf.show(matches!(view, View::Rest | View::Timer) && !self.shelf.is_empty());
+        shelf.show(small && view != View::Song && !self.shelf.is_empty());
         let s = &self.settings;
         if view.tab().is_some() {
             self.glides.strip.aim(self.brain.tabs() as u8 as f32);
@@ -607,18 +683,21 @@ impl App {
     fn slides(&self, song: bool, player: bool) -> ([Option<Slide>; 3], Option<f64>) {
         let mut list = [None; 3];
         let mut next: Option<f64> = None;
-        let Some(s) = self.listening.last().filter(|_| self.settings.glide && self.motion) else {
+        let titles = self.settings.titles;
+        let glides = titles.when != When::Never && self.motion;
+        let Some(s) = self.listening.last().filter(|_| glides) else {
             return (list, next);
         };
-        let shown = (self.view_since - self.started).as_secs_f64().max(self.song_since);
-        let quiet = self.listening.quiet_since().map(|q| q - shown);
+        let quiet = self.listening.quiet_since().map(|q| q - self.song_since);
         let wide = |(left, right): (f32, f32)| right - left;
         let small = song.then(|| wide(small_names(self.settings.extras.has(Extra::Bars))));
         let large = player.then(|| wide(self.layout(s).names()));
         for (i, room) in [small, large, large].into_iter().enumerate() {
             if room.is_some_and(|r| self.lengths[i] > r) {
-                let (slide, soon) = glide(self.lengths[i], self.now() - shown, quiet);
-                list[i] = Some(Slide { gone: step(slide.gone, 4.0), ..slide });
+                let (wide, pace, again) = (self.lengths[i], titles.pace, titles.again());
+                let ride = Ride { wide, pace, first: REST, again };
+                let (slide, soon) = ride.at(self.now() - self.song_since, quiet);
+                list[i] = Some(Slide { gone: step(slide.gone, 8.0), ..slide });
                 next = [next, soon].into_iter().flatten().reduce(f64::min);
             }
         }
@@ -662,6 +741,9 @@ impl App {
         if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
             within(s);
         }
+        if matches!(view, View::Task(_)) || self.body.side().out() {
+            within(self.tasks.changes_in(now).unwrap_or(f64::MAX));
+        }
         if let Some((_, until)) = self.notice.filter(|(_, until)| now < *until) {
             within(until - now);
         }
@@ -675,7 +757,7 @@ impl App {
         if now < self.peeks_until {
             within(self.peeks_until - now);
         }
-        soonest.map_or(Next::Whenever, |s| Next::In(Duration::from_secs_f64(s)))
+        soonest.map_or(Next::Whenever, |s| Next::In(Duration::from_secs_f64(s.min(3600.0))))
     }
 
     /// Seconds since the current view came up.
@@ -789,8 +871,23 @@ impl App {
     fn scene(&self) -> Scene {
         let time = self.now();
         let seen = self.fades.views.map(|f| f.now());
-        let [_, song, small, level, note, rang, player, _, shelf, running, clock, controls, guide] =
-            seen.map(|s| s > 0.0);
+        let [
+            _,
+            song,
+            small,
+            level,
+            note,
+            rang,
+            player,
+            _,
+            shelf,
+            running,
+            clock,
+            controls,
+            guide,
+            task,
+            asks,
+        ] = seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
         let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
         let hover = match self.held {
@@ -798,7 +895,9 @@ impl App {
             Some(h) => self.hover.filter(|o| *o == h),
             None => self.hover.map(still),
         };
-        let timer = small || rang || running || self.body.side().out();
+        let second = self.body.side().out();
+        let timer = small || rang || running || second;
+        let task = task || second && self.timer.is_none();
         let set = &self.settings;
         let tint = self.fades.tint.now();
         Scene {
@@ -824,9 +923,11 @@ impl App {
             timer: self
                 .timer
                 .as_ref()
-                .or(self.old_timer.as_ref())
+                .or(self.old_timer.as_ref().filter(|_| self.task.is_none()))
                 .filter(|_| timer)
                 .map(|t| t.face(time)),
+            task: self.tasks.newest().map(|t| t.face(time)).or(self.task.clone()).filter(|_| task),
+            asked: self.asked.clone().filter(|_| asks),
             volume: self.volume.filter(|_| level || player || controls),
             light: self.light.percent().filter(|_| level || controls),
             note: self.saying.as_ref().filter(|_| note).map(|s| {
@@ -887,6 +988,9 @@ impl App {
     }
 
     fn follow_pointer(&mut self) {
+        if self.away {
+            return;
+        }
         // there's no pointer to find on the lock screen
         let Some((px, py)) = screens::pointer() else { return };
         let Screen { area, scale, .. } = self.screen;
@@ -999,13 +1103,18 @@ impl App {
             // a click that just misses a button shouldn't close anything
             View::Open(_) | View::Rang | View::Guide(_) => self.held = hit,
             View::Level(_) if hit.is_some() => self.held = hit,
+            View::Asks(_) if self.asked_at.elapsed() > TOO_SOON => self.held = hit,
+            View::Asks(_) => {}
             View::Timer => self.open(Tab::Clock),
-            View::Song if side.out() && past.abs() <= side.width / 2.0 => self.open(Tab::Clock),
+            View::Song if side.out() && past.abs() <= side.width / 2.0 && self.timer.is_some() => {
+                self.open(Tab::Clock)
+            }
             View::Note(_) => {
                 self.notice = None;
                 match self.saying.as_ref().map(|s| s.tap.clone()) {
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Link(link)) => others::open(&link),
+                    Some(Tap::Update) => self.get_update(),
                     Some(Tap::Nothing) | None => {}
                 }
             }
@@ -1191,6 +1300,7 @@ impl App {
                 Some(step) => self.guide = Some(step),
                 None => self.end_guide(),
             },
+            Button::Answer(i) => self.answer(Reply::Answer(i)),
             Button::Pick(i) => {
                 if self.guide == Some(Step::Look) {
                     self.settings.look = [Look::Edge, Look::Floating][i];
@@ -1313,8 +1423,12 @@ impl App {
     fn check_timer(&mut self) {
         let now = self.now();
         if self.timer.as_mut().is_some_and(|t| t.ring(now)) {
-            sound::ring();
-            self.quiet_at = Some(now + RINGS);
+            if self.timer.as_ref().is_some_and(Timer::sleeps) {
+                self.go_to_sleep();
+            } else {
+                sound::ring();
+                self.quiet_at = Some(now + RINGS);
+            }
         }
         if self.quiet_at.is_some_and(|t| now >= t) {
             self.quiet_at = None;
@@ -1322,10 +1436,184 @@ impl App {
         }
     }
 
+    /// Pauses the music at the end of a `sleep` timer.
+    fn go_to_sleep(&mut self) {
+        self.old_timer = self.timer.take();
+        if self.listening.song(self.now()).is_some_and(|s| s.playing) {
+            self.toggle();
+            self.say("Paused, sleep well".into(), Icon::Ended(true), Tap::Nothing, None);
+        }
+    }
+
+    /// What the `island` command has to say.
+    fn hear_commands(&mut self) -> Result<()> {
+        for news in self.commands.try_iter().collect::<Vec<_>>() {
+            match news {
+                News::Gone(who) => {
+                    let first = self.questions.front().is_some_and(|q| q.from == who);
+                    self.questions.retain(|q| q.from != who);
+                    self.see_questions(first);
+                    for (_, id) in self.held_tasks.extract_if(.., |(from, _)| *from == who) {
+                        self.tasks.end(&id);
+                    }
+                    self.see_tasks();
+                }
+                News::Said(Said::Quit, _, reply) => {
+                    let _ = reply.send(Reply::Ok);
+                    self.leaving = true;
+                    self.look_around()?;
+                }
+                News::Said(Said::Ask(q), from, reply) => {
+                    let lines = self.canvas.measure_lines(&q.detail);
+                    let fits = lines <= places::LINES || !q.whole;
+                    let sees = self.settings.commands && self.shown && !self.away;
+                    if !fits || !sees || self.questions.len() >= QUESTIONS {
+                        let _ = reply.send(Reply::No);
+                        continue;
+                    }
+                    let lines = lines.min(places::LINES);
+                    self.questions.push_back(Waiting { question: q, lines, from, reply });
+                    self.see_questions(self.questions.len() == 1);
+                }
+                News::Said(said, from, reply) => {
+                    let done = self.settings.commands && self.obey(said, from);
+                    let _ = reply.send(if done { Reply::Ok } else { Reply::No });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether that worked.
+    fn obey(&mut self, said: Said, from: u64) -> bool {
+        let now = self.now();
+        match said {
+            Said::Note(words) => self.say(words, Icon::Words, Tap::Nothing, None),
+            Said::Task { id, title, part, held } => {
+                if held && !self.held_tasks.iter().any(|(_, have)| *have == id) {
+                    self.held_tasks.push((from, id.clone()));
+                }
+                self.tasks.hear(id, title, part, held, now);
+                self.see_tasks();
+            }
+            Said::End { id, words, well } => {
+                self.tasks.end(&id);
+                self.see_tasks();
+                self.say(words, Icon::Ended(well), Tap::Nothing, None);
+            }
+            Said::Drop(id) => {
+                self.tasks.end(&id);
+                self.see_tasks();
+            }
+            Said::Shelf(files) => {
+                let files: Vec<_> = files.into_iter().filter(|f| f.exists()).collect();
+                let Some(first) = files.first().cloned() else { return false };
+                let words = match files.len() {
+                    1 => format!("{} is on the shelf", shelf::name(&first)),
+                    n => format!("{n} files are on the shelf"),
+                };
+                self.put_on_shelf(files);
+                self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
+            }
+            Said::Timer(text) => match timer::parse(&text) {
+                Some((label, seconds)) => self.start_timer(Timer::start(label, seconds, now)),
+                None => return false,
+            },
+            Said::Ask(_) | Said::Quit => return false,
+        }
+        true
+    }
+
+    fn see_tasks(&mut self) {
+        let now = self.now();
+        self.tasks.forget(now);
+        if let Some(t) = self.tasks.newest() {
+            let face = t.face(now);
+            self.task_wide = self.canvas.measure_task(&face);
+            self.task = Some(face);
+        }
+    }
+
+    fn answer(&mut self, reply: Reply) {
+        if let Some(q) = self.questions.pop_front() {
+            let _ = q.reply.send(reply);
+        }
+        self.see_questions(true);
+    }
+
+    /// `new` when it's another one that's on show now.
+    fn see_questions(&mut self, new: bool) {
+        let waiting = self.questions.len().saturating_sub(1);
+        if let Some(q) = self.questions.front() {
+            let (question, lines) = (q.question.clone(), q.lines);
+            self.asked = Some(Asked { question, lines, waiting });
+        }
+        if new {
+            self.asked_at = Instant::now();
+            // a click on the one before isn't for this one
+            self.held = None;
+        }
+    }
+
+    /// Looks for a new version, or gets the one that was found.
+    fn get_update(&mut self) {
+        let page = match (self.updater.able, self.updater.status) {
+            (Able::Source, _) => format!("{}/latest", island::update::RELEASES),
+            (Able::Loose, Status::Found(v)) => Newest::page(v),
+            (Able::Installed, Status::Found(_)) => return self.updater.load(),
+            (_, Status::Looking | Status::Loading(_)) => return,
+            _ => return self.updater.look(),
+        };
+        others::open(&page);
+    }
+
+    /// Nobody would miss it for a moment.
+    fn is_idle(&self) -> bool {
+        self.view() == View::Rest
+            && !self.pointer_close
+            && self.timer.is_none()
+            && self.menu.is_none()
+            && self.settings_window.is_none()
+            && !self.awake
+    }
+
+    fn see_update(&mut self) {
+        if self.settings.updates != Updates::Off && self.updater.is_due() {
+            self.updater.look();
+        }
+        let seen = self.shown && !self.away && self.guide.is_none();
+        if self.updated && seen {
+            self.updated = false;
+            let v = Version::this();
+            let tap = Tap::Link(Newest::page(v));
+            self.say(format!("Updated to {v}, click for what’s new"), Icon::Update, tap, None);
+        }
+        let Status::Found(v) = self.updater.status else { return };
+        if self.updater.told == Some(v) {
+            return;
+        }
+        let alone = self.settings.updates == Updates::Alone;
+        if alone && self.updater.able == Able::Installed {
+            if seen && self.is_idle() {
+                self.updater.told = Some(v);
+                self.updater.load();
+            }
+        } else if self.settings.updates != Updates::Off && seen && self.notice.is_none() {
+            self.updater.told = Some(v);
+            let what = if self.updater.able == Able::Installed { "install" } else { "get" };
+            let words = format!("Island {v} is ready, click to {what} it");
+            self.say(words, Icon::Update, Tap::Update, None);
+        }
+    }
+
     /// Says so when Caps Lock was switched.
     fn see_caps(&mut self) {
         let on = caps_lock();
-        if std::mem::replace(&mut self.caps, on) != on && self.settings.caps && self.shown {
+        if std::mem::replace(&mut self.caps, on) != on
+            && self.settings.caps
+            && self.shown
+            && !self.away
+        {
             let words = if on { "Caps Lock is on" } else { "Caps Lock is off" };
             self.say(words.into(), Icon::Caps(on), Tap::Nothing, None);
             // it takes no longer to read
@@ -1461,20 +1749,28 @@ impl App {
             let words = "Screenshot on the shelf".into();
             self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(newest));
         }
-        let show = self.paused_until.is_none() && !screens::taken(&self.screen, &self.windows);
-        if show != self.shown {
-            self.shown = show;
-            if show {
-                self.paint()?;
-                self.windows.show();
-            } else {
-                // comes back closed and still
-                self.stop_typing();
-                self.brain = Brain::default();
-                (self.held, self.hover) = (None, None);
-                self.windows.hide();
-            }
+        if self.notice.is_some_and(|(_, until)| self.now() >= until) {
+            self.notice = None;
         }
+        self.tasks.forget(self.now());
+        self.see_update();
+        let show = !self.leaving
+            && self.paused_until.is_none()
+            && !screens::taken(&self.screen, &self.windows);
+        if show && !self.shown {
+            self.shown = true;
+            self.paint()?;
+            self.windows.show();
+        } else if !show && self.shown && !self.away {
+            // comes back closed and still
+            self.stop_typing();
+            self.brain = Brain::default();
+            (self.held, self.hover, self.pointer_close) = (None, None, false);
+            // nobody can see them any more, so they're asked elsewhere
+            self.questions.drain(..).for_each(|q| _ = q.reply.send(Reply::No));
+        }
+        // it can change its mind halfway
+        self.away = !show && self.shown;
         Ok(())
     }
 
@@ -1497,6 +1793,18 @@ impl App {
 
     /// False when it's time to quit.
     fn handle(&mut self, event: Event) -> Result<bool> {
+        let touch = matches!(
+            event,
+            Event::Down(..)
+                | Event::Up(..)
+                | Event::MiddleClick
+                | Event::RightClick(..)
+                | Event::Wheel(_)
+                | Event::DragOver(true)
+        );
+        if touch && self.away {
+            return Ok(true);
+        }
         match event {
             Event::Down(x, y) => self.press(x, y),
             Event::Up(x, y) => self.release(x, y),
@@ -1559,6 +1867,14 @@ impl App {
                     self.put_on_shelf(files);
                     let words = format!("{} is ready", shelf::name(&first));
                     self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
+                }
+            }
+            Event::Command => self.hear_commands()?,
+            Event::Update => {
+                if self.updater.hear()
+                    && let Err(e) = self.updater.install()
+                {
+                    super::tell(&format!("Couldn't start the installer.\n\n{e}"));
                 }
             }
             Event::Volume => self.hear_volume(),
@@ -1703,6 +2019,7 @@ impl App {
             // names stand still there
             playing: playing.map(|p| Playing { slides: [None; 3], ..p }),
             volume: self.volume,
+            update: self.updater.status.words(self.updater.able),
         }
     }
 
@@ -1740,7 +2057,10 @@ impl App {
                 self.look_around()?;
             }
             Act::Settings => self.open_settings()?,
-            Act::Quit => return Ok(false),
+            Act::Quit => {
+                self.leaving = true;
+                self.look_around()?;
+            }
             Act::Open | Act::ShowInFolder | Act::Copy | Act::Convert(_) | Act::Remove => {
                 let Some(file) = file else { return Ok(true) };
                 match act {
@@ -1790,6 +2110,16 @@ impl App {
             }
             Part::Colours(c) => self.change(|s| s.colours = c),
             Part::Paused(how) => self.change(|s| s.paused = how),
+            Part::Titles(when) => {
+                self.change(|s| s.titles.when = when);
+                self.song_since = self.now();
+            }
+            Part::Updates(how) => self.change(|s| s.updates = how),
+            Part::Check => self.get_update(),
+            Part::News if self.updater.able == Able::Source => {
+                others::open(&format!("{}/latest", island::update::RELEASES));
+            }
+            Part::News => others::open(&Newest::page(Version::this())),
             Part::Own(on) => self.change(|s| s.own_volume = on),
             Part::Amount(amount) => self.change(|s| s.bars.amount = amount),
             Part::Below(on) => self.change(|s| s.bars.below = on),

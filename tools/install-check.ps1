@@ -1,0 +1,103 @@
+# Installs the island, lets it update itself, tries to trick it, and uninstalls it,
+# with keys and a download page that only exist for this. It changes this account's
+# installed programs, so it only runs on a test machine.
+if (-not $env:CI) { throw "Only for a test machine." }
+$ErrorActionPreference = "Stop"
+$root = Split-Path $PSScriptRoot
+$work = Join-Path $env:RUNNER_TEMP ("install-" + [guid]::NewGuid())
+New-Item -ItemType Directory $work | Out-Null
+$failed = 0
+function Check($what, $ok, $saw) {
+  if (-not $ok) { $script:failed++ }
+  Write-Host ("{0}  {1}  ({2})" -f $(if ($ok) { "ok    " } else { "FAILED" }), $what, $saw)
+}
+
+# the oldest PowerShell there is has to do
+powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\keys.ps1" -To "$work\keys"
+if ($LASTEXITCODE -ne 0) { throw "no keys" }
+foreach ($f in Get-ChildItem "$work\keys") { Set-Item "env:$($f.BaseName)" (Get-Content $f -Raw) }
+$env:ISLAND_RELEASES = "http://localhost:8377"
+& "$PSScriptRoot\package.ps1" -Version 0.0.1 -To "$work\1"
+& "$PSScriptRoot\package.ps1" -Version 0.0.2 -To "$work\2"
+
+$site = "$work\site"
+New-Item -ItemType Directory "$site\latest\download", "$site\download\v0.0.2", "$site\download\v0.0.9" | Out-Null
+$server = Start-Process python -ArgumentList "-u", "-m", "http.server", "8377", "--bind", "127.0.0.1", "--directory", $site -PassThru -WindowStyle Hidden -RedirectStandardError "$work\log.txt"
+function Asked($for) { @(Select-String -Path "$work\log.txt" -SimpleMatch $for).Count }
+function Wait-For($seconds, $what) { foreach ($i in 1..$seconds) { if (& $what) { return $true }; Start-Sleep 1 }; $false }
+
+$app = "$env:LOCALAPPDATA\Programs\Island"
+$run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+$list = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5B1E1C6E-7D0B-4C53-9B1C-2C8E7B5D1A90}_is1"
+function Installed { if (Test-Path "$app\bin\island.exe") { & "$app\bin\island.exe" --version } }
+function Running { @(Get-Process island -ErrorAction SilentlyContinue | Where-Object Path -EQ "$app\island.exe").Count }
+function Folders { (Get-ItemProperty HKCU:\Environment).Path }
+function Restart-Island {
+  Start-Process "$app\island.exe" "--quit" -Wait
+  [void](Wait-For 15 { (Running) -eq 0 })
+  Start-Process "$app\island.exe"
+}
+function Tamper($path, $at) { $b = [IO.File]::ReadAllBytes($path); $b[$at] = $b[$at] -bxor 1; [IO.File]::WriteAllBytes($path, $b) }
+Add-Type -AssemblyName System.Windows.Forms
+[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 300, 500
+
+try {
+  $settings = "$env:APPDATA\Island\settings.txt"
+  New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
+  Set-Content $settings "guide = seen`nupdates = auto"
+  New-ItemProperty $run -Name Island -Value '"C:\Downloads\island.exe"' -Force | Out-Null
+
+  # someone changed the file about the newest version
+  (Get-Content "$work\2\update.txt" -Raw) -replace "0\.0\.2", "0.0.9" | Set-Content "$site\latest\download\update.txt" -NoNewline
+  Copy-Item "$work\2\Island-Setup.exe" "$site\download\v0.0.9"
+  $p = Start-Process "$work\1\Island-Setup.exe" "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$work\setup.txt" -Wait -PassThru
+  Check "it installs without asking anything" ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
+  Check "the command is there" ((Installed) -eq "island 0.0.1") (Installed)
+  Check "it runs afterwards" (Wait-For 10 { (Running) -eq 1 }) "$(Running) running"
+  Check "Windows lists it" ((Get-ItemProperty $list -ErrorAction SilentlyContinue).DisplayVersion -eq "0.0.1") $list
+  Check "terminals find the command" ((Folders) -like "*$app\bin*") (Folders)
+  Check "it starts from its new place" (Wait-For 10 { (Get-ItemProperty $run).Island -eq "`"$app\island.exe`"" }) (Get-ItemProperty $run).Island
+  $about = (Get-Item "$app\island.exe").VersionInfo
+  Check "it says which version it is" ($about.ProductVersion -eq "0.0.1") "$($about.ProductName) $($about.ProductVersion)"
+  foreach ($f in "$work\1\Island-Setup.exe", "$app\island.exe", "$app\bin\island.exe", "$app\unins000.exe") {
+    $s = Get-AuthenticodeSignature $f
+    Check "signed: $(Split-Path $f -Leaf)" ($s.SignerCertificate.Subject -like "*Island*" -and $s.TimeStamperCertificate -and $s.Status -ne "HashMismatch") "$($s.SignerCertificate.Subject), $($s.Status)"
+  }
+  Check "it looks for updates" (Wait-For 40 { (Asked "update.txt") -ge 1 }) "$(Asked 'update.txt') times"
+  Start-Sleep 5
+  Check "but doesn't believe a changed file" ((Asked "Island-Setup.exe") -eq 0) "$(Asked 'Island-Setup.exe') downloads"
+
+  # or the installer itself
+  Copy-Item "$work\2\update.txt" "$site\latest\download\update.txt"
+  Copy-Item "$work\2\Island-Setup.exe" "$site\download\v0.0.2"
+  Tamper "$site\download\v0.0.2\Island-Setup.exe" 700000
+  Restart-Island
+  Check "it downloads a new version" (Wait-For 40 { (Asked "v0.0.2/Island-Setup.exe") -ge 1 }) "$(Asked 'Island-Setup.exe') downloads"
+  Start-Sleep 8
+  Check "but doesn't install a changed one" ((Installed) -eq "island 0.0.1" -and (Running) -eq 1) "$(Installed), $(Running) running"
+
+  Copy-Item "$work\2\Island-Setup.exe" "$site\download\v0.0.2" -Force
+  Restart-Island
+  Check "it installs a genuine one by itself" (Wait-For 60 { (Installed) -eq "island 0.0.2" }) (Installed)
+  Check "and comes back" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"
+  Start-Sleep 2
+  & "$app\bin\island.exe" push "Hello from the command"
+  Check "the command reaches it" ($LASTEXITCODE -eq 0) "exit code $LASTEXITCODE"
+  Check "the settings survived" ((Get-Content $settings -Raw) -match "updates = auto") $settings
+  Check "the command is on the path only once" (([regex]::Matches((Folders), [regex]::Escape("$app\bin"))).Count -eq 1) (Folders)
+
+  $p = Start-Process "$app\unins000.exe" "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+  Check "it uninstalls" (Wait-For 20 { -not (Test-Path $app) }) "exit code $($p.ExitCode)"
+  Check "it's gone from memory" (@(Get-Process island -ErrorAction SilentlyContinue).Count -eq 0) "processes"
+  Check "from the list" (-not (Test-Path $list)) $list
+  Check "from the path" ((Folders) -notlike "*Programs\Island*") (Folders)
+  Check "and from the start of Windows" (-not (Get-ItemProperty $run).Island) (Get-ItemProperty $run).Island
+  Check "but keeps the settings" (Test-Path $settings) $settings
+} finally {
+  Get-Content "$work\setup.txt" -Tail 25 -ErrorAction SilentlyContinue
+  Get-Content "$work\log.txt" -ErrorAction SilentlyContinue
+  Get-Process island -ErrorAction SilentlyContinue | Where-Object Path -EQ "$app\island.exe" | Stop-Process
+  Stop-Process $server
+  Remove-Item "$work\keys" -Recurse
+}
+exit $failed

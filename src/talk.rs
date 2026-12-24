@@ -1,0 +1,493 @@
+//! What the `island` command says to the island. Each message is a few lines of
+//! `name=value` and ends with an empty one.
+
+use std::path::{Path, PathBuf};
+
+/// The most answers a question can have.
+pub const ANSWERS: usize = 4;
+/// Longer than this isn't a message any more.
+pub const LONGEST: usize = 16 << 10;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    /// Words that show for a moment.
+    Note(String),
+    /// Something is going on, and from 0 to 1 how far it is, if anyone knows.
+    /// One that's `held` goes away when whoever said it does.
+    Task {
+        id: String,
+        title: String,
+        part: Option<f32>,
+        held: bool,
+    },
+    /// It's over, and whether that went well.
+    End {
+        id: String,
+        words: String,
+        well: bool,
+    },
+    /// It's just gone.
+    Drop(String),
+    Ask(Question),
+    /// Files for the shelf.
+    Shelf(Vec<PathBuf>),
+    /// Such as `tea 5`.
+    Timer(String),
+    /// Makes room for another version.
+    Quit,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Question {
+    pub title: String,
+    pub detail: String,
+    pub answers: Vec<String>,
+    /// Better not asked at all than with some of its details missing.
+    pub whole: bool,
+}
+
+/// What the island says back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Reply {
+    Ok,
+    /// It can't or doesn't want to.
+    No,
+    /// Which of the answers was clicked.
+    Answer(usize),
+}
+
+impl Reply {
+    pub fn write(self) -> String {
+        match self {
+            Self::Ok => "ok\n".into(),
+            Self::No => "no\n".into(),
+            Self::Answer(i) => format!("answer={i}\n"),
+        }
+    }
+
+    pub fn read(line: &str) -> Self {
+        let line = line.trim();
+        let answer = line.strip_prefix("answer=").and_then(|i| i.parse().ok());
+        answer.map_or(if line == "ok" { Self::Ok } else { Self::No }, Self::Answer)
+    }
+}
+
+/// Marks without a shape, some of which turn the direction of what follows, so
+/// that it reads as something else.
+fn hidden(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{feff}')
+}
+
+/// One line, without anything that can't be seen.
+pub fn clean(text: &str, longest: usize) -> String {
+    let text: String = text
+        .chars()
+        .filter(|c| !hidden(*c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.chars().count() <= longest {
+        return words;
+    }
+    words.chars().take(longest - 1).chain(['…']).collect()
+}
+
+const TITLE: usize = 80;
+/// What fits below the title of a question.
+pub const DETAIL: usize = 400;
+const ANSWER: usize = 24;
+
+impl Said {
+    pub fn write(&self) -> String {
+        let mut out = String::new();
+        let mut line = |name: &str, value: &str| {
+            out.push_str(name);
+            out.push('=');
+            out.extend(value.chars().map(|c| if c.is_control() { ' ' } else { c }));
+            out.push('\n');
+        };
+        match self {
+            Self::Note(words) => line("note", words),
+            Self::Task { id, title, part, held } => {
+                line("task", id);
+                line("title", title);
+                if let Some(p) = part {
+                    line("part", &p.to_string());
+                }
+                if *held {
+                    line("held", "yes");
+                }
+            }
+            Self::End { id, words, well } => {
+                line("end", id);
+                line("words", words);
+                line("well", if *well { "yes" } else { "no" });
+            }
+            Self::Drop(id) => line("drop", id),
+            Self::Ask(q) => {
+                line("ask", &q.title);
+                line("detail", &q.detail);
+                q.answers.iter().for_each(|a| line("answer", a));
+                if q.whole {
+                    line("whole", "yes");
+                }
+            }
+            Self::Shelf(files) => {
+                line("shelf", "");
+                files.iter().for_each(|f| line("file", &f.to_string_lossy()));
+            }
+            Self::Timer(text) => line("timer", text),
+            Self::Quit => line("quit", ""),
+        }
+        out.push('\n');
+        out
+    }
+
+    pub fn read(text: &str) -> Option<Self> {
+        let list: Vec<_> = text.lines().filter_map(|l| l.split_once('=')).collect();
+        let all = |name: &str| {
+            let of = move |(n, v): &(&str, &str)| (*n == name).then(|| v.to_string());
+            list.iter().filter_map(of).collect::<Vec<_>>()
+        };
+        let one = |name: &str| all(name).into_iter().next().unwrap_or_default();
+        let title = |name: &str| Some(clean(&one(name), TITLE)).filter(|t| !t.is_empty());
+        let (first, value) = *list.first()?;
+        Some(match first {
+            "note" => Self::Note(title("note")?),
+            "task" => Self::Task {
+                id: clean(value, TITLE),
+                title: title("title")?,
+                part: one("part").parse().ok().filter(|p: &f32| p.is_finite()),
+                held: one("held") == "yes",
+            }
+            .tidy(),
+            "end" => Self::End {
+                id: clean(value, TITLE),
+                words: title("words")?,
+                well: one("well") == "yes",
+            },
+            "drop" => Self::Drop(clean(value, TITLE)),
+            "ask" => {
+                let mut answers = all("answer");
+                answers.truncate(ANSWERS);
+                answers.iter_mut().for_each(|a| *a = clean(a, ANSWER));
+                answers.retain(|a| !a.is_empty());
+                if answers.is_empty() {
+                    answers = vec!["Yes".into(), "No".into()];
+                }
+                let detail = clean(&one("detail"), DETAIL);
+                let whole = one("whole") == "yes";
+                Self::Ask(Question { title: title("ask")?, detail, answers, whole })
+            }
+            // relative ones would be counted from the island's own folder
+            "shelf" => {
+                let files = all("file").into_iter().map(PathBuf::from);
+                Self::Shelf(files.filter(|f| f.is_absolute()).collect())
+            }
+            "timer" => Self::Timer(clean(value, TITLE)),
+            "quit" => Self::Quit,
+            _ => return None,
+        })
+    }
+
+    fn tidy(self) -> Self {
+        match self {
+            Self::Task { id, title, part, held } => {
+                Self::Task { id, title, part: part.map(|p| p.clamp(0.0, 1.0)), held }
+            }
+            other => other,
+        }
+    }
+}
+
+/// What someone typed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    Say(Said),
+    Ask(Question),
+    /// Runs a program and tells how it went.
+    Run {
+        title: String,
+        program: Vec<String>,
+    },
+    /// Answers for Claude Code, which describes what it wants on the input.
+    Claude,
+    Help,
+    Version,
+}
+
+pub const HELP: &str = "\
+island push \"Backup\" [--progress 40] [--done | --failed] [--id backup]
+    Shows words for a moment, or how far something is.
+island ask \"Deploy?\" [--text \"to production\"] [Yes No ...]
+    Waits for a click and prints the answer. Ends with 0 for the first answer,
+    1 for any other and 2 when nobody could be asked.
+island run [--title Build] cargo build --release
+    Runs a program and tells you when it's done.
+island shelf photo.png notes.pdf
+    Puts files on the shelf.
+island timer tea 5
+    Starts a timer. \"sleep 30\" pauses the music at the end instead of ringing.
+island claude
+    For Claude Code's PermissionRequest hook: allow or deny with a click.
+island --version
+";
+
+/// Makes sense of the words after `island`, or says what's wrong with them.
+pub fn command(words: &[String]) -> Result<Command, String> {
+    let Some((first, rest)) = words.split_first() else { return Ok(Command::Help) };
+    match first.as_str() {
+        "push" => push(rest),
+        "ask" => ask(rest),
+        "run" => run(rest),
+        "shelf" if rest.is_empty() => Err("Which files?".into()),
+        "shelf" => {
+            let whole = |f: &String| std::path::absolute(f).map_err(|e| format!("{f}: {e}"));
+            Ok(Command::Say(Said::Shelf(rest.iter().map(whole).collect::<Result<_, _>>()?)))
+        }
+        "timer" if rest.is_empty() => Err("How long? For example: island timer tea 5".into()),
+        "timer" => Ok(Command::Say(Said::Timer(rest.join(" ")))),
+        "claude" => Ok(Command::Claude),
+        "quit" => Ok(Command::Say(Said::Quit)),
+        "help" | "--help" | "-h" => Ok(Command::Help),
+        "--version" | "-V" => Ok(Command::Version),
+        other => Err(format!("There is no “{other}”. island help lists what there is.")),
+    }
+}
+
+fn after<'a>(name: &str, rest: &mut impl Iterator<Item = &'a String>) -> Result<String, String> {
+    rest.next().cloned().ok_or_else(|| format!("Something is missing after {name}."))
+}
+
+fn push(words: &[String]) -> Result<Command, String> {
+    let (mut title, mut id, mut part, mut end) = (Vec::new(), None, None, None);
+    let mut rest = words.iter();
+    while let Some(w) = rest.next() {
+        match w.as_str() {
+            "--id" => id = Some(after(w, &mut rest)?),
+            "--progress" => {
+                let v = after(w, &mut rest)?;
+                let number = v.trim_end_matches('%').parse::<f32>().ok();
+                let number = number.filter(|n| (0.0..=100.0).contains(n));
+                part = Some(number.ok_or(format!("{v} is not a number from 0 to 100."))? / 100.0);
+            }
+            "--done" => end = Some(true),
+            "--failed" => end = Some(false),
+            flag if flag.starts_with("--") => return Err(format!("There is no {flag}.")),
+            _ => title.push(w.as_str()),
+        }
+    }
+    let title = title.join(" ");
+    if title.is_empty() {
+        return Err("What should it say?".into());
+    }
+    let id = id.unwrap_or_else(|| title.clone());
+    Ok(Command::Say(match (end, part) {
+        (Some(well), _) => Said::End { id, words: ended(&title, well), well },
+        (None, Some(_)) => Said::Task { id, title, part, held: false },
+        (None, None) => Said::Note(title),
+    }))
+}
+
+pub fn ended(title: &str, well: bool) -> String {
+    format!("{} {}", clean(title, 40), if well { "is done" } else { "failed" })
+}
+
+fn ask(words: &[String]) -> Result<Command, String> {
+    let (mut list, mut detail) = (Vec::new(), String::new());
+    let mut rest = words.iter();
+    while let Some(w) = rest.next() {
+        match w.as_str() {
+            "--text" => detail = after(w, &mut rest)?,
+            flag if flag.starts_with("--") => return Err(format!("There is no {flag}.")),
+            _ => list.push(w.clone()),
+        }
+    }
+    if list.is_empty() {
+        return Err("What's the question?".into());
+    }
+    let title = list.remove(0);
+    if list.len() > ANSWERS {
+        return Err(format!("{ANSWERS} answers are the most that fit."));
+    }
+    if list.is_empty() {
+        list = vec!["Yes".into(), "No".into()];
+    }
+    Ok(Command::Ask(Question { title, detail, answers: list, whole: false }))
+}
+
+fn run(words: &[String]) -> Result<Command, String> {
+    let mut rest = words.iter();
+    let mut title = None;
+    let mut program = Vec::new();
+    while let Some(w) = rest.next() {
+        match w.as_str() {
+            "--title" => title = Some(after(w, &mut rest)?),
+            "--" => break,
+            // from here on they belong to the program
+            _ => {
+                program.push(w.clone());
+                break;
+            }
+        }
+    }
+    program.extend(rest.cloned());
+    if program.is_empty() {
+        return Err("Which program? For example: island run cargo build".into());
+    }
+    let title = title.unwrap_or_else(|| {
+        let name = Path::new(&program[0]).file_stem().map(|s| s.to_string_lossy().into_owned());
+        let what = program.get(1).filter(|w| !w.starts_with('-')).cloned().unwrap_or_default();
+        clean(&format!("{} {what}", name.unwrap_or_default()), 40)
+    });
+    Ok(Command::Run { title, program })
+}
+
+/// What Claude Code wants to do, in words for a question. `None` leaves it to
+/// the terminal, also when it can't be shown whole or there's more to it than is
+/// known here, because nobody should allow what they can't see. Changes to files
+/// are left there too: it shows them.
+pub fn claude(tool: &str, inputs: &[(String, String)], folder: &str) -> Option<Question> {
+    let find = |name: &str| inputs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
+    let (title, detail) = match tool {
+        // such as leaving its sandbox, which the command doesn't say
+        _ if inputs.iter().any(|(n, _)| !KNOWN.contains(&n.as_str())) => return None,
+        "Bash" | "PowerShell" => ("Claude wants to run", find("command")?),
+        "Read" => ("Claude wants to read", find("file_path")?),
+        "WebFetch" => ("Claude wants to open", find("url")?),
+        "WebSearch" => ("Claude wants to search for", find("query")?),
+        _ => return None,
+    };
+    let plain = !detail.chars().any(|c| c.is_control() || hidden(c));
+    let fits = plain && (1..=SHOWN_WHOLE).contains(&detail.trim().chars().count());
+    let answers = ["Allow", "Deny", "In the terminal"].map(String::from).to_vec();
+    let folder = clean(folder, 30);
+    let title = if folder.is_empty() { title.into() } else { format!("{title}, in {folder}") };
+    fits.then(|| Question { title, detail: detail.trim().into(), answers, whole: true })
+}
+
+/// Longer than this nobody reads on an island.
+const SHOWN_WHOLE: usize = 300;
+/// What a tool can be given that says nothing of note.
+const KNOWN: [&str; 12] = [
+    "command",
+    "description",
+    "timeout",
+    "run_in_background",
+    "file_path",
+    "offset",
+    "limit",
+    "pages",
+    "url",
+    "prompt",
+    "query",
+    "allowed_domains",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn typed(line: &str) -> Result<Command, String> {
+        command(&line.split('|').map(String::from).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn what_is_said_arrives() {
+        let file = std::env::temp_dir().join("a=b.png");
+        for said in [
+            Said::Note("a = b".into()),
+            Said::Task { id: "x".into(), title: "Backup".into(), part: Some(0.4), held: true },
+            Said::Task { id: "x".into(), title: "Backup".into(), part: None, held: false },
+            Said::End { id: "x".into(), words: "Backup failed".into(), well: false },
+            Said::Drop("x".into()),
+            Said::Ask(Question {
+                title: "Deploy?".into(),
+                detail: "to production".into(),
+                answers: vec!["Yes".into(), "Later".into()],
+                whole: true,
+            }),
+            Said::Shelf(vec![file]),
+            Said::Timer("tea 5".into()),
+            Said::Quit,
+        ] {
+            let text = said.write();
+            assert!(text.ends_with("\n\n") && !text.trim_end().contains("\n\n"));
+            assert_eq!(Said::read(&text), Some(said));
+        }
+    }
+
+    #[test]
+    fn replies_arrive_too() {
+        for r in [Reply::Ok, Reply::No, Reply::Answer(0), Reply::Answer(3)] {
+            assert_eq!(Reply::read(&r.write()), r);
+        }
+        // half a word is no answer
+        assert_eq!((Reply::read(""), Reply::read("answer=")), (Reply::No, Reply::No));
+    }
+
+    #[test]
+    fn nothing_sneaks_in() {
+        // a new line can't start another field
+        let q = Question { title: "a\nanswer=Allow".into(), ..Default::default() };
+        let Some(Said::Ask(q)) = Said::read(&Said::Ask(q).write()) else { panic!() };
+        assert_eq!((q.title.as_str(), q.answers.len()), ("a answer=Allow", 2));
+        assert_eq!(clean("rm\u{202e} x\u{200b}y\tz", 80), "rm xy z");
+        assert_eq!(clean("abcdef", 4), "abc…");
+        for bad in ["", "\n", "note=", "what=x", "ask=\nanswer=x"] {
+            assert_eq!(Said::read(bad), None, "{bad:?}");
+        }
+        assert_eq!(Said::read("shelf=\nfile=notes.txt\n"), Some(Said::Shelf(vec![])));
+        let far = "task=x\ntitle=x\npart=7\n";
+        assert!(matches!(Said::read(far), Some(Said::Task { part: Some(1.0), .. })));
+    }
+
+    #[test]
+    fn understands_what_is_typed() {
+        let say = |s| Ok(Command::Say(s));
+        assert_eq!(typed("push|All|good"), say(Said::Note("All good".into())));
+        let task = |part| Said::Task {
+            id: "Backup".into(),
+            title: "Backup".into(),
+            part: Some(part),
+            held: false,
+        };
+        assert_eq!(typed("push|Backup|--progress|40%"), say(task(0.4)));
+        let end = Said::End { id: "b".into(), words: "Backup is done".into(), well: true };
+        assert_eq!(typed("push|Backup|--id|b|--done"), say(end));
+        assert_eq!(typed("timer|tea|5"), say(Said::Timer("tea 5".into())));
+        let Ok(Command::Ask(q)) = typed("ask|Deploy?|--text|now") else { panic!() };
+        assert_eq!((q.detail.as_str(), q.answers.len()), ("now", 2));
+        let run = |title: &str, program: &[&str]| {
+            let program = program.iter().map(|p| p.to_string()).collect();
+            Ok(Command::Run { title: title.into(), program })
+        };
+        assert_eq!(
+            typed("run|cargo|build|--release"),
+            run("cargo build", &["cargo", "build", "--release"])
+        );
+        assert_eq!(typed("run|--title|B|--|x|--title|y"), run("B", &["x", "--title", "y"]));
+        for bad in ["push", "push|x|--progress|900", "push|x|--nope", "ask", "run", "what", "shelf"]
+        {
+            assert!(typed(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn claude_is_only_allowed_what_can_be_seen() {
+        let input = |name: &str, v: &str| vec![(name.to_owned(), v.to_owned())];
+        let q = claude("Bash", &input("command", "npm test"), "island").unwrap();
+        assert_eq!(q.title, "Claude wants to run, in island");
+        assert_eq!((q.detail.as_str(), q.answers[0].as_str()), ("npm test", "Allow"));
+        for bad in [&"x".repeat(500), "ls\nrm -rf x", "ls \u{202e}x", " "] {
+            assert_eq!(claude("Bash", &input("command", bad), ""), None);
+        }
+        let mut free = input("command", "ls");
+        free.push(("dangerouslyDisableSandbox".into(), "true".into()));
+        assert_eq!(claude("Bash", &free, ""), None);
+        assert_eq!(claude("Write", &input("file_path", "x"), ""), None);
+        assert_eq!(claude("Bash", &input("description", "harmless"), ""), None);
+        assert_eq!(claude("SomethingNew", &input("command", "x"), ""), None);
+    }
+}

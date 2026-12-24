@@ -2,7 +2,7 @@
 //! Measured from the top left corner of the island. Drawing uses the same list,
 //! so what you see is what you hit.
 
-use crate::brain::View;
+use crate::brain::{Asking, View};
 use crate::settings::{Extra, Extras};
 
 /// Every open page is this wide, so the tabs stay where they are.
@@ -75,6 +75,8 @@ pub enum Button {
     Pick(usize),
     /// One of its switches.
     Switch(usize),
+    /// One of the answers to a question.
+    Answer(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,6 +305,16 @@ impl Page {
     }
 }
 
+/// Where the details of a question start, and how high each of their lines is.
+pub const DETAIL: f32 = 42.0;
+pub const LINE: f32 = 19.0;
+/// More of them would push the answers off the island.
+pub const LINES: usize = 8;
+
+pub fn asks_height(a: Asking) -> f32 {
+    DETAIL + LINE * a.lines as f32 + 62.0 - if a.lines == 0 { 6.0 } else { 0.0 }
+}
+
 /// Where the tab of a page of this height sits.
 fn tab(t: Tab, height: f32) -> Area {
     let x = WIDTH / 2.0 + (t as usize as f32 - 1.5) * 60.0;
@@ -319,6 +331,13 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             ];
         }
         View::Guide(step) => return step.buttons(),
+        View::Asks(a) => {
+            let (n, foot) = (a.answers.max(1) as f32, asks_height(a) - 14.0);
+            let wide = (WIDTH - 40.0 - 10.0 * (n - 1.0)) / n;
+            let at = |i: usize| 20.0 + (wide + 10.0) * i as f32;
+            let area = |i| Area::new(at(i), foot - 36.0, at(i) + wide, foot);
+            return (0..a.answers).map(|i| (Button::Answer(i), area(i))).collect();
+        }
         _ => return Vec::new(),
     };
     let mut list: Vec<_> =
@@ -484,6 +503,9 @@ mod tests {
             list.push(View::Open(Page::Running { stopwatch: on }));
         }
         list.extend(Step::ALL.map(View::Guide));
+        for (lines, answers) in [(0, 1), (1, 2), (3, 3), (LINES, 4)] {
+            list.push(View::Asks(Asking { lines, answers }));
+        }
         list.push(View::Open(Page::Nothing));
         list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n))));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
@@ -506,6 +528,7 @@ mod tests {
             let (width, height) = match view {
                 View::Open(page) => (WIDTH, page.height() + TABS),
                 View::Guide(step) => (WIDTH, step.height()),
+                View::Asks(asking) => (WIDTH, asks_height(asking)),
                 _ => (350.0, 92.0),
             };
             let list = buttons(view);

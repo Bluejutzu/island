@@ -9,10 +9,12 @@ mod mark;
 mod media;
 mod others;
 mod panel;
+mod pipe;
 mod screens;
 mod sound;
 mod store;
 mod tray;
+mod update;
 mod watch;
 mod window;
 

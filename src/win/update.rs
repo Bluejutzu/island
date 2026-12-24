@@ -1,0 +1,249 @@
+//! Gets new versions of the island.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read};
+use std::os::windows::fs::OpenOptionsExt;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+use std::{env, thread};
+
+use island::update::{self, Able, KEY, Newest, SETUP, Status, Version, read, unhex};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Networking::WinHttp::*;
+use windows::Win32::Security::Cryptography::*;
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{HSTRING, Result, w};
+
+use super::others::Web;
+use super::window::UPDATE_MESSAGE;
+
+const AFTER_START: Duration = Duration::from_secs(15);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// When it didn't work out the last time.
+const SOONER: Duration = Duration::from_secs(60 * 60);
+const FILE_SHARE_READ: u32 = 1;
+
+enum News {
+    Newest(Option<Newest>),
+    /// The installer, held on to so nobody can change it any more.
+    Ready(Option<(PathBuf, File)>),
+}
+
+pub struct Updater {
+    pub status: Status,
+    pub able: Able,
+    newest: Option<Newest>,
+    ready: Option<(PathBuf, File)>,
+    next: Instant,
+    /// Said so, or tried to install it, already.
+    pub told: Option<Version>,
+    window: isize,
+    send: Sender<News>,
+    news: Receiver<News>,
+}
+
+/// Whether this copy was put here by the installer.
+pub fn is_installed() -> bool {
+    env::current_exe().is_ok_and(|p| p.with_file_name("unins000.exe").exists())
+}
+
+fn folder() -> PathBuf {
+    let base = env::var_os("LOCALAPPDATA").map_or_else(env::temp_dir, PathBuf::from);
+    base.join("Island").join("update")
+}
+
+impl Updater {
+    pub fn new(window: HWND) -> Self {
+        let able = match KEY {
+            None => Able::Source,
+            Some(_) if is_installed() => Able::Installed,
+            Some(_) => Able::Loose,
+        };
+        if able == Able::Installed {
+            let _ = fs::remove_dir_all(folder());
+        }
+        let (send, news) = channel();
+        Self {
+            status: Status::default(),
+            able,
+            newest: None,
+            ready: None,
+            next: Instant::now() + AFTER_START,
+            told: None,
+            window: window.0 as isize,
+            send,
+            news,
+        }
+    }
+
+    /// Whether it's time to look by itself.
+    pub fn is_due(&self) -> bool {
+        let busy = matches!(self.status, Status::Looking | Status::Loading(_));
+        self.able != Able::Source && !busy && Instant::now() >= self.next
+    }
+
+    fn spawn(&self, work: impl FnOnce() -> News + Send + 'static) {
+        let (send, window) = (self.send.clone(), self.window);
+        thread::spawn(move || {
+            let _ = send.send(work());
+            let window = HWND(window as *mut _);
+            let _ = unsafe { PostMessageW(Some(window), UPDATE_MESSAGE, WPARAM(0), LPARAM(0)) };
+        });
+    }
+
+    pub fn look(&mut self) {
+        self.status = Status::Looking;
+        self.next = Instant::now() + DAY;
+        self.spawn(|| News::Newest(look().ok().flatten()));
+    }
+
+    /// Downloads the one that was found.
+    pub fn load(&mut self) {
+        let Some(n) = self.newest.clone() else { return };
+        self.status = Status::Loading(n.version);
+        self.spawn(move || News::Ready(load(&n)));
+    }
+
+    /// True when the installer is there.
+    pub fn hear(&mut self) -> bool {
+        for news in self.news.try_iter() {
+            match news {
+                News::Newest(None) => {
+                    self.status = Status::Failed;
+                    self.next = Instant::now() + SOONER;
+                }
+                News::Newest(Some(n)) if n.version > Version::this() => {
+                    self.status = Status::Found(n.version);
+                    self.newest = Some(n);
+                }
+                News::Newest(Some(_)) => self.status = Status::Newest,
+                News::Ready(None) => {
+                    self.status = Status::Failed;
+                    self.next = Instant::now() + SOONER;
+                }
+                News::Ready(setup) => self.ready = setup,
+            }
+        }
+        self.ready.is_some()
+    }
+
+    /// Hands over to the installer, which asks this copy to quit when it's ready
+    /// and starts the new one.
+    pub fn install(&mut self) -> io::Result<()> {
+        let Some((setup, _still)) = self.ready.take() else { return Ok(()) };
+        Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn()?;
+        Ok(())
+    }
+}
+
+/// `None` if what's there isn't from us.
+fn look() -> Result<Option<Newest>> {
+    let text = get(&update::address(), 4096)?;
+    Ok(read(&String::from_utf8_lossy(&text), |what, signature| {
+        KEY.and_then(unhex).is_some_and(|key| is_genuine(&key, what, signature))
+    }))
+}
+
+fn load(n: &Newest) -> Option<(PathBuf, File)> {
+    let bytes = get(&n.address(), n.size).ok()?;
+    let path = folder().join(SETUP);
+    fs::create_dir_all(folder()).ok()?;
+    fs::write(&path, bytes).ok()?;
+    // what's checked is what's on the disk, and stays that way
+    let mut file = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&path).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    let same = bytes.len() == n.size && sha256(&bytes) == Some(n.sha256);
+    same.then_some((path, file))
+}
+
+fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
+    let mut out = [0; 32];
+    unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, bytes, &mut out) }.is_ok().then_some(out)
+}
+
+/// Whether `signature` was made for `what` with the other half of `key`.
+fn is_genuine(key: &[u8; 64], what: &[u8], signature: &[u8; 64]) -> bool {
+    let Some(hash) = sha256(what) else { return false };
+    let mut blob = Vec::from(BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes());
+    blob.extend(32u32.to_le_bytes());
+    blob.extend(key);
+    unsafe {
+        let mut handle = BCRYPT_KEY_HANDLE::default();
+        let kind = BCRYPT_ECCPUBLIC_BLOB;
+        let algorithm = BCRYPT_ECDSA_P256_ALG_HANDLE;
+        if BCryptImportKeyPair(algorithm, None, kind, &mut handle, &blob, 0).is_err() {
+            return false;
+        }
+        let good = BCryptVerifySignature(handle, None, &hash, signature, Default::default());
+        let _ = BCryptDestroyKey(handle);
+        good.is_ok()
+    }
+}
+
+/// Downloads something no larger than `most`.
+fn get(address: &str, most: usize) -> Result<Vec<u8>> {
+    let failed = || windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL);
+    let (kind, rest) = address.split_once("://").ok_or_else(failed)?;
+    let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    let secure = kind == "https";
+    let (host, port) = match host.split_once(':') {
+        Some((host, port)) => (host, port.parse().map_err(|_| failed())?),
+        None => (host, if secure { 443 } else { 80 }),
+    };
+    unsafe {
+        let how = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
+        let all = Web::new(WinHttpOpen(w!("Island"), how, None, None, 0))?;
+        WinHttpSetTimeouts(all.0, 10_000, 10_000, 10_000, 30_000)?;
+        let site = Web::new(WinHttpConnect(all.0, &HSTRING::from(host), port, 0))?;
+        let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
+        let (path, none) = (HSTRING::from(path), std::ptr::null());
+        let page = Web::new(WinHttpOpenRequest(site.0, w!("GET"), &path, None, None, none, flags))?;
+        WinHttpSendRequest(page.0, None, None, 0, 0, 0)?;
+        WinHttpReceiveResponse(page.0, std::ptr::null_mut())?;
+        if page.status()? != 200 {
+            return Err(failed());
+        }
+        let mut out = Vec::new();
+        loop {
+            let mut part = [0u8; 16 << 10];
+            let mut n = 0;
+            WinHttpReadData(page.0, part.as_mut_ptr().cast(), part.len() as u32, &mut n)?;
+            if n == 0 {
+                return Ok(out);
+            }
+            out.extend(&part[..n as usize]);
+            if out.len() > most {
+                return Err(failed());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes() {
+        let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        assert_eq!(sha256(b""), unhex(empty));
+    }
+
+    /// Made with OpenSSL, so it isn't only right in its own eyes.
+    #[test]
+    fn knows_our_signature() {
+        let key = unhex(include_str!("../../tools/test-key.txt").lines().next().unwrap()).unwrap();
+        let signature =
+            unhex(include_str!("../../tools/test-key.txt").lines().nth(1).unwrap()).unwrap();
+        let what = b"version = 1.2.3\n";
+        assert!(is_genuine(&key, what, &signature));
+        assert!(!is_genuine(&key, b"version = 1.2.4\n", &signature));
+        let mut other = signature;
+        other[40] ^= 1;
+        assert!(!is_genuine(&key, what, &other));
+        assert!(!is_genuine(&[7; 64], what, &signature) && !is_genuine(&key, what, &[0; 64]));
+    }
+}

@@ -4,6 +4,8 @@
 pub mod apps;
 pub mod badge;
 pub mod brain;
+#[cfg(windows)]
+pub mod call;
 pub mod clip;
 pub mod ease;
 pub mod flow;
@@ -19,5 +21,8 @@ pub mod settings;
 pub mod shelf;
 pub mod song;
 pub mod spectrum;
+pub mod talk;
+pub mod tasks;
 pub mod timer;
 pub mod title;
+pub mod update;
