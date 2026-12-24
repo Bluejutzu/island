@@ -1,7 +1,7 @@
 //! Draws the outline with Direct2D into memory, then hands it to a layered window.
 
 use island::motion::Pose;
-use island::outline::{Outline, Segment, outline};
+use island::outline::{Outline, Segment, grown, outline};
 use windows::Win32::Foundation::{COLORREF, D2DERR_RECREATE_TARGET, HWND, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -18,7 +18,7 @@ use super::window::Windows;
 const ROOM: (f32, f32) = (560.0, 220.0);
 const INK: D2D1_COLOR_F = D2D1_COLOR_F { r: 0.04, g: 0.04, b: 0.043, a: 1.0 };
 
-/// The shadow is this many faint outlines, each wider than the last.
+/// The shadow is this many faint copies of the shape, each larger than the last.
 const SHADOW_RINGS: i32 = 9;
 const SHADOW_REACH: f32 = 20.0;
 const SHADOW_DROP: f32 = 6.0;
@@ -120,7 +120,6 @@ impl Drop for Sheet {
 pub struct Canvas {
     factory: ID2D1Factory,
     target: Option<ID2D1DCRenderTarget>,
-    round: ID2D1StrokeStyle,
     island: Sheet,
     shadow: Sheet,
     screen: Screen,
@@ -130,16 +129,9 @@ impl Canvas {
     pub fn new(screen: Screen) -> Result<Self> {
         unsafe {
             let factory: ID2D1Factory = D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
-            let round = factory.CreateStrokeStyle(
-                &D2D1_STROKE_STYLE_PROPERTIES {
-                    lineJoin: D2D1_LINE_JOIN_ROUND,
-                    ..Default::default()
-                },
-                None,
-            )?;
             let size = Self::size(&screen);
             let (island, shadow) = (Sheet::new(size)?, Sheet::new(size)?);
-            Ok(Self { factory, target: None, round, island, shadow, screen })
+            Ok(Self { factory, target: None, island, shadow, screen })
         }
     }
 
@@ -193,18 +185,19 @@ impl Canvas {
         self.draw(&target, &self.shadow, |t| unsafe {
             let ink =
                 t.CreateSolidColorBrush(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.032 }, None)?;
-            t.SetTransform(&self.placed(SHADOW_DROP));
+            t.SetTransform(&self.placed());
             // a thin island throws a shorter shadow
-            let reach = SHADOW_REACH * (pose.height / 40.0).clamp(0.35, 1.0);
+            let size = (pose.height / 40.0).clamp(0.35, 1.0);
             for ring in 1..=SHADOW_RINGS {
-                let width = 2.0 * reach * ring as f32 / SHADOW_RINGS as f32;
-                t.DrawGeometry(&shape, &ink, width, &self.round);
+                let by = size * SHADOW_REACH * ring as f32 / SHADOW_RINGS as f32;
+                let ring = outline(grown(pose, by, size * SHADOW_DROP), middle, 0.0);
+                t.FillGeometry(&self.geometry(&ring)?, &ink, None);
             }
             Ok(())
         })?;
         self.draw(&target, &self.island, |t| unsafe {
             let ink = t.CreateSolidColorBrush(&INK, None)?;
-            t.SetTransform(&self.placed(0.0));
+            t.SetTransform(&self.placed());
             t.FillGeometry(&shape, &ink, None);
             Ok(())
         })?;
@@ -212,9 +205,9 @@ impl Canvas {
         Ok(())
     }
 
-    fn placed(&self, down: f32) -> Matrix3x2 {
+    fn placed(&self) -> Matrix3x2 {
         let s = self.screen.scale;
-        Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s, m31: 0.0, m32: down * s }
+        Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s, m31: 0.0, m32: 0.0 }
     }
 
     fn draw(
@@ -328,7 +321,10 @@ mod tests {
         let c = drawn(1.0, OPEN);
         let at = |y| opacity(&c, &c.shadow, 0.0, y);
         assert!(at(128.0) > at(135.0) && at(135.0) > at(142.0) && at(142.0) > 0);
-        assert!(at(128.0) < 90);
+        // darkest right against the island, with no pale line between them
+        assert!(at(121.0) >= at(128.0) && at(121.0) < 90);
+        // and not smudged past the shoulders
+        assert_eq!(opacity(&c, &c.shadow, -206.0, 2.0), 0);
         assert_eq!(at(160.0), 0);
         // never darkens the island, whichever window is in front
         assert_eq!((at(5.0), at(60.0), at(115.0)), (0, 0, 0));

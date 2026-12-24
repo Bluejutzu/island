@@ -14,6 +14,8 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: cargo build --release
+      - name: Time a frame
+        run: cargo test --release --bin island -- --ignored --nocapture
       - name: Try it on a real desktop
         run: tools/smoke.ps1
       - uses: actions/upload-artifact@v4

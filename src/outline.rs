@@ -92,6 +92,19 @@ pub fn outline(p: Pose, center: f32, top: f32) -> Outline {
     }
 }
 
+/// The same shape `by` larger all round and `drop` lower, for its shadow. At the
+/// screen edge it stays attached, so no light shows above it.
+pub fn grown(p: Pose, by: f32, drop: f32) -> Pose {
+    let (width, radius) = (p.width + 2.0 * by, p.radius + by);
+    if p.shoulder >= 0.0 {
+        let shoulder = (p.shoulder - by).max(0.0);
+        Pose { width, height: p.height + by + drop, radius, shoulder, gap: p.gap }
+    } else {
+        let (height, gap) = (p.height + 2.0 * by, p.gap + drop - by);
+        Pose { width, height, radius, shoulder: p.shoulder - by, gap }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
