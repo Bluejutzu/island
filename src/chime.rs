@@ -66,20 +66,20 @@ impl Cue {
         const D5: f32 = 587.33;
         const E5: f32 = 659.26;
         const F5: f32 = 739.99;
-        const A5: f32 = 880.0;
         match self {
-            // up, and home
-            Self::Turn => &[(A4, 0.0, 0.7, -0.2), (F5, 0.06, 0.9, 0.2)],
-            // up, and left open like a question
-            Self::Asks => &[(E5, 0.0, 0.8, -0.2), (E5, 0.09, 0.6, 0.0), (A5, 0.15, 0.9, 0.2)],
+            // The first one is always the quietest, so none of them startles. Each
+            // rings into the next, and together they're a simple chord.
+            Self::Turn => &[(A4, 0.0, 0.35, -0.2), (D5, 0.05, 0.55, 0.0), (F5, 0.1, 0.75, 0.2)],
+            // like a voice that asks: down a little, and a leap up
+            Self::Asks => &[(D5, 0.0, 0.4, -0.2), (B4, 0.07, 0.5, 0.0), (E5, 0.15, 0.8, 0.2)],
             // down, but not far
-            Self::Failed => &[(B4, 0.0, 0.8, 0.2), (F4, 0.08, 0.9, -0.2)],
-            Self::Note => &[(D5, 0.0, 0.9, 0.0)],
+            Self::Failed => &[(B4, 0.0, 0.45, 0.2), (F4, 0.08, 0.8, -0.2)],
+            Self::Note => &[(A4, 0.0, 0.3, -0.1), (D5, 0.045, 0.7, 0.1)],
             Self::Timer => &[
-                (D5, 0.0, 0.8, -0.2),
-                (A5, 0.08, 0.9, 0.2),
-                (D5, 0.24, 0.8, -0.2),
-                (A5, 0.32, 0.9, 0.2),
+                (D5, 0.0, 0.35, -0.2),
+                (F5, 0.08, 0.7, 0.2),
+                (D5, 0.26, 0.4, -0.2),
+                (F5, 0.34, 0.75, 0.2),
             ],
             Self::Touch => &[(E4, 0.0, 0.7, 0.0)],
         }
@@ -121,7 +121,7 @@ impl Tone {
     fn voice(self) -> Voice {
         match self {
             Self::Soft => Voice {
-                parts: &[(1.0, 1.0, 0.055), (2.0, 0.1, 0.035)],
+                parts: &[(1.0, 1.0, 0.07), (2.0, 0.08, 0.035)],
                 attack: 0.032,
                 room: 0.12,
                 bright: 1800.0,
@@ -184,7 +184,9 @@ pub fn play(cue: Cue, tone: Tone) -> Vec<[f32; 2]> {
                 let step = (TAU * high * above * off / rate).sin_cos();
                 let fall = (-1.0 / (down * rate)).exp();
                 let (mut s, mut c, mut now) = (0.0, 1.0, loud * part * lean.min(1.0));
-                let rise = voice.attack * rate;
+                // the very first one takes a little longer still
+                let slow = if *at == 0.0 { 1.4 } else { 1.0 };
+                let rise = voice.attack * slow * rate;
                 for (i, f) in out[from..].iter_mut().enumerate() {
                     if now < 1e-5 {
                         break;
@@ -339,13 +341,22 @@ mod tests {
     }
 
     #[test]
+    fn they_never_start_at_their_loudest() {
+        let top = |s: &[[f32; 2]]| s.iter().flatten().fold(0.0, |m: f32, v| m.max(v.abs()));
+        for (c, t, s) in all().filter(|(c, ..)| *c != Cue::Touch) {
+            let part = top(&s[..RATE as usize / 25]) / top(&s);
+            assert!(part < 0.75, "{c:?} on {t:?}: {part} in the first 40 ms");
+        }
+    }
+
+    #[test]
     fn they_are_over_in_no_time() {
         for (c, t, s) in all().filter(|(c, ..)| *c != Cue::Timer) {
-            assert!(s.len() < RATE as usize * 45 / 100, "{c:?} on {t:?} takes {}", s.len());
+            assert!(s.len() < RATE as usize * 48 / 100, "{c:?} on {t:?} takes {}", s.len());
             // most of it well before that
             let power = |s: &[[f32; 2]]| s.iter().flatten().map(|v| v * v).sum::<f32>();
-            let soon = power(&s[..s.len().min(RATE as usize * 3 / 10)]) / power(&s);
-            assert!(soon > 0.95, "{c:?} on {t:?}: {soon} in the first 0.3 s");
+            let soon = power(&s[..s.len().min(RATE as usize * 35 / 100)]) / power(&s);
+            assert!(soon > 0.95, "{c:?} on {t:?}: {soon} in the first 0.35 s");
         }
     }
 
