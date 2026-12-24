@@ -332,6 +332,8 @@ try {
   Picture "23j-settings-app-connected" 768
   In-Settings 867 219 900
   Check "and let go without a trace" ([IO.File]::ReadAllText($hooks) -eq $theirs) "settings of Claude Code"
+  $copy = Join-Path $env:CLAUDE_CONFIG_DIR "settings.before-island.json"
+  Check "with a copy of how they were" ([IO.File]::ReadAllText($copy) -eq $theirs) "settings.before-island.json"
   Press 0x1B; Press 0x1B; Pump 300
   In-Settings 32 32 900; Check "the names of the pages fold in" ((Settings) -match "sidebar = icons") "settings file"
   Picture "23k-settings-folded" 768

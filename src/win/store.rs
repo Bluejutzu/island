@@ -137,7 +137,8 @@ pub fn connect_claude(on: bool) -> Claude {
     if let Some(after) = after {
         let file = claude_file();
         let copy = file.with_file_name("settings.before-island.json");
-        if before.is_empty() || fs::write(copy, &before).is_ok() {
+        // letting go only takes out what was put in, so the copy stays the older one
+        if !on || before.is_empty() || fs::write(copy, &before).is_ok() {
             let _ = fs::write(file, after);
         }
     }
