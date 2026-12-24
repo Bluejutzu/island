@@ -48,8 +48,9 @@ impl Flow {
         (part(width), part(height))
     }
 
-    /// Row by row, each pixel blue, green, red, opacity.
-    pub fn pixels(&self, width: f32, height: f32) -> Vec<[u8; 4]> {
+    /// Row by row, each pixel blue, green, red, opacity. `seen` fades them in
+    /// from black, from 0 to 1.
+    pub fn pixels(&self, width: f32, height: f32, seen: f32) -> Vec<[u8; 4]> {
         let (across, down) = Self::size(width, height);
         let t = self.time;
         let colours = self.colours.map(|c| {
@@ -85,7 +86,7 @@ impl Flow {
                         *s += v * w;
                     }
                 }
-                let seen = smooth(edge - 0.2, edge + 0.4, v);
+                let seen = seen * smooth(edge - 0.2, edge + 0.4, v);
                 let c: Colour =
                     std::array::from_fn(|i| BLACK[i] + (sum[i] / weight - BLACK[i]) * seen);
                 let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -114,7 +115,7 @@ mod tests {
     fn text_always_reads_well() {
         // white on the brightest it can get: 4.5 to 1 is the usual rule
         for time in 0..200 {
-            for p in flow(LOUD, time as f32 * 3.7).pixels(440.0, 222.0) {
+            for p in flow(LOUD, time as f32 * 3.7).pixels(440.0, 222.0, 1.0) {
                 let linear = |v: u8| ((v as f32 / 255.0 + 0.055) / 1.055).powf(2.4);
                 let back = 0.2126 * linear(p[2]) + 0.7152 * linear(p[1]) + 0.0722 * linear(p[0]);
                 assert!(1.05 / (back + 0.05) > 4.5, "{p:?}");
@@ -128,7 +129,7 @@ mod tests {
             let f = flow(LOUD, time as f32 * 1.3);
             for (w, h) in [(440.0, 222.0), (270.0, 40.0)] {
                 let (across, _) = Flow::size(w, h);
-                let all = f.pixels(w, h);
+                let all = f.pixels(w, h, 1.0);
                 assert!(all[..across].iter().all(|p| p[..3].iter().all(|v| *v < 60)));
                 // and there is something to see further down
                 assert!(all[all.len() - across..].iter().any(|p| p[1] > 80));
@@ -139,17 +140,20 @@ mod tests {
     #[test]
     fn it_flows_without_jumps() {
         for i in 0..300 {
-            let at = |t: f32| flow(LOUD, t).pixels(440.0, 222.0);
+            let at = |t: f32| flow(LOUD, t).pixels(440.0, 222.0, 1.0);
             let (a, b) = (at(i as f32 / 30.0), at((i + 1) as f32 / 30.0));
             let most = a.iter().flatten().zip(b.iter().flatten()).map(|(a, b)| a.abs_diff(*b));
             assert!(most.max().unwrap() <= 6);
         }
-        assert_ne!(flow(LOUD, 0.0).pixels(90.0, 90.0), flow(LOUD, 5.0).pixels(90.0, 90.0));
+        assert_ne!(
+            flow(LOUD, 0.0).pixels(90.0, 90.0, 1.0),
+            flow(LOUD, 5.0).pixels(90.0, 90.0, 1.0)
+        );
     }
 
     #[test]
     fn no_strength_is_just_black_below() {
         let f = Flow { strength: 0.0, ..flow(LOUD, 4.0) };
-        assert!(f.pixels(270.0, 40.0).iter().all(|p| p[..3].iter().all(|v| *v <= 11)));
+        assert!(f.pixels(270.0, 40.0, 1.0).iter().all(|p| p[..3].iter().all(|v| *v <= 11)));
     }
 }

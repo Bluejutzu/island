@@ -367,11 +367,11 @@ impl Ink {
             if let Some(side) = side {
                 t.FillGeometry(side, &brush, None);
             }
-            t.FillGeometry(shape, &brush, None);
             let Pose { width, height, gap, .. } = scene.pose;
             if let Some(flow) = scene.flow.filter(|_| scene.tint > 0.0) {
+                // painted only once, or its soft edge would get harder
                 let (across, down) = Flow::size(width, height);
-                let pixels = flow.pixels(width, height);
+                let pixels = flow.pixels(width, height, scene.tint);
                 let bitmap = upload(t, across as u32, down as u32, &pixels)?;
                 let to = Matrix3x2 {
                     m11: width / across as f32,
@@ -381,7 +381,9 @@ impl Ink {
                     m31: middle - width / 2.0,
                     m32: gap,
                 };
-                t.FillGeometry(shape, &picture_brush(t, &bitmap, to, scene.tint)?, None);
+                t.FillGeometry(shape, &picture_brush(t, &bitmap, to, 1.0)?, None);
+            } else {
+                t.FillGeometry(shape, &brush, None);
             }
             if scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0) {
                 return Ok(());

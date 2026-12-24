@@ -28,8 +28,10 @@ jobs:
           path: target/release/island.exe
       - run: cargo test --release
       - name: Time a frame and draw every view
+        if: ${{ !cancelled() }}
         run: cargo test --release --bin island -- --ignored --nocapture
       - name: Try it on a real desktop
+        if: ${{ !cancelled() }}
         run: tools/smoke.ps1
       - uses: actions/upload-artifact@v4
         if: always()
