@@ -52,6 +52,7 @@ try {
   $settings = "$env:APPDATA\Island\settings.txt"
   New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
   Set-Content $settings "guide = seen`nupdates = auto"
+  if (-not (Test-Path $run)) { New-Item $run | Out-Null }
   New-ItemProperty $run -Name Island -Value '"C:\Downloads\island.exe"' -Force | Out-Null
 
   # someone changed the file about the newest version
