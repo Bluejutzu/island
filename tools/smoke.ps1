@@ -447,7 +447,9 @@ try {
   $dark = 0; $last = $frames[-1]; for ($i = 0; $i -lt $last.Length; $i += 4) { if ($last[$i] -lt 200) { $dark++ } }
   Check "completely" ($dark -eq 0) "$dark pixels left"
   Check "and moves on its way out" ($kinds -ge 5) "$kinds different pictures of $($frames.Count)"
-  Check "it asks nothing meanwhile" ((Say ask "Now?") -eq 2) "exit code"
+  $ask = Start-Process $Command 'ask "Now?"' -PassThru -WindowStyle Hidden; $null = $ask.Handle
+  $done = $ask.WaitForExit(5000); if (-not $done) { $ask.Kill() }
+  Check "it asks nothing meanwhile" ($done -and $ask.ExitCode -eq 2) "ended: $done"
   $film.Close(); $behind.Activate(); Pump 2500
   Shows "it comes back after the film" 0 4
   Picture "33-back" 120

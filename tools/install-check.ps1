@@ -33,9 +33,16 @@ function Installed { if (Test-Path "$app\bin\island.exe") { & "$app\bin\island.e
 function Running { @(Get-Process island -ErrorAction SilentlyContinue | Where-Object Path -EQ "$app\island.exe").Count }
 function Folders { (Get-ItemProperty HKCU:\Environment).Path }
 function Restart-Island {
-  Start-Process "$app\island.exe" "--quit" -Wait
+  $p = Start-Process "$app\island.exe" "--quit" -PassThru; [void]$p.WaitForExit(10000)
   [void](Wait-For 15 { (Running) -eq 0 })
   Start-Process "$app\island.exe"
+}
+# only for the program itself: -Wait would wait for the island it starts as well
+function Start-Setup($file, $more) {
+  $p = Start-Process $file (@("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") + $more) -PassThru
+  $null = $p.Handle
+  if (-not $p.WaitForExit(60000)) { $p.Kill(); return "still running" }
+  $p.ExitCode
 }
 function Tamper($path, $at) { $b = [IO.File]::ReadAllBytes($path); $b[$at] = $b[$at] -bxor 1; [IO.File]::WriteAllBytes($path, $b) }
 Add-Type -AssemblyName System.Windows.Forms
@@ -50,8 +57,8 @@ try {
   # someone changed the file about the newest version
   (Get-Content "$work\2\update.txt" -Raw) -replace "0\.0\.2", "0.0.9" | Set-Content "$site\latest\download\update.txt" -NoNewline
   Copy-Item "$work\2\Island-Setup.exe" "$site\download\v0.0.9"
-  $p = Start-Process "$work\1\Island-Setup.exe" "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$work\setup.txt" -Wait -PassThru
-  Check "it installs without asking anything" ($p.ExitCode -eq 0) "exit code $($p.ExitCode)"
+  $code = Start-Setup "$work\1\Island-Setup.exe" "/LOG=$work\setup.txt"
+  Check "it installs without asking anything" ($code -eq 0) "exit code $code"
   Check "the command is there" ((Installed) -eq "island 0.0.1") (Installed)
   Check "it runs afterwards" (Wait-For 10 { (Running) -eq 1 }) "$(Running) running"
   Check "Windows lists it" ((Get-ItemProperty $list -ErrorAction SilentlyContinue).DisplayVersion -eq "0.0.1") $list
@@ -86,8 +93,8 @@ try {
   Check "the settings survived" ((Get-Content $settings -Raw) -match "updates = auto") $settings
   Check "the command is on the path only once" (([regex]::Matches((Folders), [regex]::Escape("$app\bin"))).Count -eq 1) (Folders)
 
-  $p = Start-Process "$app\unins000.exe" "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
-  Check "it uninstalls" (Wait-For 20 { -not (Test-Path $app) }) "exit code $($p.ExitCode)"
+  $code = Start-Setup "$app\unins000.exe" "/LOG=$work\uninstall.txt"
+  Check "it uninstalls" (Wait-For 20 { -not (Test-Path $app) }) "exit code $code"
   Check "it's gone from memory" (@(Get-Process island -ErrorAction SilentlyContinue).Count -eq 0) "processes"
   Check "from the list" (-not (Test-Path $list)) $list
   Check "from the path" ((Folders) -notlike "*Programs\Island*") (Folders)
