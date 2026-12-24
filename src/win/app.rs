@@ -33,6 +33,7 @@ use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::{self, Timer};
 use island::title::{REST, Ride, Slide, When};
+use island::tuck::{self, Pushed, Tuck, pushed};
 use island::update::{Able, Newest, Status, Updates, Version};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
@@ -42,7 +43,9 @@ use windows::Win32::System::Power::{
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetKeyState, VK_CAPITAL, VK_LBUTTON, VK_RBUTTON,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, Result, w};
 
@@ -94,6 +97,8 @@ const NOTCH: f32 = 0.04;
 const ARRIVED: f32 = 1.2;
 /// The pointer has to go this far, in units, before a file comes along.
 const DRAG: f32 = 5.0;
+/// This close to it the pointer keeps the island from hiding.
+const NEAR: f32 = 24.0;
 /// How long the dots of what's going on show after a swipe, in seconds.
 const DOTS_SHOW: f64 = 1.4;
 /// How long the page of a chat shows that opened by itself.
@@ -149,6 +154,8 @@ struct Pull {
     /// Where the pointer was, and where it was when the content last turned.
     from: i32,
     start: i32,
+    /// How far below the edge it was.
+    top: f32,
     /// It moved too far for a click.
     far: bool,
     /// On the island beside it.
@@ -181,6 +188,11 @@ fn unasked(q: &Question) -> &'static str {
 /// Seconds since 1970.
 fn unix() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// Whether a mouse button is down, or was a moment ago.
+fn presses() -> bool {
+    [VK_LBUTTON, VK_RBUTTON].iter().any(|b| unsafe { GetAsyncKeyState(b.0 as i32) } != 0)
 }
 
 /// Whether Caps Lock is on. That's the only key it asks about.
@@ -342,6 +354,15 @@ struct App {
     /// The colours that are going, and the ones that are coming.
     palettes: [[Colour; 4]; 2],
     paused_until: Option<Instant>,
+    tuck: Tuck,
+    /// A film or a game has the screen.
+    taken: bool,
+    /// The pointer is on it, or almost.
+    near: bool,
+    /// Until then it says how to bring it back, and until then something that
+    /// matters.
+    hint_until: Option<f64>,
+    calls_until: f64,
     pictures: Pictures,
     /// `None` until it's ready.
     thumbs: HashMap<PathBuf, Option<Arc<Picture>>>,
@@ -526,6 +547,11 @@ impl App {
             peeks_until: 0.0,
             palettes: [SAMPLE; 2],
             paused_until: None,
+            tuck: Tuck::default(),
+            taken: false,
+            near: false,
+            hint_until: None,
+            calls_until: 0.0,
             pictures: Pictures::start(window),
             thumbs: HashMap::new(),
             pointer_close: false,
@@ -590,6 +616,7 @@ impl App {
                 look_around = now + LOOK_AROUND;
             }
             self.check_timer();
+            self.see_shown()?;
             self.see_caps();
             let panels = self.panels()?;
             let next = if self.shown { self.frame()? } else { Next::Whenever };
@@ -608,6 +635,8 @@ impl App {
             let mut rest = look_around.saturating_duration_since(Instant::now());
             if self.shown {
                 rest = rest.min(pointer);
+            } else if self.settings.hides {
+                rest = rest.min(if self.tuck.is_close() { POINTER_CLOSE } else { POINTER_AWAY });
             }
             for next in [next, panels] {
                 if let Next::In(time) = next {
@@ -867,7 +896,7 @@ impl App {
         if news.chat && wants == Turns::Quiet {
             return;
         }
-        if news.chat && known && wants == Turns::Open && alone && !there && !self.away {
+        if news.chat && known && wants == Turns::Open && alone && !there && self.can_call() {
             self.open(Tab::Going);
             self.brain.show(Tab::Going, self.now() + SHOWS);
             self.look_at(Some(id.clone()));
@@ -880,6 +909,7 @@ impl App {
             _ => Icon::Words,
         };
         let tap = Tap::Task(id.clone());
+        self.calls_until = self.now() + NOTE_SHOWS;
         self.say_for(news.logo.clone(), news.words.clone(), icon, tap);
     }
 
@@ -1467,6 +1497,8 @@ impl App {
         let shows = self.brain.shows_until().is_some_and(|t| self.now() >= t);
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds || shows;
         self.over = d <= 0.0;
+        self.near = d <= NEAR;
+        let top = y;
         self.brain.pointer(if busy { 0.0 } else { d }, (x, y), self.now());
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
         if self.held.is_none() {
@@ -1474,7 +1506,7 @@ impl App {
             self.brain.reach_for_tabs(y, page, self.settings.tabs);
         }
         self.hover = self.find(x, y);
-        self.follow_pull(px);
+        self.follow_pull(px, top);
         match self.held {
             Some(Hit::Bar(slider, _)) => {
                 if let Some(track) = places::track(self.view(), slider) {
@@ -1494,7 +1526,21 @@ impl App {
     }
 
     /// The content comes along, until it's far enough for the next one.
-    fn follow_pull(&mut self, x: i32) {
+    fn follow_pull(&mut self, x: i32, top: f32) {
+        let across = |p: &Pull| (x - p.from) as f32 / self.screen.scale;
+        let pushed = self.pull.as_ref().and_then(|p| pushed((0.0, p.top), (across(p), top)));
+        let hides = self.settings.hides;
+        if let Some(way) = pushed.filter(|w| hides || *w == Pushed::Up) {
+            self.pull = None;
+            self.glides.pulled.aim(0.0);
+            if way == Pushed::Up && hides {
+                // whatever it had to say was seen
+                (self.hint_until, self.calls_until) = (None, 0.0);
+                self.tuck.put_away();
+            } else {
+                self.tuck_in(way == Pushed::Up);
+            }
+        }
         let Some(p) = &mut self.pull else { return };
         let units = |by: i32| by as f32 / self.screen.scale;
         p.far |= units(x - p.from).abs() > DRAG;
@@ -1598,7 +1644,8 @@ impl App {
             _ => {
                 let from = self.held_at.0;
                 let beside = side.out() && past.abs() <= side.width / 2.0;
-                self.pull = Some(Pull { from, start: from, far: false, beside });
+                let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
+                self.pull = Some(Pull { from, start: from, top, far: false, beside });
             }
         }
         // a quick click is over before the next look at the pointer
@@ -2075,7 +2122,7 @@ impl App {
         self.see_tasks();
         let lines = self.canvas.measure_lines(&q.detail);
         let fits = lines <= places::LINES || !q.whole;
-        let sees = self.shown && !self.away;
+        let sees = self.can_call();
         if !fits || !sees || self.questions.len() >= QUESTIONS {
             entry.end = unasked(&q).into();
             self.note_down(entry);
@@ -2269,6 +2316,7 @@ impl App {
             Said::End { id, words, well, logo } => {
                 let logo = logo.or(self.tasks.end(&id));
                 self.see_tasks();
+                self.calls_until = now + NOTE_SHOWS;
                 self.say_for(logo, words, Icon::Ended(well), Tap::Nothing);
             }
             Said::Drop(id) => {
@@ -2380,7 +2428,8 @@ impl App {
         }
         let alone = self.settings.updates == Updates::Alone;
         if alone && self.updater.able == Able::Installed {
-            if seen && self.is_idle() {
+            let hides = self.settings.hides && !self.shown;
+            if (seen || hides) && self.is_idle() {
                 self.updater.told = Some(v);
                 self.updater.load();
             }
@@ -2584,9 +2633,65 @@ impl App {
         self.see_tasks();
         self.forget_lines();
         self.see_update();
-        let show = !self.leaving
-            && self.paused_until.is_none()
-            && !screens::taken(&self.screen, &self.windows);
+        self.taken = screens::taken(&self.screen, &self.windows);
+        Ok(())
+    }
+
+    /// Whether it hides because the pointer isn't there.
+    fn is_tucked(&mut self) -> bool {
+        let now = self.now();
+        if self.hint_until.is_some_and(|t| now >= t) {
+            self.hint_until = None;
+            self.tuck.put_away();
+        }
+        if !self.settings.hides {
+            return false;
+        }
+        let Screen { area, scale, .. } = self.screen;
+        // without one, as on the lock screen, it's nowhere near
+        let at = screens::pointer().map_or((f32::MAX, f32::MAX), |(x, y)| {
+            let middle = (area[2] - area[0]) as f32 / 2.0;
+            (((x - area[0]) as f32 - middle) / scale, (y - area[1]) as f32 / scale)
+        });
+        let uses = self.held.is_some()
+            || self.pull.is_some()
+            || self.typing.is_some()
+            || self.menu.is_some()
+            || self.dropping
+            || self.brain.page_open().is_some();
+        let rang = self.timer.as_ref().is_some_and(Timer::rang);
+        let calls = !self.questions.is_empty() || rang || now < self.calls_until;
+        let needed = self.guide.is_some()
+            || self.hint_until.is_some()
+            || self.shown && uses
+            || self.settings.comes && (calls || self.brain.shows_until().is_some());
+        let near = self.shown && self.near;
+        let n = tuck::Now { at, pressed: presses(), near, needed };
+        !self.tuck.look(n, self.settings.after as f64, now)
+    }
+
+    /// Whether it could show something that matters, even if it hides now.
+    fn can_call(&self) -> bool {
+        let comes = self.settings.hides && self.settings.comes;
+        let free = !self.leaving && self.paused_until.is_none() && !self.taken;
+        self.shown && !self.away || comes && free
+    }
+
+    /// Only show it when the pointer rests at the edge, or always.
+    fn tuck_in(&mut self, hides: bool) {
+        if hides == self.settings.hides {
+            return;
+        }
+        self.change(|s| s.hides = hides);
+        let words = if hides { "Rest at the top edge to see it" } else { "It stays here now" };
+        self.say(words.into(), Icon::Look, Tap::Nothing, None);
+        self.hint_until = hides.then(|| self.now() + NOTE_SHOWS);
+    }
+
+    /// Hides the island, or brings it back.
+    fn see_shown(&mut self) -> Result<()> {
+        let free = !self.leaving && self.paused_until.is_none() && !self.taken;
+        let show = !self.is_tucked() && free;
         if show && !self.shown {
             self.shown = true;
             self.paint()?;
@@ -2801,7 +2906,9 @@ impl App {
     fn main_menu(&mut self) -> Result<()> {
         let hidden = self.paused_until.is_some();
         let timer = self.timer.is_some();
-        self.show_menu(Menu::main(&self.settings.timers, timer, self.awake, hidden), None)
+        let s = &self.settings;
+        let menu = Menu::main(&s.timers, timer, self.awake, hidden, s.hides);
+        self.show_menu(menu, None)
     }
 
     /// False when it's time to quit.
@@ -2912,6 +3019,7 @@ impl App {
             }
             Act::StopTimer => self.stop_timer(),
             Act::Awake(on) => self.stay_awake(on),
+            Act::Tuck(hides) => self.tuck_in(hides),
             Act::Hide => {
                 self.paused_until = Some(Instant::now() + PAUSE);
                 self.look_around()?;
@@ -2992,6 +3100,7 @@ impl App {
             }
             Part::Colours(c) => self.change(|s| s.colours = c),
             Part::Paused(how) => self.change(|s| s.paused = how),
+            Part::Hides(hides) => self.tuck_in(hides),
             Part::Turns(how) => self.change(|s| s.turns = how),
             Part::Titles(when) => {
                 self.change(|s| s.titles.when = when);

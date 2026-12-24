@@ -11,7 +11,7 @@ The same is in the settings, under *Privacy*.
 - **What you copy**: Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 - **New screenshots**: The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
 - **Claude Code, Codex and your terminal**: Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
-- **Your PC**: The pointer, whether something fills the screen, volume, brightness, batteries and Caps Lock. No other keys, except what you type into the island itself.
+- **Your PC**: The pointer, whether something fills the screen, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. No other keys, except what you type into the island itself.
 
 ## What it saves, only on this PC
 

@@ -2195,7 +2195,7 @@ impl<'a> Pen<'a> {
                     (sign::POINTER, "Click it to open, swipe it for what else is going on"),
                     (sign::CONTROLS, "Scroll on it to change the volume"),
                     (sign::SHELF, "Drop files on it, then drag them out again"),
-                    (sign::MENU, "Right-click it for timers and the settings"),
+                    (sign::MENU, "Right-click it for timers, hiding and the settings"),
                 ];
                 for (i, (sign, words)) in tips.into_iter().enumerate() {
                     let y = 70.0 + 30.0 * i as f32;

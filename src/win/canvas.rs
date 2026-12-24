@@ -71,6 +71,28 @@ impl Sheet {
         }
     }
 
+    /// Another one that looks the same.
+    pub fn copy(&self) -> Result<Self> {
+        let new = Self::new(self.size)?;
+        unsafe { BitBlt(new.dc, 0, 0, self.size.cx, self.size.cy, Some(self.dc), 0, 0, SRCCOPY)? };
+        Ok(new)
+    }
+
+    /// Puts `part` of another one over this, right of and below `from`.
+    pub fn keep(&mut self, other: &Self, from: (i32, i32), part: f32) {
+        let (x, y) = from;
+        let (wide, high) = (self.size.cx - x, self.size.cy - y);
+        let how = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            SourceConstantAlpha: (part.clamp(0.0, 1.0) * 255.0).round() as u8,
+            ..Default::default()
+        };
+        if wide > 0 && high > 0 && self.size == other.size {
+            let _ =
+                unsafe { AlphaBlend(self.dc, x, y, wide, high, other.dc, x, y, wide, high, how) };
+        }
+    }
+
     fn pixels(&mut self) -> &mut [[u8; 4]] {
         unsafe {
             // drawing may still be queued up

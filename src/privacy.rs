@@ -71,8 +71,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Pc,
                 "Your PC",
-                "The pointer, whether something fills the screen, volume, brightness, batteries \
-                 and Caps Lock. No other keys, except what you type into the island itself.",
+                "The pointer, whether something fills the screen, volume, brightness, batteries, \
+                 Caps Lock and, while the island hides, whether a mouse button is down. No other \
+                 keys, except what you type into the island itself.",
             ),
         ],
     ),

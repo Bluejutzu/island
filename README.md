@@ -116,6 +116,9 @@ with a password in it is too.
 | `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
+| `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
+| `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
+| `comes`       | Whether it comes out by itself when it needs you: `on` or `off` | on    |
 | `history`     | `keep` a list of who was on the island, or `off`         | keep         |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
@@ -123,8 +126,15 @@ with a password in it is too.
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark. The bars listen to what the PC plays, never to the microphone, and only while they
-show. Of your keys, it only ever asks whether Caps Lock is on. What you copy is only looked at on your PC, and never when a password manager marks
+show. Of your keys, it only ever asks whether Caps Lock is on. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
+
+If it's in the way, of your browser's tabs for example, push it up into the edge, or
+right-click it and pick *Only show it on hover*. Then nothing is left of it, and clicks go
+to what's below. Rest the pointer at the top edge for a moment to bring it back, and pull
+it down to keep it there. It still comes out by itself for a question, your turn, a timer
+or something that's done, unless you turn that off under *Hiding* in the settings. To drop
+files on it, bring it back first.
 
 It disappears into the edge while a full-screen game, film or presentation is in front,
 comes back afterwards, and doesn't animate if animation effects are turned off in Windows.

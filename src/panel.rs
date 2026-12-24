@@ -6,6 +6,7 @@ use crate::history::Which;
 use crate::places::{Area, Track};
 use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, STAYS, Settings, Turns};
 use crate::title::When;
+use crate::tuck::AFTER;
 use crate::update::Updates;
 
 /// What the menu does.
@@ -17,6 +18,8 @@ pub enum Act {
     Awake(bool),
     Hide,
     ShowAgain,
+    /// Only show it when the pointer rests at the edge, or always.
+    Tuck(bool),
     Settings,
     Quit,
     Open,
@@ -69,7 +72,7 @@ impl Menu {
         Self { rows: list, height: y + EDGE }
     }
 
-    pub fn main(timers: &[u32], timer: bool, awake: bool, hidden: bool) -> Self {
+    pub fn main(timers: &[u32], timer: bool, awake: bool, hidden: bool, tucks: bool) -> Self {
         let item = |a, words| vec![Row::Item(a, words)];
         let mut rows = if timer {
             vec![item(Act::StopTimer, "Stop the timer")]
@@ -84,6 +87,8 @@ impl Menu {
         };
         let sleep = if awake { "Let the PC sleep again" } else { "Keep the PC awake" };
         rows.push(item(Act::Awake(!awake), sleep));
+        let tuck = if tucks { "Always show it" } else { "Only show it on hover" };
+        rows.push(item(Act::Tuck(!tucks), tuck));
         rows.push(if hidden {
             item(Act::ShowAgain, "Show the island again")
         } else {
@@ -139,7 +144,7 @@ impl Menu {
 
 /// How large the settings window is at first, and at least.
 pub const USUAL: (f32, f32) = (960.0, 640.0);
-pub const LEAST: (f32, f32) = (760.0, 520.0);
+pub const LEAST: (f32, f32) = (760.0, 556.0);
 
 /// The inside of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -186,12 +191,13 @@ pub enum Section {
     History,
     Shelf,
     General,
+    Hiding,
     Updates,
     Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Look,
         Self::Songs,
         Self::Titles,
@@ -203,6 +209,7 @@ impl Section {
         Self::History,
         Self::Shelf,
         Self::General,
+        Self::Hiding,
         Self::Updates,
         Self::Privacy,
     ];
@@ -220,6 +227,7 @@ impl Section {
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
+            Self::Hiding => "Hiding",
             Self::Updates => "Updates",
             Self::Privacy => "Privacy",
         }
@@ -252,11 +260,13 @@ pub enum Toggle {
     Swipe,
     /// What was written in a chat.
     Said,
+    /// It comes out by itself when it needs you.
+    Comes,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 14;
+    const EXTRAS: usize = 15;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -276,6 +286,7 @@ impl Toggle {
             Self::Second => s.second,
             Self::Swipe => s.swipe,
             Self::Said => s.said,
+            Self::Comes => s.comes,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -296,6 +307,7 @@ impl Toggle {
             Self::Second => &mut s.second,
             Self::Swipe => &mut s.swipe,
             Self::Said => &mut s.said,
+            Self::Comes => &mut s.comes,
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -317,6 +329,7 @@ impl Toggle {
             Self::Second,
             Self::Swipe,
             Self::Said,
+            Self::Comes,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -337,6 +350,7 @@ impl Toggle {
             Self::Second => 11,
             Self::Swipe => 12,
             Self::Said => 13,
+            Self::Comes => 14,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -356,6 +370,8 @@ pub enum Dial {
     Glide,
     /// Minutes a chat stays when it's done.
     Stays,
+    /// Seconds the pointer rests at the edge until it shows.
+    After,
 }
 
 impl Dial {
@@ -370,6 +386,7 @@ impl Dial {
             Self::Every => "Every",
             Self::Glide => "Speed",
             Self::Stays => "Stays",
+            Self::After => "After",
         }
     }
 
@@ -387,6 +404,7 @@ impl Dial {
             Self::Every => along(s.titles.every, OFTEN),
             Self::Glide => along(s.titles.pace, PACE),
             Self::Stays => s.stays / STAYS,
+            Self::After => along(s.after, AFTER),
         };
         part.clamp(0.0, 1.0)
     }
@@ -403,6 +421,8 @@ impl Dial {
             Self::Every => s.titles.every = along(OFTEN),
             Self::Glide => s.titles.pace = along(PACE),
             Self::Stays => s.stays = (part * STAYS).round(),
+            // in tenths
+            Self::After => s.after = (along(AFTER) * 10.0).round() / 10.0,
         }
     }
 }
@@ -420,6 +440,8 @@ pub enum Part {
     Colours(Colours),
     Paused(Paused),
     Turns(Turns),
+    /// Whether it hides until the pointer rests at the edge.
+    Hides(bool),
     /// When long titles glide by.
     Titles(When),
     /// Whether scrolling is for the volume of the app that plays.
@@ -733,6 +755,11 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Guide, go(343.0)));
             list.push((Part::File, go(397.0)));
         }
+        Section::Hiding => {
+            let all = [false, true].map(Part::Hides);
+            list.extend(all.into_iter().zip(cells(2, 66.0, 36.0, 0.0, start)));
+            list.push((Part::Toggle(Toggle::Comes), row(160.0)));
+        }
         Section::Updates => {
             list.push((Part::Check, go(73.0)));
             list.push((Part::News, go(127.0)));
@@ -755,6 +782,7 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
         Section::Bars => at(306.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
+        Section::Hiding => at(132.0, &[Dial::After]),
         Section::Activity => at(404.0, &[Dial::Stays]),
         _ => Vec::new(),
     }
@@ -799,8 +827,8 @@ mod tests {
     fn menus() -> Vec<Menu> {
         let mut list = vec![Menu::file(false), Menu::file(true)];
         for on in [false, true] {
-            list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on, on, on));
-            list.push(Menu::main(&[], on, !on, on));
+            list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on, on, on, on));
+            list.push(Menu::main(&[], on, !on, on, !on));
         }
         list
     }
@@ -844,9 +872,12 @@ mod tests {
                     Opened::Entry,
                     Opened::Card { connects: true, lately: lately(true, Room::default()) },
                 ] {
-                    for (wide, high, side) in
-                        [(960., 640., 1.), (760., 520., 1.), (2000., 900., 0.3), (760., 640., 0.)]
-                    {
+                    for (wide, high, side) in [
+                        (960., 640., 1.),
+                        (LEAST.0, LEAST.1, 1.),
+                        (2000., 900., 0.3),
+                        (760., 640., 0.),
+                    ] {
                         let room = Room { wide, high, side };
                         let lately = lately(true, room);
                         let opened = if let Opened::Card { connects, .. } = opened {

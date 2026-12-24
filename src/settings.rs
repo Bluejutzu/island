@@ -4,6 +4,7 @@
 use crate::apps::{Apps, Who};
 use crate::motion::Feel;
 use crate::title::{Titles, When};
+use crate::tuck::AFTER;
 use crate::update::Updates;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -145,6 +146,11 @@ pub struct Settings {
     pub second: bool,
     /// Swiping goes on to the next one.
     pub swipe: bool,
+    /// It only shows once the pointer rests at the edge, for this many seconds.
+    pub hides: bool,
+    pub after: f32,
+    /// And when it has something to say.
+    pub comes: bool,
     /// Those of them that may not.
     pub quiet: Vec<String>,
     /// Keep a list of who was on the island, and what for.
@@ -191,6 +197,9 @@ impl Default for Settings {
             stays: 5.0,
             second: true,
             swipe: true,
+            hides: false,
+            after: 0.7,
+            comes: true,
             quiet: Vec::new(),
             history: true,
             sidebar: true,
@@ -240,6 +249,11 @@ impl Settings {
                 "second" if value == "hide" => s.second = false,
                 "swipe" if value == "on" => s.swipe = true,
                 "swipe" if value == "off" => s.swipe = false,
+                "shows" if value == "always" => s.hides = false,
+                "shows" if value == "hover" => s.hides = true,
+                "after" => s.after = number(AFTER.0, AFTER.1).unwrap_or(s.after),
+                "comes" if value == "on" => s.comes = true,
+                "comes" if value == "off" => s.comes = false,
                 "quiet" => s.quiet = words(value),
                 "history" if value == "keep" => s.history = true,
                 "history" if value == "off" => s.history = false,
@@ -319,6 +333,9 @@ impl Settings {
             Turns::Note => "note",
             Turns::Quiet => "quiet",
         };
+        let showing = if self.hides { "hover" } else { "always" };
+        let after = self.after;
+        let comes = if self.comes { "on" } else { "off" };
         let swipe = if self.swipe { "on" } else { "off" };
         let quiet = self.quiet.join(", ");
         let history = if self.history { "keep" } else { "off" };
@@ -391,6 +408,10 @@ impl Settings {
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
+             # shows: always, or only on hover: rest the pointer at the top edge\n\
+             shows = {showing}\n\n\
+             # after: how many seconds it has to rest there\nafter = {after:.2}\n\n\
+             # comes: on to come out by itself when it needs you, or off\ncomes = {comes}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
              # history: keep a list of who was on the island, or off\nhistory = {history}\n\n\
              # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
@@ -507,6 +528,9 @@ mod tests {
             stays: 12.0,
             second: false,
             swipe: false,
+            hides: true,
+            after: 1.25,
+            comes: false,
             caps: false,
             timers: vec![3, 45],
             colours: Colours::Still,

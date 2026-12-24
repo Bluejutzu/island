@@ -393,10 +393,11 @@ try {
   In-Settings 60 278 1300; Picture "26a-settings-going-on" 700
   In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
   In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
-  In-Settings 60 482 1300; Picture "26b-settings-privacy" 768
+  In-Settings 60 516 1300; Picture "26b-settings-privacy" 768
   [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
   In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
-  In-Settings 60 448 1300; Picture "27-settings-updates" 700
+  In-Settings 60 448 1300; Picture "26e-settings-hiding" 700
+  In-Settings 60 482 1300; Picture "27-settings-updates" 700
   In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
   In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
@@ -585,6 +586,28 @@ try {
   $film.Close(); $behind.Activate(); Pump 2500
   Shows "it comes back after the film" 0 4
   Picture "33-back" 120
+
+  # hidden, until the pointer rests at the top edge
+  Move-To $middle 600; Set-Island "shows" "hover"
+  Shows "it hides if you like" 0 4 "Behind"
+  Busy "sleeps while it hides" 100
+  Move-To $middle 0 250; Shows "passing by doesn't bring it back" 0 4 "Behind"
+  Move-To $middle 600 300; Move-To $middle 0 200; Click; Pump 1500
+  Shows "nor does a click up there" 0 4 "Behind"
+  Move-To $middle 600 300; Move-To $middle 0 1600; Picture "34-rested" 120
+  Shows "resting at the edge does" 0 4
+  Move-To $middle 600 1800; Shows "and it goes when you leave" 0 4 "Behind"
+  $ask = Start-Process $Command 'ask "Deploy?" Yes No' -PassThru -WindowStyle Hidden; $null = $ask.Handle
+  Pump 1800; Picture "34a-asks-anyway"; Shows "a question still comes out" 0 60
+  if (-not $ask.HasExited) { $ask.Kill() }
+  Pump 2500; Shows "and it hides again after that" 0 4 "Behind"
+  Set-Island "shows" "always"; Shows "it can stay as well" 0 4
+  Move-To $middle 18 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+  Move-To $middle 8 100; Move-To $middle 0 200; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Pump 900; Picture "34b-pushed" 120
+  Check "pushing it into the edge hides it" ((Settings) -match "shows = hover") "settings file"
+  Pump 4000; Shows "once it has said how to get it back" 0 4 "Behind"
+  Set-Island "shows" "always"; Move-To $middle 600
 
   Busy "still sleeps after all that" 100
   $island.Refresh()
