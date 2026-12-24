@@ -7,7 +7,6 @@ pub mod badge;
 pub mod brain;
 #[cfg(windows)]
 pub mod call;
-pub mod chime;
 pub mod clip;
 pub mod ease;
 pub mod flow;

@@ -2,7 +2,6 @@
 //! Anything missing or unreadable falls back to its default.
 
 use crate::apps::{Apps, Who};
-use crate::chime::{Cue, Tone};
 use crate::motion::Feel;
 use crate::title::{Titles, When};
 use crate::update::Updates;
@@ -67,34 +66,6 @@ pub enum Turns {
     /// A few words.
     Note,
     Quiet,
-}
-
-/// The sounds of the island's own.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Sounds {
-    pub tone: Option<Tone>,
-    pub loud: f32,
-    /// By their place in `Cue::ALL`.
-    cues: [bool; 6],
-    /// Also while an app listens to the microphone.
-    pub calls: bool,
-}
-
-impl Default for Sounds {
-    fn default() -> Self {
-        let cues = Cue::ALL.map(|c| c != Cue::Touch);
-        Self { tone: Some(Tone::Soft), loud: 0.6, cues, calls: false }
-    }
-}
-
-impl Sounds {
-    pub fn has(self, c: Cue) -> bool {
-        self.cues[c as usize]
-    }
-
-    pub fn flip(&mut self, c: Cue) {
-        self.cues[c as usize] ^= true;
-    }
 }
 
 /// How long a paused song stays on the island.
@@ -174,7 +145,6 @@ pub struct Settings {
     pub second: bool,
     /// Swiping goes on to the next one.
     pub swipe: bool,
-    pub sounds: Sounds,
     /// Those of them that may not.
     pub quiet: Vec<String>,
     /// Keep a list of who was on the island, and what for.
@@ -221,7 +191,6 @@ impl Default for Settings {
             stays: 5.0,
             second: true,
             swipe: true,
-            sounds: Sounds::default(),
             quiet: Vec::new(),
             history: true,
             sidebar: true,
@@ -271,18 +240,6 @@ impl Settings {
                 "second" if value == "hide" => s.second = false,
                 "swipe" if value == "on" => s.swipe = true,
                 "swipe" if value == "off" => s.swipe = false,
-                "sounds" if value == "off" => s.sounds.tone = None,
-                "sounds" => {
-                    let tone = Tone::ALL.into_iter().find(|t| t.word() == value);
-                    s.sounds.tone = tone.or(s.sounds.tone);
-                }
-                "loud" => s.sounds.loud = number(0.0, 1.0).unwrap_or(s.sounds.loud),
-                "chimes" => {
-                    let words: Vec<_> = value.split(',').map(str::trim).collect();
-                    s.sounds.cues = Cue::ALL.map(|c| words.contains(&c.word()));
-                }
-                "calls" if value == "quiet" => s.sounds.calls = false,
-                "calls" if value == "sound" => s.sounds.calls = true,
                 "quiet" => s.quiet = words(value),
                 "history" if value == "keep" => s.history = true,
                 "history" if value == "off" => s.history = false,
@@ -362,12 +319,6 @@ impl Settings {
             Turns::Note => "note",
             Turns::Quiet => "quiet",
         };
-        let sounds = self.sounds.tone.map_or("off", Tone::word);
-        let loud = self.sounds.loud;
-        let chimes: Vec<_> =
-            Cue::ALL.into_iter().filter(|c| self.sounds.has(*c)).map(Cue::word).collect();
-        let chimes = chimes.join(", ");
-        let calls = if self.sounds.calls { "sound" } else { "quiet" };
         let swipe = if self.swipe { "on" } else { "off" };
         let quiet = self.quiet.join(", ");
         let history = if self.history { "keep" } else { "off" };
@@ -440,11 +391,6 @@ impl Settings {
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
-             # sounds: soft, glass, air or off\nsounds = {sounds}\n\n\
-             # loud: how loud they are, 0 to 1\nloud = {loud:.2}\n\n\
-             # chimes: which there are, of turn, asks, failed, note, timer and touch\n\
-             chimes = {chimes}\n\n\
-             # calls: quiet while an app uses the microphone, or sound\ncalls = {calls}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
              # history: keep a list of who was on the island, or off\nhistory = {history}\n\n\
              # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
@@ -561,12 +507,6 @@ mod tests {
             stays: 12.0,
             second: false,
             swipe: false,
-            sounds: Sounds {
-                tone: Some(Tone::Air),
-                loud: 0.25,
-                cues: [true, false, true, false, true, true],
-                calls: true,
-            },
             caps: false,
             timers: vec![3, 45],
             colours: Colours::Still,

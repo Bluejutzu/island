@@ -11,7 +11,6 @@ use std::time::{Duration, Instant, SystemTime};
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side};
-use island::chime::Cue;
 use island::clip::Clip;
 use island::ease::Glide;
 use island::flow::{Flow, mix};
@@ -49,7 +48,6 @@ use windows::core::{Error, Result, w};
 
 use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
-use super::chimes::Chimes;
 use super::hear::Hearing;
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
@@ -352,7 +350,6 @@ struct App {
     privacy: Privacy,
     questions: VecDeque<Waiting>,
     quiet_at: Option<f64>,
-    chimes: Chimes,
     saying: Option<Saying>,
     screen: Screen,
     /// All of them, for the settings window.
@@ -536,7 +533,6 @@ impl App {
             privacy: Privacy::new(),
             questions: VecDeque::new(),
             quiet_at: None,
-            chimes: Chimes::new(),
             saying: None,
             screen,
             screens: Vec::new(),
@@ -745,7 +741,6 @@ impl App {
         }
         // whoever looks at another one is done with the new song
         self.peeks_until = 0.0;
-        self.chime(Cue::Touch);
         self.turned = by.signum() as f32;
         self.glides.turn = Glide::resting(0.0);
         self.glides.turn.aim(1.0);
@@ -768,7 +763,6 @@ impl App {
         match self.view().tab() {
             Some(tab) => {
                 if let Some(next) = tab.beside(by) {
-                    self.chime(Cue::Touch);
                     self.open(next);
                 }
             }
@@ -806,7 +800,6 @@ impl App {
 
     /// The page of what's on the small island.
     fn unfold(&mut self, a: Going) {
-        self.chime(Cue::Touch);
         match a {
             Going::Song => self.open(Tab::Music),
             Going::Timer => self.open(Tab::Clock),
@@ -874,12 +867,6 @@ impl App {
         if news.chat && wants == Turns::Quiet {
             return;
         }
-        self.chime(match news.state {
-            State::Done => Cue::Turn,
-            State::Failed => Cue::Failed,
-            State::Waiting => Cue::Asks,
-            State::Busy => Cue::Note,
-        });
         if news.chat && known && wants == Turns::Open && alone && !there && !self.away {
             self.open(Tab::Going);
             self.brain.show(Tab::Going, self.now() + SHOWS);
@@ -893,10 +880,7 @@ impl App {
             _ => Icon::Words,
         };
         let tap = Tap::Task(id.clone());
-        self.say_quietly(news.words.clone(), icon, tap, None);
-        if let Some(s) = &mut self.saying {
-            s.logo = news.logo.clone();
-        }
+        self.say_for(news.logo.clone(), news.words.clone(), icon, tap);
     }
 
     fn layout(&self, song: &Song) -> Layout {
@@ -1702,10 +1686,7 @@ impl App {
                 Some(second) => self.unfold(second),
                 None => match self.main() {
                     Some(main) => self.unfold(main),
-                    None => {
-                        self.chime(Cue::Touch);
-                        self.open(self.signals().first());
-                    }
+                    None => self.open(self.signals().first()),
                 },
             }
         }
@@ -1763,7 +1744,7 @@ impl App {
                 if let Some(t) = &mut self.timer {
                     if t.rang() {
                         self.quiet_at = None;
-                        self.chimes.quiet();
+                        sound::quiet();
                     }
                     t.add_minute(now);
                 }
@@ -1806,7 +1787,6 @@ impl App {
             }
             Button::Awake => self.stay_awake(!self.awake),
             Button::Tab(tab) => {
-                self.chime(Cue::Touch);
                 self.look_at(None);
                 self.open(tab);
             }
@@ -1971,7 +1951,7 @@ impl App {
 
     fn start_timer(&mut self, timer: Timer) {
         if self.timer.as_ref().is_some_and(Timer::rang) {
-            self.chimes.quiet();
+            sound::quiet();
         }
         self.quiet_at = None;
         self.timer = Some(timer);
@@ -1987,7 +1967,7 @@ impl App {
     fn end_timer(&mut self) {
         if let Some(t) = self.timer.take() {
             if t.rang() {
-                self.chimes.quiet();
+                sound::quiet();
             }
             self.old_timer = Some(t);
             self.quiet_at = None;
@@ -2000,15 +1980,13 @@ impl App {
             if self.timer.as_ref().is_some_and(Timer::sleeps) {
                 self.go_to_sleep();
             } else {
-                let s = self.settings.sounds;
-                let own = s.tone.filter(|_| s.has(Cue::Timer)).map(|t| (t, s.loud));
-                self.chimes.ring(own);
+                sound::ring();
                 self.quiet_at = Some(now + RINGS);
             }
         }
         if self.quiet_at.is_some_and(|t| now >= t) {
             self.quiet_at = None;
-            self.chimes.quiet();
+            sound::quiet();
         }
     }
 
@@ -2017,8 +1995,7 @@ impl App {
         self.old_timer = self.timer.take();
         if self.listening.song(self.now()).is_some_and(|s| s.playing) {
             self.toggle();
-            // not a sound now
-            self.say_quietly("Paused, sleep well".into(), Icon::Ended(true), Tap::Nothing, None);
+            self.say("Paused, sleep well".into(), Icon::Ended(true), Tap::Nothing, None);
         }
     }
 
@@ -2109,7 +2086,6 @@ impl App {
         let lines = lines.min(places::LINES);
         self.questions.push_back(Waiting { question: q, lines, from, reply, entry, chat });
         self.see_questions(self.questions.len() == 1);
-        self.chime(Cue::Asks);
     }
 
     /// Whether that worked.
@@ -2440,39 +2416,6 @@ impl App {
 
     /// Says something for a moment.
     fn say(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        self.chime(match icon {
-            Icon::Ended(true) => Cue::Turn,
-            Icon::Ended(false) => Cue::Failed,
-            // you did that yourself, a moment ago
-            Icon::Caps(_) | Icon::Swatch(_) | Icon::Link => Cue::Touch,
-            _ => Cue::Note,
-        });
-        self.say_quietly(words, icon, tap, file);
-    }
-
-    /// Lets one be heard in the settings, whatever is going on.
-    fn sample(&self, cue: Cue) {
-        let s = self.settings.sounds;
-        if let Some(tone) = s.tone {
-            self.chimes.sample(cue, tone, s.loud);
-        }
-    }
-
-    /// Makes one of the island's sounds, unless nobody wants to hear it now.
-    fn chime(&mut self, cue: Cue) {
-        let s = self.settings.sounds;
-        let calls = self.privacy.live().microphone.is_some() && !s.calls;
-        if let Some(tone) = s.tone
-            && s.has(cue)
-            && !calls
-            && !self.away
-            && self.shown
-        {
-            self.chimes.play(cue, tone, s.loud);
-        }
-    }
-
-    fn say_quietly(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
         let width = self.canvas.measure(&words).min(300.0) + 64.0;
         // whoever just moved a bar is busy, but this is short
         self.notice = Some((Notice::Note(width), self.now() + NOTE_SHOWS));
@@ -3015,7 +2958,7 @@ impl App {
                 if matches!(d, Dial::Bounce | Dial::Pace) {
                     // so there's something to see
                     let (icon, tap) = (Icon::Look, Tap::Open(Tab::Music));
-                    self.say_quietly("It moves like this now".into(), icon, tap, None);
+                    self.say("It moves like this now".into(), icon, tap, None);
                 }
                 return Ok(());
             }
@@ -3049,11 +2992,6 @@ impl App {
             }
             Part::Colours(c) => self.change(|s| s.colours = c),
             Part::Paused(how) => self.change(|s| s.paused = how),
-            Part::Tone(tone) => {
-                self.change(|s| s.sounds.tone = tone);
-                self.sample(Cue::Turn);
-            }
-            Part::Hear(cue) => self.sample(cue),
             Part::Turns(how) => self.change(|s| s.turns = how),
             Part::Titles(when) => {
                 self.change(|s| s.titles.when = when);
@@ -3095,14 +3033,7 @@ impl App {
             | Part::Which(_)
             | Part::Entry(_) => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
-            Part::Toggle(t) => {
-                self.change(|s| t.flip(s));
-                if let Toggle::Chime(c) = t
-                    && self.settings.sounds.has(c)
-                {
-                    self.sample(c);
-                }
-            }
+            Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
                 if let Some(m) = s.timers.get_mut(i) {
                     *m = stepped(*m, matches!(part, Part::More(_)));

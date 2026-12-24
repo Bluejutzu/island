@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use island::agents::Agent;
 use island::apps::{self, Card, Kind, Who};
-use island::chime::{Cue, Tone};
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
@@ -225,7 +224,6 @@ impl Easel {
 }
 
 mod sign {
-    pub const BELL: char = '\u{EA8F}';
     pub const CLOCK: char = '\u{E916}';
     pub const CUP: char = '\u{EC32}';
     pub const HIDE: char = '\u{ED1A}';
@@ -569,7 +567,6 @@ struct Marks {
     screen: Glide,
     paused: Glide,
     turns: Glide,
-    tone: Glide,
     titles: Glide,
     updates: Glide,
     own: Glide,
@@ -594,7 +591,6 @@ impl Marks {
             screen,
             paused,
             turns,
-            tone,
             titles,
             updates,
             own,
@@ -608,13 +604,10 @@ impl Marks {
             switches,
             flip,
         } = self;
-        [
-            section, look, colours, screen, paused, turns, tone, titles, updates, own, amount,
-            below, who,
-        ]
-        .into_iter()
-        .chain([kind, which, side, scroll, flip])
-        .chain(switches)
+        [section, look, colours, screen, paused, turns, titles, updates, own, amount, below, who]
+            .into_iter()
+            .chain([kind, which, side, scroll, flip])
+            .chain(switches)
     }
 
     fn aim(&mut self, section: Section, f: &Facts) {
@@ -625,7 +618,6 @@ impl Marks {
         self.screen.aim(f.screen as f32);
         self.paused.aim(s.paused as usize as f32);
         self.turns.aim(s.turns as usize as f32);
-        self.tone.aim(s.sounds.tone.map_or(3.0, |t| t as usize as f32));
         self.titles.aim(s.titles.when as usize as f32);
         self.updates.aim(s.updates as usize as f32);
         self.own.aim(s.own_volume as u8 as f32);
@@ -767,7 +759,6 @@ impl SettingsWindow {
             screen: rest(0.0),
             paused: rest(0.0),
             turns: rest(0.0),
-            tone: rest(0.0),
             titles: rest(0.0),
             updates: rest(0.0),
             own: rest(0.0),
@@ -1254,7 +1245,6 @@ impl Frame<'_> {
                 Section::Apps => sign::APPS,
                 Section::History => sign::HISTORY,
                 Section::Shelf => sign::SHELF,
-                Section::Sounds => sign::BELL,
                 Section::General => sign::GEAR,
                 Section::Updates => sign::UPDATES,
             };
@@ -1527,37 +1517,6 @@ impl Frame<'_> {
                     }
                 }
             }
-            Section::Sounds => {
-                let all: Vec<_> =
-                    Tone::ALL.map(Some).into_iter().chain([None]).map(Part::Tone).collect();
-                choose(&mut pen, 1, &all, &["Soft", "Glass", "Air", "Off"], self.marks.tone.now());
-                label(&pen, "When there’s one. Click the bell to hear it", 160.0);
-                let on = 0.35 + 0.65 * (3.0 - self.marks.tone.now()).clamp(0.0, 1.0);
-                for (i, c) in Cue::ALL.into_iter().enumerate() {
-                    pen.arrive(4 + i / 2);
-                    pen.see *= on;
-                    let t = Toggle::Chime(c);
-                    small(
-                        &pen,
-                        Part::Toggle(t),
-                        c.name(),
-                        self.marks.switches[t.slot()].now(),
-                        0.0,
-                    );
-                    if let Some(a) = place(Part::Hear(c)) {
-                        let over = self.over(Part::Hear(c));
-                        pen.rounded(if over { full(PEACH) } else { TILE }, of(a), 13.0);
-                        let ink = if over { DARK } else { GREY };
-                        pen.sign(sign::BELL, false, ink, a.middle().0, a.middle().1);
-                    }
-                }
-                let about = "While an app uses the microphone. Timers still ring";
-                toggle(&mut pen, 7, Toggle::Calls, "Quiet during calls", about);
-                pen.arrive(8);
-                let r = rect(start + 2.0, 394.0, end, 416.0);
-                let about = "Without a sound here, timers ring with Windows’ own alarm.";
-                pen.text(about, &texts.time, GREY, r);
-            }
             Section::General => {
                 let about = "So it’s there right after you sign in";
                 toggle(&mut pen, 1, Toggle::Start, "Start with Windows", about);
@@ -1615,7 +1574,6 @@ impl Frame<'_> {
                 // what's off has nothing to set
                 Dial::Strength | Dial::Waves => 0.35 + 0.65 * on,
                 Dial::Speed => 0.35 + 0.65 * moves,
-                Dial::Loud => 0.35 + 0.65 * (3.0 - self.marks.tone.now()).clamp(0.0, 1.0),
                 Dial::Glide => 0.35 + 0.65 * self.marks.titles.now().min(1.0),
                 Dial::Every => 0.35 + 0.65 * (self.marks.titles.now() - 1.0).max(0.0),
                 _ => 1.0,
@@ -2418,7 +2376,7 @@ mod tests {
         folded.settings.sidebar = false;
         s.hover = Some(Touch::Part(Part::Section(Section::Colours)));
         show(&mut s, &folded, "folded");
-        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 556 }).unwrap();
+        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 520 }).unwrap();
         for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
             s.scroll_by(by);
             show(&mut s, &f, name);
