@@ -110,6 +110,9 @@ island shelf photo.png                   puts a file on the shelf
 island timer tea 5                       starts a timer
 ```
 
+Known programs, such as `npm` or `docker`, come with their logo, and others with their own
+icon. `--icon github` or `--icon C:\Tools\backup.exe` picks one.
+
 `island help` has the rest. Only programs you run yourself can reach it, and nothing
 goes over the network.
 
@@ -129,6 +132,9 @@ goes over the network.
 
 It shows the whole command with *Allow*, *Deny* and *In the terminal*. What it can't show
 in full, or while the island is hidden, is asked in the terminal as usual.
+
+Links you copy show the site's logo. Those come from
+[Simple Icons](https://simpleicons.org), are part of the program and belong to their owners.
 
 ## Building
 

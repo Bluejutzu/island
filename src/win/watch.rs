@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use island::live::{Live, app_name};
+use island::live::{Live, User};
 use windows::Win32::Foundation::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Com::CoTaskMemFree;
@@ -100,7 +100,7 @@ impl Privacy {
         Live { microphone: self.user("microphone"), camera: self.user("webcam") }
     }
 
-    fn user(&self, what: &str) -> Option<String> {
+    fn user(&self, what: &str) -> Option<User> {
         let key = self.key.as_ref()?;
         let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs_f64();
         // Windows counts from 1601, in tenths of a millionth of a second
@@ -112,7 +112,7 @@ impl Privacy {
                 let start = key.number(&path, "LastUsedTimeStart")?;
                 let stop = key.number(&path, "LastUsedTimeStop")?;
                 // one from before the PC started was cut off without a word
-                (stop == 0 && start > started).then(|| app_name(&app))
+                (stop == 0 && start > started).then(|| User::new(&app))
             })
         })
     }

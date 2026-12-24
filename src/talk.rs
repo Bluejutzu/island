@@ -3,6 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::marks::{Logo, Mark};
+use crate::tasks::News;
+
 /// The most answers a question can have.
 pub const ANSWERS: usize = 4;
 /// Longer than this isn't a message any more.
@@ -11,20 +14,19 @@ pub const LONGEST: usize = 16 << 10;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
     /// Words that show for a moment.
-    Note(String),
+    Note {
+        words: String,
+        logo: Option<Logo>,
+    },
     /// Something is going on, and from 0 to 1 how far it is, if anyone knows.
     /// One that's `held` goes away when whoever said it does.
-    Task {
-        id: String,
-        title: String,
-        part: Option<f32>,
-        held: bool,
-    },
+    Task(News),
     /// It's over, and whether that went well.
     End {
         id: String,
         words: String,
         well: bool,
+        logo: Option<Logo>,
     },
     /// It's just gone.
     Drop(String),
@@ -44,6 +46,8 @@ pub struct Question {
     pub answers: Vec<String>,
     /// Better not asked at all than with some of its details missing.
     pub whole: bool,
+    /// Whose question it is.
+    pub logo: Option<Logo>,
 }
 
 /// What the island says back.
@@ -108,8 +112,8 @@ impl Said {
             out.push('\n');
         };
         match self {
-            Self::Note(words) => line("note", words),
-            Self::Task { id, title, part, held } => {
+            Self::Note { words, .. } => line("note", words),
+            Self::Task(News { id, title, part, held, .. }) => {
                 line("task", id);
                 line("title", title);
                 if let Some(p) = part {
@@ -119,7 +123,7 @@ impl Said {
                     line("held", "yes");
                 }
             }
-            Self::End { id, words, well } => {
+            Self::End { id, words, well, .. } => {
                 line("end", id);
                 line("words", words);
                 line("well", if *well { "yes" } else { "no" });
@@ -140,6 +144,13 @@ impl Said {
             Self::Timer(text) => line("timer", text),
             Self::Quit => line("quit", ""),
         }
+        if let Self::Note { logo: Some(l), .. }
+        | Self::Task(News { logo: Some(l), .. })
+        | Self::End { logo: Some(l), .. }
+        | Self::Ask(Question { logo: Some(l), .. }) = self
+        {
+            line("logo", l.write());
+        }
         out.push('\n');
         out
     }
@@ -152,20 +163,25 @@ impl Said {
         };
         let one = |name: &str| all(name).into_iter().next().unwrap_or_default();
         let title = |name: &str| Some(clean(&one(name), TITLE)).filter(|t| !t.is_empty());
+        let logo = Logo::read(&one("logo"));
         let (first, value) = *list.first()?;
         Some(match first {
-            "note" => Self::Note(title("note")?),
-            "task" => Self::Task {
-                id: clean(value, TITLE),
-                title: title("title")?,
-                part: one("part").parse().ok().filter(|p: &f32| p.is_finite()),
-                held: one("held") == "yes",
+            "note" => Self::Note { words: title("note")?, logo },
+            "task" => {
+                let part = one("part").parse().ok().filter(|p: &f32| p.is_finite());
+                Self::Task(News {
+                    id: clean(value, TITLE),
+                    title: title("title")?,
+                    part: part.map(|p| p.clamp(0.0, 1.0)),
+                    held: one("held") == "yes",
+                    logo,
+                })
             }
-            .tidy(),
             "end" => Self::End {
                 id: clean(value, TITLE),
                 words: title("words")?,
                 well: one("well") == "yes",
+                logo,
             },
             "drop" => Self::Drop(clean(value, TITLE)),
             "ask" => {
@@ -178,7 +194,7 @@ impl Said {
                 }
                 let detail = clean(&one("detail"), DETAIL);
                 let whole = one("whole") == "yes";
-                Self::Ask(Question { title: title("ask")?, detail, answers, whole })
+                Self::Ask(Question { title: title("ask")?, detail, answers, whole, logo })
             }
             // relative ones would be counted from the island's own folder
             "shelf" => {
@@ -189,15 +205,6 @@ impl Said {
             "quit" => Self::Quit,
             _ => return None,
         })
-    }
-
-    fn tidy(self) -> Self {
-        match self {
-            Self::Task { id, title, part, held } => {
-                Self::Task { id, title, part: part.map(|p| p.clamp(0.0, 1.0)), held }
-            }
-            other => other,
-        }
     }
 }
 
@@ -210,6 +217,7 @@ pub enum Command {
     Run {
         title: String,
         program: Vec<String>,
+        logo: Option<Logo>,
     },
     /// Answers for Claude Code, which describes what it wants on the input.
     Claude,
@@ -232,6 +240,9 @@ island timer tea 5
 island claude
     For Claude Code's PermissionRequest hook: allow or deny with a click.
 island --version
+
+push, ask and run take --icon with a name such as claude, github or docker, or
+with the file of a program.
 ";
 
 /// Makes sense of the words after `island`, or says what's wrong with them.
@@ -260,11 +271,21 @@ fn after<'a>(name: &str, rest: &mut impl Iterator<Item = &'a String>) -> Result<
     rest.next().cloned().ok_or_else(|| format!("Something is missing after {name}."))
 }
 
+/// The name of a mark, or a file.
+fn icon(text: &str) -> Result<Option<Logo>, String> {
+    let known =
+        || Logo::read(&std::path::absolute(text).ok().filter(|p| p.exists())?.to_string_lossy());
+    let logo = Logo::read(text).or_else(known);
+    logo.map(Some).ok_or(format!("There is no icon called {text}."))
+}
+
 fn push(words: &[String]) -> Result<Command, String> {
     let (mut title, mut id, mut part, mut end) = (Vec::new(), None, None, None);
+    let mut logo = None;
     let mut rest = words.iter();
     while let Some(w) = rest.next() {
         match w.as_str() {
+            "--icon" => logo = icon(&after(w, &mut rest)?)?,
             "--id" => id = Some(after(w, &mut rest)?),
             "--progress" => {
                 let v = after(w, &mut rest)?;
@@ -284,9 +305,9 @@ fn push(words: &[String]) -> Result<Command, String> {
     }
     let id = id.unwrap_or_else(|| title.clone());
     Ok(Command::Say(match (end, part) {
-        (Some(well), _) => Said::End { id, words: ended(&title, well), well },
-        (None, Some(_)) => Said::Task { id, title, part, held: false },
-        (None, None) => Said::Note(title),
+        (Some(well), _) => Said::End { id, words: ended(&title, well), well, logo },
+        (None, Some(_)) => Said::Task(News { id, title, part, held: false, logo }),
+        (None, None) => Said::Note { words: title, logo },
     }))
 }
 
@@ -295,10 +316,11 @@ pub fn ended(title: &str, well: bool) -> String {
 }
 
 fn ask(words: &[String]) -> Result<Command, String> {
-    let (mut list, mut detail) = (Vec::new(), String::new());
+    let (mut list, mut detail, mut logo) = (Vec::new(), String::new(), None);
     let mut rest = words.iter();
     while let Some(w) = rest.next() {
         match w.as_str() {
+            "--icon" => logo = icon(&after(w, &mut rest)?)?,
             "--text" => detail = after(w, &mut rest)?,
             flag if flag.starts_with("--") => return Err(format!("There is no {flag}.")),
             _ => list.push(w.clone()),
@@ -314,15 +336,16 @@ fn ask(words: &[String]) -> Result<Command, String> {
     if list.is_empty() {
         list = vec!["Yes".into(), "No".into()];
     }
-    Ok(Command::Ask(Question { title, detail, answers: list, whole: false }))
+    Ok(Command::Ask(Question { title, detail, answers: list, whole: false, logo }))
 }
 
 fn run(words: &[String]) -> Result<Command, String> {
     let mut rest = words.iter();
-    let mut title = None;
+    let (mut title, mut logo) = (None, None);
     let mut program = Vec::new();
     while let Some(w) = rest.next() {
         match w.as_str() {
+            "--icon" => logo = icon(&after(w, &mut rest)?)?,
             "--title" => title = Some(after(w, &mut rest)?),
             "--" => break,
             // from here on they belong to the program
@@ -341,7 +364,11 @@ fn run(words: &[String]) -> Result<Command, String> {
         let what = program.get(1).filter(|w| !w.starts_with('-')).cloned().unwrap_or_default();
         clean(&format!("{} {what}", name.unwrap_or_default()), 40)
     });
-    Ok(Command::Run { title, program })
+    Ok(Command::Run { title, program, logo })
+}
+
+pub fn claudes() -> Option<Logo> {
+    Mark::named("claude").map(Logo::Mark)
 }
 
 /// What Claude Code wants to do, in words for a question. `None` leaves it to
@@ -364,7 +391,8 @@ pub fn claude(tool: &str, inputs: &[(String, String)], folder: &str) -> Option<Q
     let answers = ["Allow", "Deny", "In the terminal"].map(String::from).to_vec();
     let folder = clean(folder, 30);
     let title = if folder.is_empty() { title.into() } else { format!("{title}, in {folder}") };
-    fits.then(|| Question { title, detail: detail.trim().into(), answers, whole: true })
+    let (detail, logo) = (detail.trim().into(), claudes());
+    fits.then_some(Question { title, detail, answers, whole: true, logo })
 }
 
 /// Longer than this nobody reads on an island.
@@ -396,17 +424,20 @@ mod tests {
     #[test]
     fn what_is_said_arrives() {
         let file = std::env::temp_dir().join("a=b.png");
+        let held =
+            News { held: true, logo: Logo::read(&file.to_string_lossy()), ..News::default() };
         for said in [
-            Said::Note("a = b".into()),
-            Said::Task { id: "x".into(), title: "Backup".into(), part: Some(0.4), held: true },
-            Said::Task { id: "x".into(), title: "Backup".into(), part: None, held: false },
-            Said::End { id: "x".into(), words: "Backup failed".into(), well: false },
+            Said::Note { words: "a = b".into(), logo: claudes() },
+            Said::Task(News { id: "x".into(), title: "y".into(), part: Some(0.4), ..held.clone() }),
+            Said::Task(News { id: "x".into(), title: "y".into(), ..News::default() }),
+            Said::End { id: "x".into(), words: "Backup failed".into(), well: false, logo: None },
             Said::Drop("x".into()),
             Said::Ask(Question {
                 title: "Deploy?".into(),
                 detail: "to production".into(),
                 answers: vec!["Yes".into(), "Later".into()],
                 whole: true,
+                logo: claudes(),
             }),
             Said::Shelf(vec![file]),
             Said::Timer("tea 5".into()),
@@ -440,28 +471,30 @@ mod tests {
         }
         assert_eq!(Said::read("shelf=\nfile=notes.txt\n"), Some(Said::Shelf(vec![])));
         let far = "task=x\ntitle=x\npart=7\n";
-        assert!(matches!(Said::read(far), Some(Said::Task { part: Some(1.0), .. })));
+        assert!(matches!(Said::read(far), Some(Said::Task(News { part: Some(1.0), .. }))));
     }
 
     #[test]
     fn understands_what_is_typed() {
         let say = |s| Ok(Command::Say(s));
-        assert_eq!(typed("push|All|good"), say(Said::Note("All good".into())));
-        let task = |part| Said::Task {
-            id: "Backup".into(),
-            title: "Backup".into(),
-            part: Some(part),
-            held: false,
+        assert_eq!(
+            typed("push|All|good"),
+            say(Said::Note { words: "All good".into(), logo: None })
+        );
+        let task = |part| {
+            let (id, title) = ("Backup".into(), "Backup".into());
+            Said::Task(News { id, title, part: Some(part), ..News::default() })
         };
         assert_eq!(typed("push|Backup|--progress|40%"), say(task(0.4)));
-        let end = Said::End { id: "b".into(), words: "Backup is done".into(), well: true };
+        let end =
+            Said::End { id: "b".into(), words: "Backup is done".into(), well: true, logo: None };
         assert_eq!(typed("push|Backup|--id|b|--done"), say(end));
         assert_eq!(typed("timer|tea|5"), say(Said::Timer("tea 5".into())));
         let Ok(Command::Ask(q)) = typed("ask|Deploy?|--text|now") else { panic!() };
         assert_eq!((q.detail.as_str(), q.answers.len()), ("now", 2));
         let run = |title: &str, program: &[&str]| {
             let program = program.iter().map(|p| p.to_string()).collect();
-            Ok(Command::Run { title: title.into(), program })
+            Ok(Command::Run { title: title.into(), program, logo: None })
         };
         assert_eq!(
             typed("run|cargo|build|--release"),

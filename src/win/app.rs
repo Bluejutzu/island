@@ -13,6 +13,7 @@ use island::clip::Clip;
 use island::ease::Glide;
 use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
+use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::panel::{Act, Dial, Menu, Part, Toggle, stepped};
 use island::places::{self, APPS, Button, Hit, Layout, PRESETS, Slider, Step, Tab, small_names};
@@ -42,7 +43,8 @@ use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
 use super::hear::Hearing;
 use super::ink::{
-    AppFace, Asked, Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace,
+    AppFace, Asked, Badge, ClockFace, Controls, Emblem, File, Guide, Icon, Note, Playing, Scene,
+    ShelfFace,
 };
 use super::light::Light;
 use super::media::{Ask, Media};
@@ -129,6 +131,8 @@ struct Saying {
     tap: Tap,
     /// The file whose picture belongs to it.
     file: Option<PathBuf>,
+    /// Whose icon it has.
+    logo: Option<Logo>,
 }
 
 /// A program that makes sound, as it was the last time.
@@ -814,6 +818,7 @@ impl App {
 
     /// Asks for the pictures that are about to be seen, and lets go of others.
     fn find_thumbs(&mut self) {
+        self.find_logos();
         let shelf = self.fades.views[8].now() > 0.0;
         let note = self.saying.as_ref().and_then(|s| s.file.clone());
         let note = note.filter(|_| self.fades.views[4].now() > 0.0);
@@ -927,6 +932,18 @@ impl App {
                 .filter(|_| timer)
                 .map(|t| t.face(time)),
             task: self.tasks.newest().map(|t| t.face(time)).or(self.task.clone()).filter(|_| task),
+            task_by: self
+                .emblem(
+                    self.tasks
+                        .newest()
+                        .map_or(self.task.as_ref().and_then(|t| t.logo.as_ref()), |t| {
+                            t.logo.as_ref()
+                        }),
+                )
+                .filter(|_| task),
+            asked_by: self
+                .emblem(self.asked.as_ref().and_then(|a| a.question.logo.as_ref()))
+                .filter(|_| asks),
             asked: self.asked.clone().filter(|_| asks),
             volume: self.volume.filter(|_| level || player || controls),
             light: self.light.percent().filter(|_| level || controls),
@@ -935,6 +952,7 @@ impl App {
                 if let (Icon::Photo(p), Some(file)) = (&mut note.icon, &s.file) {
                     *p = self.thumb(file);
                 }
+                note.by = self.emblem(s.logo.as_ref());
                 note
             }),
             shelf: shelf.then(|| ShelfFace {
@@ -953,11 +971,9 @@ impl App {
                 presets: set.timers.iter().copied().take(PRESETS).collect(),
             }),
             controls: controls.then(|| Controls {
-                microphone: self
-                    .sound
-                    .as_ref()
-                    .and_then(Sound::microphone_muted)
-                    .map(|muted| (muted, self.privacy.live().microphone.clone())),
+                microphone: self.sound.as_ref().and_then(Sound::microphone_muted).map(|muted| {
+                    (muted, self.privacy.live().microphone.as_ref().map(|u| u.name.clone()))
+                }),
                 awake: self.awake,
                 apps: (0..self.signals().apps).filter_map(|i| self.face(i)).collect(),
                 batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
@@ -1488,18 +1504,19 @@ impl App {
     fn obey(&mut self, said: Said, from: u64) -> bool {
         let now = self.now();
         match said {
-            Said::Note(words) => self.say(words, Icon::Words, Tap::Nothing, None),
-            Said::Task { id, title, part, held } => {
-                if held && !self.held_tasks.iter().any(|(_, have)| *have == id) {
+            Said::Note { words, logo } => self.say_for(logo, words, Icon::Words, Tap::Nothing),
+            Said::Task(news) => {
+                let id = &news.id;
+                if news.held && !self.held_tasks.iter().any(|(_, have)| have == id) {
                     self.held_tasks.push((from, id.clone()));
                 }
-                self.tasks.hear(id, title, part, held, now);
+                self.tasks.hear(news, now);
                 self.see_tasks();
             }
-            Said::End { id, words, well } => {
-                self.tasks.end(&id);
+            Said::End { id, words, well, logo } => {
+                let logo = logo.or(self.tasks.end(&id));
                 self.see_tasks();
-                self.say(words, Icon::Ended(well), Tap::Nothing, None);
+                self.say_for(logo, words, Icon::Ended(well), Tap::Nothing);
             }
             Said::Drop(id) => {
                 self.tasks.end(&id);
@@ -1633,7 +1650,35 @@ impl App {
         let width = self.canvas.measure(&words).min(300.0) + 64.0;
         // whoever just moved a bar is busy, but this is short
         self.notice = Some((Notice::Note(width), self.now() + NOTE_SHOWS));
-        self.saying = Some(Saying { note: Note { words, icon }, tap, file });
+        let note = Note { words, icon, by: None };
+        self.saying = Some(Saying { note, tap, file, logo: None });
+    }
+
+    /// With the icon of whoever it's about, if there is one.
+    fn say_for(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
+        self.say(words, icon, tap, None);
+        if let Some(s) = &mut self.saying {
+            s.logo = logo;
+        }
+    }
+
+    /// The icons of those who are on show.
+    fn find_logos(&mut self) {
+        let note = self.saying.as_ref().and_then(|s| s.logo.as_ref());
+        let task = self.task.as_ref().and_then(|t| t.logo.as_ref());
+        let asked = self.asked.as_ref().and_then(|a| a.question.logo.as_ref());
+        for logo in [note, task, asked].map(|l| l.cloned()).into_iter().flatten() {
+            if let Logo::App(app) = logo {
+                self.find_icon(app);
+            }
+        }
+    }
+
+    fn emblem(&self, logo: Option<&Logo>) -> Option<Emblem> {
+        match logo? {
+            Logo::Mark(m) => Some(Emblem::Mark(*m)),
+            Logo::App(app) => self.icon(app).map(Emblem::Picture),
+        }
     }
 
     fn set_volume(&mut self, level: f32) {
@@ -1737,10 +1782,10 @@ impl App {
         }
         self.power = power;
         if let Some(before) = self.privacy.look()
-            && let Some((camera, words)) = self.privacy.live().news(&before)
+            && let Some(new) = self.privacy.live().news(&before)
         {
-            let icon = if camera { Icon::Camera } else { Icon::Microphone };
-            self.say(words, icon, Tap::Open(Tab::Controls), None);
+            let icon = if new.camera { Icon::Camera } else { Icon::Microphone };
+            self.say_for(Some(Logo::App(new.app)), new.words, icon, Tap::Open(Tab::Controls));
         }
         self.watch_screenshots();
         let shots = self.screenshots.as_mut().map(Screenshots::look).unwrap_or_default();
@@ -1929,7 +1974,8 @@ impl App {
                 self.say(words, Icon::Swatch(c), Tap::Open(Tab::Shelf), None);
             }
             Some(Clip::Link(site, all)) => {
-                self.say(format!("Open {site}"), Icon::Link, Tap::Link(all), None);
+                let logo = Mark::site(&site).map(Logo::Mark);
+                self.say_for(logo, format!("Open {site}"), Icon::Link, Tap::Link(all));
             }
             None => {}
         }
@@ -2006,11 +2052,19 @@ impl App {
         Ok(next)
     }
 
-    fn facts(&self) -> Facts {
+    fn facts(&mut self) -> Facts {
+        let known = self.settings.apps.known(&self.apps);
+        known.iter().take(island::panel::LISTED).for_each(|app| self.find_icon(app.clone()));
+        let icon = |app: &String| {
+            let mark = || Mark::named(&apps::name(app)).map(Emblem::Mark);
+            self.icon(app).map(Emblem::Picture).or_else(mark)
+        };
+        let icons = known.iter().map(icon).collect();
         let playing = self.previews().then(|| self.playing(false, true)).flatten();
         let count = |app: &String| (apps::name(app), self.settings.apps.count(app));
         Facts {
-            apps: self.settings.apps.known(&self.apps).iter().map(count).collect(),
+            apps: known.iter().map(count).collect(),
+            icons,
             settings: self.settings.clone(),
             starts: self.starts,
             screen: self.screens.iter().position(|s| s.name == self.screen.name).unwrap_or(0),

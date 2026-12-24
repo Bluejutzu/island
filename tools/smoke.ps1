@@ -406,7 +406,20 @@ try {
   Pump 900; Picture "28-task"; Shows "a task shows" -60 20
   [void](Say push Backup --done); Pump 900; Picture "29-task-done"; Shows "and when it's done" 0 30
   Pump 3500; Shows "for a moment only" 0 34 "Behind"
+  [void](Say push "Claude is done" --icon claude); Pump 900; Picture "29a-note-claude"
+  Pump 3500
+  [System.Windows.Forms.Clipboard]::SetText("https://github.com/bluejutzu"); Pump 1200; Picture "29b-link"
+  Pump 3500
   $said = Join-Path $scratch "said.txt"
+  # as Claude Code calls it
+  $hook = Join-Path $scratch "hook.json"
+  '{"hook_event_name":"PermissionRequest","cwd":"C:\\src\\shop","tool_name":"Bash","tool_input":{"command":"npm test"}}' | Set-Content $hook
+  $ask = Start-Process $Command "claude" -PassThru -WindowStyle Hidden -RedirectStandardInput $hook -RedirectStandardOutput $said
+  $null = $ask.Handle
+  Pump 1800; Picture "29c-claude"
+  Click-At -130 90 300; [void]$ask.WaitForExit(5000)
+  Check "Claude may do it after a click" ((Get-Content $said -Raw) -match '"behavior":"allow"') (Get-Content $said -Raw)
+  Move-To $middle 600 1200
   $ask = Start-Process $Command 'ask "Deploy?" --text "to production" Yes Later No' -PassThru -WindowStyle Hidden -RedirectStandardOutput $said
   $null = $ask.Handle
   Pump 1800; Picture "30-question"; Shows "it asks a question" 0 90

@@ -1,5 +1,8 @@
 //! What's written and drawn on the island.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
@@ -7,6 +10,7 @@ use island::badge::is_round;
 use island::brain::{Asking, SONG, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
+use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
     self, Area, Button, DETAIL, Hit, LINE, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH,
@@ -27,7 +31,6 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::carry::Picture;
-use super::mark::GENIUS;
 use super::sound::Volume;
 
 /// Red, green, blue and opacity.
@@ -40,6 +43,8 @@ pub const GROOVE: Paint = [1.0, 1.0, 1.0, 0.16];
 pub const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
 /// On top of peach.
 pub const DARK: Paint = [0.12, 0.08, 0.06, 1.0];
+/// The one of a timer, and of a task without an icon.
+const RING: f32 = 8.0;
 const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
 const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
 /// Genius' own.
@@ -104,7 +109,9 @@ pub struct Scene {
     pub timer: Option<Face>,
     /// What another program is busy with.
     pub task: Option<TaskFace>,
+    pub task_by: Option<Emblem>,
     pub asked: Option<Asked>,
+    pub asked_by: Option<Emblem>,
     pub volume: Option<Volume>,
     /// The app that plays, when its volume is the one to change.
     pub own: Option<AppFace>,
@@ -145,6 +152,8 @@ impl Scene {
             below: false,
             timer: None,
             task: None,
+            task_by: None,
+            asked_by: None,
             asked: None,
             volume: None,
             own: None,
@@ -222,10 +231,35 @@ impl PartialEq for AppFace {
     }
 }
 
+/// The icon of whoever something is from.
+#[derive(Clone, Debug)]
+pub enum Emblem {
+    Mark(Mark),
+    Picture(Arc<Picture>),
+}
+
+impl PartialEq for Emblem {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Mark(a), Self::Mark(b)) => a.name == b.name,
+            (Self::Picture(a), Self::Picture(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl Emblem {
+    fn picture(&self) -> Option<&Arc<Picture>> {
+        if let Self::Picture(p) = self { Some(p) } else { None }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub words: String,
     pub icon: Icon,
+    /// Takes the place of the icon, which leaves a dot at its corner.
+    pub by: Option<Emblem>,
 }
 
 #[derive(Clone, Debug)]
@@ -362,7 +396,8 @@ pub struct Ink {
     flow: Option<(D2D_SIZE_U, ID2D1Bitmap)>,
     pictures: Vec<(Arc<Picture>, ID2D1Bitmap)>,
     round: ID2D1StrokeStyle,
-    genius: ID2D1PathGeometry,
+    /// The marks drawn so far, by name.
+    marks: RefCell<HashMap<&'static str, ID2D1PathGeometry>>,
     pub texts: Texts,
 }
 
@@ -399,22 +434,52 @@ pub fn then(i: Matrix3x2, o: Matrix3x2) -> Matrix3x2 {
     }
 }
 
-fn genius(factory: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
-    let at = |x: f32, y: f32| Vector2 { x, y };
+fn outline(factory: &ID2D1Factory, mark: Mark) -> Result<ID2D1PathGeometry> {
+    let at = |(x, y): (f32, f32)| Vector2 { x, y };
     unsafe {
         let path = factory.CreatePathGeometry()?;
         let sink = path.Open()?;
-        for (start, curves) in GENIUS {
-            sink.BeginFigure(at(start.0, start.1), D2D1_FIGURE_BEGIN_FILLED);
-            for [a, b, c, d, e, f] in curves {
-                let (point1, point2, point3) = (at(*a, *b), at(*c, *d), at(*e, *f));
-                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1, point2, point3 });
+        sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+        let mut open = false;
+        for p in mark.pieces() {
+            if open && matches!(p, Piece::Start(_)) {
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             }
+            match p {
+                Piece::Start(to) => sink.BeginFigure(at(to), D2D1_FIGURE_BEGIN_FILLED),
+                Piece::Line(to) => sink.AddLine(at(to)),
+                Piece::Curve(a, b, c) => {
+                    let (point1, point2, point3) = (at(a), at(b), at(c));
+                    sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1, point2, point3 });
+                }
+                Piece::Arc { size, turned, large, clockwise, to } => {
+                    sink.AddArc(&D2D1_ARC_SEGMENT {
+                        point: at(to),
+                        size: D2D_SIZE_F { width: size.0, height: size.1 },
+                        rotationAngle: turned,
+                        sweepDirection: if clockwise {
+                            D2D1_SWEEP_DIRECTION_CLOCKWISE
+                        } else {
+                            D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE
+                        },
+                        arcSize: if large { D2D1_ARC_SIZE_LARGE } else { D2D1_ARC_SIZE_SMALL },
+                    });
+                }
+                Piece::Close => sink.EndFigure(D2D1_FIGURE_END_CLOSED),
+            }
+            open = p != Piece::Close;
+        }
+        if open {
             sink.EndFigure(D2D1_FIGURE_END_CLOSED);
         }
         sink.Close()?;
         Ok(path)
     }
+}
+
+/// Where the title of a task begins, after its ring.
+fn before(task: &TaskFace) -> f32 {
+    if task.logo.is_some() { 44.0 } else { 40.0 }
 }
 
 pub fn stretch(by: f32, x: f32, y: f32) -> Matrix3x2 {
@@ -483,7 +548,7 @@ impl Ink {
                 mask: None,
                 prints: [None, None],
                 flow: None,
-                genius: genius(factory)?,
+                marks: RefCell::default(),
                 pictures: Vec::new(),
                 round,
                 texts: Texts::new()?,
@@ -501,7 +566,7 @@ impl Ink {
 
     /// How wide a task is with everything on it.
     pub fn measure_task(&self, task: &TaskFace) -> f32 {
-        self.measure(&task.title).min(220.0) + 40.0 + 14.0 + COUNTER + 1.0
+        self.measure(&task.title).min(220.0) + before(task) + 14.0 + COUNTER + 1.0
     }
 
     /// How many lines the details of a question take.
@@ -660,7 +725,7 @@ impl Ink {
                 let pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
                 let done = match (&scene.timer, &scene.task) {
                     (Some(face), _) => pen.small_timer(face, width),
-                    (_, Some(task)) => pen.small_task(task, width),
+                    (_, Some(task)) => pen.small_task(task, scene.task_by.as_ref(), width),
                     _ => Ok(()),
                 };
                 t.SetTransform(&world);
@@ -681,11 +746,23 @@ impl Ink {
         let badge = scene.playing.as_ref().and_then(|p| p.badge.as_ref()).map(|b| &b.picture);
         let apps = scene.controls.iter().flat_map(|c| &c.apps).chain(&scene.own);
         let apps = apps.filter_map(|a| a.picture.as_ref());
-        let want: Vec<_> = files.chain(note).chain(badge).chain(apps).collect();
+        let by = [scene.note.as_ref().and_then(|n| n.by.as_ref()), scene.task_by.as_ref()];
+        let by = by.into_iter().chain([scene.asked_by.as_ref()]).flatten();
+        let by = by.filter_map(Emblem::picture);
+        let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
+        self.keep(t, &want)
+    }
+
+    pub fn collect_icons(&mut self, t: &ID2D1RenderTarget, all: &[Option<Emblem>]) -> Result<()> {
+        let want: Vec<_> = all.iter().flatten().filter_map(Emblem::picture).collect();
+        self.keep(t, &want)
+    }
+
+    fn keep(&mut self, t: &ID2D1RenderTarget, want: &[&Arc<Picture>]) -> Result<()> {
         self.pictures.retain(|(p, _)| want.iter().any(|w| Arc::ptr_eq(w, p)));
         for p in want {
             if !self.pictures.iter().any(|(have, _)| Arc::ptr_eq(have, p)) {
-                self.pictures.push((p.clone(), upload(t, p.width, p.height, &p.pixels)?));
+                self.pictures.push(((*p).clone(), upload(t, p.width, p.height, &p.pixels)?));
             }
         }
         Ok(())
@@ -850,15 +927,15 @@ impl<'a> Pen<'a> {
                     if let Some(task) = &scene.task {
                         let wide = self.ink.measure_task(task);
                         at(self, wide, 40.0);
-                        let words = rect(40.0, 0.0, wide - 14.0 - COUNTER, 40.0);
+                        let words = rect(before(task), 0.0, wide - 14.0 - COUNTER, 40.0);
                         self.text(&task.title, &self.ink.texts.small_title, WHITE, words);
-                        self.small_task(task, wide)?;
+                        self.small_task(task, scene.task_by.as_ref(), wide)?;
                     }
                 }
                 14 => {
                     if let Some(a) = &scene.asked {
                         at(self, WIDTH, places::asks_height(a.size()));
-                        self.question(a, scene);
+                        self.question(a, scene)?;
                     }
                 }
                 _ => {}
@@ -1120,6 +1197,19 @@ impl<'a> Pen<'a> {
     fn note(&self, n: &Note, wide: f32) -> Result<()> {
         let mut left = 46.0;
         match &n.icon {
+            icon if let Some(by) = &n.by => {
+                self.emblem(by, 28.0, 20.0, 22.0)?;
+                let c = match icon {
+                    Icon::Microphone => Some(AMBER),
+                    Icon::Camera | Icon::Ended(true) => Some(GREEN),
+                    Icon::Ended(false) => Some(RED),
+                    _ => None,
+                };
+                if let Some(c) = c {
+                    self.dot(full(BLACK), 38.0, 29.0, 6.5);
+                    self.dot(c, 38.0, 29.0, 4.5);
+                }
+            }
             Icon::Battery(p) => {
                 let c = if p.plugged {
                     GREEN
@@ -1174,6 +1264,31 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    pub fn emblem(&self, e: &Emblem, x: f32, y: f32, side: f32) -> Result<()> {
+        let half = side / 2.0;
+        match e {
+            Emblem::Mark(m) => self.mark(*m, full(m.colour), x, y, side),
+            Emblem::Picture(p) => {
+                self.picture(p, rect(x - half, y - half, x + half, y + half), 0.0)
+            }
+        }
+    }
+
+    fn mark(&self, m: Mark, c: Paint, x: f32, y: f32, side: f32) -> Result<()> {
+        let mut all = self.ink.marks.borrow_mut();
+        let path = match all.entry(m.name) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => e.insert(outline(&self.ink.factory, m)?),
+        };
+        let place = stretch(side / 24.0, x - side / 2.0, y - side / 2.0);
+        unsafe {
+            self.t.SetTransform(&then(place, self.place));
+            self.t.FillGeometry(&*path, self.colour(c), None);
+            self.t.SetTransform(&self.place);
+        }
+        Ok(())
+    }
+
     /// As large as fits, without stretching it.
     fn picture(&self, p: &Arc<Picture>, r: D2D_RECT_F, radius: f32) -> Result<()> {
         let Some((_, bitmap)) = self.ink.pictures.iter().find(|(have, _)| Arc::ptr_eq(have, p))
@@ -1192,29 +1307,36 @@ impl<'a> Pen<'a> {
     }
 
     /// Part of a circle, for what's left of the time or how far something is.
-    fn ring(&self, part: f32, c: Paint, x: f32, y: f32) -> Result<()> {
-        const R: f32 = 8.0;
-        let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: R, radiusY: R };
+    fn ring(&self, part: f32, c: Paint, x: f32, y: f32, r: f32) -> Result<()> {
+        let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: r, radiusY: r };
         unsafe { self.t.DrawEllipse(&whole, self.colour(thin(c, 0.27)), 2.8, None) };
         let part = part.clamp(0.0, 0.9999);
         if part > 0.0 {
-            self.arc(x, y, R, 0.0, part * std::f32::consts::TAU, 2.8, c)?;
+            self.arc(x, y, r, 0.0, part * std::f32::consts::TAU, 2.8, c)?;
         }
         Ok(())
     }
 
     /// Without its title.
-    fn small_task(&self, task: &TaskFace, wide: f32) -> Result<()> {
+    fn small_task(&self, task: &TaskFace, by: Option<&Emblem>, wide: f32) -> Result<()> {
         let c = full(PEACH);
-        self.ring(task.part, c, 22.0, 20.0)?;
+        // the ring makes room for an icon
+        self.ring(task.part, c, 22.0, 20.0, if by.is_some() { 12.5 } else { RING })?;
+        if let Some(by) = by {
+            self.emblem(by, 22.0, 20.0, 13.5)?;
+        }
         self.text(&task.text, &self.ink.texts.number, c, rect(34.0, 0.0, wide - 14.0, 40.0));
         Ok(())
     }
 
-    fn question(&self, a: &Asked, scene: &Scene) {
+    fn question(&self, a: &Asked, scene: &Scene) -> Result<()> {
         let (texts, q, view) = (&self.ink.texts, &a.question, View::Asks(a.size()));
         let more = if a.waiting > 0 { 60.0 } else { 0.0 };
-        let r = rect(22.0, 13.0, WIDTH - 22.0 - more, 39.0);
+        let left = if q.logo.is_some() { 52.0 } else { 22.0 };
+        if let Some(by) = &scene.asked_by {
+            self.emblem(by, 33.0, 26.5, 21.0)?;
+        }
+        let r = rect(left, 13.0, WIDTH - 22.0 - more, 39.0);
         self.text(&q.title, &texts.title, WHITE, r);
         if a.waiting > 0 {
             let r = rect(WIDTH - 82.0, 13.0, WIDTH - 22.0, 39.0);
@@ -1226,10 +1348,11 @@ impl<'a> Pen<'a> {
             let (back, ink) = if i == 0 { (full(PEACH), DARK) } else { (GROOVE, WHITE) };
             self.button(Button::Answer(i), words, back, ink, view, scene);
         }
+        Ok(())
     }
 
     fn small_timer(&self, face: &Face, wide: f32) -> Result<()> {
-        self.ring(face.part, AMBER, 22.0, 20.0)?;
+        self.ring(face.part, AMBER, 22.0, 20.0, RING)?;
         let c = if face.held { thin(AMBER, 0.6) } else { AMBER };
         self.text(&face.text, &self.ink.texts.number, c, rect(34.0, 0.0, wide - 14.0, 40.0));
         Ok(())
@@ -1543,12 +1666,9 @@ impl<'a> Pen<'a> {
         if let Some(a) = area(view, Button::Genius) {
             let ((x, y), over) = (a.middle(), scene.over(Button::Genius));
             let by = if over && scene.pressed { 0.64 } else { 0.72 };
-            let mark = then(stretch(by, x - 12.0 * by, y - 12.0 * by), self.place);
-            unsafe {
-                self.t.SetTransform(&mark);
-                let c = if over { YELLOW } else { thin(WHITE, 0.45) };
-                self.t.FillGeometry(&self.ink.genius, self.colour(c), None);
-                self.t.SetTransform(&self.place);
+            let c = if over { YELLOW } else { thin(WHITE, 0.45) };
+            if let Some(m) = Mark::named("genius") {
+                self.mark(m, c, x, y, 24.0 * by)?;
             }
         }
         let repeat = p.what.repeat;

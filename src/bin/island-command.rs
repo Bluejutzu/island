@@ -19,7 +19,9 @@ mod command {
     use std::process::Command as Program;
 
     use island::call::Call;
+    use island::marks::Logo;
     use island::talk::{self, Command, HELP, Reply, Said};
+    use island::tasks::News;
     use serde_json::{Value, json};
 
     /// It ends with this when nobody could be asked, or what was typed makes no
@@ -45,7 +47,7 @@ mod command {
                 Ok(_) => return wrong("The island couldn't ask that now."),
                 Err(_) => return wrong("The island isn't running."),
             },
-            Ok(Command::Run { title, program }) => return run(&title, &program),
+            Ok(Command::Run { title, program, logo }) => return run(title, &program, logo),
             Ok(Command::Claude) => claude(),
             Err(e) => return wrong(&e),
         }
@@ -62,12 +64,15 @@ mod command {
     }
 
     /// Runs a program as if it was started without us, and ends like it does.
-    fn run(title: &str, program: &[String]) -> i32 {
+    fn run(title: String, program: &[String], logo: Option<Logo>) -> i32 {
         let id = format!("run-{}", std::process::id());
-        let start = Said::Task { id: id.clone(), title: title.into(), part: None, held: true };
+        let file = find(&program[0]);
+        let logo = logo.or_else(|| Logo::read(&file.to_string_lossy()));
+        let news = News { id: id.clone(), title: title.clone(), part: None, held: true, logo };
+        let start = Said::Task(news);
         // it runs just as well without an island
         let mut call = Call::new().ok().and_then(|mut c| c.say(&start).ok().map(|_| c));
-        let code = match Program::new(find(&program[0])).args(&program[1..]).status() {
+        let code = match Program::new(file).args(&program[1..]).status() {
             Ok(s) => s.code().unwrap_or(1),
             Err(e) => {
                 eprintln!("{}: {e}", program[0]);
@@ -76,7 +81,7 @@ mod command {
         };
         if let Some(c) = &mut call {
             let well = code == 0;
-            let _ = c.say(&Said::End { id, words: talk::ended(title, well), well });
+            let _ = c.say(&Said::End { id, words: talk::ended(&title, well), well, logo: None });
         }
         code
     }
@@ -103,6 +108,7 @@ mod command {
             return;
         }
         let Ok(hook) = serde_json::from_str::<Value>(&text) else { return };
+        let note = |words| say(&Said::Note { words, logo: talk::claudes() });
         let word = |name: &str| hook[name].as_str().unwrap_or_default();
         let folder = Path::new(word("cwd")).file_name();
         let folder = folder.map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
@@ -127,10 +133,10 @@ mod command {
             }
             "Stop" => {
                 let place = if folder.is_empty() { folder } else { format!(", in {folder}") };
-                let _ = say(&Said::Note(format!("Claude is done{place}")));
+                let _ = note(format!("Claude is done{place}"));
             }
             "Notification" => {
-                let _ = say(&Said::Note(word("message").into()));
+                let _ = note(word("message").into());
             }
             _ => {}
         }

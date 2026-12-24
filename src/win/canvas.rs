@@ -428,6 +428,7 @@ mod tests {
     use crate::win::sound::Volume;
     use island::brain::{Brain, Notice, Signals, View, art, side};
     use island::flow::Flow;
+    use island::marks::{Logo, Mark};
     use island::places::{Button, Hit, Slider, Step, Tab};
     use island::power::Power;
     use island::settings::{Amount, Extras, Look};
@@ -739,8 +740,12 @@ mod tests {
         let ink = Canvas::new(canvas(1.0).screen).unwrap();
         let note = |words: &str, icon| {
             let wide = ink.measure(words).min(300.0) + 64.0;
-            let note = Some(Note { words: words.into(), icon });
+            let note = Some(Note { words: words.into(), icon, by: None });
             settle(edge, None, Some(Notice::Note(wide)), Scene { note, ..empty(LIP) })
+        };
+        let by = |s: Scene, name: &str| {
+            let by = Mark::named(name).map(Emblem::Mark);
+            Scene { note: s.note.map(|n| Note { by, ..n }), ..s }
         };
         let picture = |w: u32, h: u32| {
             let pixel = |i: u32| {
@@ -821,31 +826,40 @@ mod tests {
             let s = if open { player(edge, p, volume(62, false)) } else { compact(edge, p) };
             Scene { below: amount == Amount::Many, ..s }
         };
-        let task = |with_song: bool| {
-            let face = TaskFace { title: "cargo build".into(), text: "40%".into(), part: 0.4 };
+        let task = |with_song: bool, mark: Option<Mark>| {
+            let (title, text, logo) = ("cargo build".into(), "40%".into(), mark.map(Logo::Mark));
+            let face = TaskFace { title, text, part: 0.4, logo };
             let mut b = Brain::default().pose(edge, View::Rest);
             b.width = canvas(1.0).measure_task(&face);
-            let s = Scene { task: Some(face), ..empty(LIP) };
+            let s = Scene { task: Some(face), task_by: mark.map(Emblem::Mark), ..empty(LIP) };
             if with_song {
                 return settle(edge, None, None, Scene { playing: Some(song.clone()), ..s });
             }
             let view = View::Task(b.width);
             Scene { pose: Brain::default().pose(edge, view), ..settle(edge, None, None, s) }
         };
+        let claude = Mark::named("claude");
         let command = "git push --force-with-lease origin main && gh release create v1.2.0 \
                        --title \"Island 1.2.0\" --notes-file notes.md dist/Island-Setup.exe";
-        let asks = |answers: &[&str], detail: &str| {
+        let asks = |answers: &[&str], detail: &str, mark: Option<Mark>| {
             let question = Question {
                 title: if detail.is_empty() { "Deploy?" } else { "Claude wants to run, in island" }
                     .into(),
                 detail: detail.into(),
                 answers: answers.iter().map(|a| a.to_string()).collect(),
                 whole: true,
+                logo: mark.map(Logo::Mark),
             };
             let lines = canvas(1.0).measure_lines(detail);
             let waiting = answers.len() - 2;
             let asked = Some(Asked { question, lines, waiting });
-            settle(edge, None, None, Scene { asked, hover: over(Button::Answer(1)), ..empty(LIP) })
+            let asked_by = mark.map(Emblem::Mark);
+            settle(
+                edge,
+                None,
+                None,
+                Scene { asked, asked_by, hover: over(Button::Answer(1)), ..empty(LIP) },
+            )
         };
         let dots = Scene { dots: [1.0, 0.0, 1.0], ..empty(LIP) };
         let power = |percent, plugged| {
@@ -916,10 +930,15 @@ mod tests {
             ("dots", dots),
             ("float-compact", compact(float, song.clone())),
             ("float-player", player(float, song.clone(), volume(62, false))),
-            ("task", task(false)),
-            ("song-task", task(true)),
-            ("asks", asks(&["Yes", "No"], "")),
-            ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command)),
+            ("task", task(false, None)),
+            ("task-rust", task(false, Mark::named("rust"))),
+            ("song-task", task(true, Mark::named("docker"))),
+            ("asks", asks(&["Yes", "No"], "", None)),
+            ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command, claude)),
+            ("note-claude", by(note("Claude is done, in island", Icon::Words), "claude")),
+            ("note-github", by(note("Open github.com", Icon::Link), "github")),
+            ("note-npm-done", by(note("npm build is done", Icon::Ended(true)), "npm")),
+            ("note-discord", by(note("Discord is listening", Icon::Microphone), "discord")),
             ("note-done", note("Backup is done", Icon::Ended(true))),
             ("note-failed", note("cargo build failed", Icon::Ended(false))),
             ("note-words", note("Dinner is ready", Icon::Words)),

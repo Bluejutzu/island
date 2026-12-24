@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use island::apps::Who;
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
+
 use island::motion::Pose;
 use island::panel::*;
 use island::places::{Page, WIDTH};
@@ -468,6 +469,7 @@ pub struct Facts {
     pub screen: usize,
     /// The apps that play, by name, and whether they count.
     pub apps: Vec<(String, bool)>,
+    pub icons: Vec<Option<Emblem>>,
     pub palette: [Colour; 4],
     /// Only while a page that shows it is open.
     pub playing: Option<Playing>,
@@ -820,6 +822,9 @@ impl Frame<'_> {
         } else {
             None
         };
+        if self.section == Section::Apps {
+            ink.collect_icons(t, &f.icons)?;
+        }
         let mut pen = Pen::new(ink, t, world, age)?;
         let texts = &pen.ink.texts;
         pen.rounded(BACK, rect(-1.0, -1.0, WIDE + 1.0, HIGH + 1.0), 0.0);
@@ -895,10 +900,10 @@ impl Frame<'_> {
         let label = |pen: &Pen, words: &str, y: f32| {
             pen.text(words, &texts.artist, GREY, rect(LEFT + 2.0, y, RIGHT, y + 24.0));
         };
-        let small = |pen: &Pen, part: Part, words: &str, on: f32| {
+        let small = |pen: &Pen, part: Part, words: &str, on: f32, room: f32| {
             let Some(a) = place(part) else { return };
             pen.rounded(if self.over(part) { GROOVE } else { TILE }, of(a), 13.0);
-            let r = rect(a.left + 14.0, a.top, a.right - 50.0, a.bottom);
+            let r = rect(a.left + 14.0 + room, a.top, a.right - 50.0, a.bottom);
             pen.text(words, &texts.artist, WHITE, r);
             pen.switch(on, a.right - 12.0, a.middle().1);
         };
@@ -908,7 +913,15 @@ impl Frame<'_> {
             pen.arrive(i);
             let r = rect(LEFT, a.top - 7.0, RIGHT, a.bottom + 7.0);
             pen.rounded(TILE, r, 13.0);
-            let (left, right) = (LEFT + 16.0, a.left - 8.0);
+            let mut left = LEFT + 16.0;
+            if part == Part::Check {
+                // the island's own icon
+                pen.rounded(full(PEACH), rect(left, r.top + 9.0, left + 28.0, r.top + 37.0), 7.0);
+                let lip = rect(left + 6.0, r.top + 9.0, left + 22.0, r.top + 19.0);
+                pen.rounded(full(island::flow::BLACK), lip, 4.0);
+                left += 40.0;
+            }
+            let right = a.left - 8.0;
             let top = rect(left, r.top + 4.0, right, r.top + 25.0);
             pen.text(words, &texts.small_title, WHITE, top);
             let below = rect(left, r.top + 23.0, right, r.bottom - 4.0);
@@ -1041,7 +1054,11 @@ impl Frame<'_> {
                 pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 108.0, RIGHT, 134.0));
                 for (i, (name, _)) in f.apps.iter().take(LISTED).enumerate() {
                     pen.arrive(3 + i / 2);
-                    small(&pen, Part::App(i), name, self.marks.apps[i].now());
+                    small(&pen, Part::App(i), name, self.marks.apps[i].now(), 26.0);
+                    let icon = f.icons.get(i).and_then(Option::as_ref);
+                    if let (Some(icon), Some(a)) = (icon, place(Part::App(i))) {
+                        pen.emblem(icon, a.left + 23.0, a.middle().1, 18.0)?;
+                    }
                 }
             }
             Section::Player => {
@@ -1061,7 +1078,7 @@ impl Frame<'_> {
                 {
                     let t = Toggle::Extra(e);
                     pen.arrive(2 + i / 2);
-                    small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now());
+                    small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now(), 0.0);
                 }
             }
             Section::Shelf => {
@@ -1219,6 +1236,7 @@ fn sample(palette: [Colour; 4], amount: Amount) -> Playing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use island::marks::Mark;
 
     fn facts() -> Facts {
         let screen = |main| Screen { name: "x".into(), area: [0, 0, 1920, 1080], scale: 1.0, main };
@@ -1235,6 +1253,7 @@ mod tests {
             playing: None,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
+            icons: ["spotify", "", ""].map(|n| Mark::named(n).map(Emblem::Mark)).into(),
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
         }
     }
@@ -1269,6 +1288,15 @@ mod tests {
             s.dirty = true;
             s.frame(&f).unwrap();
             save(&format!("{section:?}").to_lowercase(), &mut s.easel.sheet);
+        }
+        // and every mark there is
+        s.section = Section::Apps;
+        for (i, some) in Mark::all().collect::<Vec<_>>().chunks(LISTED).enumerate() {
+            let apps = some.iter().map(|m| (m.name.into(), true)).collect();
+            let icons = some.iter().map(|m| Some(Emblem::Mark(*m))).collect();
+            s.dirty = true;
+            s.frame(&Facts { apps, icons, ..facts() }).unwrap();
+            save(&format!("marks-{i}"), &mut s.easel.sheet);
         }
     }
 

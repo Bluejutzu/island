@@ -5,7 +5,6 @@ mod gadgets;
 mod hear;
 mod ink;
 mod light;
-mod mark;
 mod media;
 mod others;
 mod panel;

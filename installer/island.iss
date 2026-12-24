@@ -70,14 +70,14 @@ begin
 end;
 
 { Lets a running island finish and leave. }
-function Leaves(Program: String): Boolean;
+function Leaves(Exe: String): Boolean;
 var
   Code, I: Integer;
 begin
   Result := not CheckForMutexes(Running);
   if Result then exit;
-  if FileExists(Program) then
-    Exec(Program, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if FileExists(Exe) then
+    Exec(Exe, '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 60 do begin
     Result := not CheckForMutexes(Running);
     if Result then break;
