@@ -56,8 +56,20 @@ there's something on the shelf.
 
 Right-click the island, or the peach icon near the clock, for its menu: timers,
 keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window of
-their own, where everything applies right away. They're kept in a text file, which
-*General* opens. Saving that applies it straight away too.
+their own, where everything applies right away. The button at its top left folds the
+names of the pages in. The settings are kept in a text file, which *General* opens.
+Saving that applies it straight away too.
+
+**Apps** is a directory of what works with the island. Type to search it, and add or
+take off an app with the button on its card. A click on the card shows what that app
+may do and what it did lately. Claude Code is connected there too.
+
+**History** lists who was on the island: what they showed or asked, in which folder,
+which permission that took, through which programs it came, and what you answered. It
+also says who used the microphone and the camera, and for how long. It holds the last
+300 things, never leaves your PC (`history.txt`, next to the settings), and can be cleared
+there or turned off under *General*. Commands are in it the way they were asked, so one
+with a password in it is too.
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
@@ -86,6 +98,9 @@ their own, where everything applies right away. They're kept in a text file, whi
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
+| `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
+| `history`     | `keep` a list of who was on the island, or `off`         | keep         |
+| `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` to have them come out at the bottom edge, or `always` | hover |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
@@ -116,14 +131,14 @@ icon. `--icon github` or `--icon C:\Tools\backup.exe` picks one.
 `island help` has the rest. Only programs you run yourself can reach it, and nothing
 goes over the network.
 
-**Claude Code** can ask on the island whether it may do something. Add this to
-`~/.claude/settings.json`:
+**Claude Code** can ask on the island whether it may do something. Click *Connect* on
+its page under *Apps* in the settings, or add this to `~/.claude/settings.json`:
 
 ```json
 {
   "hooks": {
     "PermissionRequest": [
-      { "matcher": "Bash|WebFetch", "hooks": [{ "type": "command", "command": "island claude" }] }
+      { "hooks": [{ "type": "command", "command": "island claude" }] }
     ],
     "Stop": [{ "hooks": [{ "type": "command", "command": "island claude" }] }]
   }
@@ -131,7 +146,8 @@ goes over the network.
 ```
 
 It shows the whole command with *Allow*, *Deny* and *In the terminal*. What it can't show
-in full, or while the island is hidden, is asked in the terminal as usual.
+in full, or while the island is hidden, is asked in the terminal as usual, and so are
+changes to files. The history lists those as well.
 
 Links you copy show the site's logo. Those come from
 [Simple Icons](https://simpleicons.org), are part of the program and belong to their owners.

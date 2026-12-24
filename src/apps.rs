@@ -3,6 +3,7 @@
 //! the media controls, and the program's file for the sound.
 
 use crate::live::app_name;
+use crate::marks::{Logo, Mark};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Who {
@@ -22,8 +23,13 @@ pub struct Apps {
     pub without: Vec<String>,
 }
 
+/// Also when one of them is only what people call it.
+fn same(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b) || name(a).eq_ignore_ascii_case(&name(b))
+}
+
 fn holds(list: &[String], app: &str) -> bool {
-    list.iter().any(|a| a.eq_ignore_ascii_case(app))
+    list.iter().any(|a| same(a, app))
 }
 
 impl Apps {
@@ -42,7 +48,7 @@ impl Apps {
     pub fn flip(&mut self, app: &str) {
         let now = self.count(app);
         for list in [&mut self.with, &mut self.without] {
-            list.retain(|a| !a.eq_ignore_ascii_case(app));
+            list.retain(|a| !same(a, app));
         }
         if self.count(app) == now {
             let list = if now { &mut self.without } else { &mut self.with };
@@ -69,6 +75,196 @@ impl Apps {
         }
         list
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Music,
+    Video,
+    Browser,
+    /// Says and asks things with the `island` command.
+    Tool,
+}
+
+/// An app that's worth knowing.
+pub struct Known {
+    pub name: &'static str,
+    pub kind: Kind,
+    pub mark: &'static str,
+    pub about: &'static str,
+    /// What's in the names Windows has for it, if that isn't its own.
+    keys: &'static [&'static str],
+}
+
+const fn app(
+    kind: Kind,
+    name: &'static str,
+    mark: &'static str,
+    about: &'static str,
+    keys: &'static [&'static str],
+) -> Known {
+    Known { name, kind, mark, about, keys }
+}
+
+pub const CLAUDE: &str = "Claude";
+
+/// Those whose names begin alike have the longer one first.
+#[rustfmt::skip]
+const DIRECTORY: [Known; 48] = {
+    use Kind::*;
+    [
+        app(Tool, CLAUDE, "claude", "Asks here before Claude Code runs something, and says when it’s done", &[]),
+        app(Music, "Spotify", "spotify", "Songs, playlists and podcasts, with shuffle and repeat", &["spotify"]),
+        app(Music, "Apple Music", "applemusic", "Songs from the catalogue and your own library", &["applemusic"]),
+        app(Music, "YouTube Music", "youtubemusic", "Songs, live versions and music videos", &["youtube-music", "youtubemusic", "youtube music"]),
+        app(Music, "TIDAL", "tidal", "Songs in high quality, with their credits", &["tidal"]),
+        app(Music, "Deezer", "deezer", "Songs, and a mix that never ends", &["deezer"]),
+        app(Music, "Amazon Music", "", "Songs and podcasts that come with Prime", &["amazonmusic", "amazon music"]),
+        app(Music, "SoundCloud", "soundcloud", "Mixes, remixes and artists nobody knows yet", &["soundcloud"]),
+        app(Music, "Qobuz", "", "Albums in studio quality", &["qobuz"]),
+        app(Music, "Plexamp", "plex", "The music on your own Plex server", &["plexamp"]),
+        app(Music, "Media Player", "", "The player that comes with Windows", &["zunemusic"]),
+        app(Music, "iTunes", "itunes", "Your library, and what you bought in the store", &["itunes"]),
+        app(Music, "foobar2000", "foobar2000", "Your own music files, just the way you like it", &["foobar2000"]),
+        app(Music, "MusicBee", "", "Your own music files, neatly sorted", &["musicbee"]),
+        app(Music, "AIMP", "", "Your own music files and radio stations", &["aimp"]),
+        app(Music, "Winamp", "winamp", "Your own music files, like in the old days", &["winamp"]),
+        app(Music, "Audible", "audible", "The audiobook you’re listening to", &["audible"]),
+        app(Music, "Pocket Casts", "pocketcasts", "The podcast you’re listening to", &["pocketcasts", "pocket casts"]),
+        app(Video, "VLC", "vlc", "Films and songs in any format there is", &["vlc"]),
+        app(Video, "Netflix", "netflix", "Films and series", &["netflix"]),
+        app(Video, "Films & TV", "", "The films app that comes with Windows", &["zunevideo"]),
+        app(Video, "Plex", "plex", "The films on your own Plex server", &["plex"]),
+        app(Video, "Kodi", "kodi", "Films and series, made for the large screen", &["kodi"]),
+        app(Video, "mpv", "mpv", "Films in any format, without anything around them", &["mpv"]),
+        app(Video, "Twitch", "twitch", "Live streams, and those you missed", &["twitch"]),
+        app(Video, "Crunchyroll", "crunchyroll", "Anime, new episodes included", &["crunchyroll"]),
+        app(Browser, "Chrome", "chrome", "Videos and songs from any of its tabs", &[]),
+        app(Browser, "Edge", "", "Videos and songs from any of its tabs", &["msedge", "microsoftedge"]),
+        app(Browser, "Firefox", "firefox", "Videos and songs from any of its tabs", &[]),
+        app(Browser, "Opera", "opera", "Videos and songs from any of its tabs", &[]),
+        app(Browser, "Brave", "brave", "Videos and songs from any of its tabs", &[]),
+        app(Browser, "Vivaldi", "vivaldi", "Videos and songs from any of its tabs", &[]),
+        app(Browser, "Arc", "arc", "Videos and songs from any of its tabs", &[]),
+        app(Browser, "Zen", "zen", "Videos and songs from any of its tabs", &[]),
+        app(Tool, "Git", "git", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "GitHub", "github", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Docker", "docker", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "npm", "npm", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "pnpm", "pnpm", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Yarn", "yarn", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Bun", "bun", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Deno", "deno", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Node", "node", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Rust", "rust", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Python", "python", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Go", "go", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "GitLab", "gitlab", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Codeberg", "codeberg", "How long it takes, and how it went, with island run", &[]),
+    ]
+};
+
+pub fn known(name: &str) -> Option<&'static Known> {
+    DIRECTORY.iter().find(|k| k.name.eq_ignore_ascii_case(name))
+}
+
+/// What people call whoever has this icon.
+pub fn speaker(logo: &Logo) -> String {
+    match logo {
+        Logo::Mark(m) => {
+            let known = DIRECTORY.iter().find(|k| k.kind == Kind::Tool && k.mark == m.name);
+            known.map_or_else(|| app_name(m.name), |k| k.name.into())
+        }
+        Logo::App(file) => name(file.rsplit(['\\', '/']).next().unwrap_or(file)),
+    }
+}
+
+/// One of the apps on the page that lists them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    /// What the settings know it by.
+    pub id: String,
+    pub name: String,
+    pub about: String,
+    pub kind: Kind,
+    /// Whether it may be on the island.
+    pub on: bool,
+    /// It was there already.
+    pub seen: bool,
+    /// Whose icon it has: a mark, or an app.
+    pub logo: String,
+}
+
+/// Those that were there lately, and then all others worth knowing. `spoke` are
+/// the ones that used the command, with their icons, and `quiet` those that may not.
+pub fn directory(
+    apps: &Apps,
+    lately: &[String],
+    spoke: &[(String, String)],
+    quiet: &[String],
+) -> Vec<Card> {
+    let mut list: Vec<Card> = Vec::new();
+    let hushed = |name: &str| quiet.iter().any(|q| q.eq_ignore_ascii_case(name));
+    let about = |k: Option<&Known>, other: &str| k.map_or(other, |k| k.about).to_string();
+    for app in lately {
+        let name = name(app);
+        let of = known(&name);
+        let other = if is_browser(app) { Kind::Browser } else { Kind::Music };
+        list.push(Card {
+            id: app.clone(),
+            about: about(of, "Played something lately"),
+            kind: of.map_or(other, |k| k.kind),
+            on: apps.count(app),
+            seen: true,
+            logo: app.clone(),
+            name,
+        });
+    }
+    for (name, logo) in spoke {
+        if list.iter().any(|c| c.kind == Kind::Tool && c.name.eq_ignore_ascii_case(name)) {
+            continue;
+        }
+        list.push(Card {
+            id: name.clone(),
+            about: about(known(name), "Used the island command lately"),
+            kind: Kind::Tool,
+            on: !hushed(name),
+            seen: true,
+            logo: logo.clone(),
+            name: name.clone(),
+        });
+    }
+    for k in &DIRECTORY {
+        if list.iter().any(|c| c.name.eq_ignore_ascii_case(k.name)) {
+            continue;
+        }
+        list.push(Card {
+            id: k.name.into(),
+            name: k.name.into(),
+            about: k.about.into(),
+            kind: k.kind,
+            on: if k.kind == Kind::Tool { !hushed(k.name) } else { apps.count(k.name) },
+            seen: false,
+            logo: k.mark.into(),
+        });
+    }
+    list
+}
+
+/// Which of them are looked for, by a kind or a few letters.
+pub fn found(all: &[Card], kind: Option<Kind>, words: &str) -> Vec<usize> {
+    let words = words.trim().to_lowercase();
+    let fits = |c: &Card| {
+        kind.is_none_or(|k| k == c.kind)
+            && (c.name.to_lowercase().contains(&words) || c.about.to_lowercase().contains(&words))
+    };
+    (0..all.len()).filter(|i| fits(&all[*i])).collect()
+}
+
+/// The icon of an app, when its own can't be had.
+pub fn mark(app: &str) -> Option<Mark> {
+    let of = known(&name(app)).map_or(app, |k| k.mark);
+    Mark::named(of)
 }
 
 /// Firefox goes by a number made from the folder it's in.
@@ -108,16 +304,10 @@ pub fn name(app: &str) -> String {
     }
     let (package, inside) = app.split_once('!').unwrap_or((app, ""));
     let lower = app.to_lowercase();
-    for (part, name) in [
-        ("zunemusic", "Media Player"),
-        ("zunevideo", "Films & TV"),
-        ("spotify", "Spotify"),
-        ("msedge", "Edge"),
-        ("microsoftedge", "Edge"),
-    ] {
-        if lower.contains(part) {
-            return name.into();
-        }
+    let is =
+        |k: &&Known| app.eq_ignore_ascii_case(k.name) || k.keys.iter().any(|p| lower.contains(p));
+    if let Some(k) = DIRECTORY.iter().find(is) {
+        return k.name.into();
     }
     // the part inside the package is often just called App
     let inside = inside.rsplit('.').next().unwrap_or(inside);
@@ -183,9 +373,12 @@ mod tests {
             ("Chrome.Default", "Chrome"),
             ("308046B0AF4A39CB", "Firefox"),
             ("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic", "Media Player"),
-            ("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", "Apple Music Win"),
+            ("AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", "Apple Music"),
             ("com.squirrel.TIDAL.TIDAL", "TIDAL"),
-            ("foobar2000.exe", "Foobar2000"),
+            ("foobar2000.exe", "foobar2000"),
+            ("Plexamp.exe", "Plexamp"),
+            ("Plex.exe", "Plex"),
+            ("Harp.exe", "Harp"),
         ] {
             assert_eq!(name(app), want);
         }
@@ -224,5 +417,51 @@ mod tests {
         a.flip("Spotify.exe");
         assert_eq!(on(&a), [false; 3]);
         assert_eq!(a.known(&known), known);
+    }
+
+    #[test]
+    fn the_directory_lists_everyone_once() {
+        let lately = ["Spotify.exe", "Chrome", "Harp.exe"].map(String::from);
+        let spoke = [("npm", "npm"), ("Harp", "C:\\Harp.exe")].map(|(a, b)| (a.into(), b.into()));
+        let quiet = ["Npm".to_string()];
+        let mut a = Apps::default();
+        let all = |a: &Apps| directory(a, &lately, &spoke, &quiet);
+        let list = all(&a);
+        let find =
+            |list: &[Card], name: &str| list.iter().find(|c| c.name == name).cloned().unwrap();
+        assert_eq!(list.iter().filter(|c| c.seen).count(), 5);
+        assert!(list.windows(2).all(|w| w[0].seen || !w[1].seen));
+        for name in ["Spotify", "npm", "Chrome", "Netflix"] {
+            assert_eq!(list.iter().filter(|c| c.name == name).count(), 1, "{name}");
+        }
+        assert_eq!((find(&list, "npm").on, find(&list, "Git").on), (false, true));
+        // one that never played can be left out, by the name on its card
+        a.flip(&find(&list, "Netflix").id);
+        assert!(!a.count("4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App"));
+        assert!(!find(&all(&a), "Netflix").on);
+        a.flip("4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App");
+        assert_eq!(a, Apps::default());
+        let names = |kind, words| {
+            found(&list, kind, words).iter().map(|i| list[*i].name.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(names(None, " TID"), ["TIDAL"]);
+        assert_eq!(names(Some(Kind::Browser), "").len(), 8);
+        assert_eq!(names(Some(Kind::Music), "firefox"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn everyone_worth_knowing_has_an_icon_that_exists() {
+        for k in &DIRECTORY {
+            assert!(k.mark.is_empty() || Mark::named(k.mark).is_some(), "{}", k.name);
+            assert_eq!(name(k.name), k.name);
+            assert!(k.about.chars().count() <= 70, "{}", k.about);
+        }
+        let of = |t: &str| speaker(&Logo::read(t).unwrap());
+        assert_eq!(
+            (of("claude"), of("rust"), of("figma")),
+            ("Claude".into(), "Rust".into(), "Figma".into())
+        );
+        assert_eq!(mark("Spotify.exe").unwrap().name, "spotify");
+        assert_eq!(mark("npm").unwrap().name, "npm");
     }
 }

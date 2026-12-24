@@ -17,6 +17,9 @@ public static class Win {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  public static void Wheel(int by) { mouse_event(0x800, 0, 0, unchecked((uint)(by * 120)), UIntPtr.Zero); }
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, int[] r);
+  public static int Wide() { var r = new int[4]; GetClientRect(GetForegroundWindow(), r); return r[2]; }
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -106,6 +109,11 @@ $behind.Show(); $behind.Activate(); [System.Windows.Forms.Application]::DoEvents
 $scratch = Join-Path $env:TEMP ("island-" + [guid]::NewGuid())
 New-Item -ItemType Directory $scratch | Out-Null
 $before = $env:APPDATA; $env:APPDATA = $scratch
+# and settings of Claude Code that aren't yours either
+$claudes = $env:CLAUDE_CONFIG_DIR; $env:CLAUDE_CONFIG_DIR = Join-Path $scratch "claude"
+New-Item -ItemType Directory $env:CLAUDE_CONFIG_DIR | Out-Null
+$hooks = Join-Path $env:CLAUDE_CONFIG_DIR "settings.json"
+[IO.File]::WriteAllText($hooks, "{`n  `"model`": `"opus`"`n}`n"); $theirs = [IO.File]::ReadAllText($hooks)
 $front = [Win]::GetForegroundWindow()
 # test machines have animation effects off, until the end of this it's on
 $animated = [Win]::Animated(); [Win]::Animate($true)
@@ -288,42 +296,64 @@ try {
   Shows "a click elsewhere closes the menu" 60 60 "Behind"
 
   # the settings have a window of their own
-  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
-  Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500
+  function Open-Settings { Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
+  Open-Settings
   Check "the settings open in front" ([Win]::Front() -eq "Island settings") ([Win]::Front())
   $corner = [Win]::Corner()
   function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
   Picture "22-settings" 700
-  In-Settings 500 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
+  In-Settings 750 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
   In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
   In-Settings 60 112 1300; Picture "23-settings-songs" 700
   In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
   In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
-  In-Settings 560 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
-  In-Settings 400 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
+  In-Settings 800 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
+  In-Settings 568 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
   In-Settings 60 148 1300; Picture "23e-settings-titles" 700
-  In-Settings 540 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+  In-Settings 800 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
   Picture "23f-settings-titles-gliding" 700
   In-Settings 260 208; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
-  In-Settings 400 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+  In-Settings 568 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
   In-Settings 60 184 1300; Picture "23a-settings-colours" 700
-  In-Settings 450 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+  In-Settings 616 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
   In-Settings 60 220 1300; Picture "23b-settings-bars" 700
-  In-Settings 540 208; In-Settings 500 258; Picture "23c-settings-bars-many" 700
+  In-Settings 800 208; In-Settings 750 258; Picture "23c-settings-bars-many" 700
   Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
-  In-Settings 400 208; In-Settings 300 258
+  In-Settings 568 208; In-Settings 300 258
   In-Settings 60 292 1300; Picture "23d-settings-apps" 700
-  In-Settings 300 160; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
-  In-Settings 300 160; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
+  In-Settings 532 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
+  In-Settings 532 230; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
+  [Win]::Wheel(-4); Pump 900; Picture "23g-settings-apps-scrolled" 768; [Win]::Wheel(9); Pump 700
+  foreach ($k in 0x43, 0x4C, 0x41, 0x55, 0x44, 0x45) { Press $k }
+  Picture "23h-settings-apps-found" 768
+  Press 0x0D; Pump 1000; Picture "23i-settings-app" 768
+  In-Settings 867 219 900; $with = [IO.File]::ReadAllText($hooks)
+  Check "Claude Code can be connected" (($with -match 'PermissionRequest') -and ($with -match 'claude"') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
+  Picture "23j-settings-app-connected" 768
+  In-Settings 867 219 900
+  Check "and let go without a trace" ([IO.File]::ReadAllText($hooks) -eq $theirs) "settings of Claude Code"
+  Press 0x1B; Press 0x1B; Pump 300
+  In-Settings 32 32 900; Check "the names of the pages fold in" ((Settings) -match "sidebar = icons") "settings file"
+  Picture "23k-settings-folded" 768
+  In-Settings 32 32 900; Check "and out" ((Settings) -match "sidebar = names") "settings file"
+  function Pull-Edge($by) {
+    $wide = [Win]::Wide(); Move-To ($corner.X + $wide + 2) ($corner.Y + 300) 250
+    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+    Move-To ($corner.X + $wide + 2 + $by) ($corner.Y + 300) 250
+    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 400
+    [Win]::Wide() - $wide
+  }
+  $less = Pull-Edge -120; Picture "23l-settings-smaller" 768; $more = Pull-Edge 120
+  Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
   In-Settings 60 256 1300; Picture "24-settings-player" 700
   In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
   Picture "24a-settings-player-less" 700
   In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-  In-Settings 60 328 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 364 1300; Picture "26-settings-general" 700
-  In-Settings 60 400 1300; Picture "27-settings-updates" 700
-  In-Settings 540 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
-  In-Settings 400 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
+  In-Settings 60 364 1300; Picture "25-settings-shelf" 700
+  In-Settings 60 400 1300; Picture "26-settings-general" 700
+  In-Settings 60 436 1300; Picture "27-settings-updates" 700
+  In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
+  In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
   [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
   Move-To ($corner.X + 260) ($corner.Y + 28) 200
@@ -413,7 +443,7 @@ try {
   $said = Join-Path $scratch "said.txt"
   # as Claude Code calls it
   $hook = Join-Path $scratch "hook.json"
-  '{"hook_event_name":"PermissionRequest","cwd":"C:\\src\\shop","tool_name":"Bash","tool_input":{"command":"npm test"}}' | Set-Content $hook
+  '{"hook_event_name":"PermissionRequest","cwd":"C:\\src\\shop","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"npm test"}}' | Set-Content $hook
   $ask = Start-Process $Command "claude" -PassThru -WindowStyle Hidden -RedirectStandardInput $hook -RedirectStandardOutput $said
   $null = $ask.Handle
   Pump 1800; Picture "29c-claude"
@@ -430,6 +460,25 @@ try {
   & $Command run --title Build cmd /c "exit 3"; $code = $LASTEXITCODE; Pump 700; Picture "31-run-failed"
   Check "a program ends the same way" ($code -eq 3) "exit code $code"
   Pump 4000
+
+  # who did what is kept
+  Set-Island "quiet" "npm"
+  Check "a program can be turned away" ((Say push "Not now" --icon npm) -eq 2) "quiet = npm"
+  Set-Island "quiet" ""
+  $history = Get-Content (Join-Path $scratch "Island\history.txt") -Raw
+  $t = "`t"
+  Check "the history knows what Claude wanted, where and with which permission" ($history -match "asked${t}1${t}Claude${t}claude${t}Claude wants to run, in shop${t}npm test${t}C:\\src\\shop${t}[^$t]*${t}Run commands${t}Asks[^$t]*${t}Allowed") "history file"
+  Check "and what you answered to others" ($history -match "Deploy\?${t}to production${t}.*${t}Later") "history file"
+  Check "and who was turned away" ($history -match "Not now${t}.*${t}Turned away") "history file"
+  Check "and whose songs showed" ($history -match "played${t}1${t}Fake_player") "history file"
+  Write-Host $history
+  Open-Settings; $corner = [Win]::Corner()
+  In-Settings 60 328 1300; Picture "31a-settings-history" 768
+  In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
+  In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
+  Press 0x1B; Press 0x1B; Pump 500
+  Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+  $behind.Activate(); Pump 300; Move-To $middle 600 800
 
   # something that fills the whole screen
   $film = New-Object System.Windows.Forms.Form -Property @{ Text = "Film"; FormBorderStyle = "None"; StartPosition = "Manual"; BackColor = [System.Drawing.Color]::FromArgb(150, 190, 230) }
@@ -463,7 +512,7 @@ try {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()
-  $env:APPDATA = $before
+  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes
   [Win]::Animate($animated)
 }
 exit $failed

@@ -31,6 +31,8 @@ pub enum Said {
     /// It's just gone.
     Drop(String),
     Ask(Question),
+    /// A question that's asked elsewhere, only for the history.
+    Left(Question),
     /// Files for the shelf.
     Shelf(Vec<PathBuf>),
     /// Such as `tea 5`.
@@ -49,6 +51,38 @@ pub struct Question {
     /// Whose question it is.
     pub logo: Option<Logo>,
 }
+
+/// Where a message comes from, by its own account.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Origin {
+    pub folder: String,
+    /// What it has to be allowed.
+    pub right: String,
+    /// How much it may do by itself.
+    pub mode: String,
+}
+
+impl Origin {
+    fn lines(&self) -> [(&'static str, &str); 3] {
+        [("folder", &self.folder), ("right", &self.right), ("mode", &self.mode)]
+    }
+
+    pub fn read(text: &str) -> Self {
+        let find = |name: &str| {
+            let of = |l: &str| {
+                l.split_once('=').filter(|(n, _)| *n == name).map(|(_, v)| clean(v, FOLDER))
+            };
+            text.lines().find_map(of).unwrap_or_default()
+        };
+        Self {
+            folder: find("folder"),
+            right: clean(&find("right"), TITLE),
+            mode: clean(&find("mode"), TITLE),
+        }
+    }
+}
+
+const FOLDER: usize = 260;
 
 /// What the island says back.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,6 +137,27 @@ pub const DETAIL: usize = 400;
 const ANSWER: usize = 24;
 
 impl Said {
+    /// With where it comes from.
+    pub fn write_from(&self, from: &Origin) -> String {
+        let mut out = self.write();
+        out.pop();
+        for (name, value) in from.lines().into_iter().filter(|(_, v)| !v.is_empty()) {
+            out += &format!("{name}={}\n", value.replace(char::is_control, " "));
+        }
+        out.push('\n');
+        out
+    }
+
+    pub fn logo(&self) -> Option<&Logo> {
+        match self {
+            Self::Note { logo, .. } | Self::Task(News { logo, .. }) | Self::End { logo, .. } => {
+                logo.as_ref()
+            }
+            Self::Ask(q) | Self::Left(q) => q.logo.as_ref(),
+            _ => None,
+        }
+    }
+
     pub fn write(&self) -> String {
         let mut out = String::new();
         let mut line = |name: &str, value: &str| {
@@ -129,8 +184,8 @@ impl Said {
                 line("well", if *well { "yes" } else { "no" });
             }
             Self::Drop(id) => line("drop", id),
-            Self::Ask(q) => {
-                line("ask", &q.title);
+            Self::Ask(q) | Self::Left(q) => {
+                line(if matches!(self, Self::Ask(_)) { "ask" } else { "left" }, &q.title);
                 line("detail", &q.detail);
                 q.answers.iter().for_each(|a| line("answer", a));
                 if q.whole {
@@ -144,11 +199,7 @@ impl Said {
             Self::Timer(text) => line("timer", text),
             Self::Quit => line("quit", ""),
         }
-        if let Self::Note { logo: Some(l), .. }
-        | Self::Task(News { logo: Some(l), .. })
-        | Self::End { logo: Some(l), .. }
-        | Self::Ask(Question { logo: Some(l), .. }) = self
-        {
+        if let Some(l) = self.logo() {
             line("logo", l.write());
         }
         out.push('\n');
@@ -184,7 +235,7 @@ impl Said {
                 logo,
             },
             "drop" => Self::Drop(clean(value, TITLE)),
-            "ask" => {
+            "ask" | "left" => {
                 let mut answers = all("answer");
                 answers.truncate(ANSWERS);
                 answers.iter_mut().for_each(|a| *a = clean(a, ANSWER));
@@ -194,7 +245,8 @@ impl Said {
                 }
                 let detail = clean(&one("detail"), DETAIL);
                 let whole = one("whole") == "yes";
-                Self::Ask(Question { title: title("ask")?, detail, answers, whole, logo })
+                let q = Question { title: title(first)?, detail, answers, whole, logo };
+                if first == "ask" { Self::Ask(q) } else { Self::Left(q) }
             }
             // relative ones would be counted from the island's own folder
             "shelf" => {
@@ -371,28 +423,72 @@ pub fn claudes() -> Option<Logo> {
     Mark::named("claude").map(Logo::Mark)
 }
 
-/// What Claude Code wants to do, in words for a question. `None` leaves it to
-/// the terminal, also when it can't be shown whole or there's more to it than is
-/// known here, because nobody should allow what they can't see. Changes to files
-/// are left there too: it shows them.
-pub fn claude(tool: &str, inputs: &[(String, String)], folder: &str) -> Option<Question> {
-    let find = |name: &str| inputs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
-    let (title, detail) = match tool {
-        // such as leaving its sandbox, which the command doesn't say
-        _ if inputs.iter().any(|(n, _)| !KNOWN.contains(&n.as_str())) => return None,
-        "Bash" | "PowerShell" => ("Claude wants to run", find("command")?),
-        "Read" => ("Claude wants to read", find("file_path")?),
-        "WebFetch" => ("Claude wants to open", find("url")?),
-        "WebSearch" => ("Claude wants to search for", find("query")?),
-        _ => return None,
+/// What Claude Code wants to do with one of its tools: in words, with what, and
+/// the permission that takes.
+fn wants<'a>(tool: &'a str, inputs: &'a [(String, String)]) -> (String, &'a str, String) {
+    let find = |names: &[&str]| {
+        let of = |n: &&str| inputs.iter().find(|(m, _)| m == n).map(|(_, v)| v.as_str());
+        names.iter().find_map(of).unwrap_or_default()
     };
+    let (does, with, right) = match tool {
+        "Bash" | "PowerShell" => ("run", find(&["command"]), "Run commands"),
+        "Read" => ("read", find(&["file_path"]), "Read files"),
+        "Glob" | "Grep" => ("look for", find(&["pattern"]), "Read files"),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+            ("change", find(&["file_path", "notebook_path"]), "Change files")
+        }
+        "WebFetch" => ("open", find(&["url"]), "Open web pages"),
+        "WebSearch" => ("search for", find(&["query"]), "Search the web"),
+        // such as `mcp__github__create_issue`
+        _ => {
+            let mut parts = tool.strip_prefix("mcp__").unwrap_or(tool).splitn(2, "__");
+            let first = clean(parts.next().unwrap_or_default(), 24).replace('_', " ");
+            return (
+                format!("use {first}"),
+                parts.next().unwrap_or_default(),
+                format!("Use {first}"),
+            );
+        }
+    };
+    (does.into(), with, right.into())
+}
+
+/// How much Claude Code may do by itself.
+fn mode(name: &str) -> &str {
+    match name {
+        "default" => "Asks before it does something",
+        "acceptEdits" => "Changes files without asking",
+        "plan" => "Only plans",
+        "auto" => "Decides by itself what to ask",
+        "dontAsk" => "Doesn’t do what isn’t allowed yet",
+        "bypassPermissions" => "Does everything without asking",
+        other => other,
+    }
+}
+
+/// What Claude Code asks for, and where that comes from. It's left to the
+/// terminal when it can't be shown whole or there's more to it than is known
+/// here, because nobody should allow what they can't see. Changes to files are
+/// left there too: it shows them.
+pub fn claude(tool: &str, inputs: &[(String, String)], folder: &str, how: &str) -> (Said, Origin) {
+    let (does, detail, right) = wants(tool, inputs);
+    let asks = matches!(tool, "Bash" | "PowerShell" | "Read" | "WebFetch" | "WebSearch");
+    // such as leaving its sandbox, which the command doesn't say
+    let known = inputs.iter().all(|(n, _)| KNOWN.contains(&n.as_str()));
     let plain = !detail.chars().any(|c| c.is_control() || hidden(c));
     let fits = plain && (1..=SHOWN_WHOLE).contains(&detail.trim().chars().count());
-    let answers = ["Allow", "Deny", "In the terminal"].map(String::from).to_vec();
-    let folder = clean(folder, 30);
-    let title = if folder.is_empty() { title.into() } else { format!("{title}, in {folder}") };
-    let (detail, logo) = (detail.trim().into(), claudes());
-    fits.then_some(Question { title, detail, answers, whole: true, logo })
+    let last =
+        clean(folder.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(""), 30);
+    let place = if last.is_empty() { last } else { format!(", in {last}") };
+    let q = Question {
+        title: format!("Claude wants to {does}{place}"),
+        detail: clean(detail, DETAIL),
+        answers: ["Allow", "Deny", "In the terminal"].map(String::from).to_vec(),
+        whole: true,
+        logo: claudes(),
+    };
+    let origin = Origin { folder: folder.into(), right, mode: mode(how).into() };
+    (if asks && known && fits { Said::Ask(q) } else { Said::Left(q) }, origin)
 }
 
 /// Longer than this nobody reads on an island.
@@ -510,17 +606,41 @@ mod tests {
     #[test]
     fn claude_is_only_allowed_what_can_be_seen() {
         let input = |name: &str, v: &str| vec![(name.to_owned(), v.to_owned())];
-        let q = claude("Bash", &input("command", "npm test"), "island").unwrap();
+        let ask = |tool, inputs: &[_]| claude(tool, inputs, r"C:\code\island", "default");
+        let (said, from) = ask("Bash", &input("command", "npm test"));
+        let Said::Ask(q) = said.clone() else { panic!("{said:?}") };
         assert_eq!(q.title, "Claude wants to run, in island");
         assert_eq!((q.detail.as_str(), q.answers[0].as_str()), ("npm test", "Allow"));
+        assert_eq!(
+            (from.folder.as_str(), from.right.as_str()),
+            (r"C:\code\island", "Run commands")
+        );
+        assert_eq!(from.mode, "Asks before it does something");
+        let text = said.write_from(&from);
+        assert_eq!((Said::read(&text), Origin::read(&text)), (Some(said), from));
+        // what isn't asked here is still told, but as something that can't be seen
+        let left = |(said, _)| match said {
+            Said::Left(q) => q.title + ": " + &q.detail,
+            other => panic!("{other:?}"),
+        };
         for bad in [&"x".repeat(500), "ls\nrm -rf x", "ls \u{202e}x", " "] {
-            assert_eq!(claude("Bash", &input("command", bad), ""), None);
+            left(ask("Bash", &input("command", bad)));
         }
         let mut free = input("command", "ls");
         free.push(("dangerouslyDisableSandbox".into(), "true".into()));
-        assert_eq!(claude("Bash", &free, ""), None);
-        assert_eq!(claude("Write", &input("file_path", "x"), ""), None);
-        assert_eq!(claude("Bash", &input("description", "harmless"), ""), None);
-        assert_eq!(claude("SomethingNew", &input("command", "x"), ""), None);
+        assert_eq!(left(ask("Bash", &free)), "Claude wants to run, in island: ls");
+        let change = ask("Write", &input("file_path", "x"));
+        assert_eq!(change.1.right, "Change files");
+        assert_eq!(left(change), "Claude wants to change, in island: x");
+        left(ask("Bash", &input("description", "harmless")));
+        assert_eq!(
+            left(ask("New", &input("command", "x"))),
+            "Claude wants to use New, in island: "
+        );
+        let mcp = ask("mcp__my_notes__add", &[]);
+        assert_eq!(mcp.1.right, "Use my notes");
+        let (said, from) = mcp;
+        let text = said.write_from(&from);
+        assert_eq!((Said::read(&text), Origin::read(&text)), (Some(said), from));
     }
 }

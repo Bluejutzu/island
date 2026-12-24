@@ -376,6 +376,9 @@ pub struct Texts {
     pub heading: IDWriteTextFormat,
     /// Goes on in the next line.
     pub long: IDWriteTextFormat,
+    /// The same, but smaller, and in letters of the same width.
+    pub about: IDWriteTextFormat,
+    pub code: IDWriteTextFormat,
     pub signs: IDWriteTextFormat,
     pub small_signs: IDWriteTextFormat,
 }
@@ -583,6 +586,11 @@ impl Ink {
         } else {
             self.texts.layout(words, long).and_then(lines).unwrap_or(99)
         }
+    }
+
+    /// The same for a small line.
+    pub fn measure_small(&self, words: &str) -> f32 {
+        self.texts.width(words, &self.texts.time).unwrap_or(60.0)
     }
 
     /// How wide a note's words are, in units.
@@ -991,6 +999,17 @@ impl<'a> Pen<'a> {
         self.see = self.seen * (t * 4.0).min(1.0);
         let how = around(x, y, 0.6 + 0.4 * part, turned * part, 18.0 * (1.0 - part));
         unsafe { self.t.SetTransform(&then(how, self.place)) };
+    }
+
+    /// Only what's in there shows from here on, until `unclip`.
+    pub fn clip(&mut self, r: D2D_RECT_F) {
+        self.settle();
+        unsafe { self.t.PushAxisAlignedClip(&r, D2D1_ANTIALIAS_MODE_ALIASED) };
+    }
+
+    pub fn unclip(&mut self) {
+        self.settle();
+        unsafe { self.t.PopAxisAlignedClip() };
     }
 
     pub fn settle(&mut self) {
@@ -2071,6 +2090,15 @@ impl Texts {
             long.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
             // the same for letters of another font, or they'd need more room
             long.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, LINE, LINE * 0.8)?;
+            let about = make(12.5, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING)?;
+            let mono = first([w!("Cascadia Mono"), w!("Consolas")])?;
+            let start = DWRITE_TEXT_ALIGNMENT_LEADING;
+            let code = from(&mono, 13.0, DWRITE_FONT_WEIGHT_NORMAL, start)?;
+            for (f, line) in [(&about, 16.0), (&code, 19.0)] {
+                f.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
+                f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+                f.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, line, line * 0.8)?;
+            }
             let (left, middle, right) = (
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -2080,6 +2108,8 @@ impl Texts {
             Ok(Self {
                 heading: make(23.0, DWRITE_FONT_WEIGHT_BOLD, left)?,
                 long,
+                about,
+                code,
                 signs: from(&signs, 16.0, normal, middle)?,
                 small_signs: from(&signs, 14.0, normal, middle)?,
                 time_middle: make(12.0, normal, middle)?,

@@ -123,6 +123,12 @@ pub struct Settings {
     pub updates: Updates,
     /// The `island` command may show and ask things.
     pub commands: bool,
+    /// Those of them that may not.
+    pub quiet: Vec<String>,
+    /// Keep a list of who was on the island, and what for.
+    pub history: bool,
+    /// The names of the pages show in the settings, not only their icons.
+    pub sidebar: bool,
     /// The introduction was shown.
     pub guided: bool,
     /// Windows' name for the screen to use, or `None` for the main one.
@@ -154,6 +160,9 @@ impl Default for Settings {
             tabs: false,
             updates: Updates::default(),
             commands: true,
+            quiet: Vec::new(),
+            history: true,
+            sidebar: true,
             guided: false,
             screen: None,
         }
@@ -188,6 +197,11 @@ impl Settings {
                 "updates" if value == "off" => s.updates = Updates::Off,
                 "commands" if value == "on" => s.commands = true,
                 "commands" if value == "off" => s.commands = false,
+                "quiet" => s.quiet = words(value),
+                "history" if value == "keep" => s.history = true,
+                "history" if value == "off" => s.history = false,
+                "sidebar" if value == "names" => s.sidebar = true,
+                "sidebar" if value == "icons" => s.sidebar = false,
                 "paused" if value == "leave" => s.paused = Paused::Leaves,
                 "paused" if value == "linger" => s.paused = Paused::Lingers,
                 "paused" if value == "stay" => s.paused = Paused::Stays,
@@ -256,6 +270,9 @@ impl Settings {
             Updates::Off => "off",
         };
         let commands = if self.commands { "on" } else { "off" };
+        let quiet = self.quiet.join(", ");
+        let history = if self.history { "keep" } else { "off" };
+        let sidebar = if self.sidebar { "names" } else { "icons" };
         let paused = match self.paused {
             Paused::Leaves => "leave",
             Paused::Lingers => "linger",
@@ -317,6 +334,9 @@ impl Settings {
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
+             # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
+             # history: keep a list of who was on the island, or off\nhistory = {history}\n\n\
+             # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
              # screen: empty for the main one\nscreen = {screen}\n",
@@ -411,6 +431,9 @@ mod tests {
             titles: Titles { when: When::Every, every: 45.0, pace: 20.0 },
             updates: Updates::Alone,
             commands: false,
+            quiet: vec!["Claude".into(), "npm".into()],
+            history: false,
+            sidebar: false,
             paused: Paused::Stays,
             apps: Apps {
                 who: Who::Picked,

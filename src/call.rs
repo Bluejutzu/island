@@ -10,7 +10,7 @@ use windows::Win32::Foundation::{ERROR_PIPE_BUSY, HANDLE};
 use windows::Win32::System::Pipes::GetNamedPipeServerSessionId;
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 
-use crate::talk::{Reply, Said};
+use crate::talk::{Origin, Reply, Said};
 
 /// So whoever answers can see who's calling, but not act as them.
 const IDENTIFY_ONLY: u32 = 0x0010_0000 | 0x0001_0000;
@@ -57,8 +57,8 @@ impl Call {
     }
 
     /// Waits for the answer, however long a question takes.
-    pub fn say(&mut self, said: &Said) -> io::Result<Reply> {
-        self.0.write_all(said.write().as_bytes())?;
+    pub fn say(&mut self, said: &Said, from: &Origin) -> io::Result<Reply> {
+        self.0.write_all(said.write_from(from).as_bytes())?;
         let (mut line, mut byte) = (Vec::new(), [0]);
         while self.0.read(&mut byte)? == 1 && byte[0] != b'\n' && line.len() < 100 {
             line.push(byte[0]);

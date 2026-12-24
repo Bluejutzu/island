@@ -1,5 +1,6 @@
 //! Other programs: the one that plays, the clipboard, and bmux.
 
+use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -8,7 +9,9 @@ use std::{env, fs};
 
 use island::clip::{Clip, read};
 use island::{apps, genius};
-use windows::Win32::Foundation::{CloseHandle, HGLOBAL, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, FILETIME, HGLOBAL, HWND, LPARAM, SYSTEMTIME, WPARAM,
+};
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -17,6 +20,9 @@ use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Threading::*;
+use windows::Win32::System::Time::{
+    FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
+};
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, Error, HSTRING, PCWSTR, PWSTR, Result, w};
@@ -135,6 +141,107 @@ pub fn program(name: &str) -> Option<PathBuf> {
         let _ = CloseHandle(all);
         found
     }
+}
+
+/// A program that called, with those that started it.
+#[derive(Clone, Debug, Default)]
+pub struct Caller {
+    /// The nearest first.
+    pub through: String,
+    /// The first one that isn't only there to start others, by its file.
+    pub by: Option<PathBuf>,
+}
+
+/// Those who are only there to start others.
+const SHELLS: [&str; 11] = [
+    "cmd",
+    "powershell",
+    "pwsh",
+    "bash",
+    "sh",
+    "wsl",
+    "conhost",
+    "openconsole",
+    "env",
+    "island",
+    "island-command",
+];
+
+/// Who's behind a process, by Windows' own account.
+pub fn caller(process: u32) -> Caller {
+    let mut all = HashMap::new();
+    unsafe {
+        let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return Caller::default();
+        };
+        let size = size_of::<PROCESSENTRY32W>() as u32;
+        let mut p = PROCESSENTRY32W { dwSize: size, ..Default::default() };
+        let mut more = Process32FirstW(list, &mut p).is_ok();
+        while more {
+            let name = super::from_wide(&p.szExeFile);
+            all.insert(p.th32ProcessID, (p.th32ParentProcessID, name));
+            more = Process32NextW(list, &mut p).is_ok();
+        }
+        let _ = CloseHandle(list);
+    }
+    let (mut names, mut by) = (Vec::new(), None);
+    let mut at = process;
+    // a number is used again once its process is gone, so it could go in circles
+    for _ in 0..12 {
+        let Some((parent, name)) = all.remove(&at) else { break };
+        let short = name.to_ascii_lowercase().trim_end_matches(".exe").to_string();
+        // the desktop starts them all
+        if matches!(short.as_str(), "explorer" | "services" | "svchost" | "userinit" | "") {
+            break;
+        }
+        let shell = SHELLS.contains(&short.as_str());
+        if by.is_none() && !shell {
+            by = file_of(at);
+        }
+        if !short.starts_with("island") {
+            names.push(name.trim_end_matches(".exe").to_string());
+        }
+        if started(parent) > started(at) {
+            break;
+        }
+        at = parent;
+    }
+    names.dedup();
+    names.truncate(4);
+    Caller { through: names.join(" in "), by }
+}
+
+/// When a process was started, or 0 if it won't tell.
+fn started(process: u32) -> u64 {
+    let mut times = [FILETIME::default(); 4];
+    unsafe {
+        let Ok(p) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process) else {
+            return 0;
+        };
+        let [a, b, c, d] = &mut times;
+        let _ = GetProcessTimes(p, a, b, c, d);
+        let _ = CloseHandle(p);
+    }
+    (times[0].dwHighDateTime as u64) << 32 | times[0].dwLowDateTime as u64
+}
+
+/// What the clock on the wall showed, in seconds since 1970.
+pub fn wall_clock(at: u64) -> i64 {
+    const TO_1970: u64 = 11_644_473_600;
+    let since = (at + TO_1970) * 10_000_000;
+    let when = FILETIME { dwLowDateTime: since as u32, dwHighDateTime: (since >> 32) as u32 };
+    let (mut world, mut here, mut out) =
+        (SYSTEMTIME::default(), SYSTEMTIME::default(), FILETIME::default());
+    let done = unsafe {
+        FileTimeToSystemTime(&when, &mut world)
+            .and_then(|_| SystemTimeToTzSpecificLocalTime(None, &world, &mut here))
+            .and_then(|_| SystemTimeToFileTime(&here, &mut out))
+    };
+    if done.is_err() {
+        return at as i64;
+    }
+    let out = (out.dwHighDateTime as u64) << 32 | out.dwLowDateTime as u64;
+    (out / 10_000_000) as i64 - TO_1970 as i64
 }
 
 /// What a program calls itself, such as `Google Chrome`.

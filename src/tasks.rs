@@ -68,6 +68,10 @@ impl Tasks {
         self.0.first()
     }
 
+    pub fn has(&self, id: &str) -> bool {
+        self.0.iter().any(|t| t.id == id)
+    }
+
     pub fn hear(&mut self, news: News, now: f64) {
         let News { id, title, part, held, logo } = news;
         let since = self.0.iter().find(|t| t.id == id).map_or(now, |t| t.since);

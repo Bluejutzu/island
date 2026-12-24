@@ -3,9 +3,10 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use island::apps::{self, Apps};
 use island::brain::{Asking, Brain, Notice, REACH, Signals, View, art, away, distance, side};
@@ -13,6 +14,8 @@ use island::clip::Clip;
 use island::ease::Glide;
 use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
+use island::history::{self, Entry, History, Id, Kind};
+use island::live::User;
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::panel::{Act, Dial, Menu, Part, Toggle, stepped};
@@ -22,7 +25,7 @@ use island::settings::{Colours, Extra, Look, Settings};
 use island::shelf::{self, Shelf};
 use island::song::{Colour, Listening, Song};
 use island::spectrum::Dance;
-use island::talk::{Question, Reply, Said};
+use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{TaskFace, Tasks};
 use island::timer::{self, Timer};
 use island::title::{REST, Ride, Slide, When};
@@ -50,10 +53,10 @@ use super::light::Light;
 use super::media::{Ask, Media};
 use super::others::{self, Bmux};
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
-use super::pipe::{self, News};
+use super::pipe::{self, News, Whence};
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
-use super::store::{self, Store};
+use super::store::{self, Claude, Store};
 use super::tray::Tray;
 use super::update::{self, Updater};
 use super::watch::{Privacy, Screenshots};
@@ -123,6 +126,8 @@ struct Waiting {
     lines: usize,
     from: u64,
     reply: Sender<Reply>,
+    /// Its line in the history.
+    entry: Option<Id>,
 }
 
 #[derive(Clone)]
@@ -140,6 +145,17 @@ struct Voice {
     path: String,
     name: String,
     volume: Volume,
+}
+
+/// What comes of a question that can't be shown.
+fn unasked(q: &Question) -> &'static str {
+    let elsewhere = q.answers.iter().any(|a| a == history::IN_TERMINAL);
+    if elsewhere { history::IN_TERMINAL } else { history::NO_ANSWER }
+}
+
+/// Seconds since 1970.
+fn unix() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// Whether Caps Lock is on. That's the only key it asks about.
@@ -232,6 +248,14 @@ struct App {
     hover: Option<Hit>,
     /// Tasks that end when whoever started them is gone.
     held_tasks: Vec<(u64, String)>,
+    /// The lines of the history that belong to tasks.
+    task_lines: Vec<(String, Id)>,
+    /// Who uses the microphone and the camera, with their line and since when.
+    listeners: [Option<(User, Option<Id>, u64)>; 2],
+    history: History,
+    /// The same for the settings window, which looks at it often.
+    past: Rc<Vec<(Id, Entry)>>,
+    claude: Claude,
     /// The icons of apps by name or file, once they're there.
     icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
@@ -400,6 +424,11 @@ impl App {
             held: None,
             held_at: (0, 0),
             held_tasks: Vec::new(),
+            task_lines: Vec::new(),
+            listeners: [None, None],
+            past: Rc::default(),
+            claude: Claude::Missing,
+            history: store.read_history(),
             hover: None,
             icons: HashMap::new(),
             last_dance: None,
@@ -803,10 +832,10 @@ impl App {
     /// Asks for the icon of an app, once for each.
     fn find_icon(&mut self, app: String) {
         if !app.is_empty() && !self.icons.contains_key(&app) {
-            if self.icons.len() >= 32 {
+            if self.icons.len() >= 128 {
                 self.icons.clear();
             }
-            let size = (24.0 * self.screen.scale).round() as i32;
+            let size = (32.0 * self.screen.scale).round() as i32;
             self.pictures.ask_app(app.clone(), size);
             self.icons.insert(app, None);
         }
@@ -1467,37 +1496,199 @@ impl App {
             match news {
                 News::Gone(who) => {
                     let first = self.questions.front().is_some_and(|q| q.from == who);
-                    self.questions.retain(|q| q.from != who);
+                    let (gone, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.questions)
+                        .into_iter()
+                        .partition(|q| q.from == who);
+                    self.questions = rest.into();
+                    gone.iter().for_each(|q| self.ended(q.entry, history::NO_ANSWER));
                     self.see_questions(first);
                     for (_, id) in self.held_tasks.extract_if(.., |(from, _)| *from == who) {
                         self.tasks.end(&id);
                     }
                     self.see_tasks();
                 }
-                News::Said(Said::Quit, _, reply) => {
+                News::Said(Said::Quit, _, _, reply) => {
                     let _ = reply.send(Reply::Ok);
                     self.leaving = true;
                     self.look_around()?;
                 }
-                News::Said(Said::Ask(q), from, reply) => {
-                    let lines = self.canvas.measure_lines(&q.detail);
-                    let fits = lines <= places::LINES || !q.whole;
-                    let sees = self.settings.commands && self.shown && !self.away;
-                    if !fits || !sees || self.questions.len() >= QUESTIONS {
+                News::Said(said, from, whence, reply) => {
+                    let mut entry = self.describe(&said, *whence);
+                    let quiet = |q: &String| q.eq_ignore_ascii_case(&entry.who);
+                    if !self.settings.commands || self.settings.quiet.iter().any(quiet) {
+                        entry.end = history::TURNED_AWAY.into();
+                        self.note_down(entry);
                         let _ = reply.send(Reply::No);
                         continue;
                     }
-                    let lines = lines.min(places::LINES);
-                    self.questions.push_back(Waiting { question: q, lines, from, reply });
-                    self.see_questions(self.questions.len() == 1);
-                }
-                News::Said(said, from, reply) => {
-                    let done = self.settings.commands && self.obey(said, from);
-                    let _ = reply.send(if done { Reply::Ok } else { Reply::No });
+                    match said {
+                        Said::Ask(q) => self.hear_question(q, from, entry, reply),
+                        Said::Left(_) => {
+                            entry.end = history::IN_TERMINAL.into();
+                            self.note_down(entry);
+                            let _ = reply.send(Reply::Ok);
+                        }
+                        said => {
+                            let done = self.hear_news(said, from, entry);
+                            let _ = reply.send(if done { Reply::Ok } else { Reply::No });
+                        }
+                    }
                 }
             }
         }
         Ok(())
+    }
+
+    fn hear_question(&mut self, q: Question, from: u64, mut entry: Entry, reply: Sender<Reply>) {
+        let lines = self.canvas.measure_lines(&q.detail);
+        let fits = lines <= places::LINES || !q.whole;
+        let sees = self.shown && !self.away;
+        if !fits || !sees || self.questions.len() >= QUESTIONS {
+            entry.end = unasked(&q).into();
+            self.note_down(entry);
+            let _ = reply.send(Reply::No);
+            return;
+        }
+        let entry = self.note_down(entry);
+        let lines = lines.min(places::LINES);
+        self.questions.push_back(Waiting { question: q, lines, from, reply, entry });
+        self.see_questions(self.questions.len() == 1);
+    }
+
+    /// Whether that worked.
+    fn hear_news(&mut self, said: Said, from: u64, mut entry: Entry) -> bool {
+        // a task has one line, however often it's spoken of
+        let task = match &said {
+            Said::Task(n) => Some(n.id.clone()),
+            Said::End { id, .. } | Said::Drop(id) => Some(id.clone()),
+            _ => None,
+        };
+        let line = task.as_ref().and_then(|t| self.task_lines.iter().position(|(id, _)| id == t));
+        let (starts, drops) = (matches!(said, Said::Task(_)), matches!(said, Said::Drop(_)));
+        let done = self.obey(said, from);
+        match (line, task) {
+            (Some(_), _) if starts => {}
+            (Some(i), _) => {
+                let (_, id) = self.task_lines.remove(i);
+                self.ended(Some(id), &entry.end);
+            }
+            _ if drops => {}
+            (None, task) => {
+                if !done {
+                    entry.end = history::FAILED.into();
+                }
+                let id = self.note_down(entry);
+                if let (Some(task), Some(id), true) = (task, id, starts) {
+                    self.task_lines.push((task, id));
+                }
+            }
+        }
+        done
+    }
+
+    /// The line in the history for something that was said.
+    fn describe(&self, said: &Said, whence: Whence) -> Entry {
+        let Whence { origin, caller } = whence;
+        let (kind, what, detail, end) = match said {
+            Said::Ask(q) | Said::Left(q) => (Kind::Asked, q.title.clone(), q.detail.clone(), ""),
+            Said::Note { words, .. } => (Kind::Told, words.clone(), String::new(), history::SHOWN),
+            Said::Task(n) => (Kind::Told, n.title.clone(), String::new(), ""),
+            Said::End { words, well, .. } => {
+                let end = if *well { history::DONE } else { history::FAILED };
+                (Kind::Told, words.clone(), String::new(), end)
+            }
+            Said::Shelf(files) => {
+                let names: Vec<_> = files.iter().map(|f| shelf::name(f)).collect();
+                let s = if files.len() == 1 { "" } else { "s" };
+                let what = format!("Put {} file{s} on the shelf", files.len());
+                (Kind::Did, what, clean(&names.join(", "), 300), history::DONE)
+            }
+            Said::Timer(text) => (Kind::Did, "Started a timer".into(), text.clone(), history::DONE),
+            Said::Drop(_) | Said::Quit => (Kind::Told, String::new(), String::new(), history::OVER),
+        };
+        let by = caller.by.map(|f| Logo::App(f.to_string_lossy().into_owned()));
+        let logo = said.logo().cloned().or(by);
+        let who = logo.as_ref().map_or_else(|| "Terminal".into(), apps::speaker);
+        let right = match said {
+            _ if !origin.right.is_empty() => &origin.right,
+            Said::Shelf(_) => "Add to the shelf",
+            Said::Timer(_) => "Start timers",
+            _ => kind.right(),
+        };
+        Entry {
+            logo: logo.map(|l| l.write().to_string()).unwrap_or_default(),
+            detail,
+            right: right.into(),
+            folder: origin.folder,
+            mode: origin.mode,
+            through: caller.through,
+            end: end.into(),
+            ..Entry::new(unix(), kind, &who, &what)
+        }
+    }
+
+    /// Puts something in the history, if there is one.
+    fn note_down(&mut self, entry: Entry) -> Option<Id> {
+        if !self.settings.history {
+            return None;
+        }
+        let id = self.history.add(entry);
+        self.see_history();
+        Some(id)
+    }
+
+    /// Says in the history what came of something.
+    fn ended(&mut self, id: Option<Id>, how: &str) {
+        if let Some(id) = id {
+            self.history.end(id, how);
+            self.see_history();
+        }
+    }
+
+    fn see_history(&mut self) {
+        self.past = Rc::new(self.history.entries().map(|(id, e)| (id, e.clone())).collect());
+        self.store.write_history(&self.history);
+    }
+
+    /// Keeps track of who uses the microphone and the camera, and for how long.
+    fn note_listeners(&mut self) {
+        let live = self.privacy.live();
+        let now = [
+            (Kind::Listened, live.microphone.clone(), "Used the microphone"),
+            (Kind::Watched, live.camera.clone(), "Used the camera"),
+        ];
+        for (slot, (kind, user, what)) in now.into_iter().enumerate() {
+            if self.listeners[slot].as_ref().map(|(u, ..)| u) == user.as_ref() {
+                continue;
+            }
+            if let Some((_, id, since)) = self.listeners[slot].take() {
+                self.ended(id, &history::lasted(unix().saturating_sub(since)));
+            }
+            if let Some(user) = user {
+                let entry =
+                    Entry { logo: user.app.clone(), ..Entry::new(unix(), kind, &user.name, what) };
+                let id = self.note_down(entry);
+                self.listeners[slot] = Some((user, id, unix()));
+            }
+        }
+    }
+
+    fn note_player(&mut self) {
+        let Some(s) = self.listening.last().filter(|s| s.playing && !s.app.is_empty()) else {
+            return;
+        };
+        let (who, now) = (apps::name(&s.app), unix());
+        if self.history.plays(&who, now) {
+            return;
+        }
+        let between = if s.artist.is_empty() { "" } else { ", " };
+        let entry = Entry {
+            logo: s.app.clone(),
+            detail: clean(&format!("{}{between}{}", s.title, s.artist), 200),
+            end: history::SHOWN.into(),
+            ..Entry::new(now, Kind::Played, &who, "Showed its songs")
+        };
+        self.note_down(entry);
     }
 
     /// Whether that worked.
@@ -1536,9 +1727,16 @@ impl App {
                 Some((label, seconds)) => self.start_timer(Timer::start(label, seconds, now)),
                 None => return false,
             },
-            Said::Ask(_) | Said::Quit => return false,
+            Said::Ask(_) | Said::Left(_) | Said::Quit => return false,
         }
         true
+    }
+
+    /// Tasks nobody speaks of any more are over in the history as well.
+    fn forget_lines(&mut self) {
+        let tasks = &self.tasks;
+        let over: Vec<_> = self.task_lines.extract_if(.., |(t, _)| !tasks.has(t)).collect();
+        over.into_iter().for_each(|(_, id)| self.ended(Some(id), history::OVER));
     }
 
     fn see_tasks(&mut self) {
@@ -1553,6 +1751,11 @@ impl App {
 
     fn answer(&mut self, reply: Reply) {
         if let Some(q) = self.questions.pop_front() {
+            let answer = match reply {
+                Reply::Answer(i) => q.question.answers.get(i).map(String::as_str),
+                _ => None,
+            };
+            self.ended(q.entry, answer.map_or(history::NO_ANSWER, history::answered));
             let _ = q.reply.send(reply);
         }
         self.see_questions(true);
@@ -1781,11 +1984,12 @@ impl App {
             self.say(new.words(), Icon::Battery(new), Tap::Open(Tab::Controls), None);
         }
         self.power = power;
-        if let Some(before) = self.privacy.look()
-            && let Some(new) = self.privacy.live().news(&before)
-        {
-            let icon = if new.camera { Icon::Camera } else { Icon::Microphone };
-            self.say_for(Some(Logo::App(new.app)), new.words, icon, Tap::Open(Tab::Controls));
+        if let Some(before) = self.privacy.look() {
+            if let Some(new) = self.privacy.live().news(&before) {
+                let icon = if new.camera { Icon::Camera } else { Icon::Microphone };
+                self.say_for(Some(Logo::App(new.app)), new.words, icon, Tap::Open(Tab::Controls));
+            }
+            self.note_listeners();
         }
         self.watch_screenshots();
         let shots = self.screenshots.as_mut().map(Screenshots::look).unwrap_or_default();
@@ -1798,6 +2002,7 @@ impl App {
             self.notice = None;
         }
         self.tasks.forget(self.now());
+        self.forget_lines();
         self.see_update();
         let show = !self.leaving
             && self.paused_until.is_none()
@@ -1812,7 +2017,10 @@ impl App {
             self.brain = Brain::default();
             (self.held, self.hover, self.pointer_close) = (None, None, false);
             // nobody can see them any more, so they're asked elsewhere
-            self.questions.drain(..).for_each(|q| _ = q.reply.send(Reply::No));
+            for q in std::mem::take(&mut self.questions) {
+                self.ended(q.entry, unasked(&q.question));
+                let _ = q.reply.send(Reply::No);
+            }
         }
         // it can change its mind halfway
         self.away = !show && self.shown;
@@ -1953,6 +2161,7 @@ impl App {
                             }
                         }
                         self.see_voices();
+                        self.note_player();
                     }
                 }
             }
@@ -2053,18 +2262,27 @@ impl App {
     }
 
     fn facts(&mut self) -> Facts {
-        let known = self.settings.apps.known(&self.apps);
-        known.iter().take(island::panel::LISTED).for_each(|app| self.find_icon(app.clone()));
-        let icon = |app: &String| {
-            let mark = || Mark::named(&apps::name(app)).map(Emblem::Mark);
-            self.icon(app).map(Emblem::Picture).or_else(mark)
-        };
-        let icons = known.iter().map(icon).collect();
+        let spoke = self.history.speakers();
+        let (chosen, quiet) = (&self.settings.apps, &self.settings.quiet);
+        let cards = apps::directory(chosen, &self.apps, &spoke, quiet);
+        let mut logos: Vec<_> = cards.iter().filter(|c| c.seen).map(|c| &c.logo).collect();
+        logos.extend(self.past.iter().map(|(_, e)| &e.logo));
+        let mut logos: Vec<_> = logos.into_iter().filter(|l| !l.is_empty()).cloned().collect();
+        logos.sort();
+        logos.dedup();
+        logos.retain(|l| Mark::named(l).is_none());
+        // the newest ones matter most, but nobody has that many
+        logos.truncate(100);
+        logos.iter().for_each(|l| self.find_icon(l.clone()));
+        let picture = |l: String| self.icon(&l).map(|p| (l, Emblem::Picture(p)));
+        let pictures = logos.into_iter().filter_map(picture).collect();
         let playing = self.previews().then(|| self.playing(false, true)).flatten();
-        let count = |app: &String| (apps::name(app), self.settings.apps.count(app));
         Facts {
-            apps: known.iter().map(count).collect(),
-            icons,
+            cards,
+            pictures,
+            history: self.past.clone(),
+            minute: unix() / 60,
+            claude: self.claude,
             settings: self.settings.clone(),
             starts: self.starts,
             screen: self.screens.iter().position(|s| s.name == self.screen.name).unwrap_or(0),
@@ -2083,7 +2301,11 @@ impl App {
             return Ok(());
         }
         self.starts = store::starts_with_windows();
+        self.claude = store::claude();
         self.screens = screens::all();
+        // those with a word in the settings come first from now on, but no card
+        // moves while it's clicked
+        self.apps = self.settings.apps.known(&self.apps);
         let facts = self.facts();
         let icon = self.tray.icon();
         // where you just were
@@ -2152,6 +2374,20 @@ impl App {
                 }
                 return Ok(());
             }
+            Wish::Flip(id, apps::Kind::Tool) => {
+                self.change(|s| {
+                    let before = s.quiet.len();
+                    s.quiet.retain(|q| !q.eq_ignore_ascii_case(&id));
+                    if s.quiet.len() == before {
+                        s.quiet.push(id);
+                    }
+                });
+                return Ok(());
+            }
+            Wish::Flip(id, _) => {
+                self.change(|s| s.apps.flip(&id));
+                return Ok(());
+            }
             Wish::Click(part) => part,
         };
         match part {
@@ -2177,20 +2413,30 @@ impl App {
             Part::Own(on) => self.change(|s| s.own_volume = on),
             Part::Amount(amount) => self.change(|s| s.bars.amount = amount),
             Part::Below(on) => self.change(|s| s.bars.below = on),
-            Part::Who(_) | Part::App(_) => {
-                // so they stay on the list, and in their place
-                self.apps = self.settings.apps.known(&self.apps);
+            Part::Who(who) => {
                 let known = self.apps.clone();
-                self.change(|s| match part {
-                    Part::Who(who) => s.apps.choose(who, &known),
-                    Part::App(i) => {
-                        if let Some(app) = known.get(i) {
-                            s.apps.flip(app);
-                        }
-                    }
-                    _ => {}
-                });
+                self.change(|s| s.apps.choose(who, &known));
             }
+            Part::Fold => self.change(|s| s.sidebar = !s.sidebar),
+            Part::Connect => {
+                self.claude = store::connect_claude(self.claude != Claude::On);
+                if self.claude == Claude::On {
+                    self.change(|s| s.quiet.retain(|q| !q.eq_ignore_ascii_case(apps::CLAUDE)));
+                }
+            }
+            Part::Clear => {
+                self.history.clear();
+                self.see_history();
+            }
+            // the window sees to those itself
+            Part::Back
+            | Part::Search
+            | Part::Kind(_)
+            | Part::Card(_)
+            | Part::Add(_)
+            | Part::Flip
+            | Part::Which(_)
+            | Part::Entry(_) => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {

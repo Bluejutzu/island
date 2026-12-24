@@ -9,7 +9,8 @@ fn main() {
     let word = std::env::args().nth(1).unwrap_or_default();
     if word == "--quit" {
         // the installer asks for that, and nobody may be there to hear it
-        let _ = island::call::Call::new().and_then(|mut c| c.say(&island::talk::Said::Quit));
+        let _ = island::call::Call::new()
+            .and_then(|mut c| c.say(&island::talk::Said::Quit, &Default::default()));
         return;
     }
     if let Err(e) = win::app::run(word == "--updated") {

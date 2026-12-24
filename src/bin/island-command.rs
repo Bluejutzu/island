@@ -20,7 +20,7 @@ mod command {
 
     use island::call::Call;
     use island::marks::Logo;
-    use island::talk::{self, Command, HELP, Reply, Said};
+    use island::talk::{self, Command, HELP, Origin, Reply, Said};
     use island::tasks::News;
     use serde_json::{Value, json};
 
@@ -60,7 +60,12 @@ mod command {
     }
 
     fn say(said: &Said) -> std::io::Result<Reply> {
-        Call::new()?.say(said)
+        Call::new()?.say(said, &here())
+    }
+
+    fn here() -> Origin {
+        let folder = env::current_dir().unwrap_or_default();
+        Origin { folder: folder.to_string_lossy().into_owned(), ..Origin::default() }
     }
 
     /// Runs a program as if it was started without us, and ends like it does.
@@ -71,7 +76,7 @@ mod command {
         let news = News { id: id.clone(), title: title.clone(), part: None, held: true, logo };
         let start = Said::Task(news);
         // it runs just as well without an island
-        let mut call = Call::new().ok().and_then(|mut c| c.say(&start).ok().map(|_| c));
+        let mut call = Call::new().ok().and_then(|mut c| c.say(&start, &here()).ok().map(|_| c));
         let code = match Program::new(file).args(&program[1..]).status() {
             Ok(s) => s.code().unwrap_or(1),
             Err(e) => {
@@ -81,7 +86,8 @@ mod command {
         };
         if let Some(c) = &mut call {
             let well = code == 0;
-            let _ = c.say(&Said::End { id, words: talk::ended(&title, well), well, logo: None });
+            let end = Said::End { id, words: talk::ended(&title, well), well, logo: None };
+            let _ = c.say(&end, &here());
         }
         code
     }
@@ -108,19 +114,22 @@ mod command {
             return;
         }
         let Ok(hook) = serde_json::from_str::<Value>(&text) else { return };
-        let note = |words| say(&Said::Note { words, logo: talk::claudes() });
         let word = |name: &str| hook[name].as_str().unwrap_or_default();
-        let folder = Path::new(word("cwd")).file_name();
+        let whole = word("cwd");
+        let note = |words| {
+            let from = Origin { folder: whole.into(), ..Origin::default() };
+            Call::new()?.say(&Said::Note { words, logo: talk::claudes() }, &from)
+        };
+        let folder = Path::new(whole).file_name();
         let folder = folder.map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         match word("hook_event_name") {
             "PermissionRequest" => {
                 let Some(input) = hook["tool_input"].as_object() else { return };
                 let as_text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
                 let input: Vec<_> = input.iter().map(|(n, v)| (n.clone(), as_text(v))).collect();
-                let Some(question) = talk::claude(word("tool_name"), &input, &folder) else {
-                    return;
-                };
-                let decision = match say(&Said::Ask(question)) {
+                let (said, from) =
+                    talk::claude(word("tool_name"), &input, whole, word("permission_mode"));
+                let decision = match Call::new().and_then(|mut c| c.say(&said, &from)) {
                     Ok(Reply::Answer(0)) => json!({ "behavior": "allow" }),
                     Ok(Reply::Answer(1)) => {
                         json!({ "behavior": "deny", "message": "Denied on the island." })

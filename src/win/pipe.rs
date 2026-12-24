@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use island::call;
-use island::talk::{LONGEST, Reply, Said};
+use island::talk::{LONGEST, Origin, Reply, Said};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -21,6 +21,7 @@ use windows::Win32::System::Pipes::*;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{Error, HSTRING, Result, w};
 
+use super::others::{self, Caller};
 use super::window::COMMAND_MESSAGE;
 
 /// How many can talk to it at once.
@@ -28,9 +29,17 @@ const CALLERS: u32 = 16;
 
 pub enum News {
     /// Something was said by this caller, who waits for a reply.
-    Said(Said, u64, Sender<Reply>),
+    Said(Said, u64, Box<Whence>, Sender<Reply>),
     /// This caller hung up.
     Gone(u64),
+}
+
+/// Where something that was said comes from.
+pub struct Whence {
+    /// By its own account.
+    pub origin: Origin,
+    /// And by that of Windows.
+    pub caller: Caller,
 }
 
 pub fn start(window: HWND) -> Receiver<News> {
@@ -103,6 +112,10 @@ fn listen(window: isize, news: Sender<News>) -> Result<()> {
 /// Until they hang up or make no sense.
 fn serve(pipe: &mut File, caller: u64, tell: &impl Fn(News)) -> Option<()> {
     let mut heard = Vec::new();
+    let mut process = 0;
+    let who = unsafe { GetNamedPipeClientProcessId(HANDLE(pipe.as_raw_handle()), &mut process) };
+    // now, because later it may be gone
+    let from = if who.is_ok() { others::caller(process) } else { Caller::default() };
     loop {
         let end = loop {
             if let Some(at) = heard.windows(2).position(|w| w == b"\n\n") {
@@ -113,12 +126,14 @@ fn serve(pipe: &mut File, caller: u64, tell: &impl Fn(News)) -> Option<()> {
             heard.extend(&part[..n]);
         };
         let message: Vec<u8> = heard.drain(..end).collect();
-        let Some(said) = Said::read(&String::from_utf8_lossy(&message)) else {
+        let message = String::from_utf8_lossy(&message);
+        let Some(said) = Said::read(&message) else {
             pipe.write_all(Reply::No.write().as_bytes()).ok()?;
             return None;
         };
         let (reply, answer) = channel();
-        tell(News::Said(said, caller, reply));
+        let whence = Box::new(Whence { origin: Origin::read(&message), caller: from.clone() });
+        tell(News::Said(said, caller, whence, reply));
         let answer = loop {
             match answer.recv_timeout(Duration::from_millis(200)) {
                 Ok(a) => break a,

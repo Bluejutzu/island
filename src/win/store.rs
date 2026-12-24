@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 use std::{env, fs, io};
 
+use island::history::History;
+use island::hooks;
 use island::settings::Settings;
 use island::shelf::Shelf;
 use windows::Win32::System::Registry::*;
@@ -63,6 +65,92 @@ impl Store {
         let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
         let _ = fs::write(self.shelf_path(), shelf.write());
     }
+}
+
+impl Store {
+    fn history_path(&self) -> PathBuf {
+        self.path.with_file_name("history.txt")
+    }
+
+    pub fn read_history(&self) -> History {
+        History::parse(&fs::read_to_string(self.history_path()).unwrap_or_default())
+    }
+
+    pub fn write_history(&self, history: &History) {
+        let text = history.write();
+        let path = self.history_path();
+        if text.is_empty() {
+            let _ = fs::remove_file(path);
+            return;
+        }
+        // losing it is no reason to bother anyone
+        let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
+        let _ = fs::write(path, text);
+    }
+}
+
+/// Whether Claude Code asks on the island.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claude {
+    /// It isn't on this PC.
+    Missing,
+    /// Its settings make no sense.
+    Broken,
+    Off,
+    On,
+}
+
+fn claude_file() -> PathBuf {
+    let own = env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
+    let home = || PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(".claude");
+    own.unwrap_or_else(home).join("settings.json")
+}
+
+/// The file's text, which is empty if there is none yet.
+fn read_claude() -> std::result::Result<String, Claude> {
+    let file = claude_file();
+    match fs::read_to_string(&file) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            let there = file.parent().is_some_and(|f| f.is_dir());
+            if there { Ok(String::new()) } else { Err(Claude::Missing) }
+        }
+        Err(_) => Err(Claude::Broken),
+    }
+}
+
+pub fn claude() -> Claude {
+    match read_claude().map(|text| hooks::connected(&text)) {
+        Ok(Some(true)) => Claude::On,
+        Ok(Some(false)) => Claude::Off,
+        Ok(None) => Claude::Broken,
+        Err(how) => how,
+    }
+}
+
+/// Lets Claude Code ask on the island, or not any more. What was in its settings
+/// before is kept next to them.
+pub fn connect_claude(on: bool) -> Claude {
+    let Ok(before) = read_claude() else { return claude() };
+    let after =
+        if on { hooks::connect(&before, &claude_command()) } else { hooks::disconnect(&before) };
+    if let Some(after) = after {
+        let file = claude_file();
+        let copy = file.with_file_name("settings.before-island.json");
+        if before.is_empty() || fs::write(copy, &before).is_ok() {
+            let _ = fs::write(file, after);
+        }
+    }
+    claude()
+}
+
+fn claude_command() -> String {
+    let beside = env::current_exe().unwrap_or_default().with_file_name("island-command.exe");
+    if !super::update::is_installed() && beside.is_file() {
+        // all shells take those
+        return format!("\"{}\" claude", beside.to_string_lossy().replace('\\', "/"));
+    }
+    "island claude".into()
 }
 
 pub fn starts_with_windows() -> bool {

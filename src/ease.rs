@@ -46,6 +46,11 @@ impl Glide {
         Self { from: at, to: at, time: Self::TAKES }
     }
 
+    /// Where it's going.
+    pub fn to(&self) -> f32 {
+        self.to
+    }
+
     pub fn aim(&mut self, to: f32) {
         if to != self.to {
             *self = Self { from: self.now(), to, time: 0.0 };

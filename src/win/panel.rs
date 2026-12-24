@@ -1,15 +1,17 @@
 //! The menu and the settings window, drawn with the island's own ink.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use island::apps::Who;
+use island::apps::{self, Card, Kind, Who};
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
+use island::history::{self, Entry, Id, Which};
 
 use island::motion::Pose;
 use island::panel::*;
-use island::places::{Page, WIDTH};
+use island::places::{Area, Page, WIDTH};
 use island::settings::{Amount, Colours, Extra, Look, Paused, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -28,8 +30,10 @@ use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
 use super::canvas::{Sheet, draw, properties};
 use super::ink::*;
+use super::others;
 use super::screens::{self, Screen};
 use super::sound::Volume;
+use super::store::Claude;
 
 /// Room for the menu's shadow.
 const AROUND: f32 = 26.0;
@@ -50,9 +54,14 @@ pub enum Event {
     Down(i32, i32),
     Up(i32, i32),
     Leave,
-    /// The title bar was taken hold of.
-    Grab,
+    /// The title bar was taken hold of, or an edge.
+    Grab(u32),
     Key(u16),
+    Typed(char),
+    /// In notches, up is more than 0.
+    Wheel(f32),
+    /// It's larger or smaller now.
+    Sized,
     /// Another window is in front now.
     Behind,
     Close,
@@ -63,6 +72,8 @@ pub enum Event {
 
 thread_local! {
     static EVENTS: RefCell<Vec<(isize, Event)>> = const { RefCell::new(Vec::new()) };
+    /// How large the settings were the last time.
+    static LAST: Cell<(f32, f32)> = const { Cell::new(USUAL) };
 }
 
 pub fn take_events() -> Vec<(HWND, Event)> {
@@ -85,9 +96,16 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         }
         WM_MOUSELEAVE => note(Event::Leave),
         // Windows would wait inside until it's let go, and the island with it
-        WM_NCLBUTTONDOWN if w.0 as u32 == HTCAPTION => {
+        WM_NCLBUTTONDOWN if matches!(w.0 as u32, HTCAPTION | HTLEFT..=HTBOTTOMRIGHT) => {
             unsafe { SetCapture(window) };
-            note(Event::Grab);
+            note(Event::Grab(w.0 as u32));
+        }
+        WM_SIZE if w.0 as u32 != SIZE_MINIMIZED => note(Event::Sized),
+        WM_MOUSEWHEEL => note(Event::Wheel((w.0 >> 16) as i16 as f32 / 120.0)),
+        WM_CHAR => {
+            if let Some(c) = char::from_u32(w.0 as u32) {
+                note(Event::Typed(c));
+            }
         }
         WM_LBUTTONDOWN => {
             unsafe { SetCapture(window) };
@@ -224,6 +242,15 @@ mod sign {
     pub const APPS: char = '\u{E71D}';
     pub const TITLES: char = '\u{E8D2}';
     pub const UPDATES: char = '\u{E896}';
+    pub const HISTORY: char = '\u{E81C}';
+    pub const FOLD: char = '\u{E700}';
+    pub const BACK: char = '\u{E72B}';
+    pub const SEARCH: char = '\u{E721}';
+    pub const VIDEO: char = '\u{E714}';
+    pub const GLOBE: char = '\u{E774}';
+    pub const TERMINAL: char = '\u{E756}';
+    pub const MICROPHONE: char = '\u{E720}';
+    pub const CAMERA: char = '\u{E722}';
 }
 
 pub struct MenuWindow {
@@ -318,7 +345,12 @@ impl MenuWindow {
             Event::Behind if self.opened.elapsed() < Duration::from_millis(300) => {}
             Event::Behind => self.close(false),
             Event::Close => self.close(true),
-            Event::Grab | Event::Paint | Event::Scaled(..) => {}
+            Event::Grab(_)
+            | Event::Paint
+            | Event::Scaled(..)
+            | Event::Typed(_)
+            | Event::Wheel(_)
+            | Event::Sized => {}
         }
         None
     }
@@ -467,9 +499,15 @@ pub struct Facts {
     pub screens: Vec<Screen>,
     /// The one the island is on.
     pub screen: usize,
-    /// The apps that play, by name, and whether they count.
-    pub apps: Vec<(String, bool)>,
-    pub icons: Vec<Option<Emblem>>,
+    /// Apps that were on the island or could be.
+    pub cards: Vec<Card>,
+    /// The icons there are, by whose they are.
+    pub pictures: Vec<(String, Emblem)>,
+    /// Newest first.
+    pub history: Rc<Vec<(Id, Entry)>>,
+    /// Since 1970, because times are told from now.
+    pub minute: u64,
+    pub claude: Claude,
     pub palette: [Colour; 4],
     /// Only while a page that shows it is open.
     pub playing: Option<Playing>,
@@ -479,19 +517,30 @@ pub struct Facts {
 }
 
 impl Facts {
-    fn counts(&self) -> Counts {
-        let (screens, timers) = (self.screens.len(), self.settings.timers.len());
-        Counts { screens, timers, apps: self.apps.len() }
+    /// Claude has to be told of the island as well.
+    fn connects(&self, c: &Card) -> bool {
+        c.kind == Kind::Tool && c.name == apps::CLAUDE
+    }
+
+    fn is_on(&self, c: &Card) -> bool {
+        c.on && (!self.connects(c) || self.claude == Claude::On)
+    }
+
+    fn emblem(&self, logo: &str) -> Option<Emblem> {
+        let picture = self.pictures.iter().find(|(l, _)| l == logo).map(|(_, e)| e.clone());
+        picture.or_else(|| apps::mark(logo).map(Emblem::Mark))
     }
 }
 
 /// What was asked for in the settings window.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Wish {
     Click(Part),
     Dial(Dial, f32),
     /// The bar was let go.
     Set(Dial),
+    /// This app may be on the island from now on, or not any more.
+    Flip(String, Kind),
     Close,
 }
 
@@ -507,8 +556,13 @@ struct Marks {
     amount: Glide,
     below: Glide,
     who: Glide,
+    kind: Glide,
+    which: Glide,
+    side: Glide,
+    scroll: Glide,
     switches: [Glide; Toggle::COUNT],
-    apps: [Glide; LISTED],
+    /// Of the app that's open.
+    flip: Glide,
 }
 
 impl Marks {
@@ -525,13 +579,17 @@ impl Marks {
             amount,
             below,
             who,
+            kind,
+            which,
+            side,
+            scroll,
             switches,
-            apps,
+            flip,
         } = self;
         [section, look, colours, screen, paused, titles, updates, own, amount, below, who]
             .into_iter()
+            .chain([kind, which, side, scroll, flip])
             .chain(switches)
-            .chain(apps)
     }
 
     fn aim(&mut self, section: Section, f: &Facts) {
@@ -551,8 +609,71 @@ impl Marks {
             let on = if t == Toggle::Start { f.starts } else { t.of(s) };
             self.switches[t.slot()].aim(on as u8 as f32);
         }
-        for (g, (_, on)) in self.apps.iter_mut().zip(&f.apps) {
-            g.aim(*on as u8 as f32);
+        self.side.aim(s.sidebar as u8 as f32);
+    }
+}
+
+/// How the pointer holds the window.
+struct Hold {
+    /// By which of its edges, or by the title bar.
+    by: u32,
+    from: (i32, i32),
+    window: RECT,
+    /// What the frame adds to the inside.
+    frame: (i32, i32),
+}
+
+/// What's looked for on the pages with a list, and what's open there.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Lists {
+    words: String,
+    kind: Option<Kind>,
+    which: Which,
+    card: Option<(String, Kind)>,
+    entry: Option<Id>,
+}
+
+impl Lists {
+    fn card<'a>(&self, f: &'a Facts) -> Option<&'a Card> {
+        let (name, kind) = self.card.as_ref()?;
+        f.cards.iter().find(|c| c.name == *name && (c.kind == *kind))
+    }
+
+    fn entry<'a>(&self, f: &'a Facts) -> Option<&'a Entry> {
+        f.history.iter().find(|(id, _)| Some(*id) == self.entry).map(|(_, e)| e)
+    }
+
+    /// The lines on show: of one app, or of the page with all of them.
+    fn entries<'a>(
+        &'a self,
+        section: Section,
+        f: &'a Facts,
+    ) -> impl Iterator<Item = &'a (Id, Entry)> {
+        let card = self.card(f).filter(|_| section == Section::Apps);
+        let fits = move |e: &Entry| card.map_or(self.which.fits(e.kind), |c| c.name == e.who);
+        f.history.iter().filter(move |(_, e)| fits(e))
+    }
+
+    fn counts(&self, section: Section, f: &Facts, room: Room, scroll: f32) -> Counts {
+        let found = apps::found(&f.cards, self.kind, &self.words);
+        let opened = match (self.entry(f), self.card(f)) {
+            (Some(_), _) if section.is_list() => Opened::Entry,
+            (None, Some(c)) if section == Section::Apps => {
+                let connects = f.connects(c);
+                let lately = self.entries(section, f).take(lately(connects, room)).count();
+                Opened::Card { connects, lately }
+            }
+            _ => Opened::List,
+        };
+        Counts {
+            screens: f.screens.len(),
+            timers: f.settings.timers.len(),
+            mine: found.iter().filter(|i| f.cards[**i].seen).count(),
+            cards: found.len(),
+            entries: if section == Section::History { self.entries(section, f).count() } else { 0 },
+            opened,
+            scroll,
+            room,
         }
     }
 }
@@ -565,8 +686,10 @@ pub struct SettingsWindow {
     marks: Marks,
     hover: Option<Touch>,
     held: Option<Touch>,
-    /// Where the pointer holds the window by its title bar.
-    grab: Option<(i32, i32)>,
+    grab: Option<Hold>,
+    lists: Lists,
+    /// Clearing the history takes a second click.
+    sure: bool,
     flowed: f32,
     last: Instant,
     seen: Option<Facts>,
@@ -578,9 +701,13 @@ impl SettingsWindow {
     /// In the middle of the screen.
     pub fn open(screen: &Screen, icon: HICON, facts: &Facts, motion: bool) -> Result<Self> {
         let scale = screen.scale;
-        let easel = Easel::new(WIDE, HIGH, scale)?;
+        // smaller screens get a smaller one
+        let most = |from: usize| (screen.area[from + 2] - screen.area[from]) as f32 / scale;
+        let last = LAST.get();
+        let (wide, high) = (last.0.min(most(0) - 24.0), last.1.min(most(1) - 100.0));
+        let easel = Easel::new(wide, high, scale)?;
         let size = easel.sheet.size;
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+        let style = WS_OVERLAPPEDWINDOW;
         let mut r = RECT { right: size.cx, bottom: size.cy, ..NO_AREA };
         let dpi = (scale * 96.0).round() as u32;
         unsafe { AdjustWindowRectExForDpi(&mut r, style, false, WS_EX_APPWINDOW, dpi)? };
@@ -617,8 +744,12 @@ impl SettingsWindow {
             amount: rest(0.0),
             below: rest(0.0),
             who: rest(0.0),
+            kind: rest(0.0),
+            which: rest(0.0),
+            side: rest(0.0),
+            scroll: rest(0.0),
             switches: [rest(0.0); Toggle::COUNT],
-            apps: [rest(0.0); LISTED],
+            flip: rest(0.0),
         };
         marks.aim(Section::Look, facts);
         marks.all().for_each(Glide::jump);
@@ -631,6 +762,8 @@ impl SettingsWindow {
             hover: None,
             held: None,
             grab: None,
+            lists: Lists::default(),
+            sure: false,
             flowed: 20.0,
             last: Instant::now(),
             seen: None,
@@ -658,32 +791,137 @@ impl SettingsWindow {
         }
     }
 
+    fn room(&self) -> Room {
+        let (size, scale) = (self.easel.sheet.size, self.easel.scale);
+        let side = self.marks.side.now();
+        Room { wide: size.cx as f32 / scale, high: size.cy as f32 / scale, side }
+    }
+
+    fn counts(&self, f: &Facts) -> Counts {
+        self.lists.counts(self.section, f, self.room(), self.marks.scroll.now())
+    }
+
     fn find(&self, x: i32, y: i32) -> Option<Touch> {
         let f = self.seen.as_ref()?;
         let unit = |v: i32| v as f32 / self.easel.scale;
-        touch(self.section, f.counts(), unit(x), unit(y))
+        touch(self.section, self.counts(f), unit(x), unit(y))
+    }
+
+    /// Back to the start, with everything arriving again.
+    fn turn_page(&mut self) {
+        self.since = Instant::now();
+        self.sure = false;
+        self.marks.scroll.aim(0.0);
+        self.marks.scroll.jump();
+    }
+
+    fn scroll_by(&mut self, by: f32) {
+        if let Some(f) = &self.seen {
+            let longest = longest(self.section, &self.counts(f));
+            let to = (self.marks.scroll.to() + by).clamp(0.0, longest);
+            self.marks.scroll.aim(to);
+        }
+    }
+
+    /// One step back, if anything is open.
+    fn back(&mut self) -> bool {
+        let l = &mut self.lists;
+        let open = self.section.is_list();
+        if !open || (l.entry.take().is_none() && l.card.take().is_none()) {
+            return false;
+        }
+        self.turn_page();
+        true
+    }
+
+    /// Clicks on the lists that need no one else. What's left is for the island.
+    fn click(&mut self, p: Part) -> Option<Wish> {
+        let f = self.seen.clone()?;
+        let shown = apps::found(&f.cards, self.lists.kind, &self.lists.words);
+        if p != Part::Clear {
+            self.sure = false;
+        }
+        match p {
+            Part::Section(s) => {
+                // a click on the one that's open goes back to its start
+                self.lists = Lists::default();
+                self.section = s;
+                self.turn_page();
+            }
+            Part::Back => _ = self.back(),
+            Part::Search => self.look_for(String::new()),
+            Part::Kind(k) => {
+                self.lists.kind = k;
+                self.turn_page();
+            }
+            Part::Which(w) => {
+                self.lists.which = w;
+                self.turn_page();
+            }
+            Part::Card(i) | Part::Add(i) => {
+                let c = &f.cards[*shown.get(i)?];
+                // what that does to Claude's own settings is explained there
+                let explain = f.connects(c) && f.claude != Claude::On;
+                if matches!(p, Part::Add(_)) && !explain {
+                    return Some(Wish::Flip(c.id.clone(), c.kind));
+                }
+                self.lists.card = Some((c.name.clone(), c.kind));
+                self.marks.flip.aim(c.on as u8 as f32);
+                self.marks.flip.jump();
+                self.turn_page();
+            }
+            Part::Flip => {
+                let c = self.lists.card(&f)?;
+                return Some(Wish::Flip(c.id.clone(), c.kind));
+            }
+            Part::Entry(i) => {
+                let id = self.lists.entries(self.section, &f).nth(i).map(|(id, _)| *id);
+                self.lists.entry = id;
+                self.turn_page();
+            }
+            Part::Clear if !self.sure => self.sure = true,
+            Part::Clear => {
+                self.sure = false;
+                return Some(Wish::Click(p));
+            }
+            other => return Some(Wish::Click(other)),
+        }
+        None
+    }
+
+    fn look_for(&mut self, words: String) {
+        self.lists.words = words;
+        self.marks.scroll.aim(0.0);
     }
 
     pub fn handle(&mut self, e: Event) -> Result<Option<Wish>> {
         self.dirty = true;
+        let lists = self.section == Section::Apps && self.lists.card.is_none();
         Ok(match e {
-            Event::Grab => {
-                let mut r = NO_AREA;
-                unsafe { GetWindowRect(self.window, &mut r)? };
-                self.grab = screens::pointer().map(|(x, y)| (x - r.left, y - r.top));
+            Event::Grab(by) => {
+                let (mut window, mut inside) = (NO_AREA, NO_AREA);
+                unsafe {
+                    GetWindowRect(self.window, &mut window)?;
+                    GetClientRect(self.window, &mut inside)?;
+                }
+                let frame = (
+                    window.right - window.left - inside.right,
+                    window.bottom - window.top - inside.bottom,
+                );
+                let hold = |from| Hold { by, from, window, frame };
+                self.grab = screens::pointer().map(hold);
                 None
             }
             Event::Move(..) if self.grab.is_some() => {
-                if let (Some((dx, dy)), Some((x, y))) = (self.grab, screens::pointer()) {
-                    let keep = SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE;
-                    unsafe { SetWindowPos(self.window, None, x - dx, y - dy, 0, 0, keep)? };
+                if let (Some(h), Some(to)) = (&mut self.grab, screens::pointer()) {
+                    h.pull(self.window, to, self.easel.scale)?;
                 }
                 None
             }
             Event::Move(x, y) => {
                 self.hover = self.find(x, y);
                 let Some(Touch::Dial(d, _)) = self.held else { return Ok(None) };
-                let track = dials(self.section).into_iter().find(|(o, _)| *o == d);
+                let track = dials(self.section, self.room()).into_iter().find(|(o, _)| *o == d);
                 track.map(|(_, t)| Wish::Dial(d, t.along(x as f32 / self.easel.scale)))
             }
             Event::Leave => {
@@ -700,30 +938,76 @@ impl SettingsWindow {
             Event::Up(..) if self.grab.take().is_some() => None,
             Event::Up(x, y) => match self.held.take() {
                 Some(Touch::Dial(d, _)) => Some(Wish::Set(d)),
-                Some(Touch::Part(p)) if self.find(x, y) == Some(Touch::Part(p)) => {
-                    if let Part::Section(s) = p {
-                        if s != self.section {
-                            (self.section, self.since) = (s, Instant::now());
-                        }
-                        None
-                    } else {
-                        Some(Wish::Click(p))
-                    }
-                }
+                Some(Touch::Part(p)) if self.find(x, y) == Some(Touch::Part(p)) => self.click(p),
                 _ => None,
             },
-            Event::Key(k) if VIRTUAL_KEY(k) == VK_ESCAPE => Some(Wish::Close),
+            Event::Wheel(by) => {
+                self.scroll_by(by * -110.0);
+                None
+            }
+            Event::Typed(c) if lists => {
+                let mut words = self.lists.words.clone();
+                match c {
+                    '\u{8}' => _ = words.pop(),
+                    c if !c.is_control() && words.chars().count() < 40 => words.push(c),
+                    _ => return Ok(None),
+                }
+                self.look_for(words);
+                None
+            }
+            Event::Key(k) => {
+                let page = self.room().high - CARDS;
+                match VIRTUAL_KEY(k) {
+                    VK_ESCAPE if self.back() => {}
+                    VK_ESCAPE if lists && !self.lists.words.is_empty() => {
+                        self.look_for(String::new());
+                    }
+                    VK_ESCAPE => return Ok(Some(Wish::Close)),
+                    VK_RETURN if lists && !self.lists.words.is_empty() => {
+                        return Ok(self.click(Part::Card(0)));
+                    }
+                    VK_DOWN => self.scroll_by(60.0),
+                    VK_UP => self.scroll_by(-60.0),
+                    VK_NEXT => self.scroll_by(page),
+                    VK_PRIOR => self.scroll_by(-page),
+                    VK_HOME => self.scroll_by(-1e9),
+                    VK_END => self.scroll_by(1e9),
+                    _ => {}
+                }
+                None
+            }
             Event::Close => Some(Wish::Close),
             Event::Scaled(dpi, r) => {
                 self.easel.scale = dpi as f32 / 96.0;
-                self.easel.sheet = Sheet::new(Easel::pixels(WIDE, HIGH, self.easel.scale))?;
                 let flags = SWP_NOZORDER | SWP_NOACTIVATE;
                 let (wide, high) = (r[2] - r[0], r[3] - r[1]);
                 let _ = unsafe { SetWindowPos(self.window, None, r[0], r[1], wide, high, flags) };
+                self.fit()?;
                 None
             }
-            Event::Key(_) | Event::Behind | Event::Paint => None,
+            Event::Sized => {
+                self.fit()?;
+                None
+            }
+            Event::Typed(_) | Event::Behind | Event::Paint => None,
         })
+    }
+
+    /// Makes the picture as large as the window.
+    fn fit(&mut self) -> Result<()> {
+        let mut r = NO_AREA;
+        unsafe { GetClientRect(self.window, &mut r)? };
+        let (size, have) =
+            (SIZE { cx: r.right.max(1), cy: r.bottom.max(1) }, self.easel.sheet.size);
+        if (size.cx, size.cy) != (have.cx, have.cy) {
+            self.easel.sheet = Sheet::new(size)?;
+            if !unsafe { IsZoomed(self.window) }.as_bool() {
+                let room = self.room();
+                LAST.set((room.wide, room.high));
+            }
+        }
+        self.scroll_by(0.0);
+        Ok(())
     }
 
     /// Whether it's still moving, and whether its colours flow.
@@ -734,6 +1018,12 @@ impl SettingsWindow {
             return Ok((false, false));
         }
         self.marks.aim(self.section, facts);
+        let place = |all: &[Option<Kind>]| all.iter().position(|k| *k == self.lists.kind);
+        self.marks.kind.aim(place(&KINDS).unwrap_or(0) as f32);
+        self.marks.which.aim(self.lists.which as usize as f32);
+        if let Some(c) = self.lists.card(facts) {
+            self.marks.flip.aim(c.on as u8 as f32);
+        }
         if !self.motion {
             self.marks.all().for_each(Glide::jump);
         }
@@ -765,6 +1055,9 @@ impl SettingsWindow {
     fn draw(&mut self, f: &Facts, age: f32) -> Result<()> {
         let frame = Frame {
             section: self.section,
+            lists: &self.lists,
+            sure: self.sure,
+            n: self.counts(f),
             marks: &self.marks,
             hover: self.hover,
             held: self.held,
@@ -772,6 +1065,63 @@ impl SettingsWindow {
             time: if self.motion { self.since.elapsed().as_secs_f64() } else { 0.0 },
         };
         self.easel.draw(|ink, t, scale| frame.draw(f, age, ink, t, scale))
+    }
+}
+
+impl Hold {
+    /// Moves the window along, or makes it larger or smaller.
+    fn pull(&mut self, window: HWND, to: (i32, i32), scale: f32) -> Result<()> {
+        let (dx, dy) = (to.0 - self.from.0, to.1 - self.from.1);
+        let flags = SWP_NOZORDER | SWP_NOACTIVATE;
+        if unsafe { IsZoomed(window) }.as_bool() {
+            // it's pulled out of the corner first, and hangs below the pointer
+            if self.by != HTCAPTION || dx.abs() + dy.abs() < 6 {
+                return Ok(());
+            }
+            let mut r = NO_AREA;
+            unsafe {
+                let _ = ShowWindow(window, SW_RESTORE);
+                GetWindowRect(window, &mut r)?;
+            }
+            let (wide, high) = (r.right - r.left, r.bottom - r.top);
+            let (left, top) = (to.0 - wide / 2, self.window.top.max(self.from.1 - 16));
+            self.window = RECT { left, top, right: left + wide, bottom: top + high };
+            self.from = to;
+            return self.pull(window, to, scale);
+        }
+        let mut r = self.window;
+        if self.by == HTCAPTION {
+            unsafe {
+                return SetWindowPos(
+                    window,
+                    None,
+                    r.left + dx,
+                    r.top + dy,
+                    0,
+                    0,
+                    flags | SWP_NOSIZE,
+                );
+            }
+        }
+        let least = |units: f32, frame: i32| (units * scale).round() as i32 + frame;
+        let (wide, high) = (least(LEAST.0, self.frame.0), least(LEAST.1, self.frame.1));
+        // one that had to be smaller from the start stays so
+        let wide = wide.min(self.window.right - self.window.left);
+        let high = high.min(self.window.bottom - self.window.top);
+        match self.by {
+            HTLEFT | HTTOPLEFT | HTBOTTOMLEFT => r.left = (r.left + dx).min(r.right - wide),
+            HTRIGHT | HTTOPRIGHT | HTBOTTOMRIGHT => r.right = (r.right + dx).max(r.left + wide),
+            _ => {}
+        }
+        match self.by {
+            HTTOP | HTTOPLEFT | HTTOPRIGHT => r.top = (r.top + dy).min(r.bottom - high),
+            HTBOTTOM | HTBOTTOMLEFT | HTBOTTOMRIGHT => {
+                r.bottom = (r.bottom + dy).max(r.top + high);
+            }
+            _ => {}
+        }
+        let (wide, high) = (r.right - r.left, r.bottom - r.top);
+        unsafe { SetWindowPos(window, None, r.left, r.top, wide, high, flags) }
     }
 }
 
@@ -784,6 +1134,9 @@ impl Drop for SettingsWindow {
 /// One picture of the settings window.
 struct Frame<'a> {
     section: Section,
+    lists: &'a Lists,
+    sure: bool,
+    n: Counts,
     marks: &'a Marks,
     hover: Option<Touch>,
     held: Option<Touch>,
@@ -805,10 +1158,12 @@ impl Frame<'_> {
         t: &ID2D1RenderTarget,
         scale: f32,
     ) -> Result<()> {
+        let room = self.n.room;
+        let (start, end) = room.page(self.section);
         // where the colours show, from the top left to the bottom right
         let area = match self.section {
-            Section::Player => rect(LEFT, 66.0, RIGHT, 220.0),
-            _ => rect(LEFT, 66.0, RIGHT, 176.0),
+            Section::Player => rect(start, 66.0, end, 220.0),
+            _ => rect(start, 66.0, end, 176.0),
         };
         let coloured = matches!(self.section, Section::Colours | Section::Player);
         let set = &f.settings;
@@ -822,14 +1177,17 @@ impl Frame<'_> {
         } else {
             None
         };
-        if self.section == Section::Apps {
-            ink.collect_icons(t, &f.icons)?;
+        if self.section.is_list() {
+            let all: Vec<_> = f.pictures.iter().map(|(_, e)| Some(e.clone())).collect();
+            ink.collect_icons(t, &all)?;
         }
         let mut pen = Pen::new(ink, t, world, age)?;
         let texts = &pen.ink.texts;
-        pen.rounded(BACK, rect(-1.0, -1.0, WIDE + 1.0, HIGH + 1.0), 0.0);
-        pen.text("Island", &texts.title, WHITE, rect(26.0, 18.0, 168.0, 48.0));
-        let list = parts(self.section, f.counts());
+        pen.rounded(BACK, rect(-1.0, -1.0, room.wide + 1.0, room.high + 1.0), 0.0);
+        // the names leave before their room does
+        let names = (room.side * 2.0 - 1.0).max(0.0);
+        pen.text("Island", &texts.title, thin(WHITE, names), rect(60.0, 17.0, 180.0, 47.0));
+        let list = parts(self.section, self.n);
         let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
 
         // the names of the pages
@@ -852,21 +1210,34 @@ impl Frame<'_> {
                 Section::Bars => sign::BARS,
                 Section::Player => sign::PLAYER,
                 Section::Apps => sign::APPS,
+                Section::History => sign::HISTORY,
                 Section::Shelf => sign::SHELF,
                 Section::General => sign::GEAR,
                 Section::Updates => sign::UPDATES,
             };
             let c = if s == self.section { WHITE } else { GREY };
-            pen.sign(sign, false, c, a.left + 19.0, a.middle().1);
-            let r = rect(a.left + 38.0, a.top, a.right - 4.0, a.bottom);
-            pen.text(s.name(), &texts.artist, c, r);
+            pen.sign(sign, false, c, a.left + 18.0, a.middle().1);
+            if names > 0.0 {
+                let r = rect(a.left + 40.0, a.top, a.right - 4.0, a.bottom);
+                pen.text(s.name(), &texts.artist, thin(c, names), r);
+            }
         }
-        let foot = rect(LEFT, HIGH - 36.0, RIGHT, HIGH - 14.0);
-        pen.text("Changes apply right away.", &texts.time, FAINT, foot);
+        if let Some(a) = place(Part::Fold) {
+            if self.over(Part::Fold) {
+                pen.rounded(TILE, of(a), 11.0);
+            }
+            pen.sign(sign::FOLD, false, GREY, a.middle().0, a.middle().1);
+        }
+        let foot = rect(start, room.high - 32.0, end, room.high - 10.0);
+        if !self.section.is_list() {
+            pen.text("Changes apply right away.", &texts.time, FAINT, foot);
+        }
 
         pen.arrive(0);
-        let title = rect(LEFT, 14.0, RIGHT, 52.0);
-        pen.text(self.section.name(), &texts.heading, WHITE, title);
+        if self.n.opened == Opened::List {
+            let title = rect(start, 14.0, end, 52.0);
+            pen.text(self.section.name(), &texts.heading, WHITE, title);
+        }
 
         let toggle = |pen: &mut Pen, i: usize, t: Toggle, words: &str, about: &str| {
             let Some(a) = place(Part::Toggle(t)) else { return };
@@ -898,7 +1269,7 @@ impl Frame<'_> {
             pen.choices(&cells, names, at, |i| self.over(all[i]));
         };
         let label = |pen: &Pen, words: &str, y: f32| {
-            pen.text(words, &texts.artist, GREY, rect(LEFT + 2.0, y, RIGHT, y + 24.0));
+            pen.text(words, &texts.artist, GREY, rect(start + 2.0, y, end, y + 24.0));
         };
         let small = |pen: &Pen, part: Part, words: &str, on: f32, room: f32| {
             let Some(a) = place(part) else { return };
@@ -911,9 +1282,9 @@ impl Frame<'_> {
         let row = |pen: &mut Pen, i: usize, part: Part, words: &str, about: &str, go: &str| {
             let Some(a) = place(part) else { return };
             pen.arrive(i);
-            let r = rect(LEFT, a.top - 7.0, RIGHT, a.bottom + 7.0);
+            let r = rect(start, a.top - 7.0, end, a.bottom + 7.0);
             pen.rounded(TILE, r, 13.0);
-            let mut left = LEFT + 16.0;
+            let mut left = start + 16.0;
             if part == Part::Check {
                 // the island's own icon
                 pen.rounded(full(PEACH), rect(left, r.top + 9.0, left + 28.0, r.top + 37.0), 7.0);
@@ -962,7 +1333,7 @@ impl Frame<'_> {
                         .collect();
                     let names: Vec<_> = names.iter().map(String::as_str).collect();
                     let y = cells[0].middle().1;
-                    let r = rect(LEFT + 2.0, y - 12.0, LEFT + 96.0, y + 12.0);
+                    let r = rect(start + 2.0, y - 12.0, start + 96.0, y + 12.0);
                     pen.text("Screen", &texts.artist, WHITE, r);
                     let at = self.marks.screen.now().min(cells.len() as f32 - 1.0);
                     pen.choices(&cells, &names, at, |i| self.over(Part::Screen(i)));
@@ -1004,7 +1375,7 @@ impl Frame<'_> {
                     When::Once => "Once for each new song, then they rest.",
                     When::Every => "The title rests this long before it glides by again.",
                 };
-                pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 308.0, RIGHT, 330.0));
+                pen.text(about, &texts.time, GREY, rect(start + 2.0, 308.0, end, 330.0));
             }
             Section::Colours => {
                 pen.arrive(1);
@@ -1023,9 +1394,9 @@ impl Frame<'_> {
                     None => (PEACH, spread(&wave(self.flowed as f64, 0.95), large)),
                 };
                 let y = area.top + 55.0;
-                let r = rect(LEFT + 36.0, y - 27.0, LEFT + 250.0, y + 27.0);
+                let r = rect(start + 36.0, y - 27.0, start + 250.0, y + 27.0);
                 pen.bars(&row, r, set.bars.below, full(accent));
-                let r = rect(RIGHT - 104.0, y - 17.0, RIGHT - 52.0, y + 17.0);
+                let r = rect(end - 104.0, y - 17.0, end - 52.0, y + 17.0);
                 pen.bars(&spread(&row, small), r, set.bars.below, full(accent));
                 let all = [Amount::Few, Amount::Normal, Amount::Many].map(Part::Amount);
                 let names = ["Few", "Some", "Many"];
@@ -1035,32 +1406,9 @@ impl Frame<'_> {
                 choose(&mut pen, 3, &all, &names, self.marks.below.now());
                 pen.arrive(4);
                 let about = "Livelier bars also jump to what’s soft in a song.";
-                pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 322.0, RIGHT, 344.0));
+                pen.text(about, &texts.time, GREY, rect(start + 2.0, 322.0, end, 344.0));
             }
-            Section::Apps => {
-                let all = [Who::All, Who::NoBrowsers, Who::Picked].map(Part::Who);
-                let names = ["Every app", "No browsers", "Only picked"];
-                choose(&mut pen, 1, &all, &names, self.marks.who.now());
-                pen.arrive(2);
-                let about = if f.apps.is_empty() {
-                    "Play something, and its app shows up here."
-                } else {
-                    match set.apps.who {
-                        Who::All => "Apps you turn off stay off the island.",
-                        Who::NoBrowsers => "No videos from the browser, unless you turn it on.",
-                        Who::Picked => "Only the ones you turn on. Play something to add its app.",
-                    }
-                };
-                pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 108.0, RIGHT, 134.0));
-                for (i, (name, _)) in f.apps.iter().take(LISTED).enumerate() {
-                    pen.arrive(3 + i / 2);
-                    small(&pen, Part::App(i), name, self.marks.apps[i].now(), 26.0);
-                    let icon = f.icons.get(i).and_then(Option::as_ref);
-                    if let (Some(icon), Some(a)) = (icon, place(Part::App(i))) {
-                        pen.emblem(icon, a.left + 23.0, a.middle().1, 18.0)?;
-                    }
-                }
-            }
+            Section::Apps | Section::History => {}
             Section::Player => {
                 pen.arrive(1);
                 colours(&pen);
@@ -1093,7 +1441,7 @@ impl Frame<'_> {
                 let about = "Click a link’s note to open it";
                 toggle(&mut pen, 2, Toggle::Copied, "Show copied colours and links", about);
                 pen.arrive(3);
-                let r = rect(LEFT + 2.0, 184.0, RIGHT, 214.0);
+                let r = rect(start + 2.0, 184.0, end, 214.0);
                 pen.text("Timers to choose from, in minutes", &texts.artist, WHITE, r);
                 for (i, m) in set.timers.iter().take(5).enumerate() {
                     let (Some(a), Some(b)) = (place(Part::Less(i)), place(Part::More(i))) else {
@@ -1101,7 +1449,7 @@ impl Frame<'_> {
                     };
                     pen.arrive(4 + i);
                     let n = set.timers.len().min(5) as f32;
-                    let half = (RIGHT - LEFT - 10.0 * (n - 1.0)) / n / 2.0;
+                    let half = (end - start - 10.0 * (n - 1.0)) / n / 2.0;
                     let middle = (a.left + b.right) / 2.0;
                     let r = rect(middle - half, 222.0, middle + half, 310.0);
                     pen.rounded(TILE, r, 14.0);
@@ -1128,6 +1476,8 @@ impl Frame<'_> {
                 toggle(&mut pen, 3, Toggle::Mixer, "A volume for each app", about);
                 let about = "It can show how far things are, and ask you something";
                 toggle(&mut pen, 4, Toggle::Commands, "Listen to the island command", about);
+                let about = "Who was on the island, and what for. It stays on this PC";
+                toggle(&mut pen, 5, Toggle::History, "Keep a history", about);
                 for (i, (part, words, about, go)) in [
                     (
                         Part::Guide,
@@ -1145,7 +1495,7 @@ impl Frame<'_> {
                 .into_iter()
                 .enumerate()
                 {
-                    row(&mut pen, 5 + i, part, words, about, go);
+                    row(&mut pen, 6 + i, part, words, about, go);
                 }
             }
             Section::Updates => {
@@ -1164,11 +1514,11 @@ impl Frame<'_> {
                     Updates::Tell => "A note says so, and a click on it installs it.",
                     Updates::Off => "You can still look for one up here.",
                 };
-                pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 268.0, RIGHT, 290.0));
+                pen.text(about, &texts.time, GREY, rect(start + 2.0, 268.0, end, 290.0));
             }
         }
         let moves = (1.0 - self.marks.colours.now()).clamp(0.0, 1.0);
-        for (i, (d, track)) in dials(self.section).into_iter().enumerate() {
+        for (i, (d, track)) in dials(self.section, room).into_iter().enumerate() {
             pen.arrive(3 + i);
             pen.see *= match d {
                 // what's off has nothing to set
@@ -1178,13 +1528,33 @@ impl Frame<'_> {
                 Dial::Every => 0.35 + 0.65 * (self.marks.titles.now() - 1.0).max(0.0),
                 _ => 1.0,
             };
-            let r = rect(LEFT + 2.0, track.y - 12.0, track.left - 8.0, track.y + 12.0);
+            let r = rect(start + 2.0, track.y - 12.0, track.left - 8.0, track.y + 12.0);
             let every = format!("Every {:.0} s", set.titles.every);
             let words = if d == Dial::Every { &every } else { d.name() };
             pen.text(words, &texts.artist, WHITE, r);
             let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
             let over = is(self.held) || (self.held.is_none() && is(self.hover));
             pen.groove(track, d.of(set), full(PEACH), over);
+        }
+        match (self.section, self.n.opened) {
+            (Section::Apps | Section::History, Opened::Entry) => {
+                self.one_entry(&mut pen, f, &list)?
+            }
+            (Section::Apps, Opened::Card { .. }) => self.one_app(&mut pen, f, &list)?,
+            (Section::Apps, _) => self.directory(&mut pen, f, &list)?,
+            (Section::History, _) => self.history(&mut pen, f, &list)?,
+            _ => {}
+        }
+        // folded in, the names come out one by one
+        if let Some(Touch::Part(Part::Section(s))) = self.hover
+            && room.side < 0.5
+            && let Some(a) = place(Part::Section(s))
+        {
+            pen.settle();
+            let wide = pen.ink.measure(s.name()) + 24.0;
+            let r = rect(a.right + 8.0, a.top + 2.0, a.right + 8.0 + wide, a.bottom - 2.0);
+            pen.rounded([0.2, 0.2, 0.22, 1.0], r, 9.0);
+            pen.text(s.name(), &texts.label, WHITE, r);
         }
         pen.settle();
         if shown > 0.0 {
@@ -1201,6 +1571,428 @@ impl Frame<'_> {
             ink.preview(t, then(stretch(BY, left, top), world), shown, &scene)?;
         }
         Ok(())
+    }
+
+    /// All apps, the ones that were there first.
+    fn directory(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
+        let n = &self.n;
+        let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
+        let texts = &pen.ink.texts;
+        pen.arrive(1);
+        if let Some(a) = place(Part::Search) {
+            let words = &self.lists.words;
+            pen.rounded(if self.over(Part::Search) { GROOVE } else { TILE }, of(a), 13.0);
+            pen.sign(sign::SEARCH, false, GREY, a.left + 21.0, a.middle().1);
+            let left = a.left + 40.0;
+            let r = rect(left, a.top, a.right - 34.0, a.bottom);
+            if words.is_empty() {
+                pen.text("Search apps", &texts.artist, GREY, r);
+            } else {
+                pen.text(words, &texts.artist, WHITE, r);
+                let x = (left + pen.ink.measure(words) + 1.0).min(r.right);
+                pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, full(PEACH));
+                pen.sign(sign::CROSS, false, GREY, a.right - 19.0, a.middle().1);
+            }
+        }
+        let choose = |pen: &mut Pen, i: usize, all: &[Part], names: &[&str], at: f32| {
+            let cells: Vec<_> = all.iter().filter_map(|p| place(*p)).collect();
+            pen.arrive(i);
+            pen.choices(&cells, names, at, |i| self.over(all[i]));
+        };
+        let all = [Who::All, Who::NoBrowsers, Who::Picked].map(Part::Who);
+        let names = ["Every app", "No browsers", "Only picked"];
+        choose(pen, 1, &all, &names, self.marks.who.now());
+        let names = ["All", "Music", "Video", "Browsers", "Tools"];
+        choose(pen, 2, &KINDS.map(Part::Kind), &names, self.marks.kind.now());
+        let (left, right) = n.room.page(Section::Apps);
+        let what = match f.settings.apps.who {
+            Who::All => "Everyone may, except those you take off",
+            Who::NoBrowsers => "Browsers only if you add them",
+            Who::Picked => "Only those you add",
+        };
+        if right - left > 700.0 {
+            pen.text(what, &texts.time_right, GREY, rect(left + 450.0, 112.0, right, 144.0));
+        }
+
+        let shown = apps::found(&f.cards, self.lists.kind, &self.lists.words);
+        pen.clip(rect(0.0, CARDS - 6.0, n.room.wide, n.room.high));
+        if shown.is_empty() {
+            pen.arrive(3);
+            let words = format!(
+                "Nobody here is called “{}”. Play something, and its app shows up.",
+                self.lists.words.trim()
+            );
+            pen.text(&words, &texts.artist, GREY, rect(left + 2.0, CARDS, right, CARDS + 34.0));
+        }
+        for (others, words) in [(false, "On your PC"), (true, "Works with the island")] {
+            if let Some(y) = heading(n, others) {
+                pen.arrive(3 + others as usize);
+                pen.text(words, &texts.title, WHITE, rect(left + 2.0, y - 2.0, right, y + 26.0));
+            }
+        }
+        let first = card(n, 0).top;
+        for (i, at) in shown.iter().enumerate() {
+            let a = card(n, i);
+            if a.bottom < CARDS - 6.0 || a.top > n.room.high {
+                continue;
+            }
+            let c = &f.cards[*at];
+            // from the top down, wherever it was scrolled to
+            pen.arrive(4 + ((a.top.max(CARDS) - first.max(CARDS)) / 88.0) as usize);
+            let over = self.over(Part::Card(i));
+            pen.rounded(if over { GROOVE } else { TILE }, of(a), 16.0);
+            let b = add(a);
+            let x = a.left + 70.0;
+            // one line of words sits a little lower than two
+            let short = pen.ink.measure_small(&c.about) * 1.05 < b.left - 10.0 - x;
+            let y = a.top + if short { 8.0 } else { 0.0 };
+            pen.text(
+                &c.name,
+                &texts.small_title,
+                WHITE,
+                rect(x, y + 10.0, b.left - 10.0, y + 30.0),
+            );
+            let r = rect(x, y + 31.0, b.left - 10.0, y + 66.0);
+            pen.text(&c.about, &texts.about, GREY, r);
+            let (over, on) = (self.over(Part::Add(i)), f.is_on(c));
+            let (mx, my) = b.middle();
+            if on {
+                let back = if over { full(PEACH) } else { thin(full(PEACH), 0.16) };
+                pen.rounded(back, of(b), 10.0);
+                let c = if over { DARK } else { full(PEACH) };
+                pen.line((mx - 5.5, my + 0.5), (mx - 1.5, my + 4.5), 1.8, c);
+                pen.line((mx - 1.5, my + 4.5), (mx + 6.0, my - 4.0), 1.8, c);
+            } else {
+                if over {
+                    pen.rounded(full(PEACH), of(b), 10.0);
+                } else {
+                    pen.line_box(of(b), 10.0, 1.0, GROOVE);
+                }
+                let c = if over { DARK } else { WHITE };
+                pen.line((mx - 5.5, my), (mx + 5.5, my), 1.6, c);
+                pen.line((mx, my - 5.5), (mx, my + 5.5), 1.6, c);
+            }
+            tile(pen, f, &c.logo, sign_of(c.kind), a.left + 36.0, my, 44.0)?;
+        }
+        pen.unclip();
+        self.scrolled(pen, CARDS);
+        Ok(())
+    }
+
+    /// Where in the list this is.
+    fn scrolled(&self, pen: &Pen, top: f32) {
+        let (room, longest) = (self.n.room, longest(self.section, &self.n));
+        if longest <= 0.0 {
+            return;
+        }
+        let high = room.high - top - 16.0;
+        let long = (high * high / (high + longest)).max(28.0);
+        let y = top + (high - long) * (self.n.scroll / longest).clamp(0.0, 1.0);
+        let r = rect(room.wide - 11.0, y, room.wide - 7.0, y + long);
+        pen.rounded(GROOVE, r, 2.0);
+    }
+
+    fn head(&self, pen: &mut Pen, place: Option<Area>) {
+        let Some(a) = place else { return };
+        pen.arrive(0);
+        pen.rounded(if self.over(Part::Back) { GROOVE } else { TILE }, of(a), 11.0);
+        pen.sign(sign::BACK, false, WHITE, a.middle().0, a.middle().1);
+        let words = if self.lists.entry.is_some() && self.lists.card.is_some() {
+            self.lists.card.as_ref().map_or("", |c| c.0.as_str())
+        } else {
+            self.section.name()
+        };
+        let r = rect(a.right + 12.0, a.top, a.right + 400.0, a.bottom);
+        pen.text(words, &pen.ink.texts.artist, GREY, r);
+    }
+
+    /// One app: whether it may be there, and what it did.
+    fn one_app(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
+        let Some(c) = self.lists.card(f) else { return Ok(()) };
+        let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
+        let texts = &pen.ink.texts;
+        self.head(pen, place(Part::Back));
+        let (left, right) = self.n.room.page(Section::Apps);
+        pen.arrive(1);
+        pen.text(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
+        pen.text(&c.about, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
+        tile(pen, f, &c.logo, sign_of(c.kind), left + 28.0, 93.0, 56.0)?;
+        if let Some(a) = place(Part::Flip) {
+            pen.arrive(2);
+            pen.rounded(if self.over(Part::Flip) { GROOVE } else { TILE }, of(a), 13.0);
+            let (words, about) = if c.kind == Kind::Tool {
+                (
+                    "May use the island",
+                    "Show how far it is, ask you something, and add to the shelf",
+                )
+            } else {
+                ("May show its songs", "And be controlled from the island")
+            };
+            pen.text(
+                words,
+                &texts.small_title,
+                WHITE,
+                rect(a.left + 16.0, a.top + 4.0, a.right - 62.0, a.top + 25.0),
+            );
+            pen.text(
+                about,
+                &texts.time,
+                GREY,
+                rect(a.left + 16.0, a.top + 23.0, a.right - 62.0, a.bottom - 4.0),
+            );
+            pen.switch(self.marks.flip.now(), a.right - 14.0, a.middle().1);
+        }
+        if let Some(a) = place(Part::Connect) {
+            pen.arrive(3);
+            pen.rounded(TILE, rect(left, a.top - 7.0, right, a.bottom + 7.0), 13.0);
+            let (words, about, go) = match f.claude {
+                Claude::On => {
+                    ("Connected", "Its hooks are in the settings file of Claude Code", "Disconnect")
+                }
+                Claude::Off => (
+                    "Connect Claude Code",
+                    "Adds two hooks to its settings file, and keeps a copy of how it was",
+                    "Connect",
+                ),
+                Claude::Missing => {
+                    ("Claude Code isn’t on this PC", "Once it is, it can be connected here", "")
+                }
+                Claude::Broken => (
+                    "Its settings file can’t be read",
+                    "There’s a mistake in it, so it stays as it is",
+                    "",
+                ),
+            };
+            let x = left + 16.0;
+            pen.text(
+                words,
+                &texts.small_title,
+                WHITE,
+                rect(x, a.top - 3.0, a.left - 8.0, a.top + 18.0),
+            );
+            pen.text(about, &texts.time, GREY, rect(x, a.top + 16.0, a.left - 8.0, a.bottom + 3.0));
+            if !go.is_empty() {
+                let over = self.over(Part::Connect);
+                pen.rounded(if over { full(PEACH) } else { GROOVE }, of(a), 11.0);
+                pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(a));
+            }
+        }
+        pen.arrive(4);
+        let y = first_entry(&self.n) - 32.0;
+        let nothing = !matches!(self.n.opened, Opened::Card { lately: 1.., .. });
+        let words = if nothing { "It wasn’t on the island lately" } else { "Lately" };
+        pen.text(words, &texts.artist, GREY, rect(left + 2.0, y, right, y + 24.0));
+        for (i, (_, e)) in self.lists.entries(self.section, f).enumerate() {
+            let Some(a) = place(Part::Entry(i)) else { break };
+            pen.arrive(5 + i);
+            self.line(pen, f, e, i, a)?;
+        }
+        Ok(())
+    }
+
+    /// Everyone who was there, newest first.
+    fn history(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
+        let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
+        let texts = &pen.ink.texts;
+        pen.arrive(1);
+        let all = Which::ALL.map(Part::Which);
+        let cells: Vec<_> = all.iter().filter_map(|p| place(*p)).collect();
+        let names = ["Everything", "Questions", "Shown", "Mic, camera"];
+        pen.choices(&cells, &names, self.marks.which.now(), |i| self.over(all[i]));
+        if let Some(a) = place(Part::Clear).filter(|_| !f.history.is_empty()) {
+            let over = self.over(Part::Clear);
+            pen.rounded(
+                if self.sure {
+                    full(PEACH)
+                } else if over {
+                    GROOVE
+                } else {
+                    TILE
+                },
+                of(a),
+                11.0,
+            );
+            let words = if self.sure { "Sure?" } else { "Clear" };
+            pen.text(words, &texts.label, if self.sure { DARK } else { WHITE }, of(a));
+        }
+        let (left, right) = self.n.room.page(Section::History);
+        if self.n.entries == 0 {
+            pen.arrive(2);
+            let words = if !f.settings.history {
+                "The history is off. You can turn it on under General."
+            } else if f.history.is_empty() {
+                "Nobody was here yet. Whoever shows or asks something is listed from now on."
+            } else {
+                "Nothing like that happened yet."
+            };
+            pen.text(words, &texts.artist, GREY, rect(left + 2.0, ENTRIES, right, ENTRIES + 30.0));
+        }
+        pen.clip(rect(0.0, ENTRIES - 4.0, self.n.room.wide, self.n.room.high));
+        for (i, (_, e)) in self.lists.entries(self.section, f).enumerate() {
+            let a = entry(&self.n, i);
+            if a.bottom < ENTRIES - 4.0 {
+                continue;
+            }
+            if a.top > self.n.room.high {
+                break;
+            }
+            pen.arrive(2 + ((a.top - ENTRIES).max(0.0) / 58.0) as usize);
+            self.line(pen, f, e, i, a)?;
+        }
+        pen.unclip();
+        self.scrolled(pen, ENTRIES);
+        Ok(())
+    }
+
+    /// One line of the history.
+    fn line(&self, pen: &Pen, f: &Facts, e: &Entry, i: usize, a: Area) -> Result<()> {
+        let texts = &pen.ink.texts;
+        pen.rounded(if self.over(Part::Entry(i)) { GROOVE } else { TILE }, of(a), 13.0);
+        let y = a.middle().1;
+        let when = history::when(others::wall_clock(e.at), others::wall_clock(f.minute * 60 + 59));
+        let right = a.right - 16.0;
+        pen.text(&when, &texts.time_right, GREY, rect(right - 110.0, a.top, right, a.bottom));
+        let left = result(pen, e, right - 116.0, y);
+        let x = a.left + 54.0;
+        // whose it is, unless the words say so
+        let words = said_of(e);
+        let words = if e.times > 1 { format!("{words}  ×{}", e.times) } else { words };
+        let mut below = vec![e.right.as_str()];
+        below.extend([e.detail.as_str()].into_iter().filter(|t| !t.is_empty()));
+        pen.text(
+            &words,
+            &texts.small_title,
+            WHITE,
+            rect(x, a.top + 6.0, left - 10.0, a.top + 28.0),
+        );
+        let below = below.join("  ·  ");
+        pen.text(&below, &texts.time, GREY, rect(x, a.top + 27.0, left - 10.0, a.bottom - 5.0));
+        tile(pen, f, &e.logo, sign_for(e), a.left + 28.0, y, 32.0)
+    }
+
+    /// Everything that's known about one of them.
+    fn one_entry(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
+        let Some(e) = self.lists.entry(f) else { return Ok(()) };
+        let back = list.iter().find(|(p, _)| *p == Part::Back).map(|(_, a)| *a);
+        let texts = &pen.ink.texts;
+        self.head(pen, back);
+        let (left, right) = self.n.room.page(self.section);
+        pen.arrive(1);
+        pen.text(&said_of(e), &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
+        let at = others::wall_clock(e.at);
+        let when = history::when(at, others::wall_clock(f.minute * 60 + 59));
+        pen.text(&when, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
+        tile(pen, f, &e.logo, sign_for(e), left + 28.0, 93.0, 56.0)?;
+        let mut y = 138.0;
+        if !e.detail.is_empty() {
+            pen.arrive(2);
+            pen.rounded([0.0, 0.0, 0.0, 0.45], rect(left, y, right, y + 104.0), 13.0);
+            let r = rect(left + 16.0, y + 13.0, right - 16.0, y + 94.0);
+            pen.text(&e.detail, &texts.code, WHITE, r);
+            y += 118.0;
+        }
+        let times = if e.times > 1 {
+            format!("{} times, the last one then", e.times)
+        } else {
+            String::new()
+        };
+        let all = [
+            ("Who", e.who.as_str()),
+            ("Permission", &e.right),
+            ("Where", &e.folder),
+            ("Its own rules", &e.mode),
+            ("Came through", &e.through),
+            ("How often", &times),
+        ];
+        let some: Vec<_> = all.into_iter().filter(|(_, v)| !v.is_empty()).collect();
+        pen.arrive(3);
+        let high = 34.0 * (some.len() + 1) as f32;
+        pen.rounded(TILE, rect(left, y, right, y + high + 8.0), 13.0);
+        y += 4.0;
+        for (name, value) in some {
+            pen.text(name, &texts.artist, GREY, rect(left + 16.0, y, left + 140.0, y + 34.0));
+            pen.text(value, &texts.artist, WHITE, rect(left + 146.0, y, right - 16.0, y + 34.0));
+            y += 34.0;
+        }
+        pen.text(
+            "What came of it",
+            &texts.artist,
+            GREY,
+            rect(left + 16.0, y, left + 140.0, y + 34.0),
+        );
+        let wide = pen.ink.measure_small(came(e)) + 20.0;
+        result(pen, e, left + 146.0 + wide, y + 17.0);
+        Ok(())
+    }
+}
+
+/// `Spotify showed its songs`, unless the words say whose they are.
+fn said_of(e: &Entry) -> String {
+    let own = matches!(e.kind, history::Kind::Asked | history::Kind::Told);
+    let mut letters = e.what.chars();
+    match letters.next() {
+        _ if e.what.starts_with(&e.who) => e.what.clone(),
+        Some(first) if !own => format!("{} {}{}", e.who, first.to_lowercase(), letters.as_str()),
+        _ => format!("{}: {}", e.who, e.what),
+    }
+}
+
+/// What came of it, in a word or two.
+fn came(e: &Entry) -> &str {
+    match (e.end.as_str(), e.kind) {
+        ("", history::Kind::Asked) => "Waiting",
+        ("", _) => "Going on",
+        (end, _) => end,
+    }
+}
+
+/// The same on a pill that ends at `right`. Returns where it starts.
+fn result(pen: &Pen, e: &Entry, right: f32, y: f32) -> f32 {
+    const GOOD: Paint = [0.42, 0.86, 0.55, 1.0];
+    const BAD: Paint = [1.0, 0.47, 0.43, 1.0];
+    let c = match e.tone() {
+        Some(true) => GOOD,
+        Some(false) => BAD,
+        None if e.end.is_empty() => full(PEACH),
+        None => WHITE,
+    };
+    let words = came(e);
+    let left = right - (pen.ink.measure_small(words) + 20.0).min(150.0);
+    let r = rect(left, y - 11.0, right, y + 11.0);
+    pen.rounded(thin(c, 0.14), r, 11.0);
+    pen.text(words, &pen.ink.texts.time_middle, c, r);
+    left
+}
+
+fn sign_of(kind: Kind) -> char {
+    match kind {
+        Kind::Music => sign::MUSIC,
+        Kind::Video => sign::VIDEO,
+        Kind::Browser => sign::GLOBE,
+        Kind::Tool => sign::TERMINAL,
+    }
+}
+
+fn sign_for(e: &Entry) -> char {
+    match e.kind {
+        history::Kind::Played => sign::MUSIC,
+        history::Kind::Listened => sign::MICROPHONE,
+        history::Kind::Watched => sign::CAMERA,
+        _ => sign::TERMINAL,
+    }
+}
+
+/// Someone's icon on a tile, with `x` and `y` in its middle. What's drawn after
+/// it has arrived already, so it comes last.
+fn tile(pen: &Pen, f: &Facts, logo: &str, or: char, x: f32, y: f32, side: f32) -> Result<()> {
+    let half = side / 2.0;
+    pen.rounded(TILE, rect(x - half, y - half, x + half, y + half), side * 0.26);
+    match f.emblem(logo) {
+        Some(e) => pen.emblem(&e, x, y, side * 0.56),
+        None => {
+            pen.sign(or, side > 40.0, GREY, x, y);
+            Ok(())
+        }
     }
 }
 
@@ -1236,7 +2028,88 @@ fn sample(palette: [Colour; 4], amount: Amount) -> Playing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use island::apps::Apps;
     use island::marks::Mark;
+
+    const NOW: u64 = 1_798_121_109;
+
+    fn entries() -> Vec<Entry> {
+        use history::Kind::*;
+        let entry =
+            |ago: u64, kind, who: &str, logo: &str, what: &str, detail: &str, end: &str| Entry {
+                logo: logo.into(),
+                detail: detail.into(),
+                end: end.into(),
+                ..Entry::new(NOW - ago, kind, who, what)
+            };
+        let claude = |ago, what: &str, right: &str, detail: &str, end: &str| Entry {
+            folder: r"C:\Users\me\code\shop".into(),
+            right: right.into(),
+            mode: "Asks before it does something".into(),
+            through: "claude in WindowsTerminal".into(),
+            ..entry(ago, Asked, "Claude", "claude", what, detail, end)
+        };
+        let long = "git log --since=yesterday --pretty=format:'%h %an %s' --no-merges -- src tests assets && cargo test --release --all-targets -- --test-threads=1";
+        let mut list = vec![
+            claude(4, "Claude wants to run, in shop", "Run commands", long, ""),
+            claude(
+                400,
+                "Claude wants to run, in shop",
+                "Run commands",
+                "npm test",
+                history::ALLOWED,
+            ),
+            entry(700, Told, "npm", "npm", "npm build", "", history::DONE),
+            claude(
+                900,
+                "Claude wants to change, in shop",
+                "Change files",
+                r"C:\Users\me\code\shop\src\cart.ts",
+                history::IN_TERMINAL,
+            ),
+            claude(
+                1000,
+                "Claude wants to run, in shop",
+                "Run commands",
+                "rm -rf node_modules",
+                history::DENIED,
+            ),
+            entry(2000, Listened, "Zoom", "", "Used the microphone", "", "42 min"),
+            entry(2100, Watched, "Zoom", "", "Used the camera", "", "12 min"),
+            entry(
+                90_000,
+                Played,
+                "Spotify",
+                "Spotify.exe",
+                "Showed its songs",
+                "Your song, And who sings it",
+                history::SHOWN,
+            ),
+            entry(
+                200_000,
+                Did,
+                "Terminal",
+                "",
+                "Put 2 files on the shelf",
+                "a.png, b.pdf",
+                history::DONE,
+            ),
+        ];
+        list[2].times = 3;
+        let more = |i| {
+            entry(
+                300_000 + i * 9000,
+                Told,
+                "Docker",
+                "docker",
+                "docker compose",
+                "",
+                history::FAILED,
+            )
+        };
+        list.extend((0..12u64).map(more));
+        list
+    }
 
     fn facts() -> Facts {
         let screen = |main| Screen { name: "x".into(), area: [0, 0, 1920, 1080], scale: 1.0, main };
@@ -1245,15 +2118,19 @@ mod tests {
             starts: true,
             screens: vec![screen(true), screen(false)],
             screen: 0,
-            apps: vec![
-                ("Spotify".into(), true),
-                ("Chrome".into(), false),
-                ("Media Player".into(), true),
-            ],
+            cards: apps::directory(
+                &Apps { without: vec!["Chrome".into()], ..Apps::default() },
+                &["Spotify.exe".into(), "Chrome".into(), "Harp.exe".into()],
+                &[("Claude".into(), "claude".into()), ("npm".into(), "npm".into())],
+                &["npm".into()],
+            ),
+            pictures: Vec::new(),
+            history: Rc::new((1..).zip(entries()).collect()),
+            minute: NOW / 60,
+            claude: Claude::On,
             playing: None,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
-            icons: ["spotify", "", ""].map(|n| Mark::named(n).map(Emblem::Mark)).into(),
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
         }
     }
@@ -1282,21 +2159,46 @@ mod tests {
         }
         let f = facts();
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        let show = |s: &mut SettingsWindow, f: &Facts, name: &str| {
+            s.dirty = true;
+            s.frame(f).unwrap();
+            save(name, &mut s.easel.sheet);
+        };
         for section in Section::ALL {
             s.section = section;
-            s.hover = parts(section, f.counts()).last().map(|(p, _)| Touch::Part(*p));
-            s.dirty = true;
-            s.frame(&f).unwrap();
-            save(&format!("{section:?}").to_lowercase(), &mut s.easel.sheet);
+            s.hover = parts(section, s.counts(&f)).last().map(|(p, _)| Touch::Part(*p));
+            show(&mut s, &f, &format!("{section:?}").to_lowercase());
+        }
+        let claude = Lists { card: Some(("Claude".into(), Kind::Tool)), ..Lists::default() };
+        let one = Lists { entry: Some(1), ..Lists::default() };
+        let some = Lists { words: "music".into(), ..Lists::default() };
+        s.hover = None;
+        for (name, section, lists) in [
+            ("app", Section::Apps, claude),
+            ("entry", Section::History, one),
+            ("found", Section::Apps, some),
+        ] {
+            (s.section, s.lists) = (section, lists);
+            show(&mut s, &f, name);
+        }
+        s.lists = Lists::default();
+        let mut folded = facts();
+        folded.settings.sidebar = false;
+        s.hover = Some(Touch::Part(Part::Section(Section::Colours)));
+        show(&mut s, &folded, "folded");
+        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 500 }).unwrap();
+        for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
+            s.scroll_by(by);
+            show(&mut s, &f, name);
         }
         // and every mark there is
-        s.section = Section::Apps;
-        for (i, some) in Mark::all().collect::<Vec<_>>().chunks(LISTED).enumerate() {
-            let apps = some.iter().map(|m| (m.name.into(), true)).collect();
-            let icons = some.iter().map(|m| Some(Emblem::Mark(*m))).collect();
-            s.dirty = true;
-            s.frame(&Facts { apps, icons, ..facts() }).unwrap();
-            save(&format!("marks-{i}"), &mut s.easel.sheet);
+        let card =
+            |m: Mark| Card { name: m.name.into(), logo: m.name.into(), ..f.cards[0].clone() };
+        for (i, some) in Mark::all().collect::<Vec<_>>().chunks(24).enumerate() {
+            s.easel.sheet = Sheet::new(SIZE { cx: 1300, cy: 800 }).unwrap();
+            s.scroll_by(-1e6);
+            let cards = some.iter().map(|m| card(*m)).collect();
+            show(&mut s, &Facts { cards, ..facts() }, &format!("marks-{i}"));
         }
     }
 
@@ -1308,14 +2210,55 @@ mod tests {
             let down = s.handle(Event::Down(x, y)).unwrap();
             (down, s.handle(Event::Up(x, y)).unwrap())
         };
-        assert_eq!(click(500, 100), (None, Some(Wish::Click(Part::Look(Look::Floating)))));
+        assert_eq!(click(750, 100), (None, Some(Wish::Click(Part::Look(Look::Floating)))));
         assert_eq!(click(60, 112), (None, None));
         assert_eq!(click(300, 90), (None, Some(Wish::Click(Part::Toggle(Toggle::Song)))));
-        assert_eq!(click(500, 236), (None, Some(Wish::Click(Part::Paused(Paused::Stays)))));
+        assert_eq!(click(800, 236), (None, Some(Wish::Click(Part::Paused(Paused::Stays)))));
         assert_eq!(click(60, 184), (None, None));
-        let (down, up) = click(450, 256);
+        let (down, up) = click(616, 256);
         assert!(matches!(down, Some(Wish::Dial(Dial::Strength, p)) if (0.4..0.6).contains(&p)));
         assert_eq!(up, Some(Wish::Set(Dial::Strength)));
+    }
+
+    #[test]
+    fn the_directory_opens_and_goes_back() {
+        let f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        let mut act = |e: &[Event]| {
+            let wish = e.iter().filter_map(|e| s.handle(*e).unwrap()).last();
+            s.frame(&f).unwrap();
+            (wish, s.lists.clone(), s.marks.scroll.now())
+        };
+        let click = |p: (f32, f32)| {
+            let (x, y) = (p.0 as i32, p.1 as i32);
+            [Event::Down(x, y), Event::Up(x, y)]
+        };
+        let n = Counts { mine: 5, cards: 50, ..Counts::default() };
+        act(&click((60.0, 292.0)));
+        // take off the first, and add it again
+        let (wish, ..) = act(&click(add(card(&n, 0)).middle()));
+        assert_eq!(wish, Some(Wish::Flip("Spotify.exe".into(), Kind::Music)));
+        let (_, lists, scroll) = act(&[Event::Wheel(-2.0)]);
+        assert_eq!((lists, scroll), (Lists::default(), 220.0));
+        let (_, lists, scroll) = act(&"net\u{8}tf".chars().map(Event::Typed).collect::<Vec<_>>());
+        assert_eq!((lists.words.as_str(), scroll), ("netf", 0.0));
+        let (_, lists, _) = act(&[Event::Key(VK_RETURN.0)]);
+        assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
+        // letters are for the list only
+        let (_, lists, _) = act(&[Event::Typed('x'), Event::Key(VK_ESCAPE.0)]);
+        assert_eq!((lists.card, lists.words.as_str()), (None, "netf"));
+        let (wish, lists, _) = act(&[Event::Key(VK_ESCAPE.0)]);
+        assert_eq!((wish, lists), (None, Lists::default()));
+        assert_eq!(act(&[Event::Key(VK_ESCAPE.0)]).0, Some(Wish::Close));
+        // the history, and one line of it
+        act(&click((60.0, 328.0)));
+        let (_, lists, _) = act(&click((500.0, ENTRIES + 58.0 + 20.0)));
+        assert_eq!(lists.entry, Some(2));
+        let (_, lists, _) = act(&click((220.0, 34.0)));
+        assert_eq!(lists.entry, None);
+        // clearing it takes two clicks
+        assert_eq!(act(&click((890.0, 84.0))).0, None);
+        assert_eq!(act(&click((890.0, 84.0))).0, Some(Wish::Click(Part::Clear)));
     }
 
     #[test]

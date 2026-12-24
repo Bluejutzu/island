@@ -1,7 +1,8 @@
 //! The island's own menu, and what its settings window holds: where everything
 //! sits and what a click lands on, in units from the top left corner.
 
-use crate::apps::Who;
+use crate::apps::{Kind, Who};
+use crate::history::Which;
 use crate::places::{Area, Track};
 use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, Settings};
 use crate::title::When;
@@ -136,11 +137,40 @@ impl Menu {
     }
 }
 
-pub const WIDE: f32 = 640.0;
-pub const HIGH: f32 = 460.0;
-/// Where the pages start, next to their names.
-pub const LEFT: f32 = 192.0;
-pub const RIGHT: f32 = WIDE - 28.0;
+/// How large the settings window is at first, and at least.
+pub const USUAL: (f32, f32) = (960.0, 640.0);
+pub const LEAST: (f32, f32) = (760.0, 500.0);
+
+/// The inside of the settings window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    pub wide: f32,
+    pub high: f32,
+    /// How far the names of the pages are folded out, from 0 to 1.
+    pub side: f32,
+}
+
+impl Default for Room {
+    fn default() -> Self {
+        Self { wide: USUAL.0, high: USUAL.1, side: 1.0 }
+    }
+}
+
+impl Room {
+    /// Where the names of the pages end.
+    pub fn aside(&self) -> f32 {
+        50.0 + 132.0 * self.side
+    }
+
+    /// From where to where a page goes. Lists take more room than switches,
+    /// which nobody finds far away from their words.
+    pub fn page(&self, section: Section) -> (f32, f32) {
+        let (left, right) = (self.aside() + 26.0, self.wide - 32.0);
+        let most = if section.is_list() { 1280.0 } else { 720.0 };
+        let spare = (right - left - most).max(0.0) / 2.0;
+        (left + spare, right - spare)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
@@ -152,13 +182,14 @@ pub enum Section {
     Bars,
     Player,
     Apps,
+    History,
     Shelf,
     General,
     Updates,
 }
 
 impl Section {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Look,
         Self::Songs,
         Self::Titles,
@@ -166,6 +197,7 @@ impl Section {
         Self::Bars,
         Self::Player,
         Self::Apps,
+        Self::History,
         Self::Shelf,
         Self::General,
         Self::Updates,
@@ -180,10 +212,16 @@ impl Section {
             Self::Bars => "Bars",
             Self::Player => "Player",
             Self::Apps => "Apps",
+            Self::History => "History",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
             Self::Updates => "Updates",
         }
+    }
+
+    /// Goes on below the window's edge.
+    pub fn is_list(self) -> bool {
+        matches!(self, Self::Apps | Self::History)
     }
 }
 
@@ -199,11 +237,13 @@ pub enum Toggle {
     Commands,
     Caps,
     Mixer,
+    /// Keep a list of who was on the island.
+    History,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 9;
+    const EXTRAS: usize = 10;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -218,6 +258,7 @@ impl Toggle {
             Self::Commands => s.commands,
             Self::Caps => s.caps,
             Self::Mixer => s.mixer,
+            Self::History => s.history,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -233,6 +274,7 @@ impl Toggle {
             Self::Commands => &mut s.commands,
             Self::Caps => &mut s.caps,
             Self::Mixer => &mut s.mixer,
+            Self::History => &mut s.history,
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -249,6 +291,7 @@ impl Toggle {
             Self::Commands,
             Self::Caps,
             Self::Mixer,
+            Self::History,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -264,6 +307,7 @@ impl Toggle {
             Self::Commands => 6,
             Self::Caps => 7,
             Self::Mixer => 8,
+            Self::History => 9,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -349,8 +393,26 @@ pub enum Part {
     /// Whether the bars rise from the bottom.
     Below(bool),
     Who(Who),
-    /// One of the apps on the list.
-    App(usize),
+    /// Folds the names of the pages in or out.
+    Fold,
+    /// Back from one app or entry to all of them.
+    Back,
+    /// The words to look for, which a click removes.
+    Search,
+    /// Only apps of this kind.
+    Kind(Option<Kind>),
+    /// One of the apps on the list, and whether it may be on the island.
+    Card(usize),
+    Add(usize),
+    /// The same for the one that's open.
+    Flip,
+    /// Lets Claude Code ask on the island, or not any more.
+    Connect,
+    Which(Which),
+    /// One line of the history.
+    Entry(usize),
+    /// Forgets all of it.
+    Clear,
     Toggle(Toggle),
     Less(usize),
     More(usize),
@@ -364,51 +426,170 @@ pub enum Part {
     News,
 }
 
-/// The most apps on the list of those that count.
-pub const LISTED: usize = 10;
+/// What's open on a page with a list.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Opened {
+    /// The list itself.
+    #[default]
+    List,
+    /// An app, whether that's one to connect, and how much it did lately.
+    Card {
+        connects: bool,
+        lately: usize,
+    },
+    Entry,
+}
 
-/// How many there are of what the pages list.
+/// How many there are of what the pages list, and the room for them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Counts {
     pub screens: usize,
     pub timers: usize,
-    pub apps: usize,
+    /// All apps on the list, and those that come first because they were there.
+    pub cards: usize,
+    pub mine: usize,
+    /// Lines of the history.
+    pub entries: usize,
+    pub opened: Opened,
+    /// How far the list was scrolled.
+    pub scroll: f32,
+    pub room: Room,
+}
+
+/// What to look for on the page with the apps.
+pub const KINDS: [Option<Kind>; 5] =
+    [None, Some(Kind::Music), Some(Kind::Video), Some(Kind::Browser), Some(Kind::Tool)];
+
+/// Where the lists start.
+pub const CARDS: f32 = 158.0;
+pub const ENTRIES: f32 = 114.0;
+const CARD: (f32, f32) = (300.0, 76.0);
+const BETWEEN: f32 = 12.0;
+/// The words above some cards, and one line of the history with what's between.
+const HEADING: f32 = 34.0;
+const ENTRY: f32 = 58.0;
+/// Below the last one.
+const END: f32 = 24.0;
+
+/// Where the words above the first cards are, or above all others.
+pub fn heading(n: &Counts, others: bool) -> Option<f32> {
+    let top = CARDS - n.scroll;
+    match others {
+        false => (n.mine > 0).then_some(top),
+        true if n.cards == n.mine => None,
+        true => Some(top + above(n)),
+    }
+}
+
+/// What the first cards take, with the words above them.
+fn above(n: &Counts) -> f32 {
+    let lines = n.mine.div_ceil(columns(n)) as f32;
+    if n.mine == 0 { 0.0 } else { HEADING + lines * (CARD.1 + BETWEEN) + 6.0 }
+}
+
+fn columns(n: &Counts) -> usize {
+    let (left, right) = n.room.page(Section::Apps);
+    (((right - left + BETWEEN) / (CARD.0 + BETWEEN)) as usize).max(1)
+}
+
+/// One of the apps, also when it's out of sight.
+pub fn card(n: &Counts, i: usize) -> Area {
+    let (left, right) = n.room.page(Section::Apps);
+    let columns = columns(n);
+    let wide = (right - left + BETWEEN) / columns as f32;
+    let (i, top) = if i < n.mine { (i, 0.0) } else { (i - n.mine, above(n)) };
+    let left = left + wide * (i % columns) as f32;
+    let top = CARDS - n.scroll + top + HEADING + (CARD.1 + BETWEEN) * (i / columns) as f32;
+    Area { left, top, right: left + wide - BETWEEN, bottom: top + CARD.1 }
+}
+
+/// The button at its right end.
+pub fn add(card: Area) -> Area {
+    let y = card.middle().1;
+    let right = card.right - 14.0;
+    Area { left: right - 32.0, top: y - 16.0, right, bottom: y + 16.0 }
+}
+
+/// Where the lines of the history start, all of them or only an app's.
+pub fn first_entry(n: &Counts) -> f32 {
+    match n.opened {
+        Opened::Card { connects, .. } => {
+            if connects {
+                284.0
+            } else {
+                230.0
+            }
+        }
+        _ => ENTRIES - n.scroll,
+    }
+}
+
+pub fn entry(n: &Counts, i: usize) -> Area {
+    let (left, right) = n.room.page(Section::History);
+    let top = first_entry(n) + ENTRY * i as f32;
+    Area { left, top, right, bottom: top + ENTRY - 6.0 }
+}
+
+/// How many of an app's fit below it.
+pub fn lately(connects: bool, room: Room) -> usize {
+    let n = Counts { opened: Opened::Card { connects, lately: 0 }, room, ..Counts::default() };
+    ((room.high - first_entry(&n) - 10.0) / ENTRY).max(0.0) as usize
+}
+
+/// How far a list can be scrolled.
+pub fn longest(section: Section, n: &Counts) -> f32 {
+    let n = Counts { scroll: 0.0, ..*n };
+    let end = match section {
+        Section::Apps if n.cards > 0 => card(&n, n.cards - 1).bottom,
+        Section::History if n.entries > 0 => entry(&n, n.entries - 1).bottom,
+        _ => 0.0,
+    };
+    if n.opened == Opened::List { (end + END - n.room.high).max(0.0) } else { 0.0 }
+}
+
+/// What can be seen of something on a list that starts at `top`.
+fn in_sight(a: Area, top: f32, n: &Counts) -> Option<Area> {
+    let a = Area { top: a.top.max(top), bottom: a.bottom.min(n.room.high), ..a };
+    (a.bottom - a.top > 6.0).then_some(a)
 }
 
 pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
-    let Counts { screens, timers, apps } = n;
+    let Counts { screens, timers, room, .. } = n;
+    let (start, end) = room.page(section);
     let area = |left, top, right, bottom| Area { left, top, right, bottom };
     let mut list: Vec<_> = Section::ALL
         .into_iter()
         .enumerate()
         .map(|(i, s)| {
             let top = 60.0 + 36.0 * i as f32;
-            (Part::Section(s), area(14.0, top, 168.0, top + 33.0))
+            (Part::Section(s), area(14.0, top, room.aside(), top + 33.0))
         })
         .collect();
+    list.push((Part::Fold, area(14.0, 16.0, 50.0, 48.0)));
     // next to each other on one line
     let cells = |n: usize, top: f32, high: f32, gap: f32, left: f32| {
-        let wide = (RIGHT - left - gap * (n as f32 - 1.0)) / n as f32;
+        let wide = (end - left - gap * (n as f32 - 1.0)) / n as f32;
         (0..n).map(move |i| {
             let x = left + (wide + gap) * i as f32;
             area(x, top, x + wide, top + high)
         })
     };
-    let row = |top: f32| area(LEFT, top, RIGHT, top + 46.0);
+    let row = |top: f32| area(start, top, end, top + 46.0);
     // a button at the right end of one
-    let go = |top: f32| area(RIGHT - 92.0, top, RIGHT - 10.0, top + 32.0);
+    let go = |top: f32| area(end - 112.0, top, end - 10.0, top + 32.0);
     // two next to each other, line by line
     let half = |i: usize, top: f32| {
-        let (left, top) = (LEFT + 214.0 * (i % 2) as f32, top + 48.0 * (i / 2) as f32);
-        area(left, top, left + 206.0, top + 40.0)
+        let wide = (end - start + 8.0) / 2.0;
+        let (left, top) = (start + wide * (i % 2) as f32, top + 48.0 * (i / 2) as f32);
+        area(left, top, left + wide - 8.0, top + 40.0)
     };
     match section {
         Section::Look => {
             let looks = [Look::Edge, Look::Floating].map(Part::Look);
-            list.extend(looks.into_iter().zip(cells(2, 66.0, 104.0, 12.0, LEFT)));
+            list.extend(looks.into_iter().zip(cells(2, 66.0, 104.0, 12.0, start)));
             list.push((Part::Toggle(Toggle::Tabs), row(264.0)));
             if screens > 1 {
-                let cells = cells(screens.min(4), 326.0, 36.0, 0.0, LEFT + 100.0);
+                let cells = cells(screens.min(4), 326.0, 36.0, 0.0, start + 100.0);
                 list.extend((0..).map(Part::Screen).zip(cells));
             }
         }
@@ -417,37 +598,70 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
             }
             let all = [Paused::Leaves, Paused::Lingers, Paused::Stays].map(Part::Paused);
-            list.extend(all.into_iter().zip(cells(3, 218.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 218.0, 36.0, 0.0, start)));
             let all = [false, true].map(Part::Own);
-            list.extend(all.into_iter().zip(cells(2, 306.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(2, 306.0, 36.0, 0.0, start)));
         }
         Section::Titles => {
             let all = [When::Never, When::Once, When::Every].map(Part::Titles);
-            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, start)));
         }
         Section::Colours => {
             let all = [Colours::Flow, Colours::Still, Colours::Off].map(Part::Colours);
-            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, start)));
         }
         Section::Bars => {
             let all = [Amount::Few, Amount::Normal, Amount::Many].map(Part::Amount);
-            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, start)));
             let all = [false, true].map(Part::Below);
-            list.extend(all.into_iter().zip(cells(2, 240.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(2, 240.0, 36.0, 0.0, start)));
         }
         Section::Player => {
             let all = Extra::ALL.map(|e| Part::Toggle(Toggle::Extra(e)));
             list.extend(all.into_iter().enumerate().map(|(i, p)| (p, half(i, 232.0))));
         }
+        Section::Apps | Section::History if n.opened != Opened::List => {
+            list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
+            if let Opened::Card { connects, lately } = n.opened {
+                list.push((Part::Flip, row(142.0)));
+                if connects {
+                    list.push((Part::Connect, go(203.0)));
+                }
+                list.extend((0..lately).map(|i| (Part::Entry(i), entry(&n, i))));
+            }
+        }
         Section::Apps => {
-            let all = [Who::All, Who::NoBrowsers, Who::Picked].map(Part::Who);
-            list.extend(all.into_iter().zip(cells(3, 66.0, 36.0, 0.0, LEFT)));
-            list.extend((0..apps.min(LISTED)).map(|i| (Part::App(i), half(i, 140.0))));
+            let who = [Who::All, Who::NoBrowsers, Who::Picked].map(Part::Who);
+            let middle = (end - 360.0).max(start + 190.0);
+            list.push((Part::Search, area(start, 66.0, middle - 12.0, 102.0)));
+            list.extend(who.into_iter().zip(cells(3, 66.0, 36.0, 0.0, middle)));
+            for (i, kind) in KINDS.into_iter().enumerate() {
+                let left = start + 88.0 * i as f32;
+                list.push((Part::Kind(kind), area(left, 112.0, left + 88.0, 144.0)));
+            }
+            for i in 0..n.cards {
+                let a = card(&n, i);
+                let b = add(a);
+                let a = Area { right: b.left - 6.0, ..a };
+                let seen = |p, a| in_sight(a, CARDS, &n).map(|a| (p, a));
+                list.extend(seen(Part::Card(i), a));
+                list.extend(seen(Part::Add(i), b));
+            }
+        }
+        Section::History => {
+            for (i, w) in Which::ALL.into_iter().enumerate() {
+                let left = start + 108.0 * i as f32;
+                list.push((Part::Which(w), area(left, 66.0, left + 108.0, 102.0)));
+            }
+            list.push((Part::Clear, area(end - 82.0, 68.0, end, 100.0)));
+            for i in 0..n.entries {
+                list.extend(in_sight(entry(&n, i), ENTRIES, &n).map(|a| (Part::Entry(i), a)));
+            }
         }
         Section::Shelf => {
             list.push((Part::Toggle(Toggle::Screenshots), row(66.0)));
             list.push((Part::Toggle(Toggle::Copied), row(120.0)));
-            for (i, a) in cells(timers.clamp(1, 5), 222.0, 88.0, 10.0, LEFT).enumerate() {
+            for (i, a) in cells(timers.clamp(1, 5), 222.0, 88.0, 10.0, start).enumerate() {
                 if i < timers {
                     let (middle, top) = ((a.left + a.right) / 2.0, a.bottom - 36.0);
                     list.push((Part::Less(i), area(middle - 31.0, top, middle - 3.0, top + 28.0)));
@@ -456,27 +670,29 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
         }
         Section::General => {
-            let all = [Toggle::Start, Toggle::Caps, Toggle::Mixer, Toggle::Commands];
+            let all =
+                [Toggle::Start, Toggle::Caps, Toggle::Mixer, Toggle::Commands, Toggle::History];
             for (i, t) in all.into_iter().enumerate() {
                 list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
             }
-            list.push((Part::Guide, go(289.0)));
-            list.push((Part::File, go(343.0)));
+            list.push((Part::Guide, go(343.0)));
+            list.push((Part::File, go(397.0)));
         }
         Section::Updates => {
             list.push((Part::Check, go(73.0)));
             list.push((Part::News, go(127.0)));
             let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
-            list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, start)));
         }
     }
     list
 }
 
-pub fn dials(section: Section) -> Vec<(Dial, Track)> {
+pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
+    let (start, end) = room.page(section);
     let at = |top: f32, all: &[Dial]| {
         let track =
-            |i: usize| Track { left: LEFT + 104.0, right: RIGHT - 8.0, y: top + 32.0 * i as f32 };
+            |i: usize| Track { left: start + 104.0, right: end - 8.0, y: top + 32.0 * i as f32 };
         all.iter().enumerate().map(|(i, d)| (*d, track(i))).collect()
     };
     match section {
@@ -496,7 +712,7 @@ pub enum Touch {
 
 pub fn touch(section: Section, n: Counts, x: f32, y: f32) -> Option<Touch> {
     let on = |t: &Track| (t.left - 8.0..=t.right + 8.0).contains(&x) && (y - t.y).abs() <= 13.0;
-    if let Some((d, t)) = dials(section).into_iter().find(|(_, t)| on(t)) {
+    if let Some((d, t)) = dials(section, n.room).into_iter().find(|(_, t)| on(t)) {
         return Some(Touch::Dial(d, t.along(x)));
     }
     let list = parts(section, n);
@@ -564,28 +780,86 @@ mod tests {
     #[test]
     fn the_settings_fit_and_can_be_hit() {
         for section in Section::ALL {
-            for (screens, timers, apps) in [(1, 0, 0), (2, 4, 3), (4, 5, 10), (9, 12, 40)] {
-                let n = Counts { screens, timers, apps };
-                let list = parts(section, n);
-                for (p, a) in &list {
-                    assert!(a.left >= 0. && a.right <= WIDE && a.bottom <= HIGH - 40.0, "{p:?}");
-                    let (x, y) = a.middle();
-                    assert_eq!(touch(section, n, x, y), Some(Touch::Part(*p)));
-                    for (q, b) in &list {
-                        let apart = a.right <= b.left
-                            || b.right <= a.left
-                            || a.bottom <= b.top
-                            || b.bottom <= a.top;
-                        assert!(p == q || apart, "{p:?} on {q:?}");
+            for (screens, timers, mine, cards) in
+                [(1, 0, 0, 0), (2, 4, 3, 3), (4, 5, 5, 48), (9, 12, 0, 40)]
+            {
+                for opened in [
+                    Opened::List,
+                    Opened::Entry,
+                    Opened::Card { connects: true, lately: lately(true, Room::default()) },
+                ] {
+                    for (wide, high, side) in
+                        [(960., 640., 1.), (760., 500., 1.), (2000., 900., 0.3), (760., 640., 0.)]
+                    {
+                        let room = Room { wide, high, side };
+                        let lately = lately(true, room);
+                        let opened = if let Opened::Card { connects, .. } = opened {
+                            Opened::Card { connects, lately }
+                        } else {
+                            opened
+                        };
+                        let n = Counts {
+                            screens,
+                            timers,
+                            mine,
+                            cards,
+                            entries: cards,
+                            opened,
+                            scroll: 0.0,
+                            room,
+                        };
+                        let n = Counts { scroll: longest(section, &n) * side, ..n };
+                        let list = parts(section, n);
+                        for (p, a) in &list {
+                            assert!(
+                                a.left >= 0. && a.right <= wide && a.bottom <= high,
+                                "{p:?} {n:?}"
+                            );
+                            let (x, y) = a.middle();
+                            assert_eq!(touch(section, n, x, y), Some(Touch::Part(*p)));
+                            for (q, b) in &list {
+                                let apart = a.right <= b.left
+                                    || b.right <= a.left
+                                    || a.bottom <= b.top
+                                    || b.bottom <= a.top;
+                                assert!(p == q || apart, "{p:?} on {q:?}");
+                            }
+                        }
+                        for (d, t) in dials(section, room) {
+                            let hit = touch(section, n, (t.left + t.right) / 2.0, t.y);
+                            assert_eq!(hit, Some(Touch::Dial(d, 0.5)));
+                            assert!(
+                                list.iter().all(|(_, a)| !a.holds(t.left + 9.0, t.y, 12.0)),
+                                "{d:?}"
+                            );
+                        }
                     }
-                }
-                for (d, t) in dials(section) {
-                    let hit = touch(section, n, (t.left + t.right) / 2.0, t.y);
-                    assert_eq!(hit, Some(Touch::Dial(d, 0.5)));
-                    assert!(list.iter().all(|(_, a)| !a.holds(t.left + 9.0, t.y, 12.0)), "{d:?}");
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_list_scrolls_to_its_end() {
+        let n = Counts { mine: 3, cards: 48, entries: 100, ..Counts::default() };
+        for (section, last) in
+            [(Section::Apps, Part::Card(47)), (Section::History, Part::Entry(99))]
+        {
+            let shows = |scroll| {
+                parts(section, Counts { scroll, ..n }).into_iter().find(|(p, _)| *p == last)
+            };
+            assert_eq!(shows(0.0), None);
+            let (_, a) = shows(longest(section, &n)).unwrap();
+            assert!(a.bottom < n.room.high && a.bottom > n.room.high - 40.0);
+        }
+        // more room, more next to each other
+        let broad = Counts { room: Room { wide: 1400.0, ..Room::default() }, ..n };
+        assert!(card(&n, 1).top == card(&n, 0).top && card(&n, 2).top > card(&n, 0).top);
+        assert!(
+            card(&broad, 2).top == card(&broad, 0).top && card(&broad, 3).top > card(&broad, 0).top
+        );
+        assert_eq!(longest(Section::Look, &n), 0.0);
+        assert_eq!(longest(Section::Apps, &Counts { cards: 2, mine: 2, ..n }), 0.0);
     }
 
     #[test]
