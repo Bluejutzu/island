@@ -653,8 +653,11 @@ impl App {
                 _ => 0.0,
             };
             let level = self.fades.dancing.now();
-            let dance = if song { self.steps.small(time, level) } else { [0.2; 5] };
-            let row = if player { self.steps.wide(time, level) } else { [0.12; WAVE] };
+            // one moment of it, when nothing should move
+            let still = Dance::still();
+            let (steps, time) = if self.motion { (&self.steps, time) } else { (&still, 0.4) };
+            let dance = if song { steps.small(time, level) } else { [0.2; 5] };
+            let row = if player { steps.wide(time, level) } else { [0.12; WAVE] };
             Playing {
                 position: (part * length).floor(),
                 part: step(part, 640.0),

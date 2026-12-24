@@ -163,6 +163,15 @@ mod tests {
             let to = windows::core::HSTRING::from(to.as_os_str());
             unsafe { PlaySoundW(&to, None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT) }
         };
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let devices: IMMDeviceEnumerator =
+                CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).unwrap();
+            if devices.GetDefaultAudioEndpoint(eRender, eMultimedia).is_err() {
+                println!("there's nothing to play sound on, so this checked nothing");
+                return;
+            }
+        }
         let hearing = Hearing::new();
         hearing.listen(true);
         thread::sleep(Duration::from_millis(300));

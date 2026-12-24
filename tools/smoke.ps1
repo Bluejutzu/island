@@ -24,6 +24,10 @@ public static class Win {
   public static string Long(string s) { var l = new StringBuilder(600); return s != null && GetLongPathName(s, l, 600) > 0 ? l.ToString() : s; }
   public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
   public static P Corner() { var p = new P(); ClientToScreen(GetForegroundWindow(), ref p); return p; }
+  [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Get(uint a, uint n, ref int v, uint f);
+  [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool Set(uint a, uint n, IntPtr v, uint f);
+  public static bool Animated() { int v = 0; Get(0x1042, 0, ref v, 0); return v != 0; }
+  public static void Animate(bool on) { Set(0x1043, 0, (IntPtr)(on ? 1 : 0), 0); }
   public static int Holes(byte[] p) { int n = 0; for (int i = 3; i < p.Length; i += 4) if (p[i] == 0) n++; return n; }
   public static int Differ(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > 12) n++; return n; }
   public static string At(int x, int y) { var s = new StringBuilder(200); GetWindowText(WindowFromPoint(new P { X = x, Y = y }), s, 200); return s.ToString(); }
@@ -96,6 +100,9 @@ $scratch = Join-Path $env:TEMP ("island-" + [guid]::NewGuid())
 New-Item -ItemType Directory $scratch | Out-Null
 $before = $env:APPDATA; $env:APPDATA = $scratch
 $front = [Win]::GetForegroundWindow()
+# test machines have animation effects off, until the end of this it's on
+$animated = [Win]::Animated(); [Win]::Animate($true)
+Write-Host "animations were $(if ($animated) { 'on' } else { 'off' }), now $(if ([Win]::Animated()) { 'on' } else { 'off' })"
 $island = Start-Process $Program -PassThru
 try {
   Move-To $middle 600 350; Picture "01-guide-arriving"; Start-Sleep -Milliseconds 2000
@@ -145,6 +152,9 @@ try {
   Heard "ready"
   Start-Sleep -Seconds 2; Picture "6-song"
   Check "the song shows by itself" ([Win]::At($middle - 120, 20) -eq "Island") ([Win]::At($middle - 120, 20))
+  $bars = Look-At ($middle + 90) 6 40 28; Start-Sleep -Milliseconds 400
+  $moved = [Win]::Differ($bars, (Look-At ($middle + 90) 6 40 28))
+  Check "the bars move" ($moved -gt 40) "$moved of 4480 changed"
   Busy "stays light while the bars dance" 600
   $away = Look-At ($middle - 127) 6 28 28
   Move-To $middle 20 1200; Picture "6a-song-hover"
@@ -304,5 +314,6 @@ try {
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()
   $env:APPDATA = $before
+  [Win]::Animate($animated)
 }
 exit $failed

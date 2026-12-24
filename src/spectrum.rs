@@ -136,6 +136,11 @@ impl Dance {
         }
     }
 
+    /// Bars that stand still, for whoever turned animations off.
+    pub fn still() -> Self {
+        Self { guess: 1.0, ..Self::default() }
+    }
+
     /// The wide row in the open player, from 0 to 1. `level` 0 lays it flat.
     pub fn wide(&self, time: f64, level: f32) -> [f32; WAVE] {
         let made_up = if self.guess > 0.01 { wave(time, 0.8) } else { [0.0; WAVE] };
@@ -238,6 +243,7 @@ mod tests {
         settled(&mut d, &QUIET, 100);
         assert_ne!(d.wide(1.0, 1.0), d.wide(2.0, 1.0));
         assert!(d.wide(1.0, 1.0).iter().any(|b| *b > 0.4));
+        assert!(Dance::still().wide(0.4, 1.0).iter().any(|b| *b > 0.4));
         // and stays within its bounds, flat when paused
         for t in 0..300 {
             assert!(d.wide(t as f64 * 0.1, 1.0).iter().all(|b| (0.12..=1.0).contains(b)));
