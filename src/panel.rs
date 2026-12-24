@@ -481,6 +481,8 @@ pub enum Part {
     Check,
     /// Shows what's new in this version.
     News,
+    /// Opens the licences of the island and of what it uses.
+    Licences,
     /// Goes to the history, and shows where all files are.
     Log,
     Files,
@@ -765,6 +767,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::News, go(127.0)));
             let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
             list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, start)));
+            list.push((Part::Licences, go(317.0)));
         }
     }
     list

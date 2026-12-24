@@ -3155,6 +3155,14 @@ impl App {
                 self.paused_until = None;
                 self.look_around()?;
             }
+            Part::Licences => {
+                // it has them along, as the program alone comes without any files
+                let path = self.store.path.with_file_name("licences.txt");
+                let all = [include_str!("../../LICENSE"), include_str!("../../THIRD-PARTY.txt")];
+                if std::fs::write(&path, all.join("\n\n")).is_ok() {
+                    others::open(&path.to_string_lossy());
+                }
+            }
             Part::File => {
                 if !self.store.path.exists() {
                     self.save();

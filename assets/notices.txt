@@ -1,0 +1,27 @@
+Island is made by Bluejutzu under the MIT licence, which is in LICENSE. These
+are the licences of what others made and it uses.
+
+
+The marks of apps and sites belong to their owners, and stand for them only.
+Their shapes come from Simple Icons (CC0 1.0), https://simpleicons.org, with
+dark colours made light. Some have a licence of their own:
+
+  Git       by Jason Long, CC BY 3.0
+            https://git-scm.com/community/logos
+            https://creativecommons.org/licenses/by/3.0/
+  Rust      by the Rust Foundation, CC BY-SA 4.0
+            https://www.rust-lang.org/policies/media-guide
+            https://creativecommons.org/licenses/by-sa/4.0/
+  Vivaldi   by Vivaldi Technologies, CC BY 4.0
+            https://vivaldi.com/press
+            https://creativecommons.org/licenses/by/4.0/
+  Yarn      by the Yarn contributors, CC BY 4.0
+            https://github.com/yarnpkg/assets
+            https://creativecommons.org/licenses/by/4.0/
+  Deno      MIT, Copyright (c) 2018-2024 the Deno authors
+            https://github.com/denoland/docs
+  ChatGPT   from Bootstrap Icons, MIT
+            Copyright (c) 2019-2024 The Bootstrap Authors
+            https://icons.getbootstrap.com
+
+The words of the MIT licence are the same for the last two as in LICENSE.

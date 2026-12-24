@@ -47,6 +47,9 @@ const ARRIVED: f32 = 1.1;
 /// It comes in quicker than on the island.
 const HURRY: f32 = 2.4;
 const BACK: Paint = [0.067, 0.067, 0.075, 1.0];
+/// The icon's colours.
+const CORAL: Paint = [0.98, 0.53, 0.40, 1.0];
+const BELOW: Paint = [0.77, 0.26, 0.36, 1.0];
 /// Nothing yet, for the first sheet.
 const NO_POSE: Pose = Pose { width: 0.0, height: 0.0, radius: 0.0, shoulder: 0.0, gap: 0.0 };
 const NO_AREA: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
@@ -1350,9 +1353,15 @@ impl Frame<'_> {
             let mut left = start + 16.0;
             if part == Part::Check {
                 // the island's own icon
-                pen.rounded(full(PEACH), rect(left, r.top + 9.0, left + 28.0, r.top + 37.0), 7.0);
-                let lip = rect(left + 6.0, r.top + 9.0, left + 22.0, r.top + 19.0);
-                pen.rounded(full(island::flow::BLACK), lip, 4.0);
+                let y = r.top + 11.0;
+                pen.rounded(BELOW, rect(left + 4.0, y + 8.0, left + 24.0, y + 24.0), 7.0);
+                pen.rounded(CORAL, rect(left, y, left + 28.0, y + 17.0), 8.0);
+                pen.rounded(WHITE, rect(left + 4.0, y + 4.5, left + 12.0, y + 12.5), 4.0);
+                for (x, high) in [(15.5, 4.0), (19.0, 9.0), (22.5, 6.0)] {
+                    let bar =
+                        rect(left + x, y + 8.5 - high / 2.0, left + x + 2.0, y + 8.5 + high / 2.0);
+                    pen.rounded(WHITE, bar, 1.0);
+                }
                 left += 40.0;
             }
             let right = a.left - 8.0;
@@ -1588,6 +1597,8 @@ impl Frame<'_> {
                     Updates::Off => "You can still look for one up here.",
                 };
                 pen.text(about, &texts.time, GREY, rect(start + 2.0, 268.0, end, 290.0));
+                let about = "It’s open source under the MIT licence";
+                row(&pen, Part::Licences, "Licences", about, "Open");
             }
         }
         let moves = (1.0 - self.marks.colours.now()).clamp(0.0, 1.0);

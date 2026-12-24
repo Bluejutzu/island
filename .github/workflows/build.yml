@@ -23,6 +23,7 @@ jobs:
             windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
             windows-
       - run: cargo fmt --check
+      - run: python tools/notices.py --check
       - run: cargo clippy --release --all-targets -- -D warnings
       - run: cargo build --release --bins --examples
       - uses: actions/upload-artifact@v4

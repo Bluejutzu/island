@@ -43,6 +43,8 @@ Name: path; Description: "Use the island command in every terminal"
 [Files]
 Source: "{#Programs}\island.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Programs}\island-command.exe"; DestDir: "{app}\bin"; DestName: "island.exe"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Island"; Filename: "{app}\island.exe"
