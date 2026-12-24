@@ -1,0 +1,3 @@
+# no extra runtime to install next to island.exe
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
