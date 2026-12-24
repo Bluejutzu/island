@@ -57,7 +57,6 @@ pub struct Sound {
     ear: IMMNotificationClient,
     volume_ear: IAudioEndpointVolumeCallback,
     speaker: Option<IAudioEndpointVolume>,
-    meter: Option<IAudioMeterInformation>,
     /// The usual one and the one for calls, which can be the same.
     microphones: Vec<IAudioEndpointVolume>,
 }
@@ -76,7 +75,6 @@ impl Sound {
             ear,
             volume_ear: Ear(window).into(),
             speaker: None,
-            meter: None,
             microphones: Vec::new(),
         };
         sound.find_devices();
@@ -94,8 +92,6 @@ impl Sound {
             }
         };
         let speaker = open(eRender, eMultimedia).ok();
-        self.meter =
-            speaker.as_ref().and_then(|(d, _)| unsafe { d.Activate(CLSCTX_ALL, None) }.ok());
         self.microphones = [eConsole, eCommunications]
             .iter()
             .flat_map(|r| open(eCapture, *r))
@@ -105,7 +101,6 @@ impl Sound {
     }
 
     fn let_go(&mut self) {
-        self.meter = None;
         for s in self.speaker.take().into_iter().chain(self.microphones.drain(..)) {
             let _ = unsafe { s.UnregisterControlChangeNotify(&self.volume_ear) };
         }
@@ -119,11 +114,6 @@ impl Sound {
             let muted = s.GetMute().ok()?.as_bool();
             Some(Volume { percent: (level * 100.0).round() as u8, muted })
         }
-    }
-
-    /// How loud it is right now, from 0 to 1, whatever the volume.
-    pub fn peak(&self) -> f32 {
-        self.meter.as_ref().and_then(|m| unsafe { m.GetPeakValue() }.ok()).unwrap_or(0.0)
     }
 
     pub fn mute(&self, on: bool) {

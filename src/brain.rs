@@ -368,7 +368,7 @@ mod tests {
     #[test]
     fn shows_what_there_is_to_show() {
         let mut b = Brain::default();
-        let layout = Layout { length: Some(200.0), volume: true };
+        let layout = Layout { length: Some(200.0), volume: true, ..Default::default() };
         let nothing = Signals::default();
         let song = Signals { player: Some(layout), show_song: true, ..nothing };
         let timer = Signals { timer: Some(false), ..nothing };

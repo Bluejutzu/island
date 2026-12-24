@@ -12,7 +12,7 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Registry::*;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-use windows::Win32::UI::Shell::{FOLDERID_Screenshots, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+use windows::Win32::UI::Shell::{FOLDERID_Screenshots, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath};
 use windows::core::{HSTRING, PWSTR};
 
 struct Key(HKEY);
@@ -122,13 +122,17 @@ impl Privacy {
 pub struct Screenshots {
     folder: PathBuf,
     changed: HANDLE,
+    /// One can come before anyone watches, together with the folder.
+    first: bool,
     since: SystemTime,
 }
 
 impl Screenshots {
     pub fn new() -> Option<Self> {
         unsafe {
-            let path = SHGetKnownFolderPath(&FOLDERID_Screenshots, KF_FLAG_DEFAULT, None).ok()?;
+            // it needn't be there yet: Windows makes it with the first screenshot
+            let path =
+                SHGetKnownFolderPath(&FOLDERID_Screenshots, KF_FLAG_DONT_VERIFY, None).ok()?;
             let folder = path.to_string().ok().map(PathBuf::from);
             CoTaskMemFree(Some(path.0 as *const _));
             let folder = folder?;
@@ -137,17 +141,18 @@ impl Screenshots {
             let changed = FindFirstChangeNotificationW(&name, false, what).ok()?;
             // the first one ever also makes the folder, so it's a little older
             let since = SystemTime::now() - Duration::from_secs(2);
-            Some(Self { folder, changed, since })
+            Some(Self { folder, changed, first: true, since })
         }
     }
 
     /// The newest first.
     pub fn look(&mut self) -> Vec<PathBuf> {
         unsafe {
-            if WaitForSingleObject(self.changed, 0) != WAIT_OBJECT_0 {
+            if WaitForSingleObject(self.changed, 0) == WAIT_OBJECT_0 {
+                let _ = FindNextChangeNotification(self.changed);
+            } else if !std::mem::take(&mut self.first) {
                 return Vec::new();
             }
-            let _ = FindNextChangeNotification(self.changed);
         }
         let mut new: Vec<(SystemTime, PathBuf)> = fs::read_dir(&self.folder)
             .into_iter()

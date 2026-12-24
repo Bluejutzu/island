@@ -4,13 +4,15 @@ use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
 use island::badge::is_round;
-use island::brain::{SONG, View};
+use island::brain::{SONG, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::motion::{Art, Pose, Side};
-use island::places::{Area, Button, Hit, Layout, Page, Slider, Step, Tab, WIDTH, area, track};
+use island::places::{
+    Area, Button, Hit, Layout, Page, Slider, Step, Tab, Track, WIDTH, area, track,
+};
 use island::power::Power;
-use island::settings::Look;
+use island::settings::{Extra, Extras, Look};
 use island::song::{Colour, PEACH, Repeat, Song, WAVE, clock};
 use island::timer::Face;
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -21,25 +23,30 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::carry::Picture;
+use super::mark::GENIUS;
 use super::sound::Volume;
 
 /// Red, green, blue and opacity.
-type Paint = [f32; 4];
+pub type Paint = [f32; 4];
 
-const WHITE: Paint = [1.0, 1.0, 1.0, 1.0];
-const GREY: Paint = [1.0, 1.0, 1.0, 0.66];
-const FAINT: Paint = [1.0, 1.0, 1.0, 0.34];
-const GROOVE: Paint = [1.0, 1.0, 1.0, 0.16];
-const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
+pub const WHITE: Paint = [1.0, 1.0, 1.0, 1.0];
+pub const GREY: Paint = [1.0, 1.0, 1.0, 0.66];
+pub const FAINT: Paint = [1.0, 1.0, 1.0, 0.34];
+pub const GROOVE: Paint = [1.0, 1.0, 1.0, 0.16];
+pub const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
+/// On top of peach.
+pub const DARK: Paint = [0.12, 0.08, 0.06, 1.0];
 const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
 const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
+/// Genius' own.
+const YELLOW: Paint = [1.0, 1.0, 0.392, 1.0];
 const RED: Paint = [1.0, 0.49, 0.455, 1.0];
 
-const fn full(c: Colour) -> Paint {
+pub const fn full(c: Colour) -> Paint {
     [c[0], c[1], c[2], 1.0]
 }
 
-fn thin(c: Paint, by: f32) -> Paint {
+pub fn thin(c: Paint, by: f32) -> Paint {
     [c[0], c[1], c[2], c[3] * by]
 }
 
@@ -60,6 +67,7 @@ mod sign {
     pub const CUP: char = '\u{EC32}';
     pub const PHOTO: char = '\u{E91B}';
     pub const POINTER: char = '\u{E962}';
+    pub const LOOK: char = '\u{E771}';
     pub const MENU: char = '\u{E700}';
 }
 
@@ -80,6 +88,7 @@ pub struct Scene {
     pub flow: Option<Flow>,
     pub tint: f32,
     pub playing: Option<Playing>,
+    pub extras: Extras,
     pub timer: Option<Face>,
     pub volume: Option<Volume>,
     pub light: Option<u8>,
@@ -98,6 +107,41 @@ pub struct Scene {
 }
 
 impl Scene {
+    /// A shape with nothing on it.
+    pub fn empty(pose: Pose) -> Self {
+        Self {
+            pose,
+            art: art(View::Rest, pose),
+            side: side(pose, View::Rest, false),
+            moving: false,
+            view: View::Rest,
+            seen: [0.0; View::COUNT],
+            age: 9.0,
+            flow: None,
+            tint: 0.0,
+            playing: None,
+            extras: Extras::default(),
+            timer: None,
+            volume: None,
+            light: None,
+            note: None,
+            shelf: None,
+            clock: None,
+            controls: None,
+            guide: None,
+            tab: 0.0,
+            dots: [0.0; 3],
+            hover: None,
+            pressed: false,
+        }
+    }
+
+    /// How the player is laid out for what plays.
+    pub fn layout(&self, p: &Playing) -> Layout {
+        let length = p.what.timeline.map(|t| t.length);
+        Layout::new(length, self.volume.is_some(), self.extras)
+    }
+
     fn over(&self, b: Button) -> bool {
         self.hover == Some(Hit::Button(b))
     }
@@ -150,6 +194,7 @@ pub enum Icon {
     /// A new screenshot, as soon as there's a picture of it.
     Photo(Option<Arc<Picture>>),
     Shelf,
+    Look,
 }
 
 impl PartialEq for Icon {
@@ -212,22 +257,22 @@ pub struct Guide {
     pub switches: [f32; 4],
 }
 
-struct Texts {
+pub struct Texts {
     write: IDWriteFactory,
-    title: IDWriteTextFormat,
-    small_title: IDWriteTextFormat,
-    artist: IDWriteTextFormat,
-    time: IDWriteTextFormat,
-    time_right: IDWriteTextFormat,
-    time_middle: IDWriteTextFormat,
-    note: IDWriteTextFormat,
-    hint: IDWriteTextFormat,
-    big: IDWriteTextFormat,
-    label: IDWriteTextFormat,
-    number: IDWriteTextFormat,
-    heading: IDWriteTextFormat,
-    signs: IDWriteTextFormat,
-    small_signs: IDWriteTextFormat,
+    pub title: IDWriteTextFormat,
+    pub small_title: IDWriteTextFormat,
+    pub artist: IDWriteTextFormat,
+    pub time: IDWriteTextFormat,
+    pub time_right: IDWriteTextFormat,
+    pub time_middle: IDWriteTextFormat,
+    pub note: IDWriteTextFormat,
+    pub hint: IDWriteTextFormat,
+    pub big: IDWriteTextFormat,
+    pub label: IDWriteTextFormat,
+    pub number: IDWriteTextFormat,
+    pub heading: IDWriteTextFormat,
+    pub signs: IDWriteTextFormat,
+    pub small_signs: IDWriteTextFormat,
 }
 
 /// The cover at the size it's drawn, so it stays sharp.
@@ -246,32 +291,33 @@ pub struct Ink {
     flow: Option<(D2D_SIZE_U, ID2D1Bitmap)>,
     pictures: Vec<(Arc<Picture>, ID2D1Bitmap)>,
     round: ID2D1StrokeStyle,
-    texts: Texts,
+    genius: ID2D1PathGeometry,
+    pub texts: Texts,
 }
 
 /// Paints with one brush in one place.
-struct Pen<'a> {
-    ink: &'a Ink,
+pub struct Pen<'a> {
+    pub ink: &'a Ink,
     t: &'a ID2D1RenderTarget,
     brush: ID2D1SolidColorBrush,
     /// How visible everything is right now.
-    see: f32,
+    pub see: f32,
     /// Where the current view is, and how visible all of it is.
     place: Matrix3x2,
     seen: f32,
     age: f32,
 }
 
-fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
+pub fn rect(left: f32, top: f32, right: f32, bottom: f32) -> D2D_RECT_F {
     D2D_RECT_F { left, top, right, bottom }
 }
 
-fn of(a: Area) -> D2D_RECT_F {
+pub fn of(a: Area) -> D2D_RECT_F {
     rect(a.left, a.top, a.right, a.bottom)
 }
 
 /// First `inner`, then `o`.
-fn then(i: Matrix3x2, o: Matrix3x2) -> Matrix3x2 {
+pub fn then(i: Matrix3x2, o: Matrix3x2) -> Matrix3x2 {
     Matrix3x2 {
         m11: i.m11 * o.m11 + i.m12 * o.m21,
         m12: i.m11 * o.m12 + i.m12 * o.m22,
@@ -282,7 +328,25 @@ fn then(i: Matrix3x2, o: Matrix3x2) -> Matrix3x2 {
     }
 }
 
-fn stretch(by: f32, x: f32, y: f32) -> Matrix3x2 {
+fn genius(factory: &ID2D1Factory) -> Result<ID2D1PathGeometry> {
+    let at = |x: f32, y: f32| Vector2 { x, y };
+    unsafe {
+        let path = factory.CreatePathGeometry()?;
+        let sink = path.Open()?;
+        for (start, curves) in GENIUS {
+            sink.BeginFigure(at(start.0, start.1), D2D1_FIGURE_BEGIN_FILLED);
+            for [a, b, c, d, e, f] in curves {
+                let (point1, point2, point3) = (at(*a, *b), at(*c, *d), at(*e, *f));
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1, point2, point3 });
+            }
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        }
+        sink.Close()?;
+        Ok(path)
+    }
+}
+
+pub fn stretch(by: f32, x: f32, y: f32) -> Matrix3x2 {
     Matrix3x2 { m11: by, m12: 0.0, m21: 0.0, m22: by, m31: x, m32: y }
 }
 
@@ -348,6 +412,7 @@ impl Ink {
                 mask: None,
                 prints: [None, None],
                 flow: None,
+                genius: genius(factory)?,
                 pictures: Vec::new(),
                 round,
                 texts: Texts::new()?,
@@ -366,6 +431,57 @@ impl Ink {
     /// How wide a note's words are, in units.
     pub fn measure(&self, words: &str) -> f32 {
         self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
+    }
+
+    /// The song's colours, for a place this large with its top left corner at `at`.
+    pub fn flow_brush(
+        &mut self,
+        t: &ID2D1RenderTarget,
+        flow: Flow,
+        (width, height): (f32, f32),
+        at: (f32, f32),
+        seen: f32,
+    ) -> Result<ID2D1BitmapBrush> {
+        let (across, down) = Flow::size(width, height);
+        let pixels = flow.pixels(width, height, seen);
+        let size = D2D_SIZE_U { width: across as u32, height: down as u32 };
+        let bitmap = match &self.flow {
+            // much cheaper than a new one every time
+            Some((s, b)) if *s == size => {
+                unsafe { b.CopyFromMemory(None, pixels.as_ptr().cast(), size.width * 4)? };
+                b
+            }
+            _ => {
+                let new = upload(t, size.width, size.height, &pixels)?;
+                &self.flow.insert((size, new)).1
+            }
+        };
+        let to = Matrix3x2 {
+            m11: width / across as f32,
+            m12: 0.0,
+            m21: 0.0,
+            m22: height / down as f32,
+            m31: at.0,
+            m32: at.1,
+        };
+        picture_brush(t, bitmap, to, 1.0)
+    }
+
+    /// The player on its own, in a place that isn't the island.
+    pub fn preview(
+        &mut self,
+        t: &ID2D1RenderTarget,
+        place: Matrix3x2,
+        seen: f32,
+        scene: &Scene,
+    ) -> Result<()> {
+        let Some(p) = &scene.playing else { return Ok(()) };
+        self.print(t, p, place.m11)?;
+        self.collect(t, scene)?;
+        let mut pen = Pen::new(self, t, place, 9.0)?;
+        (pen.seen, pen.see) = (seen, seen);
+        pen.player(p, View::Open(Page::Player(scene.layout(p))), scene)?;
+        pen.cover(p, 20.0, 20.0, 72.0)
     }
 
     /// `world` places units on the screen's pixels, `scale` of them to a unit.
@@ -389,29 +505,9 @@ impl Ink {
             let Pose { width, height, gap, .. } = scene.pose;
             if let Some(flow) = scene.flow.filter(|_| scene.tint > 0.0) {
                 // painted only once, or its soft edge would get harder
-                let (across, down) = Flow::size(width, height);
-                let pixels = flow.pixels(width, height, scene.tint);
-                let size = D2D_SIZE_U { width: across as u32, height: down as u32 };
-                let bitmap = match &self.flow {
-                    // much cheaper than a new one every time
-                    Some((s, b)) if *s == size => {
-                        b.CopyFromMemory(None, pixels.as_ptr().cast(), size.width * 4)?;
-                        b
-                    }
-                    _ => {
-                        let new = upload(t, size.width, size.height, &pixels)?;
-                        &self.flow.insert((size, new)).1
-                    }
-                };
-                let to = Matrix3x2 {
-                    m11: width / across as f32,
-                    m12: 0.0,
-                    m21: 0.0,
-                    m22: height / down as f32,
-                    m31: middle - width / 2.0,
-                    m32: gap,
-                };
-                t.FillGeometry(shape, &picture_brush(t, bitmap, to, 1.0)?, None);
+                let at = (middle - width / 2.0, gap);
+                let brush = self.flow_brush(t, flow, (width, height), at, scene.tint)?;
+                t.FillGeometry(shape, &brush, None);
             } else {
                 t.FillGeometry(shape, &brush, None);
             }
@@ -509,7 +605,62 @@ fn solid(c: Paint) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] }
 }
 
-impl Pen<'_> {
+impl<'a> Pen<'a> {
+    /// Outside of the island, for something that opened `age` seconds ago.
+    pub fn new(ink: &'a Ink, t: &'a ID2D1RenderTarget, world: Matrix3x2, age: f32) -> Result<Self> {
+        unsafe {
+            let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
+            t.SetTransform(&world);
+            t.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            Ok(Self { ink, t, brush, see: 1.0, place: world, seen: 1.0, age })
+        }
+    }
+
+    /// On or off, up to `right`, with `y` in the middle.
+    pub fn switch(&self, on: f32, right: f32, y: f32) {
+        let x = right - 32.0;
+        self.pill(GROOVE, rect(x, y - 9.0, right, y + 9.0));
+        self.pill(thin(full(PEACH), on), rect(x, y - 9.0, right, y + 9.0));
+        self.dot(full(mix([1.0; 3], BLACK, on)), x + 9.0 + 14.0 * on, y, 6.5);
+    }
+
+    /// A small screen with an island on it, around `x`.
+    pub fn small_screen(&self, look: Look, x: f32, top: f32) {
+        self.rounded([0.0, 0.0, 0.0, 0.5], rect(x - 44.0, top, x + 44.0, top + 44.0), 6.0);
+        if look == Look::Edge {
+            self.rounded(WHITE, rect(x - 17.0, top, x + 17.0, top + 11.0), 5.0);
+            self.rounded(WHITE, rect(x - 17.0, top, x + 17.0, top + 5.0), 0.0);
+        } else {
+            self.pill(WHITE, rect(x - 17.0, top + 5.0, x + 17.0, top + 16.0));
+        }
+    }
+
+    /// One of a few, next to each other. The mark is `at` of them along.
+    pub fn choices(&self, cells: &[Area], names: &[&str], at: f32, over: impl Fn(usize) -> bool) {
+        let (Some(first), Some(last)) = (cells.first(), cells.last()) else { return };
+        self.rounded(TILE, rect(first.left, first.top, last.right, last.bottom), 13.0);
+        let wide = first.right - first.left;
+        let left = first.left + wide * at;
+        let mark = rect(left + 3.0, first.top + 3.0, left + wide - 3.0, first.bottom - 3.0);
+        self.rounded([1.0, 1.0, 1.0, 0.24], mark, 10.5);
+        for (i, (a, words)) in cells.iter().zip(names).enumerate() {
+            let near = 1.0 - (at - i as f32).abs().min(1.0);
+            let lift: f32 = if over(i) { 0.9 } else { 0.66 };
+            self.text(words, &self.ink.texts.label, thin(WHITE, lift.max(near)), of(*a));
+        }
+    }
+
+    /// A bar to drag along, filled up to `part`.
+    pub fn groove(&self, t: Track, part: f32, c: Paint, over: bool) {
+        let half = if over { 4.0 } else { 3.0 };
+        self.pill(GROOVE, rect(t.left, t.y - half, t.right, t.y + half));
+        if part > 0.0 {
+            // the round end needs some length to be round
+            let to = (t.left + (t.right - t.left) * part).max(t.left + 2.0 * half);
+            self.pill(c, rect(t.left, t.y - half, to, t.y + half));
+        }
+    }
+
     fn contents(&mut self, scene: &Scene, world: Matrix3x2, middle: f32) -> Result<()> {
         let Pose { width, height, gap, .. } = scene.pose;
         // each view keeps its own size in the middle of the changing shape, and
@@ -607,14 +758,10 @@ impl Pen<'_> {
             // stays where it is while the island grows a little around it
             let (left, top) = (middle - SONG / 2.0 * zoom, gap + height / 2.0 - 20.0 * zoom);
             self.enter(then(stretch(zoom, left, top), world), song);
-            self.song(p);
+            self.song(p, scene.extras.has(Extra::Bars));
         }
         if player > 0.0 {
-            let layout = Layout {
-                length: p.what.timeline.map(|t| t.length),
-                volume: scene.volume.is_some(),
-            };
-            let page = Page::Player(layout);
+            let page = Page::Player(scene.layout(p));
             self.enter(place(WIDTH, page.height(), gap, player), player);
             self.player(p, View::Open(page), scene)?;
         }
@@ -632,7 +779,7 @@ impl Pen<'_> {
     }
 
     /// What's drawn next is the `i`th to arrive: from a little lower down.
-    fn arrive(&mut self, i: usize) {
+    pub fn arrive(&mut self, i: usize) {
         let part = ease(DECEL, (self.age - 0.05 - STAGGER * i as f32) / 0.5);
         self.see = self.seen * (part * 1.5).min(1.0);
         let place = then(stretch(1.0, 0.0, 14.0 * (1.0 - part)), self.place);
@@ -648,7 +795,7 @@ impl Pen<'_> {
         unsafe { self.t.SetTransform(&then(how, self.place)) };
     }
 
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         self.see = self.seen;
         unsafe { self.t.SetTransform(&self.place) };
     }
@@ -665,14 +812,14 @@ impl Pen<'_> {
         &self.brush
     }
 
-    fn text(&self, words: &str, format: &IDWriteTextFormat, c: Paint, r: D2D_RECT_F) {
+    pub fn text(&self, words: &str, format: &IDWriteTextFormat, c: Paint, r: D2D_RECT_F) {
         let words: Vec<u16> = words.encode_utf16().collect();
         let options = D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
         let measure = DWRITE_MEASURING_MODE_NATURAL;
         unsafe { self.t.DrawText(&words, format, &r, self.colour(c), options, measure) };
     }
 
-    fn sign(&self, sign: char, large: bool, c: Paint, x: f32, y: f32) {
+    pub fn sign(&self, sign: char, large: bool, c: Paint, x: f32, y: f32) {
         let texts = &self.ink.texts;
         let format = if large { &texts.signs } else { &texts.small_signs };
         let words = [sign as u16];
@@ -681,7 +828,7 @@ impl Pen<'_> {
         unsafe { self.t.DrawText(&words, format, &r, self.colour(c), options, measure) };
     }
 
-    fn line(&self, from: (f32, f32), to: (f32, f32), wide: f32, c: Paint) {
+    pub fn line(&self, from: (f32, f32), to: (f32, f32), wide: f32, c: Paint) {
         let at = |p: (f32, f32)| Vector2 { x: p.0, y: p.1 };
         unsafe { self.t.DrawLine(at(from), at(to), self.colour(c), wide, &self.ink.round) };
     }
@@ -691,7 +838,7 @@ impl Pen<'_> {
         self.rounded(c, r, radius);
     }
 
-    fn rounded(&self, c: Paint, rect: D2D_RECT_F, radius: f32) {
+    pub fn rounded(&self, c: Paint, rect: D2D_RECT_F, radius: f32) {
         let r = D2D1_ROUNDED_RECT { rect, radiusX: radius, radiusY: radius };
         unsafe { self.t.FillRoundedRectangle(&r, self.colour(c)) };
     }
@@ -723,13 +870,9 @@ impl Pen<'_> {
     /// A bar to drag along, filled up to `part`.
     fn bar(&self, view: View, s: Slider, part: f32, c: Paint, scene: &Scene) {
         let Some(t) = track(view, s) else { return };
-        let half = if scene.over_bar(s) { 4.0 } else { 3.0 };
-        self.pill(GROOVE, rect(t.left, t.y - half, t.right, t.y + half));
-        if part > 0.0 || s == Slider::Progress {
-            // the round end needs some length to be round
-            let to = (t.left + (t.right - t.left) * part).max(t.left + 2.0 * half);
-            self.pill(c, rect(t.left, t.y - half, to, t.y + half));
-        }
+        // where a song is shows even at its start
+        let part = if s == Slider::Progress { part.max(1e-3) } else { part };
+        self.groove(t, part, c, scene.over_bar(s));
     }
 
     /// From its left edge, with `y` in the middle.
@@ -777,7 +920,7 @@ impl Pen<'_> {
         self.rounded(c, rect(x + 3.0, y - 4.0, to, y + 4.0), 1.6);
     }
 
-    fn line_box(&self, r: D2D_RECT_F, radius: f32, wide: f32, c: Paint) {
+    pub fn line_box(&self, r: D2D_RECT_F, radius: f32, wide: f32, c: Paint) {
         let h = wide / 2.0;
         let rect = rect(r.left + h, r.top + h, r.right - h, r.bottom - h);
         let r = D2D1_ROUNDED_RECT { rect, radiusX: radius - h, radiusY: radius - h };
@@ -803,6 +946,7 @@ impl Pen<'_> {
             Icon::Camera => self.sign(sign::CAMERA, true, GREEN, 28.0, 20.0),
             Icon::Link => self.sign(sign::LINK, true, WHITE, 28.0, 20.0),
             Icon::Shelf => self.sign(sign::SHELF, true, WHITE, 28.0, 20.0),
+            Icon::Look => self.sign(sign::LOOK, true, WHITE, 28.0, 20.0),
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
                 self.rounded(full(c), rect(16.0, 9.0, 38.0, 31.0), 6.0);
@@ -1074,10 +1218,14 @@ impl Pen<'_> {
         }
     }
 
-    fn song(&mut self, p: &Playing) {
+    fn song(&mut self, p: &Playing, bars: bool) {
         self.see = self.seen * p.fresh;
-        self.text(&p.what.title, &self.ink.texts.small_title, WHITE, rect(46., 0., 217., 40.));
+        let r = rect(46.0, 0.0, if bars { 217.0 } else { 256.0 }, 40.0);
+        self.text(&p.what.title, &self.ink.texts.small_title, WHITE, r);
         self.see = self.seen;
+        if !bars {
+            return;
+        }
         for (i, bar) in p.bars.iter().enumerate() {
             let (x, half) = (229.0 + 6.0 * i as f32, 9.0 * bar);
             self.pill(full(p.what.accent), rect(x, 20.0 - half, x + 3.0, 20.0 + half));
@@ -1088,17 +1236,19 @@ impl Pen<'_> {
         let texts = &self.ink.texts;
         let accent = full(p.what.accent);
         self.see = self.seen * p.fresh;
-        const END: f32 = 296.0;
+        let l = scene.layout(p);
+        let bars = l.extras.has(Extra::Bars);
+        let end = if bars || l.volume { 296.0 } else { WIDTH - 20.0 };
         if p.what.artist.is_empty() {
-            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 20.0, END, 92.0));
+            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 20.0, end, 92.0));
         } else {
-            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 31.0, END, 57.0));
-            self.text(&p.what.artist, &texts.artist, GREY, rect(108.0, 57.0, END, 79.0));
+            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 31.0, end, 57.0));
+            self.text(&p.what.artist, &texts.artist, GREY, rect(108.0, 57.0, end, 79.0));
         }
         self.see = self.seen;
         // the sound, and how loud it is
-        let y = if scene.volume.is_some() { 42.0 } else { 56.0 };
-        for (i, bar) in p.wave.iter().enumerate() {
+        let y = l.right().0;
+        for (i, bar) in p.wave.iter().enumerate().filter(|_| bars) {
             let (x, half) = (310.0 + 7.1 * i as f32, 19.0 * bar);
             self.pill(accent, rect(x, y - half, x + 3.4, y + half));
         }
@@ -1129,6 +1279,17 @@ impl Pen<'_> {
             let c = if can { WHITE } else { FAINT };
             let press = if over && scene.pressed { 0.86 } else { 1.0 };
             self.icon(button, p.what.playing, c, x, y, press)?;
+        }
+        if let Some(a) = area(view, Button::Genius) {
+            let ((x, y), over) = (a.middle(), scene.over(Button::Genius));
+            let by = if over && scene.pressed { 0.64 } else { 0.72 };
+            let mark = then(stretch(by, x - 12.0 * by, y - 12.0 * by), self.place);
+            unsafe {
+                self.t.SetTransform(&mark);
+                let c = if over { YELLOW } else { thin(WHITE, 0.45) };
+                self.t.FillGeometry(&self.ink.genius, self.colour(c), None);
+                self.t.SetTransform(&self.place);
+            }
         }
         let repeat = p.what.repeat;
         let again = if repeat == Some(Repeat::One) { sign::REPEAT_ONE } else { sign::REPEAT };
@@ -1187,20 +1348,7 @@ impl Pen<'_> {
                     if on {
                         self.line_box(r, 14.0, 1.6, full(PEACH));
                     }
-                    // a small screen with an island on it
-                    let x = a.middle().0;
-                    self.rounded(
-                        [0.0, 0.0, 0.0, 0.5],
-                        rect(x - 44., r.top + 10., x + 44., r.top + 54.),
-                        6.0,
-                    );
-                    let top = r.top + 10.0;
-                    if look == Look::Edge {
-                        self.rounded(WHITE, rect(x - 17.0, top, x + 17.0, top + 11.0), 5.0);
-                        self.rounded(WHITE, rect(x - 17.0, top, x + 17.0, top + 5.0), 0.0);
-                    } else {
-                        self.pill(WHITE, rect(x - 17.0, top + 5.0, x + 17.0, top + 16.0));
-                    }
+                    self.small_screen(look, a.middle().0, r.top + 10.0);
                     let words_at = rect(r.left, r.bottom - 28.0, r.right, r.bottom - 6.0);
                     self.text(words, &texts.label, WHITE, words_at);
                 }
@@ -1211,20 +1359,8 @@ impl Pen<'_> {
                 line(self, "The cover’s colours, behind the song. This is a preview.", 48.0);
                 self.arrive(3);
                 let cells: Vec<_> = (0..3).filter_map(|i| area(view, Button::Pick(i))).collect();
-                if let [first, .., last] = cells[..] {
-                    let whole = rect(first.left, first.top, last.right, last.bottom);
-                    self.rounded(TILE, whole, 13.0);
-                    let wide = first.right - first.left;
-                    let left = first.left + wide * g.colours;
-                    let mark = rect(left + 3., first.top + 3., left + wide - 3., first.bottom - 3.);
-                    self.rounded([1.0, 1.0, 1.0, 0.24], mark, 10.5);
-                    for (i, (a, words)) in cells.iter().zip(["Flowing", "Still", "Off"]).enumerate()
-                    {
-                        let near = 1.0 - (g.colours - i as f32).abs().min(1.0);
-                        let lift: f32 = if scene.over(Button::Pick(i)) { 0.9 } else { 0.66 };
-                        self.text(words, &texts.label, thin(WHITE, lift.max(near)), of(*a));
-                    }
-                }
+                let names = ["Flowing", "Still", "Off"];
+                self.choices(&cells, &names, g.colours, |i| scene.over(Button::Pick(i)));
                 // what isn't on has nothing to set
                 let on = (2.0 - g.colours).clamp(0.0, 1.0);
                 let flows = (1.0 - g.colours).clamp(0.0, 1.0);
@@ -1253,12 +1389,7 @@ impl Pen<'_> {
                     let r = self.back(Button::Switch(i), a, TILE, scene);
                     let left = rect(r.left + 14.0, r.top, r.right - 50.0, r.bottom);
                     self.text(words, &texts.artist, WHITE, left);
-                    let (on, y) = (g.switches[i], a.middle().1);
-                    let (x, end) = (a.right - 46.0, a.right - 14.0);
-                    self.pill(GROOVE, rect(x, y - 9.0, end, y + 9.0));
-                    self.pill(thin(full(PEACH), on), rect(x, y - 9.0, end, y + 9.0));
-                    let knob = x + 9.0 + 14.0 * on;
-                    self.dot(full(mix([1.0; 3], BLACK, on)), knob, y, 6.5);
+                    self.switch(g.switches[i], a.right - 14.0, a.middle().1);
                 }
             }
             Step::Done => {
@@ -1267,7 +1398,7 @@ impl Pen<'_> {
                     (sign::POINTER, "Click it to open, middle-click to pause"),
                     (sign::CONTROLS, "Scroll on it to change the volume"),
                     (sign::SHELF, "Drop files on it, then drag them out again"),
-                    (sign::MENU, "Right-click it for timers and everything else"),
+                    (sign::MENU, "Right-click it for timers and the settings"),
                 ];
                 for (i, (sign, words)) in tips.into_iter().enumerate() {
                     let y = 70.0 + 30.0 * i as f32;
@@ -1299,7 +1430,7 @@ impl Pen<'_> {
             Step::Done => "Done",
             _ => "Next",
         };
-        self.button(Button::Go, go, full(PEACH), [0.12, 0.08, 0.06, 1.0], view, scene);
+        self.button(Button::Go, go, full(PEACH), DARK, view, scene);
         Ok(())
     }
 

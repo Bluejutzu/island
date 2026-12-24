@@ -7,7 +7,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{env, fs};
 
 use island::clip::{Clip, read};
+use island::genius;
 use windows::Win32::Foundation::{CloseHandle, HGLOBAL, HWND, LPARAM, WPARAM};
+use windows::Win32::Networking::WinHttp::*;
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
@@ -15,13 +18,68 @@ use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR, w};
+use windows::core::{BOOL, Error, HSTRING, PCWSTR, PWSTR, Result, w};
 
 use super::window::CONVERTED_MESSAGE;
 
 pub fn open(what: &str) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
+    }
+}
+
+/// The song on Genius, in the browser. This is the only moment Genius hears of it.
+pub fn show_on_genius(title: &str, artist: &str) {
+    let (page, search) = (genius::page(title, artist), genius::search(title, artist));
+    std::thread::spawn(move || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        // a made up address can be wrong
+        let page = page.filter(|p| !p.strip_prefix(GENIUS).is_some_and(is_missing));
+        open(&page.unwrap_or(search));
+    });
+}
+
+const GENIUS: &str = "https://genius.com";
+
+/// Whether Genius says there's no such page. Anything else, also no answer at
+/// all, is for the browser to find out.
+fn is_missing(path: &str) -> bool {
+    status(path).is_ok_and(|s| s == 404)
+}
+
+fn status(path: &str) -> Result<u32> {
+    unsafe {
+        let agent = w!("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+        let kind = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
+        let all = Web::new(WinHttpOpen(agent, kind, None, None, 0))?;
+        WinHttpSetTimeouts(all.0, 1500, 1500, 1500, 1500)?;
+        let site = Web::new(WinHttpConnect(all.0, w!("genius.com"), 443, 0))?;
+        let path = HSTRING::from(path);
+        let none = std::ptr::null();
+        let secure = WINHTTP_FLAG_SECURE;
+        let page =
+            Web::new(WinHttpOpenRequest(site.0, w!("HEAD"), &path, None, None, none, secure))?;
+        WinHttpSendRequest(page.0, None, None, 0, 0, 0)?;
+        WinHttpReceiveResponse(page.0, std::ptr::null_mut())?;
+        let (mut status, mut size) = (0u32, 4u32);
+        let what = WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER;
+        let out = Some(&raw mut status as *mut _);
+        WinHttpQueryHeaders(page.0, what, None, out, &mut size, std::ptr::null_mut())?;
+        Ok(status)
+    }
+}
+
+struct Web(*mut std::ffi::c_void);
+
+impl Web {
+    fn new(handle: *mut std::ffi::c_void) -> Result<Self> {
+        if handle.is_null() { Err(Error::from_thread()) } else { Ok(Self(handle)) }
+    }
+}
+
+impl Drop for Web {
+    fn drop(&mut self) {
+        let _ = unsafe { WinHttpCloseHandle(self.0) };
     }
 }
 
@@ -201,5 +259,24 @@ impl Bmux {
             let window = HWND(window as *mut _);
             let _ = unsafe { PostMessageW(Some(window), CONVERTED_MESSAGE, WPARAM(0), LPARAM(0)) };
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What Genius answers: cargo test genius -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn genius_answers() {
+        for (title, artist) in [
+            ("Where This Flower Blooms (feat. Frank Ocean)", "Tyler, The Creator"),
+            ("Bohemian Rhapsody - Remastered 2011", "Queen"),
+            ("No Such Song At All", "Nobody Ever"),
+        ] {
+            let page = genius::page(title, artist).unwrap();
+            println!("genius: {:?} {page}", status(page.strip_prefix(GENIUS).unwrap()));
+        }
     }
 }

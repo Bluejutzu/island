@@ -345,7 +345,7 @@ pub fn clock(seconds: f32) -> String {
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
 }
 
-/// The five dancing bars, from 0 to 1. `level` 0 lays them flat.
+/// Five bars dancing to no sound in particular, from 0 to 1. `level` 0 lays them flat.
 pub fn bars(time: f64, level: f32) -> [f32; 5] {
     const HEIGHTS: [[f32; 5]; 5] = [
         [0.35, 0.9, 0.5, 1.0, 0.4],
@@ -365,7 +365,7 @@ pub fn bars(time: f64, level: f32) -> [f32; 5] {
 
 pub const WAVE: usize = 16;
 
-/// The wide row of bars in the open player, tallest around its middle.
+/// A wide row that does the same, tallest around its middle.
 pub fn wave(time: f64, level: f32) -> [f32; WAVE] {
     std::array::from_fn(|i| {
         let (x, t) = (i as f32, (time % 3600.0) as f32);
@@ -377,45 +377,6 @@ pub fn wave(time: f64, level: f32) -> [f32; WAVE] {
         let hill = 1.0 - 0.55 * middle * middle;
         0.12 + (height * hill - 0.12).max(0.0) * level
     })
-}
-
-/// Turns how loud the sound is into how lively the bars are.
-#[derive(Clone, Copy, Debug)]
-pub struct Ear {
-    loudest: f32,
-    level: f32,
-    silent: f32,
-}
-
-impl Default for Ear {
-    fn default() -> Self {
-        Self { loudest: 0.05, level: Self::GUESS, silent: 9.0 }
-    }
-}
-
-impl Ear {
-    /// When there's nothing to hear although a song plays: it may well come out
-    /// of another device.
-    const GUESS: f32 = 0.8;
-
-    /// `peak` runs from 0 to 1, `dt` is the time since the last one.
-    pub fn hear(&mut self, peak: f32, dt: f32) {
-        let dt = dt.clamp(0.0, 0.2);
-        // quiet music dances too: what counts is how loud it was lately
-        self.loudest = (self.loudest * (-dt / 6.0).exp()).max(peak).max(0.01);
-        self.silent = if peak > 0.0005 { 0.0 } else { self.silent + dt };
-        let to = if self.silent > 1.5 {
-            Self::GUESS
-        } else {
-            0.12 + 0.88 * (peak / self.loudest).powf(1.6)
-        };
-        let quick = if to > self.level { 0.03 } else { 0.16 };
-        self.level += (to - self.level) * (1.0 - (-dt / quick).exp());
-    }
-
-    pub fn level(&self) -> f32 {
-        self.level
-    }
 }
 
 #[cfg(test)]
@@ -585,27 +546,6 @@ mod tests {
         // one flat colour still gives four that differ
         let flat = Cover::new(10, 10, &[red; 100], false).unwrap().palette();
         assert!(flat[0][0] > flat[2][0] && flat[2][0] > flat[1][0] && flat[1][0] > flat[3][0]);
-    }
-
-    #[test]
-    fn the_bars_follow_the_sound() {
-        let mut e = Ear::default();
-        let mut after = |peak: f32, steps: usize| {
-            (0..steps).for_each(|_| e.hear(peak, 0.033));
-            e.level()
-        };
-        assert!(after(0.5, 30) > 0.95);
-        assert!(after(0.1, 20) < 0.3);
-        // the same music, turned down, is as lively after a while
-        assert!(after(0.1, 600) > 0.9);
-        // silence: calm at first, then a guess
-        assert!(after(0.0, 20) < 0.2);
-        assert!((after(0.0, 200) - Ear::GUESS).abs() < 0.01);
-        for t in 0..500 {
-            for level in [0.0, 1.0] {
-                assert!(wave(t as f64 * 0.1, level).iter().all(|b| (0.1..=1.0).contains(b)));
-            }
-        }
     }
 
     #[test]

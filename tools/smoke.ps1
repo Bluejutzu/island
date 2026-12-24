@@ -19,6 +19,11 @@ public static class Win {
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathName(string s, StringBuilder l, uint n);
+  public static string Long(string s) { var l = new StringBuilder(600); return s != null && GetLongPathName(s, l, 600) > 0 ? l.ToString() : s; }
+  public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
+  public static P Corner() { var p = new P(); ClientToScreen(GetForegroundWindow(), ref p); return p; }
   public static int Holes(byte[] p) { int n = 0; for (int i = 3; i < p.Length; i += 4) if (p[i] == 0) n++; return n; }
   public static int Differ(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > 12) n++; return n; }
   public static string At(int x, int y) { var s = new StringBuilder(200); GetWindowText(WindowFromPoint(new P { X = x, Y = y }), s, 200); return s.ToString(); }
@@ -30,8 +35,8 @@ $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($screen.Width / 2)
 $failed = 0
 
-function Picture($name) {
-  $b = New-Object System.Drawing.Bitmap $screen.Width, 340
+function Picture($name, $high = 340) {
+  $b = New-Object System.Drawing.Bitmap $screen.Width, $high
   $g = [System.Drawing.Graphics]::FromImage($b)
   $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
   $b.Save((Join-Path (Resolve-Path $Pictures) "$name.png")); $g.Dispose(); $b.Dispose()
@@ -159,6 +164,7 @@ try {
   Start-Sleep -Milliseconds 500
   Move-To $middle 112; Click; Heard "seek 107"
   Start-Sleep -Milliseconds 1200; Picture "11-player-seek"
+  Move-To ($middle + 191) 152 400; Picture "11d-genius"
   Check "never took the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Click-At -116 152 400; Heard "shuffle on"
   Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
@@ -177,7 +183,12 @@ try {
   Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
 
   Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
-  Press 0x28; Press 0x27; Picture "12-menu"; Press 0x0D
+  Shows "the menu opens at the pointer" 60 60 "Island menu"
+  Shows "and on top of the island" 20 14 "Island menu"
+  Press 0x1B; Start-Sleep -Milliseconds 300
+  Shows "and Escape closes it" 60 60 "Behind"
+  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
+  Press 0x28; Picture "12-menu"; Press 0x0D
   Start-Sleep -Milliseconds 300
   Check "the menu gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Move-To $middle 600 1500; Picture "13-timer"
@@ -185,6 +196,40 @@ try {
   Move-To $middle 20; Click; Start-Sleep -Milliseconds 1200; Picture "14-timer-open"
   Move-To ($middle + 161) 45; Click; Move-To $middle 600 1500
   Shows "and stops" -60 30 "Behind"
+
+  # clicking somewhere else closes the menu
+  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
+  Move-To ($middle - 300) 300; Click; Pump 600
+  Shows "a click elsewhere closes the menu" 60 60 "Behind"
+
+  # the settings have a window of their own
+  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
+  Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500
+  Check "the settings open in front" ([Win]::Front() -eq "Island settings") ([Win]::Front())
+  $corner = [Win]::Corner()
+  function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
+  Picture "22-settings" 700
+  In-Settings 500 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
+  In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
+  In-Settings 60 122 1300; Picture "23-settings-songs" 700
+  In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
+  In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
+  In-Settings 450 278; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+  In-Settings 60 164 1300; Picture "24-settings-player" 700
+  In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
+  Picture "24a-settings-player-less" 700
+  In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+  In-Settings 60 206 1300; Picture "25-settings-shelf" 700
+  In-Settings 60 248 1300; Picture "26-settings-general" 700
+  Move-To ($corner.X + 200) ($corner.Y - 12) 200
+  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+  Move-To ($corner.X + 260) ($corner.Y + 28) 200
+  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
+  $now = [Win]::Corner()
+  Check "it can be moved" (($now.X - $corner.X -eq 60) -and ($now.Y - $corner.Y -eq 40)) "$($now.X - $corner.X), $($now.Y - $corner.Y)"
+  Press 0x1B; Pump 500
+  Check "and Escape closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+  $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
 
   # typing one takes the keyboard, and gives it back
   Click-At 0 6 1100; Click-At 30 93 1100; Click-At -60 37 500
@@ -236,7 +281,7 @@ try {
   foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle - 162, 90 + $i * 12); Pump 40 }
   Picture "19-dragging-out"
   [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 1500
-  Check "it can be dragged out again" ($script:got -eq $file) $script:got
+  Check "it can be dragged out again" ([Win]::Long($script:got) -eq [Win]::Long($file)) $script:got
   Check "and has left the shelf" (-not (Get-Content $shelf)) "shelf file"
   Check "but not the disk" (Test-Path $file) $file
 
@@ -244,10 +289,11 @@ try {
   $new = -not (Test-Path $shots)
   if ($new) { New-Item -ItemType Directory $shots | Out-Null; Pump 1000 }
   $shot = Join-Path $shots "Island check.png"
+  Write-Host "screenshots: $shots, new: $new, $((Settings) -match 'screenshots = keep')"
   Copy-Item $file $shot; (Get-Item $shot).CreationTime = Get-Date; Pump 1500; Picture "20-screenshot"
   Shows "a new screenshot shows" 0 30
   Click-At 0 20 1300; Picture "21-screenshot-shelf"
-  Check "and lands on the shelf" ((Get-Content $shelf) -eq $shot) (Get-Content $shelf)
+  Check "and lands on the shelf" ([Win]::Long((Get-Content $shelf)) -eq [Win]::Long($shot)) (Get-Content $shelf)
   Remove-Item $shot; if ($new) { Remove-Item $shots -Recurse }
   Move-To $middle 600 1200
   Busy "still sleeps after all that" 100

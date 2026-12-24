@@ -33,6 +33,11 @@ pub fn all() -> Vec<Screen> {
     list
 }
 
+/// The one a point is on.
+pub fn at(x: i32, y: i32) -> Option<Screen> {
+    describe(unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) })
+}
+
 /// The chosen screen, or the main one while that isn't plugged in.
 pub fn pick(name: Option<&str>) -> Option<Screen> {
     let list = all();

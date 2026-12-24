@@ -3,6 +3,7 @@
 //! so what you see is what you hit.
 
 use crate::brain::View;
+use crate::settings::{Extra, Extras};
 
 /// Every open page is this wide, so the tabs stay where they are.
 pub const WIDTH: f32 = 440.0;
@@ -35,6 +36,8 @@ pub enum Button {
     Next,
     Shuffle,
     Repeat,
+    /// The song's page on Genius.
+    Genius,
     /// The cover, which brings up the app that plays.
     Cover,
     /// The speaker.
@@ -163,7 +166,7 @@ impl Area {
         ((self.left + self.right) / 2.0, (self.top + self.bottom) / 2.0)
     }
 
-    fn holds(self, x: f32, y: f32, spare: f32) -> bool {
+    pub fn holds(self, x: f32, y: f32, spare: f32) -> bool {
         (self.left - spare..=self.right + spare).contains(&x)
             && (self.top - spare..=self.bottom + spare).contains(&y)
     }
@@ -190,6 +193,23 @@ pub struct Layout {
     pub length: Option<f32>,
     /// There is a volume to change.
     pub volume: bool,
+    pub extras: Extras,
+}
+
+impl Layout {
+    /// Without what nobody wants to see.
+    pub fn new(length: Option<f32>, volume: bool, extras: Extras) -> Self {
+        let length = length.filter(|_| extras.has(Extra::Progress));
+        Self { length, volume: volume && extras.has(Extra::Volume), extras }
+    }
+
+    /// The middle height of the bars and of the volume, which share the right side.
+    pub fn right(self) -> (f32, f32) {
+        match (self.extras.has(Extra::Bars), self.volume) {
+            (true, true) => (42.0, 79.0),
+            _ => (56.0, 56.0),
+        }
+    }
 }
 
 /// What the open island can show, above its tabs.
@@ -279,12 +299,18 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 (Button::Previous, Area::around(160.0, y, 22.0)),
                 (Button::Toggle, Area::around(220.0, y, 24.0)),
                 (Button::Next, Area::around(280.0, y, 22.0)),
-                (Button::Shuffle, Area::around(104.0, y, 18.0)),
-                (Button::Repeat, Area::around(336.0, y, 18.0)),
                 (Button::Cover, Area::new(20.0, 20.0, 92.0, 92.0)),
             ]);
+            if l.extras.has(Extra::Modes) {
+                list.push((Button::Shuffle, Area::around(104.0, y, 18.0)));
+                list.push((Button::Repeat, Area::around(336.0, y, 18.0)));
+            }
+            if l.extras.has(Extra::Genius) {
+                list.push((Button::Genius, Area::around(411.0, y, 18.0)));
+            }
             if l.volume {
-                list.push((Button::Mute, Area::new(306.0, 68.0, 328.0, 90.0)));
+                let (_, y) = l.right();
+                list.push((Button::Mute, Area::new(306.0, y - 11.0, 328.0, y + 11.0)));
             }
         }
         Page::Nothing => {}
@@ -343,7 +369,7 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
                 list.push((Slider::Progress, track));
             }
             if l.volume {
-                list.push((Slider::Volume, Track { left: 332.0, right: 420.0, y: 79.0 }));
+                list.push((Slider::Volume, Track { left: 332.0, right: 420.0, y: l.right().1 }));
             }
             list
         }
@@ -392,11 +418,25 @@ pub fn hit(view: View, x: f32, y: f32) -> Option<Hit> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_is_off_leaves_no_trace() {
+        let all = Layout::new(Some(200.0), true, Extras::default());
+        let none = Layout::new(Some(200.0), true, Extras::NONE);
+        assert_eq!((none.length, none.volume), (None, false));
+        let (all, none) = (View::Open(Page::Player(all)), View::Open(Page::Player(none)));
+        for b in [Button::Genius, Button::Shuffle, Button::Repeat, Button::Mute] {
+            assert!(area(all, b).is_some() && area(none, b).is_none(), "{b:?}");
+        }
+        assert!(area(none, Button::Toggle).is_some() && tracks(none).is_empty());
+    }
+
     fn views() -> Vec<View> {
         let mut list = vec![View::Rang];
         for on in [false, true] {
             for length in [None, Some(200.0), Some(9000.0)] {
-                list.push(View::Open(Page::Player(Layout { length, volume: on })));
+                for extras in [Extras::default(), Extras::NONE] {
+                    list.push(View::Open(Page::Player(Layout { length, volume: on, extras })));
+                }
             }
             for (light, gadgets) in [(false, true), (true, false), (true, true)] {
                 let page = Page::Controls { volume: on, light, microphone: on, gadgets };
@@ -449,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_bar_runs_from_end_to_end() {
-        let v = View::Open(Page::Player(Layout { length: Some(200.0), volume: true }));
+        let v = View::Open(Page::Player(Layout::new(Some(200.0), true, Extras::default())));
         assert_eq!(hit(v, 60.0, 112.0), Some(Hit::Bar(Slider::Progress, 0.0)));
         assert_eq!(hit(v, 220.0, 105.0), Some(Hit::Bar(Slider::Progress, 0.5)));
         assert_eq!(hit(v, 384.0, 112.0), Some(Hit::Bar(Slider::Progress, 1.0)));

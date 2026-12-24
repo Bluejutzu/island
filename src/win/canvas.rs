@@ -26,17 +26,17 @@ const SHADOW_REACH: f32 = 20.0;
 const SHADOW_DROP: f32 = 6.0;
 
 /// A block of memory that both GDI and Direct2D can draw to.
-struct Sheet {
-    dc: HDC,
+pub struct Sheet {
+    pub dc: HDC,
     bitmap: HBITMAP,
     before: HGDIOBJ,
-    size: SIZE,
+    pub size: SIZE,
     /// Blue, green, red, opacity for each pixel, owned by `bitmap`.
     bits: *mut [u8; 4],
 }
 
 impl Sheet {
-    fn new(size: SIZE) -> Result<Self> {
+    pub fn new(size: SIZE) -> Result<Self> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -78,7 +78,7 @@ impl Sheet {
 
     /// Windows leaves holes wherever a picture of the screen has exactly this
     /// colour, and the song's colours pass through it on their way out of black.
-    fn avoid_holes(&mut self, r: RECT) {
+    pub fn avoid_holes(&mut self, r: RECT) {
         let across = self.size.cx as usize;
         let pixels = self.pixels();
         for y in r.top as usize..r.bottom as usize {
@@ -107,10 +107,16 @@ impl Sheet {
     }
 
     /// Only `changed` is copied, or everything when that's `None`.
-    fn give_to(&self, window: HWND, at: POINT, changed: Option<RECT>) -> Result<()> {
+    pub fn give_to(
+        &self,
+        window: HWND,
+        at: POINT,
+        changed: Option<RECT>,
+        opacity: u8,
+    ) -> Result<()> {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
-            SourceConstantAlpha: 255,
+            SourceConstantAlpha: opacity,
             AlphaFormat: AC_SRC_ALPHA as u8,
             ..Default::default()
         };
@@ -214,9 +220,9 @@ impl Canvas {
         let everything = std::mem::take(&mut self.fresh);
         let only = |r: RECT| (!everything).then_some(r);
         if everything || changed.shadow {
-            self.shadow.give_to(windows.shadow, at, only(changed.pixels))?;
+            self.shadow.give_to(windows.shadow, at, only(changed.pixels), 255)?;
         }
-        self.island.give_to(windows.island, at, only(changed.pixels))
+        self.island.give_to(windows.island, at, only(changed.pixels), 255)
     }
 
     /// The pixels a pose can touch, shadow included. In rough steps, because
@@ -341,7 +347,7 @@ struct Changed {
 }
 
 /// Wipes `part` of the sheet and draws on it, counted from its top left corner.
-fn draw(
+pub fn draw(
     target: &ID2D1DCRenderTarget,
     sheet: &Sheet,
     part: RECT,
@@ -357,7 +363,7 @@ fn draw(
     }
 }
 
-fn properties() -> D2D1_RENDER_TARGET_PROPERTIES {
+pub fn properties() -> D2D1_RENDER_TARGET_PROPERTIES {
     D2D1_RENDER_TARGET_PROPERTIES {
         r#type: D2D1_RENDER_TARGET_TYPE_DEFAULT,
         pixelFormat: D2D1_PIXEL_FORMAT {
@@ -371,6 +377,29 @@ fn properties() -> D2D1_RENDER_TARGET_PROPERTIES {
     }
 }
 
+/// A picture file of sheets on top of each other, over one colour.
+#[cfg(test)]
+pub fn as_file(sheets: &mut [&mut Sheet], wall: [u8; 3]) -> Vec<u8> {
+    let SIZE { cx, cy } = sheets[0].size;
+    let mut out = b"BM\0\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0".to_vec();
+    out.extend(cx.to_le_bytes());
+    out.extend((-cy).to_le_bytes());
+    out.extend([1, 0, 32, 0]);
+    out.extend([0; 24]);
+    for i in 0..(cx * cy) as usize {
+        let mut under = wall;
+        for s in sheets.iter_mut() {
+            let p = s.pixels()[i];
+            for (u, top) in under.iter_mut().zip(p) {
+                *u = (top as u32 + *u as u32 * (255 - p[3] as u32) / 255).min(255) as u8;
+            }
+        }
+        out.extend(under);
+        out.push(255);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -380,9 +409,9 @@ mod tests {
     use crate::win::sound::Volume;
     use island::brain::{Brain, Notice, Signals, View, art, side};
     use island::flow::Flow;
-    use island::places::{Button, Hit, Layout, Slider, Step, Tab};
+    use island::places::{Button, Hit, Slider, Step, Tab};
     use island::power::Power;
-    use island::settings::Look;
+    use island::settings::{Extras, Look};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::timer::Timer;
     use std::sync::Arc;
@@ -391,31 +420,7 @@ mod tests {
     const LIP: Pose = Pose { width: 104.0, height: 12.0, radius: 7.0, shoulder: 5.0, gap: 0.0 };
 
     fn empty(pose: Pose) -> Scene {
-        let art = art(View::Rest, pose);
-        Scene {
-            pose,
-            art,
-            side: side(pose, View::Rest, false),
-            moving: false,
-            view: View::Rest,
-            seen: [0.0; View::COUNT],
-            age: 9.0,
-            flow: None,
-            tint: 0.0,
-            playing: None,
-            timer: None,
-            volume: None,
-            light: None,
-            note: None,
-            shelf: None,
-            clock: None,
-            controls: None,
-            guide: None,
-            tab: 0.0,
-            dots: [0.0; 3],
-            hover: None,
-            pressed: false,
-        }
+        Scene::empty(pose)
     }
 
     fn canvas(scale: f32) -> Canvas {
@@ -513,7 +518,7 @@ mod tests {
         let p = scene.playing.as_ref();
         let volume = scene.volume.is_some();
         let view = brain.view(Signals {
-            player: p.map(|p| Layout { length: p.what.timeline.map(|t| t.length), volume }),
+            player: p.map(|p| scene.layout(p)),
             show_song: true,
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
@@ -675,6 +680,11 @@ mod tests {
             let palette = playing.what.palette;
             coloured(scene(look, false, Some(playing)), palette)
         };
+        let bare = {
+            let p = playing("Low Tide", Some(cover()), Some(214.0));
+            let s = Scene { playing: Some(p), volume: volume(60, false), ..empty(LIP) };
+            settle(edge, Some(Tab::Music), None, Scene { extras: Extras::NONE, ..s })
+        };
         let over_next = Scene {
             hover: over(Button::Next),
             pressed: true,
@@ -754,6 +764,7 @@ mod tests {
             ("compact-off", scene(edge, false, Some(song.clone()))),
             ("player", player(edge, song.clone(), volume(62, false))),
             ("player-hover", over_next),
+            ("player-bare", bare),
             ("player-off", scene(edge, true, Some(song.clone()))),
             ("player-paused", player(edge, paused, volume(0, true))),
             ("player-live", player(edge, live, volume(30, false))),
@@ -811,22 +822,8 @@ mod tests {
         for (name, scene) in views {
             let mut c = canvas(2.0);
             c.draw_both(&scene).unwrap();
-            let (w, h) = (c.island.size.cx, c.island.size.cy);
             // over a light wallpaper, shadow first, as the screen would show it
-            let mut out = b"BM\0\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0".to_vec();
-            out.extend(w.to_le_bytes());
-            out.extend((-h).to_le_bytes());
-            out.extend([1, 0, 32, 0]);
-            out.extend([0; 24]);
-            for (i, s) in all(&mut c.island).iter().zip(all(&mut c.shadow)) {
-                let over = |top: u8, a: u8, under: u8| {
-                    (top as u32 + under as u32 * (255 - a as u32) / 255).min(255) as u8
-                };
-                for (n, wall) in [216u8, 200, 190].into_iter().enumerate() {
-                    out.push(over(i[n], i[3], over(s[n], s[3], wall)));
-                }
-                out.push(255);
-            }
+            let out = as_file(&mut [&mut c.shadow, &mut c.island], [216, 200, 190]);
             std::fs::write(format!("pictures/view-{name}.bmp"), out).unwrap();
         }
     }

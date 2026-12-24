@@ -21,6 +21,8 @@ pub enum Colours {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
+    /// What the player shows besides the song.
+    pub extras: Extras,
     pub look: Look,
     pub feel: Feel,
     /// Show the song without having to open the island.
@@ -46,6 +48,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            extras: Extras::default(),
             look: Look::Edge,
             feel: Feel::default(),
             show_song: true,
@@ -88,6 +91,7 @@ impl Settings {
                 "screenshots" if value == "ignore" => s.screenshots = false,
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
+                "player" => s.extras = Extras::parse(value),
                 "guide" => s.guided = value == "seen",
                 "timers" => {
                     let minutes = value.split(',').filter_map(|m| m.trim().parse().ok());
@@ -117,6 +121,7 @@ impl Settings {
         };
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
         let copied = if self.copied { "show" } else { "hide" };
+        let player = self.extras.write();
         let guide = if self.guided { "seen" } else { "new" };
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
         let screen = self.screen.as_deref().unwrap_or("");
@@ -129,6 +134,8 @@ impl Settings {
              # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
              # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
              # waves: how much the top edge of the colours moves, 0 to 1\nwaves = {:.2}\n\n\
+             # player: what to show around a song, out of\n\
+             # bars, volume, progress, shuffle, genius, icon\nplayer = {player}\n\n\
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
@@ -136,6 +143,67 @@ impl Settings {
              # screen: empty for the main one\nscreen = {screen}\n",
             self.feel.bounce, self.feel.length, self.strength, self.speed, self.waves
         )
+    }
+}
+
+/// One of the things not everyone wants to see around a song.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extra {
+    Bars,
+    Volume,
+    Progress,
+    /// Shuffle and repeat.
+    Modes,
+    Genius,
+    /// The icon of the app that plays.
+    Icon,
+}
+
+impl Extra {
+    pub const ALL: [Self; 6] =
+        [Self::Bars, Self::Volume, Self::Progress, Self::Modes, Self::Genius, Self::Icon];
+
+    fn word(self) -> &'static str {
+        match self {
+            Self::Bars => "bars",
+            Self::Volume => "volume",
+            Self::Progress => "progress",
+            Self::Modes => "shuffle",
+            Self::Genius => "genius",
+            Self::Icon => "icon",
+        }
+    }
+}
+
+/// Which of them show, by their place in `Extra::ALL`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Extras([bool; 6]);
+
+impl Default for Extras {
+    fn default() -> Self {
+        Self([true; 6])
+    }
+}
+
+impl Extras {
+    pub const NONE: Self = Self([false; 6]);
+
+    pub fn has(self, e: Extra) -> bool {
+        self.0[e as usize]
+    }
+
+    pub fn flip(&mut self, e: Extra) {
+        self.0[e as usize] ^= true;
+    }
+
+    fn parse(text: &str) -> Self {
+        let words: Vec<_> = text.split(',').map(str::trim).collect();
+        Self(Extra::ALL.map(|e| words.contains(&e.word())))
+    }
+
+    fn write(self) -> String {
+        let shown = Extra::ALL.into_iter().filter(|e| self.has(*e));
+        shown.map(Extra::word).collect::<Vec<_>>().join(", ")
     }
 }
 
@@ -157,6 +225,7 @@ mod tests {
             screenshots: false,
             copied: false,
             guided: true,
+            extras: Extras([true, false, true, false, false, true]),
             screen: Some(r"\\.\DISPLAY2".into()),
         };
         assert_eq!(Settings::parse(&s.write()), s);
@@ -174,6 +243,9 @@ mod tests {
         let s = Settings::parse("bounce = 9\nlength = 0");
         assert_eq!((s.feel.bounce, s.feel.length), (0.6, 0.1));
         assert_eq!(Settings::parse("timers = 0, 4, x, 9999, 7").timers, [4, 7]);
+        assert_eq!(Settings::parse("player =").extras, Extras::NONE);
+        let some = Settings::parse("player = volume,icon, sparkles").extras;
+        assert_eq!(some.write(), "volume, icon");
         assert_eq!(Settings::parse("timers = none").timers, [1, 5, 10, 25]);
     }
 }

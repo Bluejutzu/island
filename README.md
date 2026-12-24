@@ -6,13 +6,13 @@ It waits as a thin lip on the top edge of the screen, swells as the pointer gets
 close, opens when you click it and closes when you leave.
 
 The first time it shows you around and lets you choose how it looks. *Show me
-around* in its menu does that again.
+around* in the settings does that again.
 
 - **Music** from any app that shows up in Windows' own media controls: cover,
-  title, progress, previous, pause, next, shuffle and repeat, with bars that follow
-  the sound. The cover's colours flow behind it, and the icon of the
-  app sits on its corner. Click the cover to get to the app.
-  Middle-click the island to pause at any size.
+  title, progress, previous, pause, next, shuffle and repeat, with bars that move
+  to what you hear, bass on the left. The cover's colours flow behind it, and the
+  icon of the app sits on its corner. Click the cover to get to the app,
+  or the Genius mark for the song's page there. Middle-click the island to pause at any size.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
@@ -31,8 +31,10 @@ there's something on the shelf.
 
 ## Settings
 
-Right-click the island, or the peach icon near the clock, for its menu. *Open
-settings file* has the rest. Saving the file applies it straight away.
+Right-click the island, or the peach icon near the clock, for its menu: timers,
+keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window of
+their own, where everything applies right away. They're kept in a text file, which
+*General* opens. Saving that applies it straight away too.
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
@@ -44,11 +46,13 @@ settings file* has the rest. Saving the file applies it straight away.
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
 | `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
+| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon` | all |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
-What you copy is only looked at on your PC, and never when a password manager marks
+Genius only hears of a song when you click its mark. The bars listen to what the PC plays, never to the microphone, and only while they
+show. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
 It hides while a full-screen game, film or presentation is in front, and doesn't

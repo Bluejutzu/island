@@ -13,11 +13,13 @@ use island::ease::Glide;
 use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
 use island::motion::{Body, Fade};
+use island::panel::{Act, Dial, Menu, Part, Toggle, stepped};
 use island::places::{self, Button, Hit, Layout, PRESETS, Slider, Step, Tab};
 use island::power::Power;
-use island::settings::{Colours, Look, Settings};
+use island::settings::{Colours, Extra, Look, Settings};
 use island::shelf::{self, Shelf};
-use island::song::{Colour, Ear, Listening, WAVE, bars, wave};
+use island::song::{Colour, Listening, WAVE};
+use island::spectrum::Dance;
 use island::timer::{self, Timer};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
@@ -32,14 +34,16 @@ use windows::core::{Error, Result, w};
 
 use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
+use super::hear::Hearing;
 use super::ink::{Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace};
 use super::light::Light;
 use super::media::{Ask, Media};
 use super::others::{self, Bmux};
+use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
 use super::store::{self, Store};
-use super::tray::{Choice, Deed, Now, Tray};
+use super::tray::Tray;
 use super::watch::{Privacy, Screenshots};
 use super::window::{Event, Windows, take_events};
 
@@ -148,7 +152,8 @@ struct App {
     canvas: Canvas,
     drawn: Option<Scene>,
     dropping: bool,
-    ear: Ear,
+    hearing: Hearing,
+    steps: Dance,
     fades: Fades,
     /// How far along the colours are, in their own seconds.
     flowed: f32,
@@ -170,6 +175,8 @@ struct App {
     light: Light,
     listening: Listening,
     media: Media,
+    /// The menu, and the file it's about.
+    menu: Option<(MenuWindow, Option<PathBuf>)>,
     motion: bool,
     /// Something that shows until this moment.
     notice: Option<(Notice, f64)>,
@@ -185,8 +192,11 @@ struct App {
     quiet_at: Option<f64>,
     saying: Option<Saying>,
     screen: Screen,
+    /// All of them, for the settings window.
+    screens: Vec<Screen>,
     screenshots: Option<Screenshots>,
     settings: Settings,
+    settings_window: Option<SettingsWindow>,
     shelf: Shelf,
     shown: bool,
     sound: Option<Sound>,
@@ -220,6 +230,14 @@ pub fn run() -> Result<()> {
 
 fn find_screen(settings: &Settings) -> Option<Screen> {
     screens::pick(settings.screen.as_deref())
+}
+
+/// Waits for it. Without a compositor that may not wait at all.
+fn next_refresh(since: Instant) {
+    let _ = unsafe { DwmFlush() };
+    if since.elapsed() < Duration::from_millis(2) {
+        std::thread::sleep(Duration::from_millis(6));
+    }
 }
 
 /// A step too small to see, so that not every look is a new picture.
@@ -265,7 +283,8 @@ impl App {
             canvas: Canvas::new(screen.clone())?,
             drawn: None,
             dropping: false,
-            ear: Ear::default(),
+            hearing: Hearing::new(),
+            steps: Dance::default(),
             fades: Fades::default(),
             flowed: STILL,
             gadgets: Vec::new(),
@@ -287,6 +306,7 @@ impl App {
             light: Light::start(window, &screen),
             listening: Listening::default(),
             media: Media::start(window, started),
+            menu: None,
             motion: screens::wants_motion(),
             notice: None,
             palettes: [SAMPLE; 2],
@@ -299,8 +319,10 @@ impl App {
             quiet_at: None,
             saying: None,
             screen,
+            screens: Vec::new(),
             screenshots: settings.screenshots.then(Screenshots::new).flatten(),
             settings,
+            settings_window: None,
             shelf: store.read_shelf(),
             shown: false,
             volume: sound.as_ref().and_then(Sound::volume),
@@ -336,24 +358,34 @@ impl App {
                     return Ok(());
                 }
             }
+            if !self.panel_events()? {
+                return Ok(());
+            }
             let now = Instant::now();
             if now >= look_around {
                 self.look_around()?;
                 look_around = now + LOOK_AROUND;
             }
             self.check_timer();
+            let panels = self.panels()?;
             let next = if self.shown { self.frame()? } else { Next::Whenever };
             if matches!(next, Next::Refresh) {
                 continue;
             }
             self.last_frame = None;
+            if matches!(panels, Next::Refresh) {
+                next_refresh(now);
+                continue;
+            }
             let pointer = if self.pointer_close { POINTER_CLOSE } else { POINTER_AWAY };
             let mut rest = look_around.saturating_duration_since(Instant::now());
             if self.shown {
                 rest = rest.min(pointer);
             }
-            if let Next::In(time) = next {
-                rest = rest.min(time);
+            for next in [next, panels] {
+                if let Next::In(time) = next {
+                    rest = rest.min(time);
+                }
             }
             if let Some(left) = self.timer.as_ref().and_then(|t| t.left(self.now())) {
                 rest = rest.min(Duration::from_secs_f64(left));
@@ -374,7 +406,10 @@ impl App {
         let length = |s: &island::song::Song| s.timeline.map(|t| t.length);
         let volume = self.volume.is_some();
         Signals {
-            player: self.listening.song(now).map(|s| Layout { length: length(s), volume }),
+            player: self
+                .listening
+                .song(now)
+                .map(|s| Layout::new(length(s), volume, self.settings.extras)),
             show_song: self.settings.show_song && self.listening.active(now),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
             rang: self.timer.as_ref().is_some_and(Timer::rang),
@@ -422,11 +457,7 @@ impl App {
         if !self.moving() {
             return Ok(self.next(view, playing));
         }
-        // waits for the next refresh; without a compositor it may not wait at all
-        let _ = unsafe { DwmFlush() };
-        if now.elapsed() < Duration::from_millis(2) {
-            std::thread::sleep(Duration::from_millis(6));
-        }
+        next_refresh(now);
         Ok(Next::Refresh)
     }
 
@@ -496,12 +527,14 @@ impl App {
     }
 
     fn dances(&self, view: View, playing: bool) -> bool {
-        playing && self.motion && matches!(view, View::Song | View::Open(places::Page::Player(_)))
+        let bars = playing && self.motion && self.settings.extras.has(Extra::Bars);
+        bars && matches!(view, View::Song | View::Open(places::Page::Player(_)))
     }
 
     /// Listens to the sound and lets the colours flow on.
     fn dance(&mut self, view: View, playing: bool) {
         let (dances, flows) = (self.dances(view, playing), self.flows(view, playing));
+        self.hearing.listen(dances);
         if !dances && !flows {
             self.last_dance = None;
             return;
@@ -513,8 +546,8 @@ impl App {
         if flows {
             self.flowed = (self.flowed + dt * self.settings.speed) % 10_000.0;
         }
-        if dances && let Some(s) = &self.sound {
-            self.ear.hear(s.peak(), dt);
+        if dances {
+            self.steps.hear(&self.hearing.pitches(), dt);
         }
     }
 
@@ -610,7 +643,7 @@ impl App {
     }
 
     fn playing(&self, song: bool, player: bool) -> Option<Playing> {
-        let time = self.now();
+        let (time, icon) = (self.now(), self.settings.extras.has(Extra::Icon));
         // what isn't on show is no reason to draw
         self.listening.last().filter(|_| song || player).map(|s| {
             let length = s.timeline.map_or(0.0, |t| t.length);
@@ -619,20 +652,21 @@ impl App {
                 _ if player && length > 0.0 => s.position(time) / length,
                 _ => 0.0,
             };
-            let level = self.fades.dancing.now() * (0.3 + 0.7 * self.ear.level());
-            let dance = if song { bars(time, level) } else { [0.2; 5] };
-            let level = self.fades.dancing.now() * self.ear.level();
-            let row = if player { wave(time, level) } else { [0.12; WAVE] };
+            let level = self.fades.dancing.now();
+            let dance = if song { self.steps.small(time, level) } else { [0.2; 5] };
+            let row = if player { self.steps.wide(time, level) } else { [0.12; WAVE] };
             Playing {
                 position: (part * length).floor(),
                 part: step(part, 640.0),
                 bars: dance.map(|b| step(b, 36.0)),
                 wave: row.map(|b| step(b, 76.0)),
                 fresh: self.fades.fresh.now(),
-                badge: self.badge.as_ref().filter(|(of, _)| *of == s.app).and_then(|(_, p)| {
-                    let seen = self.fades.badge.now();
-                    p.clone().map(|picture| Badge { picture, seen })
-                }),
+                badge: self.badge.as_ref().filter(|(of, _)| icon && *of == s.app).and_then(
+                    |(_, p)| {
+                        let seen = self.fades.badge.now();
+                        p.clone().map(|picture| Badge { picture, seen })
+                    },
+                ),
                 what: s.clone(),
             }
         })
@@ -654,6 +688,7 @@ impl App {
         let set = &self.settings;
         let tint = self.fades.tint.now();
         Scene {
+            extras: self.settings.extras,
             pose: self.body.now(),
             art: self.body.art(),
             side: self.body.side(),
@@ -746,8 +781,8 @@ impl App {
         if side.out() {
             d = d.min(distance(side.pose(target), middle + side.x, 0.0, x, y));
         }
-        // neither a drag nor typing closes anything
-        let busy = self.held.is_some() || self.typing.is_some();
+        // neither a drag nor typing closes anything, nor does its own menu
+        let busy = self.held.is_some() || self.typing.is_some() || self.menu.is_some();
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || self.held.is_some();
         self.brain.pointer(if busy { 0.0 } else { d }, (x, y), self.now());
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
@@ -898,6 +933,11 @@ impl App {
             Button::Repeat => {
                 if let Some(how) = self.listening.repeat(now) {
                     self.media.ask(Ask::Repeat(how));
+                }
+            }
+            Button::Genius => {
+                if let Some(s) = self.listening.last() {
+                    others::show_on_genius(&s.title, &s.artist);
                 }
             }
             Button::Cover => {
@@ -1159,6 +1199,9 @@ impl App {
             self.watch_screenshots();
             self.find_screen()?;
         }
+        if self.settings_window.is_some() {
+            self.screens = screens::all();
+        }
         let power = screens::power();
         if let (Some(new), Some(old)) = (power, self.power)
             && new.is_news(&old)
@@ -1226,8 +1269,11 @@ impl App {
                     _ => None,
                 };
                 match file.cloned() {
-                    Some(f) => self.ask_about(f)?,
-                    None => return self.menu(),
+                    Some(f) => {
+                        let picture = shelf::is_picture(&f);
+                        self.show_menu(Menu::file(picture && self.bmux.is_there()), Some(f))?;
+                    }
+                    None => self.main_menu()?,
                 }
             }
             Event::Key(c) => self.key(c),
@@ -1277,6 +1323,7 @@ impl App {
             }
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
+                self.hearing.device_changed();
                 if let Some(s) = &mut self.sound {
                     s.find_devices();
                     // another device at another volume is not a change
@@ -1299,7 +1346,7 @@ impl App {
                 self.motion = screens::wants_motion();
                 self.find_screen()?;
             }
-            Event::Menu => return self.menu(),
+            Event::Menu => self.main_menu()?,
         }
         Ok(true)
     }
@@ -1329,76 +1376,187 @@ impl App {
         self.gadgets = now;
     }
 
-    fn ask_about(&mut self, file: PathBuf) -> Result<()> {
-        match self.tray.ask_about(&file, self.bmux.is_there())? {
-            Some(Deed::Open) => others::open(&file.to_string_lossy()),
-            Some(Deed::ShowInFolder) => others::show_in_folder(&file),
-            Some(Deed::Copy) => carry::copy(&[file]),
-            Some(Deed::Convert(to)) => self.bmux.convert(file, to, self.windows.island),
-            Some(Deed::Remove) => {
-                self.shelf.remove(&file);
-                self.store.write_shelf(&self.shelf);
-            }
-            None => {}
+    fn show_menu(&mut self, menu: Menu, file: Option<PathBuf>) -> Result<()> {
+        if let Some((mut old, _)) = self.menu.take() {
+            old.close(true);
         }
+        self.menu = Some((MenuWindow::open(menu, self.motion)?, file));
         Ok(())
     }
 
-    fn menu(&mut self) -> Result<bool> {
-        self.starts = store::starts_with_windows();
-        let choice = self.tray.ask(Now {
-            settings: &self.settings,
-            screen: &self.screen,
-            paused: self.paused_until.is_some(),
-            starts: self.starts,
-            timer: self.timer.is_some(),
-            awake: self.awake,
-        })?;
-        choice.map_or(Ok(true), |c| self.choose(c))
+    fn main_menu(&mut self) -> Result<()> {
+        let hidden = self.paused_until.is_some();
+        let timer = self.timer.is_some();
+        self.show_menu(Menu::main(&self.settings.timers, timer, self.awake, hidden), None)
     }
 
-    fn choose(&mut self, choice: Choice) -> Result<bool> {
-        match choice {
-            Choice::Look(look) => self.change(|s| s.look = look),
-            Choice::Screen(name) => {
-                self.change(|s| s.screen = Some(name));
-                self.find_screen()?;
+    /// False when it's time to quit.
+    fn panel_events(&mut self) -> Result<bool> {
+        for (window, event) in panel::take_events() {
+            if let Some((menu, file)) = self.menu.as_mut().filter(|(m, _)| m.window == window) {
+                let file = file.clone();
+                if let Some(act) = menu.handle(event)
+                    && !self.act(act, file)?
+                {
+                    return Ok(false);
+                }
+            } else if let Some(s) = self.settings_window.as_mut().filter(|s| s.window == window)
+                && let Some(wish) = s.handle(event)?
+            {
+                self.grant(wish)?;
             }
-            Choice::ShowSong(show) => self.change(|s| s.show_song = show),
-            Choice::Colours(c) => self.change(|s| s.colours = c),
-            Choice::Strength(v) => self.change(|s| s.strength = v),
-            Choice::Screenshots(keep) => self.change(|s| s.screenshots = keep),
-            Choice::Copied(show) => self.change(|s| s.copied = show),
-            Choice::Awake(on) => self.stay_awake(on),
-            Choice::Guide => {
+        }
+        Ok(true)
+    }
+
+    /// Moves the menu and the settings window along.
+    fn panels(&mut self) -> Result<Next> {
+        let mut next = Next::Whenever;
+        if let Some((menu, _)) = &mut self.menu {
+            next = match menu.frame()? {
+                Some(true) => Next::Refresh,
+                Some(false) => Next::In(POINTER_CLOSE),
+                None => {
+                    self.menu = None;
+                    Next::Whenever
+                }
+            };
+        }
+        if self.settings_window.is_some() {
+            let facts = self.facts();
+            if let Some(s) = &mut self.settings_window {
+                next = match (s.frame(&facts)?, next) {
+                    ((true, _), _) | (_, Next::Refresh) => Next::Refresh,
+                    ((_, true), Next::Whenever) => Next::In(DANCE),
+                    (_, next) => next,
+                };
+            }
+        }
+        Ok(next)
+    }
+
+    fn facts(&self) -> Facts {
+        let shows_player = self.settings_window.as_ref().is_some_and(SettingsWindow::shows_player);
+        Facts {
+            settings: self.settings.clone(),
+            starts: self.starts,
+            screen: self.screens.iter().position(|s| s.name == self.screen.name).unwrap_or(0),
+            screens: self.screens.clone(),
+            palette: self.palettes[1],
+            playing: shows_player.then(|| self.playing(false, true)).flatten(),
+            volume: self.volume,
+        }
+    }
+
+    fn open_settings(&mut self) -> Result<()> {
+        if let Some(s) = &self.settings_window {
+            s.to_front();
+            return Ok(());
+        }
+        self.starts = store::starts_with_windows();
+        self.screens = screens::all();
+        let facts = self.facts();
+        let icon = self.tray.icon();
+        // where you just were
+        let screen = screens::pointer().and_then(|(x, y)| screens::at(x, y));
+        let screen = screen.unwrap_or_else(|| self.screen.clone());
+        self.settings_window = Some(SettingsWindow::open(&screen, icon, &facts, self.motion)?);
+        Ok(())
+    }
+
+    /// Does what was picked in the menu. False when it's time to quit.
+    fn act(&mut self, act: Act, file: Option<PathBuf>) -> Result<bool> {
+        match act {
+            Act::Timer(minutes) => {
+                let now = self.now();
+                self.start_timer(Timer::minutes(minutes, now));
+            }
+            Act::StopTimer => self.stop_timer(),
+            Act::Awake(on) => self.stay_awake(on),
+            Act::Hide => {
+                self.paused_until = Some(Instant::now() + PAUSE);
+                self.look_around()?;
+            }
+            Act::ShowAgain => {
+                self.paused_until = None;
+                self.look_around()?;
+            }
+            Act::Settings => self.open_settings()?,
+            Act::Quit => return Ok(false),
+            Act::Open | Act::ShowInFolder | Act::Copy | Act::Convert(_) | Act::Remove => {
+                let Some(file) = file else { return Ok(true) };
+                match act {
+                    Act::ShowInFolder => others::show_in_folder(&file),
+                    Act::Copy => carry::copy(&[file]),
+                    Act::Convert(to) => self.bmux.convert(file, to, self.windows.island),
+                    Act::Remove => {
+                        self.shelf.remove(&file);
+                        self.store.write_shelf(&self.shelf);
+                    }
+                    _ => others::open(&file.to_string_lossy()),
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// Does what was asked for in the settings window.
+    fn grant(&mut self, wish: Wish) -> Result<()> {
+        let part = match wish {
+            Wish::Close => {
+                self.settings_window = None;
+                return Ok(());
+            }
+            Wish::Dial(d, part) => {
+                d.set(&mut self.settings, part);
+                return Ok(());
+            }
+            Wish::Set(d) => {
+                self.save();
+                if matches!(d, Dial::Bounce | Dial::Pace) {
+                    // so there's something to see
+                    let (icon, tap) = (Icon::Look, Tap::Open(Tab::Music));
+                    self.say("It moves like this now".into(), icon, tap, None);
+                }
+                return Ok(());
+            }
+            Wish::Click(part) => part,
+        };
+        match part {
+            Part::Look(look) => self.change(|s| s.look = look),
+            Part::Screen(i) => {
+                if let Some(name) = self.screens.get(i).map(|s| s.name.clone()) {
+                    self.change(|s| s.screen = Some(name));
+                    self.find_screen()?;
+                }
+            }
+            Part::Colours(c) => self.change(|s| s.colours = c),
+            Part::Toggle(Toggle::Song) => self.change(|s| s.show_song ^= true),
+            Part::Toggle(Toggle::Screenshots) => self.change(|s| s.screenshots ^= true),
+            Part::Toggle(Toggle::Copied) => self.change(|s| s.copied ^= true),
+            Part::Toggle(Toggle::Extra(e)) => self.change(|s| s.extras.flip(e)),
+            Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
+            Part::Less(i) | Part::More(i) => self.change(|s| {
+                if let Some(m) = s.timers.get_mut(i) {
+                    *m = stepped(*m, matches!(part, Part::More(_)));
+                }
+            }),
+            Part::Guide => {
+                self.settings_window = None;
                 self.brain.close();
                 self.guide = Some(Step::Welcome);
                 self.paused_until = None;
                 self.look_around()?;
             }
-            Choice::StartTimer(minutes) => {
-                let now = self.now();
-                self.start_timer(Timer::minutes(minutes, now));
-            }
-            Choice::StopTimer => self.stop_timer(),
-            Choice::Pause => {
-                self.paused_until = Some(Instant::now() + PAUSE);
-                self.look_around()?;
-            }
-            Choice::Resume => {
-                self.paused_until = None;
-                self.look_around()?;
-            }
-            Choice::StartWithWindows(on) => self.start_with_windows(on),
-            Choice::OpenSettings => {
+            Part::File => {
                 if !self.store.path.exists() {
                     self.save();
                 }
                 others::open(&self.store.path.to_string_lossy());
             }
-            Choice::Quit => return Ok(false),
+            Part::Section(_) => {}
         }
-        Ok(true)
+        Ok(())
     }
 
     fn save(&mut self) {
