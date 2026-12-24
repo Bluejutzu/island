@@ -9,6 +9,7 @@ use std::{env, fs};
 use island::clip::{Clip, read};
 use windows::Win32::Foundation::{CloseHandle, HGLOBAL, HWND, LPARAM, WPARAM};
 use windows::Win32::System::DataExchange::*;
+use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Threading::*;
@@ -52,6 +53,37 @@ pub fn show_player(app: &str) {
     }
 }
 
+/// The file of a running program, by its name.
+pub fn program(name: &str) -> Option<PathBuf> {
+    let same = |n: &[u16]| super::from_wide(n).eq_ignore_ascii_case(name);
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let size = size_of::<PROCESSENTRY32W>() as u32;
+        let mut p = PROCESSENTRY32W { dwSize: size, ..Default::default() };
+        let mut more = Process32FirstW(all, &mut p).is_ok();
+        let mut found = None;
+        while more && found.is_none() {
+            found = same(&p.szExeFile).then(|| file_of(p.th32ProcessID)).flatten();
+            more = Process32NextW(all, &mut p).is_ok();
+        }
+        let _ = CloseHandle(all);
+        found
+    }
+}
+
+fn file_of(process: u32) -> Option<PathBuf> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let mut name = [0u16; 1024];
+        let mut len = name.len() as u32;
+        let out = PWSTR(name.as_mut_ptr());
+        let known = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, out, &mut len);
+        let _ = CloseHandle(process);
+        known.ok()?;
+        Some(PathBuf::from(String::from_utf16_lossy(&name[..len as usize])))
+    }
+}
+
 extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
     unsafe {
         let found = &mut *(found.0 as *mut (String, HWND));
@@ -64,17 +96,10 @@ extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
         }
         let mut id = 0;
         GetWindowThreadProcessId(window, Some(&mut id));
-        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) else {
-            return true.into();
-        };
-        let mut name = [0u16; 1024];
-        let mut len = name.len() as u32;
-        let out = PWSTR(name.as_mut_ptr());
-        let known = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, out, &mut len);
-        let _ = CloseHandle(process);
-        let path = PathBuf::from(String::from_utf16_lossy(&name[..len as usize]));
-        let same = path.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase() == found.0);
-        if known.is_ok() && same {
+        let same = file_of(id)
+            .and_then(|f| f.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+            .is_some_and(|n| n == found.0);
+        if same {
             found.1 = window;
             return false.into();
         }
@@ -94,7 +119,14 @@ pub fn copied(window: HWND) -> Option<Clip> {
         {
             return None;
         }
-        OpenClipboard(Some(window)).ok()?;
+        // someone else may be reading it at the same time
+        (0..5).find(|_| {
+            let open = OpenClipboard(Some(window)).is_ok();
+            if !open {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            open
+        })?;
         let number = |name: PCWSTR| {
             let data = GetClipboardData(RegisterClipboardFormatW(name)).ok()?;
             let data = HGLOBAL(data.0);

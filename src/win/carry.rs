@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use island::badge::{self, trimmed};
 use windows::Win32::Foundation::{HWND, LPARAM, POINTL, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
@@ -16,7 +17,7 @@ use windows::Win32::System::SystemServices::MODIFIERKEYS_FLAGS;
 use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{HSTRING, Ref, Result, implement};
+use windows::core::{Error, HSTRING, Ref, Result, implement};
 
 use super::window::{Event, PICTURE_MESSAGE, note};
 
@@ -169,23 +170,33 @@ pub struct Picture {
     pub pixels: Vec<[u8; 4]>,
 }
 
+/// What to make a picture of, and how large.
+enum Wish {
+    File(PathBuf, i32),
+    App(String, i32),
+}
+
 /// Making them can take a while for a large film or a slow disk, so that
 /// happens on a thread of its own.
 pub struct Pictures {
-    asks: Sender<(PathBuf, i32)>,
+    asks: Sender<Wish>,
     ready: Receiver<Arc<Picture>>,
 }
 
 impl Pictures {
     /// The window gets a `PICTURE_MESSAGE` for each one that's ready.
     pub fn start(window: HWND) -> Self {
-        let (asks, asked) = channel::<(PathBuf, i32)>();
+        let (asks, asked) = channel::<Wish>();
         let (tell, ready) = channel();
         let window = window.0 as isize;
         std::thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-            while let Ok((path, side)) = asked.recv() {
-                let Ok(picture) = picture(path, side) else { continue };
+            while let Ok(wish) = asked.recv() {
+                let picture = match wish {
+                    Wish::File(path, side) => picture(path, side, SIIGBF_RESIZETOFIT),
+                    Wish::App(app, side) => icon(app, side),
+                };
+                let Ok(picture) = picture else { continue };
                 let _ = tell.send(Arc::new(picture));
                 let window = HWND(window as *mut _);
                 let _ =
@@ -196,7 +207,13 @@ impl Pictures {
     }
 
     pub fn ask(&self, path: PathBuf, side: i32) {
-        let _ = self.asks.send((path, side));
+        let _ = self.asks.send(Wish::File(path, side));
+    }
+
+    /// The icon of an app, by the name the media controls have for it. That name
+    /// is the picture's path.
+    pub fn ask_app(&self, app: String, side: i32) {
+        let _ = self.asks.send(Wish::App(app, side));
     }
 
     pub fn ready(&self) -> impl Iterator<Item = Arc<Picture>> {
@@ -204,12 +221,31 @@ impl Pictures {
     }
 }
 
+fn icon(app: String, side: i32) -> Result<Picture> {
+    let running = super::others::program(&app);
+    let places = running.into_iter().chain(badge::places(&app).into_iter().map(PathBuf::from));
+    let mut found = Err(Error::empty());
+    for place in places {
+        // more than needed, for icons with a wide empty border
+        found = picture(place, side * 2, SIIGBF_ICONONLY);
+        if found.is_ok() {
+            break;
+        }
+    }
+    let p = found?;
+    let pixels = trimmed(p.width as usize, p.height as usize, &p.pixels, side as usize);
+    if pixels.is_empty() {
+        return Err(Error::empty());
+    }
+    Ok(Picture { path: app.into(), width: side as u32, height: side as u32, pixels })
+}
+
 /// What Explorer would show, or the icon of its kind.
-fn picture(path: PathBuf, side: i32) -> Result<Picture> {
+fn picture(path: PathBuf, side: i32, how: SIIGBF) -> Result<Picture> {
     unsafe {
         let item: IShellItemImageFactory =
             SHCreateItemFromParsingName(&HSTRING::from(path.as_path()), None)?;
-        let bitmap = item.GetImage(SIZE { cx: side, cy: side }, SIIGBF_RESIZETOFIT)?;
+        let bitmap = item.GetImage(SIZE { cx: side, cy: side }, how)?;
         let mut about = BITMAP::default();
         let size = size_of::<BITMAP>() as i32;
         GetObjectW(bitmap.into(), size, Some(&raw mut about as *mut _));

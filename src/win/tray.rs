@@ -202,11 +202,16 @@ impl<T> Menu<T> {
     fn ask(mut self, window: HWND) -> Option<T> {
         let (x, y) = screens::pointer()?;
         let picked = unsafe {
+            let before = GetForegroundWindow();
             // without this the menu stays open when you click elsewhere
             let _ = SetForegroundWindow(window);
             let flags = TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON;
             let id = TrackPopupMenu(self.handle, flags, x, y, None, window, None);
             let _ = PostMessageW(Some(window), WM_NULL, Default::default(), Default::default());
+            // back to whoever had the keyboard, unless you clicked somewhere else
+            if GetForegroundWindow() == window && !before.is_invalid() {
+                let _ = SetForegroundWindow(before);
+            }
             id.0 as usize
         };
         (1..=self.choices.len()).contains(&picked).then(|| self.choices.swap_remove(picked - 1))

@@ -32,7 +32,7 @@ use windows::core::{Error, Result, w};
 
 use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
-use super::ink::{ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace};
+use super::ink::{Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace};
 use super::light::Light;
 use super::media::{Ask, Media};
 use super::others::{self, Bmux};
@@ -108,6 +108,8 @@ struct Fades {
     views: [Fade; View::COUNT],
     /// The title and cover of a new song.
     fresh: Fade,
+    /// The icon of the app that plays.
+    badge: Fade,
     dancing: Fade,
     /// The colours behind it all, and new ones taking over.
     tint: Fade,
@@ -117,8 +119,8 @@ struct Fades {
 
 impl Fades {
     fn all(&mut self) -> impl Iterator<Item = &mut Fade> {
-        let Self { views, fresh, dancing, tint, hue, dots } = self;
-        views.iter_mut().chain([fresh, dancing, tint, hue]).chain(dots)
+        let Self { views, fresh, badge, dancing, tint, hue, dots } = self;
+        views.iter_mut().chain([fresh, badge, dancing, tint, hue]).chain(dots)
     }
 }
 
@@ -138,6 +140,8 @@ impl Glides {
 
 struct App {
     awake: bool,
+    /// The icon of an app, once it's there.
+    badge: Option<(String, Option<Arc<Picture>>)>,
     bmux: Bmux,
     brain: Brain,
     body: Body,
@@ -254,6 +258,7 @@ impl App {
         let resting = Glide::resting;
         Ok(Self {
             awake: false,
+            badge: None,
             bmux: Bmux::find(),
             body: Body::new(pose, art(View::Rest, pose), side(pose, View::Rest, false)),
             brain,
@@ -411,6 +416,7 @@ impl App {
             self.glides.all().for_each(|g| g.step(dt));
         }
         self.dance(view, playing);
+        self.find_badge();
         self.find_thumbs();
         self.paint()?;
         if !self.moving() {
@@ -459,6 +465,7 @@ impl App {
         let coloured = music || self.guide_shows(view);
         self.fades.tint.show(coloured && self.settings.colours != Colours::Off);
         self.fades.fresh.show(true);
+        self.fades.badge.show(true);
         self.fades.hue.show(true);
         self.fades.dancing.show(playing);
         let small = matches!(view, View::Rest | View::Song | View::Timer);
@@ -567,6 +574,18 @@ impl App {
         self.thumbs.get(path).cloned().flatten()
     }
 
+    /// Asks for the icon of the app that plays, once for each app.
+    fn find_badge(&mut self) {
+        let Some(app) = self.listening.last().map(|s| &s.app).filter(|a| !a.is_empty()) else {
+            return;
+        };
+        if self.badge.as_ref().is_none_or(|(of, _)| of != app) {
+            let size = (24.0 * self.screen.scale).round() as i32;
+            self.pictures.ask_app(app.clone(), size);
+            self.badge = Some((app.clone(), None));
+        }
+    }
+
     /// Asks for the pictures that are about to be seen, and lets go of others.
     fn find_thumbs(&mut self) {
         let shelf = self.fades.views[8].now() > 0.0;
@@ -610,6 +629,10 @@ impl App {
                 bars: dance.map(|b| step(b, 36.0)),
                 wave: row.map(|b| step(b, 76.0)),
                 fresh: self.fades.fresh.now(),
+                badge: self.badge.as_ref().filter(|(of, _)| *of == s.app).and_then(|(_, p)| {
+                    let seen = self.fades.badge.now();
+                    p.clone().map(|picture| Badge { picture, seen })
+                }),
                 what: s.clone(),
             }
         })
@@ -726,7 +749,7 @@ impl App {
         // neither a drag nor typing closes anything
         let busy = self.held.is_some() || self.typing.is_some();
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || self.held.is_some();
-        self.brain.pointer(if busy { 0.0 } else { d }, self.now());
+        self.brain.pointer(if busy { 0.0 } else { d }, (x, y), self.now());
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
         self.hover = self.find(x, y);
         match self.held {
@@ -1182,6 +1205,7 @@ impl App {
             self.light.move_to(&s);
             if s.scale != self.screen.scale {
                 self.thumbs.clear();
+                self.badge = None;
             }
             self.screen = s;
             self.drawn = None;
@@ -1221,6 +1245,13 @@ impl App {
             }
             Event::Picture => {
                 for p in self.pictures.ready() {
+                    if let Some((app, badge)) = &mut self.badge
+                        && p.path.as_os_str() == app.as_str()
+                    {
+                        *badge = Some(p);
+                        self.fades.badge.again();
+                        continue;
+                    }
                     if let Some(place) = self.thumbs.get_mut(&p.path) {
                         *place = Some(p);
                     }

@@ -76,6 +76,20 @@ impl Sheet {
         }
     }
 
+    /// Windows leaves holes wherever a picture of the screen has exactly this
+    /// colour, and the song's colours pass through it on their way out of black.
+    fn avoid_holes(&mut self, r: RECT) {
+        let across = self.size.cx as usize;
+        let pixels = self.pixels();
+        for y in r.top as usize..r.bottom as usize {
+            for p in &mut pixels[y * across + r.left as usize..y * across + r.right as usize] {
+                if *p == [0x0C, 0x0B, 0x0D, 255] {
+                    p[0] += 1;
+                }
+            }
+        }
+    }
+
     /// Takes away whatever `other` covers, looking only inside `r`.
     fn cut_out(&mut self, other: &mut Sheet, r: RECT) {
         let across = self.size.cx as usize;
@@ -283,6 +297,9 @@ impl Canvas {
         draw(&target, &self.island, pixels, |t| {
             ink.draw(t, &shape, second.as_ref(), scene, world, middle)
         })?;
+        if scene.tint > 0.0 {
+            self.island.avoid_holes(pixels);
+        }
         if shadow {
             self.shadow.cut_out(&mut self.island, pixels);
         }
@@ -463,7 +480,24 @@ mod tests {
             bars: bars(0.4, 1.0),
             wave: wave(0.4, 1.0),
             fresh: 1.0,
+            badge: Some(badge()),
         }
+    }
+
+    /// A green disc with three waves on it.
+    fn badge() -> Badge {
+        let side = 48;
+        let pixel = |i: i32| {
+            let (x, y) = ((i % side) as f32 + 0.5 - 24.0, (i / side) as f32 + 0.5 - 24.0);
+            let wave = |at: f32, half: f32| (y - at - x * x / 60.0).abs() < 2.2 && x.abs() < half;
+            let edge = (24.0 - x.hypot(y)).clamp(0.0, 1.0);
+            let dark = wave(-10.0, 15.0) || wave(-2.0, 13.0) || wave(6.0, 10.0);
+            let c = if dark { [20.0, 20.0, 20.0] } else { [96.0, 215.0, 30.0] };
+            [c[0] * edge, c[1] * edge, c[2] * edge, 255.0 * edge].map(|v| v as u8)
+        };
+        let pixels = (0..side * side).map(pixel).collect();
+        let picture = Picture { path: "Player.exe".into(), width: 48, height: 48, pixels };
+        Badge { picture: Arc::new(picture), seen: 1.0 }
     }
 
     fn scene(look: Look, open: bool, playing: Option<Playing>) -> Scene {

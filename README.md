@@ -10,7 +10,8 @@ around* in its menu does that again.
 
 - **Music** from any app that shows up in Windows' own media controls: cover,
   title, progress, previous, pause, next, shuffle and repeat, with bars that follow
-  the sound. The cover's colours flow behind it. Click the cover to get to the app.
+  the sound. The cover's colours flow behind it, and the icon of the
+  app sits on its corner. Click the cover to get to the app.
   Middle-click the island to pause at any size.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and

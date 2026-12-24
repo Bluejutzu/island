@@ -7,6 +7,8 @@ use crate::settings::Look;
 
 /// The pointer starts to matter this close.
 pub const REACH: f32 = 140.0;
+/// How wide the island is while a song plays.
+pub const SONG: f32 = 270.0;
 /// A slip off the open island gets this long to come back...
 const STRAY: f64 = 0.42;
 /// ...and this long when it's clearly heading somewhere else.
@@ -130,6 +132,10 @@ pub struct Brain {
     over: bool,
     far: bool,
     left_at: Option<f64>,
+    /// Where the pointer was the last time.
+    at: (f32, f32),
+    /// How far off the pointer is since the shape shrank away from below it.
+    shrank: Option<f32>,
 }
 
 impl Brain {
@@ -137,8 +143,18 @@ impl Brain {
         self.open.is_some()
     }
 
-    /// `distance` from the pointer to the shape, 0 when on it.
-    pub fn pointer(&mut self, distance: f32, now: f64) {
+    /// `distance` from the pointer at `at` to the shape, 0 when on it.
+    pub fn pointer(&mut self, distance: f32, at: (f32, f32), now: f64) {
+        // Another page can be shorter. That isn't leaving, until the pointer goes
+        // further away by itself.
+        let moved = (at.0 - self.at.0).hypot(at.1 - self.at.1);
+        self.at = at;
+        if self.over && self.open.is_some() && self.shrank.is_none() && distance > moved + 1.0 {
+            self.shrank = Some(distance);
+        }
+        let near = |was: &f32| distance > 0.0 && distance < was + 12.0;
+        self.shrank = self.shrank.filter(near).map(|was| was.min(distance));
+        let distance = if self.shrank.is_some() { 0.0 } else { distance };
         // in steps, so a pointer that barely moves doesn't cause a redraw
         self.near = ((1.0 - distance / REACH).max(0.0) * 20.0).round() / 20.0;
         self.over = distance <= 0.0;
@@ -168,6 +184,7 @@ impl Brain {
     pub fn close(&mut self) {
         self.open = None;
         self.left_at = None;
+        self.shrank = None;
     }
 
     /// The one that matters most right now.
@@ -202,10 +219,11 @@ impl Brain {
                 7.0 + 4.0 * self.near + 2.0 * on,
                 5.0 + 3.0 * self.near,
             ),
-            View::Song => (270.0 + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
-            View::Timer => (124.0 + 12.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
+            // these only get wider, so what's on them can stay where it is
+            View::Song => (SONG + 10.0 * on, 40.0, 18.0, 14.0),
+            View::Timer => (124.0 + 10.0 * on, 40.0, 18.0, 14.0),
             View::Level(_) => (304.0, 46.0, 22.0, 18.0),
-            View::Note(width) => (width + 8.0 * on, 40.0 + 4.0 * on, 18.0 + 2.0 * on, 14.0),
+            View::Note(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
             View::Open(page) => (places::WIDTH, page.height() + TABS, 36.0, 22.0),
             View::Guide(step) => (places::WIDTH, step.height(), 36.0, 22.0),
@@ -228,14 +246,15 @@ pub fn side(main: Pose, view: View, timer: bool) -> Side {
     }
     let (width, height) = (96.0, main.height);
     // the shoulders of the two meet at the edge of the screen
-    let apart = if main.shoulder < 0.0 { 8.0 } else { 26.0 };
-    Side { x: main.width / 2.0 + apart + width / 2.0, width, height }
+    let apart = if main.shoulder < 0.0 { 12.0 } else { 26.0 };
+    Side { x: SONG / 2.0 + apart + width / 2.0, width, height }
 }
 
 /// The cover travels between its small and its large place.
 pub fn art(view: View, pose: Pose) -> Art {
     match view {
         View::Open(Page::Player(_)) => Art { x: 20.0, y: 20.0, side: 72.0 },
+        View::Song => Art { x: 8.0 + (pose.width - SONG) / 2.0, y: 6.0, side: 28.0 },
         _ => Art { x: 8.0, y: (pose.height - 28.0) / 2.0, side: 28.0 },
     }
 }
@@ -283,7 +302,7 @@ mod tests {
     fn swells_as_the_pointer_gets_near() {
         let mut b = Brain::default();
         let mut width_at = |d| {
-            b.pointer(d, 0.0);
+            b.pointer(d, (0.0, 0.0), 0.0);
             b.pose(Look::Edge, View::Rest).width
         };
         assert_eq!(width_at(500.0), 104.0);
@@ -295,11 +314,55 @@ mod tests {
     fn hovering_does_not_open_it() {
         let mut b = Brain::default();
         for t in 0..100 {
-            b.pointer(0.0, t as f64);
+            b.pointer(0.0, (0.0, 0.0), t as f64);
         }
         assert!(!b.is_open());
         b.open(Tab::Music);
         assert!(b.is_open());
+    }
+
+    #[test]
+    fn hovering_moves_nothing_on_the_pill() {
+        let (mut away, mut on) = (Brain::default(), Brain::default());
+        away.pointer(400.0, (0.0, 0.0), 0.0);
+        on.pointer(0.0, (0.0, 0.0), 0.0);
+        for look in [Look::Edge, Look::Floating] {
+            let [a, b] = [&away, &on].map(|brain| {
+                let p = brain.pose(look, View::Song);
+                let art = art(View::Song, p);
+                (p, art.x - p.width / 2.0, art.y, side(p, View::Song, true))
+            });
+            assert!(b.0.width > a.0.width);
+            assert_eq!((a.1, a.2, a.3), (b.1, b.2, b.3));
+            // and the second island keeps its distance
+            assert!(b.3.x - b.3.width / 2.0 - b.0.width / 2.0 >= 6.0);
+        }
+    }
+
+    #[test]
+    fn a_shorter_page_does_not_close_it() {
+        let mut b = Brain::default();
+        b.open(Tab::Music);
+        b.pointer(0.0, (30.0, 199.0), 0.0);
+        b.open(Tab::Clock);
+        for t in 1..50 {
+            b.pointer(57.0, (30.0, 199.0), t as f64);
+        }
+        assert!(b.is_open());
+        // on its way back in, and out again for real
+        b.pointer(20.0, (30.0, 162.0), 50.0);
+        b.pointer(0.0, (30.0, 100.0), 51.0);
+        b.pointer(30.0, (30.0, 172.0), 52.0);
+        assert!(b.waiting());
+        b.pointer(30.0, (30.0, 172.0), 53.0);
+        assert!(!b.is_open());
+        // or straight away from it
+        b.open(Tab::Music);
+        b.pointer(0.0, (30.0, 199.0), 60.0);
+        b.pointer(57.0, (30.0, 199.0), 61.0);
+        b.pointer(90.0, (30.0, 232.0), 62.0);
+        b.pointer(90.0, (30.0, 232.0), 63.0);
+        assert!(!b.is_open());
     }
 
     #[test]
@@ -373,14 +436,14 @@ mod tests {
     fn a_slip_is_forgiven_but_leaving_is_not() {
         let mut b = Brain::default();
         b.open(Tab::Music);
-        b.pointer(0.0, 0.0);
-        b.pointer(20.0, 1.0);
-        b.pointer(20.0, 1.3);
+        b.pointer(0.0, (0.0, 0.0), 0.0);
+        b.pointer(20.0, (0.0, 20.0), 1.0);
+        b.pointer(20.0, (0.0, 20.0), 1.3);
         assert!(b.is_open() && b.waiting());
-        b.pointer(0.0, 1.35);
+        b.pointer(0.0, (0.0, 0.0), 1.35);
         assert!(!b.waiting());
-        b.pointer(20.0, 2.0);
-        b.pointer(20.0, 2.5);
+        b.pointer(20.0, (0.0, 20.0), 2.0);
+        b.pointer(20.0, (0.0, 20.0), 2.5);
         assert!(!b.is_open());
     }
 
@@ -388,8 +451,8 @@ mod tests {
     fn closes_sooner_when_far_away() {
         let mut b = Brain::default();
         b.open(Tab::Music);
-        b.pointer(400.0, 0.0);
-        b.pointer(400.0, 0.25);
+        b.pointer(400.0, (0.0, 0.0), 0.0);
+        b.pointer(400.0, (0.0, 0.0), 0.25);
         assert!(!b.is_open());
     }
 

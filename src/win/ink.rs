@@ -3,7 +3,8 @@
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
-use island::brain::View;
+use island::badge::is_round;
+use island::brain::{SONG, View};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::motion::{Art, Pose, Side};
@@ -116,6 +117,20 @@ pub struct Playing {
     pub wave: [f32; WAVE],
     /// Fades in the title and cover of a new song.
     pub fresh: f32,
+    pub badge: Option<Badge>,
+}
+
+/// The icon of the app that plays, on the corner of the cover.
+#[derive(Clone, Debug)]
+pub struct Badge {
+    pub picture: Arc<Picture>,
+    pub seen: f32,
+}
+
+impl PartialEq for Badge {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.picture, &other.picture) && self.seen == other.seen
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -227,6 +242,8 @@ pub struct Ink {
     /// What a moving shape's content is cut to. Has to outlive the drawing.
     mask: Option<(ID2D1Layer, Option<ID2D1Geometry>)>,
     prints: [Option<Print>; 2],
+    /// The song's colours, and how large that picture is.
+    flow: Option<(D2D_SIZE_U, ID2D1Bitmap)>,
     pictures: Vec<(Arc<Picture>, ID2D1Bitmap)>,
     round: ID2D1StrokeStyle,
     texts: Texts,
@@ -330,6 +347,7 @@ impl Ink {
                 factory: factory.clone(),
                 mask: None,
                 prints: [None, None],
+                flow: None,
                 pictures: Vec::new(),
                 round,
                 texts: Texts::new()?,
@@ -341,6 +359,7 @@ impl Ink {
     pub fn forget(&mut self) {
         self.mask = None;
         self.prints = [None, None];
+        self.flow = None;
         self.pictures.clear();
     }
 
@@ -372,7 +391,18 @@ impl Ink {
                 // painted only once, or its soft edge would get harder
                 let (across, down) = Flow::size(width, height);
                 let pixels = flow.pixels(width, height, scene.tint);
-                let bitmap = upload(t, across as u32, down as u32, &pixels)?;
+                let size = D2D_SIZE_U { width: across as u32, height: down as u32 };
+                let bitmap = match &self.flow {
+                    // much cheaper than a new one every time
+                    Some((s, b)) if *s == size => {
+                        b.CopyFromMemory(None, pixels.as_ptr().cast(), size.width * 4)?;
+                        b
+                    }
+                    _ => {
+                        let new = upload(t, size.width, size.height, &pixels)?;
+                        &self.flow.insert((size, new)).1
+                    }
+                };
                 let to = Matrix3x2 {
                     m11: width / across as f32,
                     m12: 0.0,
@@ -381,7 +411,7 @@ impl Ink {
                     m31: middle - width / 2.0,
                     m32: gap,
                 };
-                t.FillGeometry(shape, &picture_brush(t, &bitmap, to, 1.0)?, None);
+                t.FillGeometry(shape, &picture_brush(t, bitmap, to, 1.0)?, None);
             } else {
                 t.FillGeometry(shape, &brush, None);
             }
@@ -448,7 +478,8 @@ impl Ink {
             _ => None,
         });
         let files = scene.shelf.iter().flat_map(|s| &s.files).filter_map(|f| f.picture.as_ref());
-        let want: Vec<_> = files.chain(note).collect();
+        let badge = scene.playing.as_ref().and_then(|p| p.badge.as_ref()).map(|b| &b.picture);
+        let want: Vec<_> = files.chain(note).chain(badge).collect();
         self.pictures.retain(|(p, _)| want.iter().any(|w| Arc::ptr_eq(w, p)));
         for p in want {
             if !self.pictures.iter().any(|(have, _)| Arc::ptr_eq(have, p)) {
@@ -573,7 +604,8 @@ impl Pen<'_> {
         let (song, player) = (scene.seen[1], scene.seen[6]);
         if song > 0.0 {
             let zoom = 0.92 + 0.08 * song;
-            let (left, top) = (middle - width / 2.0, gap + height / 2.0 - 20.0 * zoom);
+            // stays where it is while the island grows a little around it
+            let (left, top) = (middle - SONG / 2.0 * zoom, gap + height / 2.0 - 20.0 * zoom);
             self.enter(then(stretch(zoom, left, top), world), song);
             self.song(p);
         }
@@ -1369,11 +1401,21 @@ impl Pen<'_> {
     fn cover(&mut self, p: &Playing, x: f32, y: f32, side: f32) -> Result<()> {
         let place = rect(x, y, x + side, y + side);
         let radius = side * 0.22;
+        let badge = p.badge.as_ref().filter(|b| b.seen > 0.0);
+        // it grows out of the corner, and hangs over it a little
+        let bite = badge.map(|b| {
+            let size = (12.0 + (side - 28.0) * 12.0 / 44.0) * b.seen;
+            let (half, gap) = (size / 2.0, (1.1 + side / 60.0) * b.seen);
+            let (cx, cy) = (place.right - half * 0.76, place.bottom - half * 0.76);
+            let side = b.picture.width as usize;
+            Bite { x: cx, y: cy, half, gap, round: is_round(side, &b.picture.pixels) }
+        });
+        let shape = tile(&self.ink.factory, place, radius, bite)?;
         // the largest side is the open one; anything on the way down uses it too
         let print = &self.ink.prints[(side > 36.0) as usize];
         let print = print.as_ref().filter(|b| Some(b.cover) == p.what.cover.as_ref().map(|c| c.id));
         if print.is_none() || p.fresh * self.see < 1.0 {
-            self.rounded(GROOVE, place, radius);
+            unsafe { self.t.FillGeometry(&shape, self.colour(GROOVE), None) };
             let u = side / 28.0;
             let (cx, cy) = (x + side / 2.0, y + side / 2.0);
             let at = |dx: f32, dy: f32| Vector2 { x: cx + dx * u, y: cy + dy * u };
@@ -1386,12 +1428,91 @@ impl Pen<'_> {
                 self.t.DrawLine(at(0.7, -6.2), at(4.6, -3.6), brush, 1.5 * u, &self.ink.round);
             }
         }
-        let Some(print) = print else { return Ok(()) };
-        let by = side / print.side as f32;
-        let brush = picture_brush(self.t, &print.bitmap, stretch(by, x, y), self.see * p.fresh)?;
-        let r = D2D1_ROUNDED_RECT { rect: place, radiusX: radius, radiusY: radius };
-        unsafe { self.t.FillRoundedRectangle(&r, &brush) };
+        if let Some(print) = print {
+            let by = side / print.side as f32;
+            let see = self.see * p.fresh;
+            let brush = picture_brush(self.t, &print.bitmap, stretch(by, x, y), see)?;
+            unsafe { self.t.FillGeometry(&shape, &brush, None) };
+        }
+        if let (Some(b), Some(at)) = (badge, bite)
+            && let Some((_, bitmap)) =
+                self.ink.pictures.iter().find(|(p, _)| Arc::ptr_eq(p, &b.picture))
+        {
+            let to =
+                stretch(at.half * 2.0 / b.picture.width as f32, at.x - at.half, at.y - at.half);
+            let brush = picture_brush(self.t, bitmap, to, self.see * b.seen)?;
+            let r = rect(at.x - at.half, at.y - at.half, at.x + at.half, at.y + at.half);
+            unsafe { self.t.FillRectangle(&r, &brush) };
+        }
         Ok(())
+    }
+}
+
+/// What the badge takes out of the cover's corner.
+#[derive(Clone, Copy)]
+struct Bite {
+    x: f32,
+    y: f32,
+    half: f32,
+    gap: f32,
+    round: bool,
+}
+
+/// A rounded square, without its lower right corner where something bites it.
+fn tile(
+    f: &ID2D1Factory,
+    r: D2D_RECT_F,
+    radius: f32,
+    bite: Option<Bite>,
+) -> Result<ID2D1PathGeometry> {
+    use std::f32::consts::{FRAC_PI_2 as QUARTER, PI};
+    unsafe {
+        let path = f.CreatePathGeometry()?;
+        let sink = path.Open()?;
+        sink.BeginFigure(Vector2 { x: r.left, y: r.top + radius }, D2D1_FIGURE_BEGIN_FILLED);
+        let line = |x: f32, y: f32| sink.AddLine(Vector2 { x, y });
+        // around a middle, from one angle to another, clockwise from the right
+        let arc = |x: f32, y: f32, r: f32, from: f32, to: f32| {
+            let turn = (to - from) / 3.0;
+            let reach = r * 4.0 / 3.0 * (turn / 4.0).tan();
+            let at = |a: f32, out: f32| {
+                let (sin, cos) = a.sin_cos();
+                Vector2 { x: x + r * cos - out * sin, y: y + r * sin + out * cos }
+            };
+            for i in 0..3 {
+                let (a, b) = (from + turn * i as f32, from + turn * (i + 1) as f32);
+                let (point1, point2, point3) = (at(a, reach), at(b, -reach), at(b, 0.0));
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1, point2, point3 });
+            }
+        };
+        arc(r.left + radius, r.top + radius, radius, PI, PI + QUARTER);
+        line(r.right - radius, r.top);
+        arc(r.right - radius, r.top + radius, radius, -QUARTER, 0.0);
+        match bite {
+            None => {
+                line(r.right, r.bottom - radius);
+                arc(r.right - radius, r.bottom - radius, radius, 0.0, QUARTER);
+            }
+            Some(b) if b.round => {
+                let out = b.half + b.gap;
+                let (right, down) = ((r.right - b.x) / out, (r.bottom - b.y) / out);
+                let from = -QUARTER + right.clamp(0.0, 1.0).asin();
+                line(b.x + out * from.cos(), b.y + out * from.sin());
+                arc(b.x, b.y, out, from, -PI - down.clamp(0.0, 1.0).asin());
+            }
+            Some(b) => {
+                let (out, corner) = (b.half + b.gap, b.half * 0.44 + b.gap);
+                line(r.right, b.y - out);
+                line(b.x - out + corner, b.y - out);
+                arc(b.x - out + corner, b.y - out + corner, corner, -QUARTER, -PI);
+                line(b.x - out, r.bottom);
+            }
+        }
+        line(r.left + radius, r.bottom);
+        arc(r.left + radius, r.bottom - radius, radius, QUARTER, PI);
+        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink.Close()?;
+        Ok(path)
     }
 }
 

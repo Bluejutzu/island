@@ -23,6 +23,10 @@ pub const LIGHT_MESSAGE: u32 = WM_APP + 6;
 pub const GADGET_MESSAGE: u32 = WM_APP + 7;
 pub const CONVERTED_MESSAGE: u32 = WM_APP + 8;
 
+const COPIED_TIMER: usize = 77;
+/// Milliseconds until something copied is looked at.
+const COPIED_AFTER: u32 = 150;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// The left button, in pixels from the window's top left corner.
@@ -180,7 +184,15 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WM_RBUTTONUP => note(Event::RightClick(x, y)),
         WM_CHAR => note(Event::Key(char::from_u32(w.0 as u32).unwrap_or(' '))),
         WM_KILLFOCUS => note(Event::KeysLost),
-        WM_CLIPBOARDUPDATE => note(Event::Copied),
+        // whoever copies may not be done yet, and nobody else can read or write
+        // while we do
+        WM_CLIPBOARDUPDATE => {
+            unsafe { SetTimer(Some(window), COPIED_TIMER, COPIED_AFTER, None) };
+        }
+        WM_TIMER if w.0 == COPIED_TIMER => {
+            let _ = unsafe { KillTimer(Some(window), COPIED_TIMER) };
+            note(Event::Copied)
+        }
         PICTURE_MESSAGE => note(Event::Picture),
         LIGHT_MESSAGE => note(Event::Light(w.0 == 1)),
         GADGET_MESSAGE => note(Event::Gadgets),

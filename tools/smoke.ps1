@@ -19,6 +19,8 @@ public static class Win {
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public static int Holes(byte[] p) { int n = 0; for (int i = 3; i < p.Length; i += 4) if (p[i] == 0) n++; return n; }
+  public static int Differ(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > 12) n++; return n; }
   public static string At(int x, int y) { var s = new StringBuilder(200); GetWindowText(WindowFromPoint(new P { X = x, Y = y }), s, 200); return s.ToString(); }
 }
 "@
@@ -33,6 +35,17 @@ function Picture($name) {
   $g = [System.Drawing.Graphics]::FromImage($b)
   $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
   $b.Save((Join-Path (Resolve-Path $Pictures) "$name.png")); $g.Dispose(); $b.Dispose()
+}
+# what's on the screen there, as bytes
+function Look-At($x, $y, $w, $h) {
+  $b = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen($x, $y, 0, 0, $b.Size); $g.Dispose()
+  $all = New-Object System.Drawing.Rectangle 0, 0, $w, $h
+  $d = $b.LockBits($all, "ReadOnly", "Format32bppArgb")
+  $bytes = New-Object byte[] ($w * $h * 4)
+  [System.Runtime.InteropServices.Marshal]::Copy($d.Scan0, $bytes, 0, $bytes.Length)
+  $b.UnlockBits($d); $b.Dispose()
+  , $bytes
 }
 function Check($what, $ok, $saw) {
   if (-not $ok) { $script:failed++ }
@@ -86,6 +99,8 @@ try {
   Check "doesn't take the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Shows "the first run shows you around" 0 100; Picture "02-guide-welcome"
   Click-At 164 160 260; Picture "03-guide-look-arriving"; Start-Sleep -Milliseconds 1100; Picture "04-guide-look"
+  $holes = [Win]::Holes((Look-At ($middle - 210) 0 420 220))
+  Check "the colours have no holes" ($holes -eq 0) "$holes pixels"
   Click-At 102 120; Shows "it floats right away" 0 4 "Behind"; Picture "05-guide-floating"
   Click-At -102 120; Shows "and grows from the edge again" 0 4
   Click-At 164 194 1400; Picture "06-guide-colours"
@@ -114,6 +129,7 @@ try {
   Click-At -30 94 1100; Picture "4a-shelf-empty"
   Click-At 30 118 1100; Picture "4b-clock"
   Click-At 90 130 1100; Picture "4c-controls"
+  Shows "the controls open" 0 60
   Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Move-To $middle 600 1500; Picture "5-closed"
   Check "closes when you leave" ([Win]::At($middle, 50) -eq "Behind") ([Win]::At($middle, 50))
@@ -125,7 +141,11 @@ try {
   Start-Sleep -Seconds 2; Picture "6-song"
   Check "the song shows by itself" ([Win]::At($middle - 120, 20) -eq "Island") ([Win]::At($middle - 120, 20))
   Busy "stays light while the bars dance" 600
-  Move-To $middle 20; Click "middle"; Heard "pause"
+  $away = Look-At ($middle - 127) 6 28 28
+  Move-To $middle 20 1200; Picture "6a-song-hover"
+  $moved = [Win]::Differ($away, (Look-At ($middle - 127) 6 28 28))
+  Check "the cover stays put when you hover" ($moved -lt 40) "$moved of 3136 changed"
+  Click "middle"; Heard "pause"
   Start-Sleep -Milliseconds 1200; Picture "7-song-paused"
   Click "middle"; Heard "play"
   Click; Start-Sleep -Milliseconds 1200; Picture "8-player"
@@ -143,7 +163,9 @@ try {
   Click-At -116 152 400; Heard "shuffle on"
   Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
   Busy "stays light while the colours flow" 900
-  Click-At 30 199 1100; Click-At 145 37 900
+  Click-At 30 199 1100
+  Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
+  Click-At 145 37 900
   Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
   Shows "the stopwatch splits off" 209 20
   Shows "with a gap in between" 148 34 "Behind"
@@ -156,6 +178,8 @@ try {
 
   Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
   Press 0x28; Press 0x27; Picture "12-menu"; Press 0x0D
+  Start-Sleep -Milliseconds 300
+  Check "the menu gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Move-To $middle 600 1500; Picture "13-timer"
   Check "a timer starts from the menu" ([Win]::At($middle - 50, 20) -eq "Island") ([Win]::At($middle - 50, 20))
   Move-To $middle 20; Click; Start-Sleep -Milliseconds 1200; Picture "14-timer-open"
