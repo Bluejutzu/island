@@ -18,6 +18,7 @@ mod command {
     use std::path::{Path, PathBuf};
     use std::process::Command as Program;
 
+    use island::agents::{self, Agent};
     use island::call::Call;
     use island::marks::Logo;
     use island::talk::{self, Command, HELP, Origin, Reply, Said};
@@ -48,7 +49,7 @@ mod command {
                 Err(_) => return wrong("The island isn't running."),
             },
             Ok(Command::Run { title, program, logo }) => return run(title, &program, logo),
-            Ok(Command::Claude) => claude(),
+            Ok(Command::Hook(agent)) => hook(agent),
             Err(e) => return wrong(&e),
         }
         0
@@ -73,7 +74,8 @@ mod command {
         let id = format!("run-{}", std::process::id());
         let file = find(&program[0]);
         let logo = logo.or_else(|| Logo::read(&file.to_string_lossy()));
-        let news = News { id: id.clone(), title: title.clone(), part: None, held: true, logo };
+        let news =
+            News { id: id.clone(), title: title.clone(), held: true, logo, ..News::default() };
         let start = Said::Task(news);
         // it runs just as well without an island
         let mut call = Call::new().ok().and_then(|mut c| c.say(&start, &here()).ok().map(|_| c));
@@ -106,48 +108,27 @@ mod command {
         all.into_iter().find(|f| f.is_file()).unwrap_or_else(|| path.into())
     }
 
-    /// Answers a hook of Claude Code. Without any output it asks in the terminal,
-    /// as it does without the hook, so that's what happens whenever in doubt.
-    fn claude() {
+    /// Answers a hook of Claude Code or Codex. Without any output they ask in the
+    /// terminal, as they do without the hook, so that's what happens whenever in
+    /// doubt.
+    fn hook(agent: Agent) {
         let mut text = String::new();
-        if std::io::stdin().take(1 << 20).read_to_string(&mut text).is_err() {
+        if std::io::stdin().take(4 << 20).read_to_string(&mut text).is_err() {
             return;
         }
         let Ok(hook) = serde_json::from_str::<Value>(&text) else { return };
-        let word = |name: &str| hook[name].as_str().unwrap_or_default();
-        let whole = word("cwd");
-        let note = |words| {
-            let from = Origin { folder: whole.into(), ..Origin::default() };
-            Call::new()?.say(&Said::Note { words, logo: talk::claudes() }, &from)
+        let Some((said, from)) = agents::hear(agent, &hook) else { return };
+        let decision = match Call::new().and_then(|mut c| c.say(&said, &from)) {
+            Ok(Reply::Answer(0)) => json!({ "behavior": "allow" }),
+            Ok(Reply::Answer(1)) => {
+                json!({ "behavior": "deny", "message": "Denied on the island." })
+            }
+            _ => return,
         };
-        let folder = Path::new(whole).file_name();
-        let folder = folder.map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        match word("hook_event_name") {
-            "PermissionRequest" => {
-                let Some(input) = hook["tool_input"].as_object() else { return };
-                let as_text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
-                let input: Vec<_> = input.iter().map(|(n, v)| (n.clone(), as_text(v))).collect();
-                let (said, from) =
-                    talk::claude(word("tool_name"), &input, whole, word("permission_mode"));
-                let decision = match Call::new().and_then(|mut c| c.say(&said, &from)) {
-                    Ok(Reply::Answer(0)) => json!({ "behavior": "allow" }),
-                    Ok(Reply::Answer(1)) => {
-                        json!({ "behavior": "deny", "message": "Denied on the island." })
-                    }
-                    _ => return,
-                };
-                let event = "PermissionRequest";
-                let out = json!({ "hookEventName": event, "decision": decision });
-                println!("{}", json!({ "hookSpecificOutput": out }));
-            }
-            "Stop" => {
-                let place = if folder.is_empty() { folder } else { format!(", in {folder}") };
-                let _ = note(format!("Claude is done{place}"));
-            }
-            "Notification" => {
-                let _ = note(word("message").into());
-            }
-            _ => {}
+        // nothing else is answered
+        if matches!(said, Said::Ask(_)) {
+            let out = json!({ "hookEventName": "PermissionRequest", "decision": decision });
+            println!("{}", json!({ "hookSpecificOutput": out }));
         }
     }
 }

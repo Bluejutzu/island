@@ -115,14 +115,25 @@ pub fn show_player(app: &str) {
     let mut found = (app.to_lowercase(), HWND::default());
     unsafe {
         let _ = EnumWindows(Some(each), LPARAM(&raw mut found as isize));
-        let window = found.1;
-        if !window.is_invalid() {
-            if IsIconic(window).as_bool() {
-                let _ = ShowWindow(window, SW_RESTORE);
-            }
-            let _ = SetForegroundWindow(window);
-        }
     }
+    to_front(found.1);
+}
+
+/// Works after a click on the island, which is what allows it.
+pub fn to_front(window: HWND) {
+    if window.is_invalid() {
+        return;
+    }
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(window);
+    }
+}
+
+pub fn is_open(window: HWND) -> bool {
+    unsafe { IsWindow(Some(window)) }.as_bool()
 }
 
 /// The file of a running program, by its name.
@@ -150,6 +161,8 @@ pub struct Caller {
     pub through: String,
     /// The first one that isn't only there to start others, by its file.
     pub by: Option<PathBuf>,
+    /// The window it runs in, if that can be told, or 0.
+    pub window: isize,
 }
 
 /// Those who are only there to start others.
@@ -184,7 +197,7 @@ pub fn caller(process: u32) -> Caller {
         }
         let _ = CloseHandle(list);
     }
-    let (mut names, mut by) = (Vec::new(), None);
+    let (mut names, mut by, mut line) = (Vec::new(), None, Vec::new());
     let mut at = process;
     // a number is used again once its process is gone, so it could go in circles
     for _ in 0..12 {
@@ -194,6 +207,7 @@ pub fn caller(process: u32) -> Caller {
         if matches!(short.as_str(), "explorer" | "services" | "svchost" | "userinit" | "") {
             break;
         }
+        line.push(at);
         let shell = SHELLS.contains(&short.as_str());
         if by.is_none() && !shell {
             by = file_of(at);
@@ -208,7 +222,52 @@ pub fn caller(process: u32) -> Caller {
     }
     names.dedup();
     names.truncate(4);
-    Caller { through: names.join(" in "), by }
+    Caller { through: names.join(" in "), by, window: window_of(line) }
+}
+
+/// The window of one of these processes: the one in front, or the first of the
+/// nearest. A shell of its own can be in a terminal that didn't start it, which
+/// is told by being in front.
+fn window_of(line: Vec<u32>) -> isize {
+    struct Look {
+        line: Vec<u32>,
+        best: usize,
+        window: isize,
+    }
+    extern "system" fn each(window: HWND, l: LPARAM) -> BOOL {
+        let look = unsafe { &mut *(l.0 as *mut Look) };
+        let mut process = 0;
+        unsafe {
+            GetWindowThreadProcessId(window, Some(&mut process));
+            if let Some(i) = look.line.iter().position(|p| *p == process)
+                && i < look.best
+                && IsWindowVisible(window).as_bool()
+                && GetWindowTextLengthW(window) > 0
+            {
+                (look.best, look.window) = (i, window.0 as isize);
+            }
+        }
+        true.into()
+    }
+    unsafe {
+        let front = GetForegroundWindow();
+        let mut process = 0;
+        GetWindowThreadProcessId(front, Some(&mut process));
+        if line.contains(&process) {
+            return front.0 as isize;
+        }
+        let mut look = Look { best: line.len(), line, window: 0 };
+        let _ = EnumWindows(Some(each), LPARAM(&raw mut look as isize));
+        if look.window == 0 {
+            let mut class = [0; 64];
+            let n = GetClassNameW(front, &mut class) as usize;
+            let class = String::from_utf16_lossy(&class[..n]);
+            if ["CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"].contains(&class.as_str()) {
+                return front.0 as isize;
+            }
+        }
+        look.window
+    }
 }
 
 /// When a process was started, or 0 if it won't tell.

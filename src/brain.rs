@@ -9,6 +9,8 @@ use crate::settings::Look;
 pub const REACH: f32 = 140.0;
 /// How wide the island is while a song plays.
 pub const SONG: f32 = 270.0;
+/// The same for a timer.
+pub const TIMER: f32 = 124.0;
 /// A slip off the open island gets this long to come back...
 const STRAY: f64 = 0.42;
 /// ...and this long when it's clearly heading somewhere else.
@@ -38,7 +40,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 16;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -55,9 +57,10 @@ impl View {
             Self::Open(Page::Running { .. }) => 9,
             Self::Open(Page::Clock(_)) => 10,
             Self::Open(Page::Controls { .. }) => 11,
-            Self::Guide(_) => 12,
-            Self::Task(_) => 13,
-            Self::Asks(_) => 14,
+            Self::Open(Page::Going(_)) => 12,
+            Self::Guide(_) => 13,
+            Self::Task(_) => 14,
+            Self::Asks(_) => 15,
         }
     }
 
@@ -82,21 +85,29 @@ pub enum Notice {
     Note(f32),
 }
 
+/// What's in the middle while the island is closed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Main {
+    Song,
+    Timer,
+    /// What another program is busy with, this wide.
+    Task(f32),
+}
+
 /// Everything that wants a place on the island.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Signals {
     /// There is a song to control.
     pub player: Option<Layout>,
-    /// The song should be seen without opening the island.
-    pub show_song: bool,
+    pub main: Option<Main>,
+    /// How many of the things going on are in sight on their page.
+    pub going: usize,
     /// There's a timer, and whether it's a stopwatch.
     pub timer: Option<bool>,
     /// The timer is ringing.
     pub rang: bool,
     pub notice: Option<Notice>,
     pub guide: Option<Step>,
-    /// How wide it is.
-    pub task: Option<f32>,
     pub asks: Option<Asking>,
     /// Files in sight on the shelf.
     pub shelf: usize,
@@ -116,6 +127,7 @@ impl Signals {
     fn page(self, tab: Tab) -> Page {
         match tab {
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
+            Tab::Going => Page::Going(self.going),
             Tab::Shelf => Page::Shelf(self.shelf),
             Tab::Clock => match self.timer {
                 Some(stopwatch) => Page::Running { stopwatch },
@@ -133,7 +145,13 @@ impl Signals {
 
     /// The page to open with, when nothing asks for another.
     pub fn first(self) -> Tab {
-        if self.player.is_some() {
+        if let Some(main) = self.main {
+            match main {
+                Main::Song => Tab::Music,
+                Main::Timer => Tab::Clock,
+                Main::Task(_) => Tab::Going,
+            }
+        } else if self.player.is_some() {
             Tab::Music
         } else if self.timer.is_some() {
             Tab::Clock
@@ -208,6 +226,11 @@ impl Brain {
         self.tabs = self.open.is_some() && (always || there);
     }
 
+    /// The page that's open, whatever else shows over it.
+    pub fn page_open(&self) -> Option<Tab> {
+        self.open
+    }
+
     pub fn tabs(&self) -> bool {
         self.tabs
     }
@@ -251,9 +274,12 @@ impl Brain {
         match s.notice {
             Some(Notice::Level(slider)) => View::Level(slider),
             Some(Notice::Note(width)) => View::Note(width),
-            None if s.show_song && s.player.is_some() => View::Song,
-            None if s.timer.is_some() => View::Timer,
-            None => s.task.map_or(View::Rest, View::Task),
+            None => match s.main {
+                Some(Main::Song) => View::Song,
+                Some(Main::Timer) => View::Timer,
+                Some(Main::Task(width)) => View::Task(width),
+                None => View::Rest,
+            },
         }
     }
 
@@ -268,7 +294,7 @@ impl Brain {
             ),
             // these only get wider, so what's on them can stay where it is
             View::Song => (SONG + 10.0 * on, 40.0, 18.0, 14.0),
-            View::Timer => (124.0 + 10.0 * on, 40.0, 18.0, 14.0),
+            View::Timer => (TIMER + 10.0 * on, 40.0, 18.0, 14.0),
             View::Level(_) => (304.0, 46.0, 22.0, 18.0),
             View::Note(width) | View::Task(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
             View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
@@ -301,16 +327,23 @@ pub fn solid(pose: Pose) -> f32 {
     (pose.height / 10.0).clamp(0.0, 1.0)
 }
 
-/// The timer or a task splits off when the song takes the middle.
+/// Whatever else is going on splits off from what's in the middle.
 pub fn side(main: Pose, view: View, second: bool) -> Side {
-    if view != View::Song || !second {
+    // without the pointer, which shouldn't push it away
+    let middle = match view {
+        View::Song => SONG,
+        View::Timer => TIMER,
+        View::Task(width) => width,
+        _ => 0.0,
+    };
+    if middle == 0.0 || !second {
         let height = main.height * 0.8;
         return Side { x: 0.0, width: (main.width * 0.7).min(96.0), height };
     }
     let (width, height) = (96.0, main.height);
     // the shoulders of the two meet at the edge of the screen
     let apart = if main.shoulder < 0.0 { 12.0 } else { 26.0 };
-    Side { x: SONG / 2.0 + apart + width / 2.0, width, height }
+    Side { x: middle / 2.0 + apart + width / 2.0, width, height }
 }
 
 /// The cover travels between its small and its large place.
@@ -404,13 +437,12 @@ mod tests {
         let mut b = Brain::default();
         b.open(Tab::Music);
         let asking = Asking { lines: 2, answers: 3 };
-        let s = Signals { asks: Some(asking), task: Some(180.0), ..Default::default() };
+        let main = Some(Main::Task(180.0));
+        let s = Signals { asks: Some(asking), main, ..Default::default() };
         assert_eq!(b.view(s), View::Asks(asking));
         assert_eq!(b.view(Signals { rang: true, ..s }), View::Rang);
         b.close();
         assert_eq!(b.view(Signals { asks: None, ..s }), View::Task(180.0));
-        let timer = Signals { asks: None, timer: Some(false), ..s };
-        assert_eq!(b.view(timer), View::Timer);
     }
 
     #[test]
@@ -508,17 +540,21 @@ mod tests {
         let mut b = Brain::default();
         let layout = Layout { length: Some(200.0), volume: true, ..Default::default() };
         let nothing = Signals::default();
-        let song = Signals { player: Some(layout), show_song: true, ..nothing };
-        let timer = Signals { timer: Some(false), ..nothing };
+        let song = Signals { player: Some(layout), main: Some(Main::Song), ..nothing };
+        let timer = Signals { timer: Some(false), main: Some(Main::Timer), ..nothing };
         let both = Signals { timer: Some(false), ..song };
+        let hidden = Signals { main: None, ..song };
         let loud = Signals { notice: Some(Notice::Level(Slider::Volume)), ..both };
         assert_eq!(b.view(nothing), View::Rest);
-        assert_eq!(b.view(Signals { show_song: false, ..song }), View::Rest);
+        assert_eq!(b.view(hidden), View::Rest);
         assert_eq!((b.view(song), b.view(both)), (View::Song, View::Song));
         assert_eq!(b.view(timer), View::Timer);
         assert_eq!(b.view(loud), View::Level(Slider::Volume));
         assert_eq!((nothing.first(), song.first()), (Tab::Music, Tab::Music));
         assert_eq!((both.first(), timer.first()), (Tab::Music, Tab::Clock));
+        // whatever is in the middle opens, also when something plays
+        let task = Signals { main: Some(Main::Task(90.0)), ..both };
+        assert_eq!((task.first(), hidden.first()), (Tab::Going, Tab::Music));
         assert_eq!(Signals { shelf: 2, ..nothing }.first(), Tab::Shelf);
         b.open(Tab::Music);
         assert_eq!(b.view(nothing), View::Open(Page::Nothing));
@@ -544,6 +580,7 @@ mod tests {
             Page::Running { stopwatch: true },
             Page::Clock(4),
             controls,
+            Page::Going(2),
         ];
         let mut all =
             vec![View::Rest, View::Song, View::Timer, View::Level(Slider::Light), View::Note(200.)];
@@ -558,13 +595,14 @@ mod tests {
     #[test]
     fn the_second_island_stays_clear_of_the_first() {
         let b = Brain::default();
-        for look in [Look::Edge, Look::Floating] {
-            let main = b.pose(look, View::Song);
-            let s = side(main, View::Song, true);
+        let views = [View::Song, View::Timer, View::Task(200.0)];
+        for (look, view) in [Look::Edge, Look::Floating].map(|l| views.map(|v| (l, v))).concat() {
+            let main = b.pose(look, view);
+            let s = side(main, view, true);
             let p = s.pose(main);
             let gap = s.x - (p.width + main.width) / 2.0;
             assert!((8.0..=30.0).contains(&gap), "{gap}");
-            assert!(!side(main, View::Song, false).out() && !side(main, View::Timer, true).out());
+            assert!(!side(main, View::Song, false).out() && !side(main, View::Rest, true).out());
             // hidden, it's smaller than what hides it
             let hidden = side(main, View::Song, false);
             assert!(hidden.width < main.width && hidden.height < main.height);

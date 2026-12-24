@@ -1,4 +1,5 @@
-//! What other programs say they're busy with, newest first.
+//! What other programs say they're busy with, newest first: how far a backup is,
+//! or whose turn it is in a chat with Claude.
 
 use crate::marks::Logo;
 use crate::song::clock;
@@ -6,19 +7,63 @@ use crate::song::clock;
 /// A task nobody spoke of for this long is forgotten, in seconds. Whoever
 /// started it may be gone.
 const FORGOTTEN: f64 = 600.0;
+/// Chats say less, and what they do can take long.
+const CHAT_FORGOTTEN: f64 = 3600.0;
 /// One that says it's all done but not that it ended goes sooner.
 const FULL: f64 = 5.0;
+/// News of what a chat does can overtake the news that it's waiting or done.
+const LATE: f64 = 1.5;
 const MOST: usize = 16;
+
+/// Whose turn it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum State {
+    #[default]
+    Busy,
+    /// It can't go on without you.
+    Waiting,
+    /// It's done, so it's your turn.
+    Done,
+    Failed,
+}
+
+impl State {
+    const ALL: [(Self, &str); 4] = [
+        (Self::Busy, "busy"),
+        (Self::Waiting, "waiting"),
+        (Self::Done, "done"),
+        (Self::Failed, "failed"),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(s, _)| *s == self).map_or("", |(_, n)| n)
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(_, n)| *n == name).map(|(s, _)| *s)
+    }
+
+    pub fn is_over(self) -> bool {
+        matches!(self, Self::Done | Self::Failed)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Task {
     pub id: String,
     pub title: String,
+    /// What it's doing right now.
+    pub about: String,
+    pub state: State,
+    /// A chat goes on after it's done.
+    pub chat: bool,
     /// How far it is, from 0 to 1.
     pub part: Option<f32>,
     /// Whoever said it is still there, and says so when it's over.
     pub held: bool,
     pub logo: Option<Logo>,
+    began: f64,
+    /// When its state changed.
     since: f64,
     heard: f64,
 }
@@ -27,7 +72,15 @@ pub struct Task {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct News {
     pub id: String,
+    /// Empty if it's still the same.
     pub title: String,
+    pub about: String,
+    pub state: State,
+    pub chat: bool,
+    /// Nothing new begins with this.
+    pub known: bool,
+    /// To say for a moment.
+    pub words: String,
     pub part: Option<f32>,
     pub held: bool,
     pub logo: Option<Logo>,
@@ -37,6 +90,10 @@ pub struct News {
 #[derive(Clone, Debug, PartialEq)]
 pub struct TaskFace {
     pub title: String,
+    /// The title with whose turn it is.
+    pub words: String,
+    pub about: String,
+    pub state: State,
     pub text: String,
     /// Of the ring, from 0 to 1.
     pub part: f32,
@@ -45,58 +102,147 @@ pub struct TaskFace {
 
 impl Task {
     pub fn face(&self, now: f64) -> TaskFace {
-        let gone = (now - self.since).max(0.0).floor();
-        let (text, part) = match self.part {
-            Some(p) => (format!("{:.0}%", p * 100.0), p),
-            None => (clock(gone as f32), (gone % 60.0 / 60.0) as f32),
+        let busy = self.state == State::Busy;
+        let gone = (now - if busy { self.began } else { self.since }).max(0.0).floor();
+        let (text, part) = match (self.state, self.part) {
+            (State::Done, _) => ("Done".into(), 1.0),
+            (State::Failed, _) => ("Error".into(), 1.0),
+            (State::Waiting, _) => (clock(gone as f32), 1.0),
+            (State::Busy, Some(p)) => (format!("{:.0}%", p * 100.0), p),
+            (State::Busy, None) => (clock(gone as f32), (gone % 60.0 / 60.0) as f32),
         };
-        TaskFace { title: self.title.clone(), text, part, logo: self.logo.clone() }
+        let title = self.title.clone();
+        let words = match self.state {
+            State::Busy => title.clone(),
+            State::Waiting => format!("{title} needs you"),
+            State::Done => format!("Your turn in {title}"),
+            State::Failed => format!("{title} stopped"),
+        };
+        let about = match self.state {
+            State::Done => "It’s your turn",
+            State::Failed => "Stopped by an error",
+            _ if !self.about.is_empty() => &self.about,
+            State::Waiting => "Needs you",
+            State::Busy if self.chat => "Working",
+            State::Busy => "Running",
+        };
+        let about = about.to_owned();
+        TaskFace { title, words, about, state: self.state, text, part, logo: self.logo.clone() }
     }
 
-    fn ends(&self) -> f64 {
-        let after = if self.part.is_some_and(|p| p >= 1.0) { FULL } else { FORGOTTEN };
-        if self.held { f64::INFINITY } else { self.heard + after }
+    fn ends(&self, stays: f64) -> f64 {
+        match self.state {
+            _ if self.held => f64::INFINITY,
+            State::Done | State::Failed => self.since + stays,
+            _ if self.chat => self.heard + CHAT_FORGOTTEN,
+            _ if self.part.is_some_and(|p| p >= 1.0) => self.heard + FULL,
+            _ => self.heard + FORGOTTEN,
+        }
+    }
+
+    fn turn(&mut self, state: State, now: f64) {
+        if state == self.state {
+            return;
+        }
+        if self.state.is_over() {
+            self.began = now;
+        }
+        (self.state, self.since) = (state, now);
+        self.about.clear();
     }
 }
 
 #[derive(Debug, Default)]
-pub struct Tasks(Vec<Task>);
+pub struct Tasks {
+    /// Each stays in its place, so nothing jumps while you look at it.
+    list: Vec<Task>,
+    /// How long a chat stays when it's done, in seconds.
+    pub stays: f64,
+}
 
 impl Tasks {
-    /// The one that was spoken of last.
-    pub fn newest(&self) -> Option<&Task> {
-        self.0.first()
+    /// `stays` is how long a chat is kept once it's over, in seconds.
+    pub fn staying(stays: f64) -> Self {
+        Self { stays, ..Self::default() }
+    }
+
+    pub fn all(&self) -> &[Task] {
+        &self.list
+    }
+
+    pub fn get(&self, id: &str) -> Option<&Task> {
+        self.list.iter().find(|t| t.id == id)
     }
 
     pub fn has(&self, id: &str) -> bool {
-        self.0.iter().any(|t| t.id == id)
+        self.get(id).is_some()
     }
 
-    pub fn hear(&mut self, news: News, now: f64) {
-        let News { id, title, part, held, logo } = news;
-        let since = self.0.iter().find(|t| t.id == id).map_or(now, |t| t.since);
+    /// False when it's about something that isn't there.
+    pub fn hear(&mut self, news: News, now: f64) -> bool {
+        let News { id, title, about, state, chat, known, part, held, logo, .. } = news;
+        let Some(t) = self.list.iter_mut().find(|t| t.id == id) else {
+            if known || state.is_over() {
+                return false;
+            }
+            let (began, since, heard) = (now, now, now);
+            let t = Task { id, title, about, state, chat, part, held, logo, began, since, heard };
+            self.list.insert(0, t);
+            self.list.truncate(MOST);
+            return true;
+        };
+        t.heard = now;
+        let late = known && state == State::Busy && now - t.since < LATE;
+        if late && t.state != State::Busy {
+            return true;
+        }
+        if !known && chat && state == State::Busy {
+            // another turn
+            t.began = now;
+            t.about.clear();
+        }
+        t.turn(state, now);
+        if !title.is_empty() {
+            t.title = title;
+        }
+        if !about.is_empty() {
+            t.about = about;
+        }
+        (t.part, t.held) = (part, held);
         // whoever speaks of it again needn't repeat whose it is
-        let logo = logo.or(self.end(&id));
-        self.0.insert(0, Task { id, title, part, held, logo, since, heard: now });
-        self.0.truncate(MOST);
+        t.logo = logo.or(t.logo.take());
+        true
+    }
+
+    /// Changes only whose turn it is.
+    pub fn turn(&mut self, id: &str, state: State, now: f64) {
+        if let Some(t) = self.list.iter_mut().find(|t| t.id == id) {
+            t.heard = now;
+            t.turn(state, now);
+        }
     }
 
     /// Returns whose it was.
     pub fn end(&mut self, id: &str) -> Option<Logo> {
-        let at = self.0.iter().position(|t| t.id == id)?;
-        self.0.remove(at).logo
+        let at = self.list.iter().position(|t| t.id == id)?;
+        self.list.remove(at).logo
     }
 
     pub fn forget(&mut self, now: f64) {
-        self.0.retain(|t| now < t.ends());
+        let stays = self.stays;
+        self.list.retain(|t| now < t.ends(stays));
     }
 
-    /// Seconds until the newest one looks different.
+    /// Seconds until one of them looks different.
     pub fn changes_in(&self, now: f64) -> Option<f64> {
-        let t = self.newest()?;
-        let second = t.part.is_none().then(|| 1.0 - (now - t.since).max(0.0).fract());
-        let end = Some(t.ends() - now).filter(|s| s.is_finite());
-        [second, end].into_iter().flatten().reduce(f64::min)
+        let of = |t: &Task| {
+            let counts = !t.state.is_over() && (t.part.is_none() || t.state == State::Waiting);
+            let from = if t.state == State::Busy { t.began } else { t.since };
+            let second = counts.then(|| 1.0 - (now - from).max(0.0).fract());
+            let end = Some(t.ends(self.stays) - now).filter(|s| s.is_finite());
+            [second, end]
+        };
+        self.list.iter().flat_map(of).flatten().reduce(f64::min)
     }
 }
 
@@ -106,20 +252,38 @@ mod tests {
     use crate::marks::Mark;
 
     fn news(id: &str, title: &str, part: Option<f32>) -> News {
-        News { id: id.into(), title: title.into(), part, held: part.is_none(), logo: None }
+        let held = part.is_none();
+        News { id: id.into(), title: title.into(), part, held, ..News::default() }
+    }
+
+    fn chat(state: State, about: &str, known: bool) -> News {
+        let title = if known { "" } else { "shop" };
+        News {
+            chat: true,
+            held: false,
+            state,
+            known,
+            about: about.into(),
+            ..news("c", title, None)
+        }
+    }
+
+    fn ids(t: &Tasks) -> Vec<&str> {
+        t.list.iter().map(|t| t.id.as_str()).collect()
     }
 
     #[test]
-    fn the_last_one_spoken_of_shows() {
+    fn each_stays_where_it_is() {
         let mut t = Tasks::default();
         t.hear(news("a", "Backup", Some(0.4)), 0.0);
         t.hear(news("b", "Build", None), 10.0);
-        assert_eq!(t.newest().unwrap().face(75.0).text, "1:05");
+        assert_eq!((ids(&t), t.get("b").unwrap().face(75.0).text), (vec!["b", "a"], "1:05".into()));
         t.hear(news("a", "Backup", Some(0.5)), 20.0);
-        let face = t.newest().unwrap().face(20.0);
-        assert_eq!((face.title.as_str(), face.text.as_str(), face.part), ("Backup", "50%", 0.5));
-        t.end("a");
-        assert_eq!(t.newest().unwrap().id, "b");
+        let face = t.get("a").unwrap().face(20.0);
+        assert_eq!((face.words.as_str(), face.text.as_str(), face.part), ("Backup", "50%", 0.5));
+        assert_eq!(ids(&t), ["b", "a"]);
+        t.end("b");
+        assert_eq!(ids(&t), ["a"]);
     }
 
     #[test]
@@ -128,19 +292,19 @@ mod tests {
         t.hear(news("a", "Backup", Some(0.4)), 0.0);
         t.hear(news("b", "Build", None), 0.0);
         t.hear(news("c", "Copy", Some(1.0)), 0.0);
-        assert_eq!(t.changes_in(1.0), Some(4.0));
+        assert_eq!(t.changes_in(4.5), Some(0.5));
         t.forget(6.0);
-        assert_eq!(t.newest().unwrap().id, "b");
+        assert_eq!(ids(&t), ["b", "a"]);
         assert_eq!(t.changes_in(6.25), Some(0.75));
         t.forget(1e6);
-        assert_eq!((t.0.len(), t.newest().unwrap().id.as_str()), (1, "b"));
+        assert_eq!(ids(&t), ["b"]);
     }
 
     #[test]
     fn there_is_an_end_to_it() {
         let mut t = Tasks::default();
-        (0..100).for_each(|i| t.hear(news(&i.to_string(), "x", None), 0.0));
-        assert_eq!(t.0.len(), MOST);
+        (0..100).for_each(|i| _ = t.hear(news(&i.to_string(), "x", None), 0.0));
+        assert_eq!(t.list.len(), MOST);
     }
 
     #[test]
@@ -148,7 +312,65 @@ mod tests {
         let (mut t, logo) = (Tasks::default(), Mark::named("docker").map(Logo::Mark));
         t.hear(News { logo: logo.clone(), ..news("a", "Build", Some(0.1)) }, 0.0);
         t.hear(news("a", "Build", Some(0.2)), 1.0);
-        assert_eq!(t.newest().unwrap().face(1.0).logo, logo);
+        assert_eq!(t.get("a").unwrap().face(1.0).logo, logo);
         assert_eq!((t.end("a"), t.end("a")), (logo, None));
+    }
+
+    #[test]
+    fn a_chat_takes_turns() {
+        let mut t = Tasks { stays: 120.0, ..Tasks::default() };
+        // nothing begins in the middle
+        assert!(!t.hear(chat(State::Busy, "Runs npm test", true), 0.0));
+        assert!(!t.hear(chat(State::Done, "", true), 0.0));
+        assert!(t.hear(chat(State::Busy, "", false), 0.0));
+        let face = |t: &Tasks, now| t.get("c").unwrap().face(now);
+        assert_eq!(face(&t, 5.0).about, "Working");
+        t.hear(chat(State::Busy, "Runs npm test", true), 5.0);
+        let f = face(&t, 65.0);
+        assert_eq!(
+            (f.words.as_str(), f.about.as_str(), f.text.as_str()),
+            ("shop", "Runs npm test", "1:05")
+        );
+        // it waits, whatever arrives late
+        t.turn("c", State::Waiting, 70.0);
+        t.hear(chat(State::Busy, "Runs rm", true), 70.5);
+        let f = face(&t, 80.0);
+        assert_eq!(
+            (f.words.as_str(), f.about.as_str(), f.text.as_str()),
+            ("shop needs you", "Needs you", "0:10")
+        );
+        // the time goes on from the start of the turn
+        t.hear(chat(State::Busy, "Reads a.rs", true), 90.0);
+        assert_eq!(
+            (face(&t, 100.0).text.as_str(), face(&t, 100.0).about.as_str()),
+            ("1:40", "Reads a.rs")
+        );
+        assert!(t.hear(chat(State::Done, "", true), 100.0));
+        assert_eq!(
+            (face(&t, 150.0).words, face(&t, 150.0).text),
+            ("Your turn in shop".into(), "Done".into())
+        );
+        assert_eq!(t.changes_in(150.0), Some(70.0));
+        // and starts over with the next one
+        t.hear(chat(State::Busy, "", false), 160.0);
+        assert_eq!(
+            (face(&t, 163.0).text.as_str(), face(&t, 163.0).about.as_str()),
+            ("0:03", "Working")
+        );
+        t.hear(chat(State::Failed, "", true), 170.0);
+        t.forget(289.0);
+        assert!(t.has("c"));
+        t.forget(291.0);
+        assert!(!t.has("c"));
+    }
+
+    #[test]
+    fn a_quiet_chat_goes_too() {
+        let mut t = Tasks::default();
+        t.hear(chat(State::Busy, "", false), 0.0);
+        t.forget(FORGOTTEN + 1.0);
+        assert!(t.has("c"));
+        t.forget(CHAT_FORGOTTEN + 1.0);
+        assert!(!t.has("c"));
     }
 }

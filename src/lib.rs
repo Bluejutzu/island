@@ -1,6 +1,7 @@
 //! Everything about the island that doesn't need Windows: how it moves, what
 //! shape it is and when it opens. Kept apart so it can be tested anywhere.
 
+pub mod agents;
 pub mod apps;
 pub mod badge;
 pub mod brain;
@@ -20,10 +21,12 @@ pub mod outline;
 pub mod panel;
 pub mod places;
 pub mod power;
+pub mod privacy;
 pub mod settings;
 pub mod shelf;
 pub mod song;
 pub mod spectrum;
+pub mod stage;
 pub mod talk;
 pub mod tasks;
 pub mod timer;

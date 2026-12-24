@@ -6,6 +6,7 @@ use std::collections::hash_map::Entry;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
+use island::agents::Agent;
 use island::badge::is_round;
 use island::brain::{Asking, SONG, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
@@ -13,14 +14,14 @@ use island::flow::{BLACK, Flow, mix};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, Area, Button, DETAIL, Hit, LINE, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH,
-    area, small_names, track,
+    self, APART, Area, Button, DETAIL, Hit, LINE, LINKS, Layout, Page, Slider, Step, TABS, Tab,
+    Track, WIDTH, area, small_names, track,
 };
 use island::power::Power;
 use island::settings::{Extra, Extras, Look};
 use island::song::{Colour, PEACH, Repeat, Song, clock};
 use island::talk::Question;
-use island::tasks::TaskFace;
+use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -59,6 +60,21 @@ pub fn thin(c: Paint, by: f32) -> Paint {
     [c[0], c[1], c[2], c[3] * by]
 }
 
+/// The colour of whose turn it is.
+fn tone(state: State) -> Paint {
+    match state {
+        State::Busy => full(PEACH),
+        State::Waiting => AMBER,
+        State::Done => GREEN,
+        State::Failed => RED,
+    }
+}
+
+/// Everything in `world` moved sideways, as what comes after `then`.
+fn aside(world: Matrix3x2, by: f32) -> Matrix3x2 {
+    Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: by * world.m11, m32: 0.0 }
+}
+
 /// Room for how far a task is, at its right end.
 const COUNTER: f32 = 48.0;
 
@@ -84,6 +100,9 @@ mod sign {
     pub const APP: char = '\u{E767}';
     pub const UPDATE: char = '\u{E896}';
     pub const WORDS: char = '\u{E8BD}';
+    pub const GOING: char = '\u{E7C4}';
+    pub const GLOBE: char = '\u{E774}';
+    pub const TERMINAL: char = '\u{E756}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -110,6 +129,18 @@ pub struct Scene {
     /// What another program is busy with.
     pub task: Option<TaskFace>,
     pub task_by: Option<Emblem>,
+    /// What's on the island beside this one.
+    pub second: Option<Second>,
+    /// The things going on that are in sight on their page, and how many there
+    /// are.
+    pub going: Vec<Going>,
+    pub count: usize,
+    /// How far the content was pulled aside, and from where the next one comes in.
+    pub pulled: f32,
+    pub turn: Turn,
+    /// One dot for each thing going on, where the marked one is, and how much of
+    /// them shows.
+    pub acts: (usize, f32, f32),
     pub asked: Option<Asked>,
     pub asked_by: Option<Emblem>,
     pub volume: Option<Volume>,
@@ -153,6 +184,12 @@ impl Scene {
             timer: None,
             task: None,
             task_by: None,
+            second: None,
+            going: Vec::new(),
+            count: 0,
+            pulled: 0.0,
+            turn: Turn::default(),
+            acts: (0, 0.0, 0.0),
             asked_by: None,
             asked: None,
             volume: None,
@@ -178,6 +215,20 @@ impl Scene {
         Layout::new(length, self.volume.is_some(), self.extras)
     }
 
+    /// How far aside the small view in this slot is.
+    fn along(&self, slot: usize) -> f32 {
+        if !matches!(slot, 1 | 2 | 14) {
+            return 0.0;
+        }
+        let Turn { from, left } = self.turn;
+        if slot == self.view.slot() {
+            self.pulled + from * left * 44.0
+        } else {
+            // makes place for the next one
+            -from * (1.0 - left) * 44.0
+        }
+    }
+
     fn over(&self, b: Button) -> bool {
         self.hover == Some(Hit::Button(b))
     }
@@ -185,6 +236,33 @@ impl Scene {
     fn over_bar(&self, s: Slider) -> bool {
         matches!(self.hover, Some(Hit::Bar(on, _)) if on == s)
     }
+}
+
+/// One thing that's going on makes place for the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Turn {
+    /// 1 when the next one comes from the right, -1 from the left.
+    pub from: f32,
+    /// How far it still has to go, from 1 to 0.
+    pub left: f32,
+}
+
+/// Something that's going on besides what's in the middle.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Second {
+    /// What it is comes from `playing`.
+    Song,
+    Timer(Face),
+    Task(TaskFace, Option<Emblem>),
+}
+
+/// The same with a line of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Going {
+    pub what: Second,
+    pub title: String,
+    pub about: String,
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -350,6 +428,17 @@ pub struct Controls {
 }
 
 /// The first run. Everything that glides is a number of places along.
+/// An app the guide connects.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LinkFace {
+    pub name: &'static str,
+    pub about: &'static str,
+    /// From 0 to 1.
+    pub on: f32,
+    /// It's on this PC.
+    pub can: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Guide {
     pub step: Step,
@@ -358,6 +447,9 @@ pub struct Guide {
     pub colours: f32,
     pub levels: [f32; 3],
     pub switches: [f32; 4],
+    pub links: [LinkFace; LINKS],
+    /// Seconds the strip of music apps has been going by.
+    pub drift: f32,
 }
 
 pub struct Texts {
@@ -569,7 +661,7 @@ impl Ink {
 
     /// How wide a task is with everything on it.
     pub fn measure_task(&self, task: &TaskFace) -> f32 {
-        self.measure(&task.title).min(220.0) + before(task) + 14.0 + COUNTER + 1.0
+        self.measure(&task.words).min(220.0) + before(task) + 14.0 + COUNTER + 1.0
     }
 
     /// How many lines the details of a question take.
@@ -586,6 +678,17 @@ impl Ink {
         } else {
             self.texts.layout(words, long).and_then(lines).unwrap_or(99)
         }
+    }
+
+    /// How many lines words of a page take in a place this wide.
+    pub fn measure_about(&self, words: &str, wide: f32) -> usize {
+        let lines = |l: IDWriteTextLayout| unsafe {
+            l.SetMaxWidth(wide)?;
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok(m.lineCount as usize)
+        };
+        self.texts.layout(words, &self.texts.about).and_then(lines).unwrap_or(3)
     }
 
     /// The same for a small line.
@@ -719,7 +822,9 @@ impl Ink {
             }
             t.PopAxisAlignedClip();
             done?;
-            if side.is_some() && (scene.timer.is_some() || scene.task.is_some()) {
+            if side.is_some()
+                && let Some(second) = &scene.second
+            {
                 let Side { x, width, height } = scene.side;
                 let left = middle + x - width / 2.0;
                 let bounds = rect(left, gap, left + width, gap + height);
@@ -730,11 +835,11 @@ impl Ink {
                 let see = clear.clamp(0.0, 1.0);
                 let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
                 t.SetTransform(&place);
-                let pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
-                let done = match (&scene.timer, &scene.task) {
-                    (Some(face), _) => pen.small_timer(face, width),
-                    (_, Some(task)) => pen.small_task(task, scene.task_by.as_ref(), width),
-                    _ => Ok(()),
+                let mut pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
+                let done = match second {
+                    Second::Timer(face) => pen.small_timer(face, width),
+                    Second::Task(task, by) => pen.small_task(task, by.as_ref(), width),
+                    Second::Song => pen.small_song(scene, width),
                 };
                 t.SetTransform(&world);
                 t.PopAxisAlignedClip();
@@ -756,7 +861,12 @@ impl Ink {
         let apps = apps.filter_map(|a| a.picture.as_ref());
         let by = [scene.note.as_ref().and_then(|n| n.by.as_ref()), scene.task_by.as_ref()];
         let by = by.into_iter().chain([scene.asked_by.as_ref()]).flatten();
-        let by = by.filter_map(Emblem::picture);
+        let more = scene.going.iter().map(|g| &g.what).chain(&scene.second);
+        let more = more.filter_map(|s| match s {
+            Second::Task(_, by) => by.as_ref(),
+            _ => None,
+        });
+        let by = by.chain(more).filter_map(Emblem::picture);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -868,7 +978,10 @@ impl<'a> Pen<'a> {
             self.age = age(slot);
             // pages stay put while others come and go around them
             let top = |h: f32| gap + if h <= 46.0 { (height - h) / 2.0 } else { 0.0 };
-            let at = |s: &mut Self, w: f32, h: f32| s.enter(place(w, h, top(h), seen), seen);
+            let along = scene.along(slot);
+            let at = |s: &mut Self, w: f32, h: f32| {
+                s.enter(then(place(w, h, top(h), seen), aside(world, along)), seen)
+            };
             match slot {
                 2 => {
                     at(self, 124.0, 40.0);
@@ -926,21 +1039,25 @@ impl<'a> Pen<'a> {
                     }
                 }
                 12 => {
+                    at(self, WIDTH, Page::Going(scene.going.len()).height());
+                    self.going(scene)?;
+                }
+                13 => {
                     if let Some(g) = &scene.guide {
                         at(self, WIDTH, g.step.height());
                         self.guide(g, scene)?;
                     }
                 }
-                13 => {
+                14 => {
                     if let Some(task) = &scene.task {
                         let wide = self.ink.measure_task(task);
                         at(self, wide, 40.0);
                         let words = rect(before(task), 0.0, wide - 14.0 - COUNTER, 40.0);
-                        self.text(&task.title, &self.ink.texts.small_title, WHITE, words);
+                        self.text(&task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(task, scene.task_by.as_ref(), wide)?;
                     }
                 }
-                14 => {
+                15 => {
                     if let Some(a) = &scene.asked {
                         at(self, WIDTH, places::asks_height(a.size()));
                         self.question(a, scene)?;
@@ -949,7 +1066,7 @@ impl<'a> Pen<'a> {
                 _ => {}
             }
         }
-        let tabs = scene.seen[6..12].iter().copied().fold(0.0, f32::max);
+        let tabs = scene.seen[6..13].iter().copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
             let top = gap + height - TABS;
@@ -957,12 +1074,14 @@ impl<'a> Pen<'a> {
             self.tabs(scene);
         }
         self.dots(scene, world, middle);
+        self.acts(scene, world, middle);
         let Some(p) = &scene.playing else { return Ok(()) };
         let (song, player) = (scene.seen[1], scene.seen[6]);
         if song > 0.0 {
             let zoom = 0.92 + 0.08 * song;
             // stays where it is while the island grows a little around it
             let (left, top) = (middle - SONG / 2.0 * zoom, gap + height / 2.0 - 20.0 * zoom);
+            let left = left + scene.along(1);
             self.enter(then(stretch(zoom, left, top), world), song);
             self.song(p, scene)?;
         }
@@ -974,9 +1093,26 @@ impl<'a> Pen<'a> {
         self.enter(world, song.max(player));
         let art = scene.art;
         if self.see > 0.0 {
-            self.cover(p, middle - width / 2.0 + art.x, gap + art.y, art.side)?;
+            let along = scene.along(1) * (1.0 - player);
+            self.cover(p, middle - width / 2.0 + art.x + along, gap + art.y, art.side)?;
         }
         Ok(())
+    }
+
+    /// One dot for each thing going on, along the lower edge.
+    fn acts(&mut self, scene: &Scene, world: Matrix3x2, middle: f32) {
+        let (count, at, seen) = scene.acts;
+        if count < 2 || seen <= 0.0 {
+            return;
+        }
+        let Pose { height, gap, .. } = scene.pose;
+        self.enter(world, seen);
+        let first = middle - (count as f32 - 1.0) * 3.0;
+        for i in 0..count {
+            let near = 1.0 - (at - i as f32).abs().min(1.0);
+            let c = thin(WHITE, 0.35 + 0.6 * near);
+            self.dot(c, first + 6.0 * i as f32, gap + height - 3.6, 1.2 + 0.3 * near);
+        }
     }
 
     fn enter(&mut self, place: Matrix3x2, seen: f32) {
@@ -1206,6 +1342,11 @@ impl<'a> Pen<'a> {
         self.rounded(c, rect(x + 3.0, y - 4.0, to, y + 4.0), 1.6);
     }
 
+    fn line_circle(&self, x: f32, y: f32, r: f32, wide: f32, c: Paint) {
+        let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: r, radiusY: r };
+        unsafe { self.t.DrawEllipse(&whole, self.colour(c), wide, None) };
+    }
+
     pub fn line_box(&self, r: D2D_RECT_F, radius: f32, wide: f32, c: Paint) {
         let h = wide / 2.0;
         let rect = rect(r.left + h, r.top + h, r.right - h, r.bottom - h);
@@ -1338,13 +1479,91 @@ impl<'a> Pen<'a> {
 
     /// Without its title.
     fn small_task(&self, task: &TaskFace, by: Option<&Emblem>, wide: f32) -> Result<()> {
-        let c = full(PEACH);
+        let c = tone(task.state);
         // the ring makes room for an icon
         self.ring(task.part, c, 22.0, 20.0, if by.is_some() { 12.5 } else { RING })?;
         if let Some(by) = by {
             self.emblem(by, 22.0, 20.0, 13.5)?;
         }
         self.text(&task.text, &self.ink.texts.number, c, rect(34.0, 0.0, wide - 14.0, 40.0));
+        Ok(())
+    }
+
+    /// The cover and the bars, or a sign when they're off.
+    fn small_song(&mut self, scene: &Scene, wide: f32) -> Result<()> {
+        let Some(p) = &scene.playing else { return Ok(()) };
+        self.cover(p, 8.0, 6.0, 28.0)?;
+        let c = full(p.what.accent);
+        if p.bars.is_empty() {
+            self.sign(sign::MUSIC, false, c, wide - 27.0, 20.0);
+        } else {
+            let r = rect(wide - 41.0, 11.0, wide - 14.0, 29.0);
+            self.bars(&p.bars, r, scene.below, c);
+        }
+        Ok(())
+    }
+
+    /// Everything that's going on, with a line for each.
+    fn going(&mut self, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Going(scene.going.len()));
+        let texts = &self.ink.texts;
+        if scene.going.is_empty() {
+            self.text("Nothing going on", &texts.note, WHITE, rect(0.0, 18.0, WIDTH, 42.0));
+            let hint = "Songs, timers, Claude, Codex and your terminal show up here";
+            self.text(hint, &texts.hint, GREY, rect(0.0, 42.0, WIDTH, 62.0));
+            return Ok(());
+        }
+        for (i, g) in scene.going.iter().enumerate() {
+            let (Some(a), Some(end)) = (area(view, Button::Going(i)), area(view, Button::End(i)))
+            else {
+                continue;
+            };
+            self.arrive(i);
+            if scene.over(Button::Going(i)) {
+                self.back(Button::Going(i), a, TILE, scene);
+            }
+            let (x, y) = (a.left + 25.0, a.middle().1);
+            let c = match &g.what {
+                Second::Song => {
+                    if let Some(p) = &scene.playing {
+                        self.cover(p, x - 15.0, y - 15.0, 30.0)?;
+                    }
+                    GREY
+                }
+                Second::Timer(face) => {
+                    self.ring(face.part, AMBER, x, y, 10.0)?;
+                    AMBER
+                }
+                Second::Task(task, by) => {
+                    let c = tone(task.state);
+                    self.ring(task.part, c, x, y, if by.is_some() { 14.0 } else { 10.0 })?;
+                    if let Some(by) = by {
+                        self.emblem(by, x, y, 15.0)?;
+                    }
+                    c
+                }
+            };
+            let texts = &self.ink.texts;
+            let right = if g.text.is_empty() { a.right - 8.0 } else { a.right - 72.0 };
+            let r = rect(a.left + 52.0, a.top + 4.0, right, a.top + 25.0);
+            self.text(&g.title, &texts.small_title, WHITE, r);
+            let r = rect(a.left + 52.0, a.top + 23.0, right, a.bottom - 3.0);
+            self.text(&g.about, &texts.time, GREY, r);
+            let r = rect(a.right - 70.0, a.top, a.right - 8.0, a.bottom);
+            self.text(&g.text, &texts.number, c, r);
+            let over = scene.over(Button::End(i));
+            self.back(Button::End(i), end, if over { TILE } else { thin(TILE, 0.0) }, scene);
+            let (x, y) = end.middle();
+            let c = if over { WHITE } else { GREY };
+            if g.what == Second::Song {
+                let playing = scene.playing.as_ref().is_some_and(|p| p.what.playing);
+                self.icon(Button::Toggle, playing, c, x, y, 0.62)?;
+            } else {
+                self.line((x - 4.5, y - 4.5), (x + 4.5, y + 4.5), 1.7, c);
+                self.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), 1.7, c);
+            }
+        }
+        self.settle();
         Ok(())
     }
 
@@ -1584,12 +1803,12 @@ impl<'a> Pen<'a> {
         let out = scene.strip;
         let between = |small: f32, large: f32| small + (large - small) * out;
         let y = between(30.0, 15.0);
-        let x = |i: f32| WIDTH / 2.0 + (i - 1.5) * between(13.0, 60.0);
+        let x = |i: f32| WIDTH / 2.0 + Tab::along(i, between(13.0, APART));
         let (wide, high) = (between(14.0, 48.0) / 2.0, between(4.0, 28.0) / 2.0);
         let mark = thin(WHITE, between(0.7, GROOVE[3]));
         let along = x(scene.tab);
         self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
-        let signs = [sign::MUSIC, sign::SHELF, sign::CLOCK, sign::CONTROLS];
+        let signs = [sign::MUSIC, sign::GOING, sign::SHELF, sign::CLOCK, sign::CONTROLS];
         for (i, (t, sign)) in Tab::ALL.into_iter().zip(signs).enumerate() {
             // the marked one is longer, so the others make room for it
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);
@@ -1791,10 +2010,11 @@ impl<'a> Pen<'a> {
                     self.switch(g.switches[i], a.right - 14.0, a.middle().1);
                 }
             }
+            Step::Apps => self.links(g, scene)?,
             Step::Done => {
                 self.heading("That’s it", 14.0)?;
                 let tips = [
-                    (sign::POINTER, "Click it to open, middle-click to pause"),
+                    (sign::POINTER, "Click it to open, swipe it for what else is going on"),
                     (sign::CONTROLS, "Scroll on it to change the volume"),
                     (sign::SHELF, "Drop files on it, then drag them out again"),
                     (sign::MENU, "Right-click it for timers and the settings"),
@@ -1811,7 +2031,7 @@ impl<'a> Pen<'a> {
         self.settle();
         // the footer stays while the steps change above it
         let y = g.step.height() - 30.0;
-        let mut x = WIDTH / 2.0 - 36.0;
+        let mut x = WIDTH / 2.0 - (14.0 * Step::ALL.len() as f32 + 4.0) / 2.0;
         for i in 0..Step::ALL.len() {
             let near = 1.0 - (g.dot - i as f32).abs().min(1.0);
             let wide = 6.0 + 12.0 * near;
@@ -1830,6 +2050,96 @@ impl<'a> Pen<'a> {
             _ => "Next",
         };
         self.button(Button::Go, go, full(PEACH), DARK, view, scene);
+        Ok(())
+    }
+
+    /// The apps to connect, as glass over the song's colours.
+    fn links(&mut self, g: &Guide, scene: &Scene) -> Result<()> {
+        let view = View::Guide(Step::Apps);
+        self.heading("Connect your apps", 14.0)?;
+        self.arrive(2);
+        let words = "Music apps work by themselves. The others you choose here.";
+        self.text(words, &self.ink.texts.hint, GREY, rect(16.0, 46.0, WIDTH - 16.0, 66.0));
+        // music apps drift by, and fade at both ends
+        let all = ["spotify", "applemusic", "youtubemusic", "tidal", "soundcloud", "vlc", "plex"];
+        let all: Vec<_> = all.into_iter().filter_map(Mark::named).collect();
+        let (apart, whole) = (46.0, 46.0 * all.len() as f32);
+        // twice, so there's always one on its way in
+        for i in 0..all.len() * 2 {
+            let x = (apart * i as f32 - g.drift * 9.0).rem_euclid(whole * 2.0) - apart;
+            let edge = ((x - 18.0).min(WIDTH - 18.0 - x) / 60.0).clamp(0.0, 1.0);
+            if edge <= 0.0 {
+                continue;
+            }
+            let come = ease(DECEL, (self.age - 0.25 - 0.0006 * x) / 0.7);
+            let bob = 1.6 * (g.drift * 1.3 + i as f32 * 0.9).sin();
+            let y = 91.0 + bob + 12.0 * (1.0 - come);
+            self.settle();
+            self.see = self.seen * edge * come;
+            self.rounded(thin(TILE, 0.8), rect(x - 15.0, y - 15.0, x + 15.0, y + 15.0), 10.0);
+            let m = all[i % all.len()];
+            self.mark(m, thin(full(m.colour), 0.85), x, y, 15.0)?;
+        }
+        let browsers = ["chrome", "firefox"].map(Mark::named);
+        for (i, link) in g.links.iter().enumerate() {
+            let Some(a) = area(view, Button::Link(i)) else { continue };
+            let (x, y) = (a.left + 29.0, a.middle().1);
+            let agent = [Agent::Claude, Agent::Codex].get(i);
+            let mark = agent.and_then(|a| Mark::named(a.mark()));
+            // each in its own colour, as soon as it's connected
+            let own = match i {
+                2 => [0.36, 0.62, 1.0],
+                3 => [0.42, 0.85, 0.55],
+                _ => mark.map_or(PEACH, |m| m.colour),
+            };
+            let come = ((self.age - 0.3 - 0.09 * i as f32) / 0.65).clamp(0.0, 1.0);
+            let part = ease(SPRING, come);
+            let sleeps = if link.can { 1.0 } else { 0.5 };
+            self.see = self.seen * (come * 2.5).min(1.0) * sleeps;
+            let (cx, cy) = a.middle();
+            let how = around(cx, cy, 0.9 + 0.1 * part, 0.0, 22.0 * (1.0 - part));
+            unsafe { self.t.SetTransform(&then(how, self.place)) };
+            let stay = self.place;
+            self.place = then(how, self.place);
+            let r = self.back(Button::Link(i), a, [1.0, 1.0, 1.0, 0.075], scene);
+            self.rounded(thin(full(own), 0.2 * link.on), r, 14.0);
+            // light falls on its upper edge
+            self.line_box(r, 14.0, 1.0, [1.0, 1.0, 1.0, 0.1 + 0.06 * link.on]);
+            self.rounded(
+                [1.0, 1.0, 1.0, 0.2],
+                rect(r.left + 15.0, r.top + 0.2, r.right - 15.0, r.top + 1.0),
+                0.4,
+            );
+            match (i, mark) {
+                (_, Some(m)) => {
+                    let turned = 1.0 + 0.12 * (link.on * std::f32::consts::PI).sin();
+                    self.mark(m, full(m.colour), x, y, 23.0 * turned)?;
+                }
+                (2, _) if browsers.iter().all(Option::is_some) => {
+                    for (m, (dx, dy)) in browsers.iter().flatten().zip([(-4.0, -4.0), (5.0, 5.0)]) {
+                        self.mark(*m, full(m.colour), x + dx, y + dy, 15.0)?;
+                    }
+                }
+                (2, _) => self.sign(sign::GLOBE, true, full(own), x, y),
+                _ => self.sign(sign::TERMINAL, true, full(own), x, y),
+            }
+            let texts = &self.ink.texts;
+            let (left, right) = (a.left + 54.0, a.right - 32.0);
+            let r = rect(left, a.top + 8.0, right, a.top + 30.0);
+            self.text(link.name, &texts.small_title, WHITE, r);
+            let r = rect(left, a.top + 28.0, a.right - 8.0, a.bottom - 7.0);
+            self.text(link.about, &texts.time, GREY, r);
+            let (x, y) = (a.right - 18.0, a.top + 19.0);
+            self.line_circle(x, y, 7.0, 1.4, thin(GROOVE, 1.0 + 0.5 * (1.0 - link.on)));
+            if link.on > 0.0 {
+                self.dot(thin(full(own), link.on), x, y, 7.6 * link.on);
+                let c = thin(DARK, ((link.on - 0.4) / 0.6).max(0.0));
+                self.line((x - 3.2, y + 0.2), (x - 0.9, y + 2.6), 1.7, c);
+                self.line((x - 0.9, y + 2.6), (x + 3.4, y - 2.4), 1.7, c);
+            }
+            self.place = stay;
+        }
+        self.settle();
         Ok(())
     }
 

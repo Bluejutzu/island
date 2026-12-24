@@ -106,14 +106,13 @@ const fn app(
     Known { name, kind, mark, about, keys }
 }
 
-pub const CLAUDE: &str = "Claude";
-
 /// Those whose names begin alike have the longer one first.
 #[rustfmt::skip]
-const DIRECTORY: [Known; 48] = {
+const DIRECTORY: [Known; 54] = {
     use Kind::*;
     [
-        app(Tool, CLAUDE, "claude", "Asks here before Claude Code runs something, and says when it’s done", &[]),
+        app(Tool, "Claude", "claude", "Claude Code asks here, and shows whose turn it is", &[]),
+        app(Tool, "ChatGPT", "chatgpt", "Codex asks here, and shows whose turn it is", &[]),
         app(Music, "Spotify", "spotify", "Songs, playlists and podcasts, with shuffle and repeat", &["spotify"]),
         app(Music, "Apple Music", "applemusic", "Songs from the catalogue and your own library", &["applemusic"]),
         app(Music, "YouTube Music", "youtubemusic", "Songs, live versions and music videos", &["youtube-music", "youtubemusic", "youtube music"]),
@@ -147,6 +146,11 @@ const DIRECTORY: [Known; 48] = {
         app(Browser, "Vivaldi", "vivaldi", "Videos and songs from any of its tabs", &[]),
         app(Browser, "Arc", "arc", "Videos and songs from any of its tabs", &[]),
         app(Browser, "Zen", "zen", "Videos and songs from any of its tabs", &[]),
+        app(Tool, "Gemini", "gemini", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Copilot", "copilot", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Cursor", "cursor", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Ollama", "ollama", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Perplexity", "perplexity", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Git", "git", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "GitHub", "github", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Docker", "docker", "How long it takes, and how it went, with island run", &[]),
@@ -304,9 +308,10 @@ pub fn name(app: &str) -> String {
     }
     let (package, inside) = app.split_once('!').unwrap_or((app, ""));
     let lower = app.to_lowercase();
-    let is =
-        |k: &&Known| app.eq_ignore_ascii_case(k.name) || k.keys.iter().any(|p| lower.contains(p));
-    if let Some(k) = DIRECTORY.iter().find(is) {
+    // Perplexity isn't Plex
+    let named = DIRECTORY.iter().find(|k| app.eq_ignore_ascii_case(k.name));
+    let known = || DIRECTORY.iter().find(|k| k.keys.iter().any(|p| lower.contains(p)));
+    if let Some(k) = named.or_else(known) {
         return k.name.into();
     }
     // the part inside the package is often just called App

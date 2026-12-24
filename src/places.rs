@@ -21,18 +21,35 @@ pub const PRESETS: usize = 5;
 /// each of them is.
 pub const APPS: usize = 4;
 const APP: f32 = 30.0;
+/// The most things going on in sight, and how high each of them is.
+pub const GOING: usize = 4;
+pub const ROW_HIGH: f32 = 48.0;
+/// How far apart the tabs are.
+pub const APART: f32 = 56.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
     #[default]
     Music,
+    /// Everything that's going on.
+    Going,
     Shelf,
     Clock,
     Controls,
 }
 
 impl Tab {
-    pub const ALL: [Self; 4] = [Self::Music, Self::Shelf, Self::Clock, Self::Controls];
+    pub const ALL: [Self; 5] = [Self::Music, Self::Going, Self::Shelf, Self::Clock, Self::Controls];
+
+    /// How far its middle is from that of all of them, when they're `apart`.
+    pub fn along(i: f32, apart: f32) -> f32 {
+        (i - (Self::ALL.len() as f32 - 1.0) / 2.0) * apart
+    }
+
+    /// The one next to it, if there is one.
+    pub fn beside(self, by: isize) -> Option<Self> {
+        Self::ALL.get((self as usize).checked_add_signed(by)?).copied()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -77,6 +94,12 @@ pub enum Button {
     Switch(usize),
     /// One of the answers to a question.
     Answer(usize),
+    /// One of the things going on, counted from the first in sight, and the
+    /// small button at its end.
+    Going(usize),
+    End(usize),
+    /// One of the apps the guide connects.
+    Link(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,11 +130,16 @@ pub enum Step {
     Look,
     Colours,
     Shows,
+    Apps,
     Done,
 }
 
+/// How many apps the guide offers to connect.
+pub const LINKS: usize = 4;
+
 impl Step {
-    pub const ALL: [Self; 5] = [Self::Welcome, Self::Look, Self::Colours, Self::Shows, Self::Done];
+    pub const ALL: [Self; 6] =
+        [Self::Welcome, Self::Look, Self::Colours, Self::Shows, Self::Apps, Self::Done];
 
     pub fn next(self) -> Option<Self> {
         Self::ALL.get(self as usize + 1).copied()
@@ -127,6 +155,7 @@ impl Step {
             Self::Look => 224.0,
             Self::Colours => 264.0,
             Self::Shows => 230.0,
+            Self::Apps => 306.0,
             Self::Done => 232.0,
         }
     }
@@ -150,6 +179,10 @@ impl Step {
             Self::Shows => list.extend((0..4).map(|i| {
                 let ((left, right), top) = (half(i), 78.0 + 48.0 * (i / 2) as f32);
                 (Button::Switch(i), Area::new(left, top, right, top + 40.0))
+            })),
+            Self::Apps => list.extend((0..LINKS).map(|i| {
+                let ((left, right), top) = (half(i), 120.0 + 66.0 * (i / 2) as f32);
+                (Button::Link(i), Area::new(left, top, right, top + 58.0))
             })),
             Self::Welcome | Self::Done => {}
         }
@@ -242,6 +275,8 @@ pub enum Page {
     Player(Layout),
     /// The music page while nothing plays.
     Nothing,
+    /// How many of the things going on are in sight.
+    Going(usize),
     /// How many files are in sight.
     Shelf(usize),
     /// A timer or stopwatch that runs.
@@ -264,6 +299,7 @@ impl Page {
     pub fn tab(self) -> Tab {
         match self {
             Self::Player(_) | Self::Nothing => Tab::Music,
+            Self::Going(_) => Tab::Going,
             Self::Shelf(_) => Tab::Shelf,
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
@@ -275,7 +311,8 @@ impl Page {
         match self {
             Self::Player(l) if l.length.is_some() => 184.0,
             Self::Player(_) => 184.0 - ROW,
-            Self::Nothing => 78.0,
+            Self::Nothing | Self::Going(0) => 78.0,
+            Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
             Self::Shelf(0) => 102.0,
             Self::Shelf(_) => 142.0,
             Self::Running { .. } => 88.0,
@@ -317,7 +354,7 @@ pub fn asks_height(a: Asking) -> f32 {
 
 /// Where the tab of a page of this height sits.
 fn tab(t: Tab, height: f32) -> Area {
-    let x = WIDTH / 2.0 + (t as usize as f32 - 1.5) * 60.0;
+    let x = WIDTH / 2.0 + Tab::along(t as usize as f32, APART);
     Area::new(x - 24.0, height + 1.0, x + 24.0, height + 29.0)
 }
 
@@ -364,6 +401,13 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
         }
         Page::Nothing => {}
+        Page::Going(n) => {
+            for i in 0..n {
+                let top = 10.0 + ROW_HIGH * i as f32;
+                list.push((Button::Going(i), Area::new(12.0, top, 380.0, top + 46.0)));
+                list.push((Button::End(i), Area::new(384.0, top + 5.0, 420.0, top + 41.0)));
+            }
+        }
         Page::Shelf(count) => {
             for i in 0..count {
                 let left = 20.0 + 81.0 * i as f32;
@@ -507,6 +551,7 @@ mod tests {
             list.push(View::Asks(Asking { lines, answers }));
         }
         list.push(View::Open(Page::Nothing));
+        list.extend((0..=GOING).map(|n| View::Open(Page::Going(n))));
         list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n))));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
         list

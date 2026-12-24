@@ -4,10 +4,12 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 use std::{env, fs, io};
 
+use island::agents::Agent;
 use island::history::History;
-use island::hooks;
+use island::hooks::{self, Connected, Program};
 use island::settings::Settings;
 use island::shelf::Shelf;
+use island::update::Version;
 use windows::Win32::System::Registry::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -89,69 +91,108 @@ impl Store {
     }
 }
 
-/// Whether Claude Code asks on the island.
+/// Whether Claude Code or Codex asks on the island.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Claude {
+pub enum Link {
     /// It isn't on this PC.
     Missing,
     /// Its settings make no sense.
     Broken,
     Off,
+    /// By a version of the island that knew less.
+    Old,
     On,
 }
 
-fn claude_file() -> PathBuf {
-    let own = env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
-    let home = || PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(".claude");
-    own.unwrap_or_else(home).join("settings.json")
+fn hooks_file(agent: Agent) -> PathBuf {
+    let (own, folder, file) = match agent {
+        Agent::Claude => ("CLAUDE_CONFIG_DIR", ".claude", "settings.json"),
+        Agent::Codex => ("CODEX_HOME", ".codex", "hooks.json"),
+    };
+    let own = env::var_os(own).filter(|f| !f.is_empty()).map(PathBuf::from);
+    let home = || PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(folder);
+    own.unwrap_or_else(home).join(file)
 }
 
 /// The file's text, which is empty if there is none yet.
-fn read_claude() -> std::result::Result<String, Claude> {
-    let file = claude_file();
+fn read_hooks(agent: Agent) -> std::result::Result<String, Link> {
+    let file = hooks_file(agent);
     match fs::read_to_string(&file) {
         Ok(text) => Ok(text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let there = file.parent().is_some_and(|f| f.is_dir());
-            if there { Ok(String::new()) } else { Err(Claude::Missing) }
+            if there { Ok(String::new()) } else { Err(Link::Missing) }
         }
-        Err(_) => Err(Claude::Broken),
+        Err(_) => Err(Link::Broken),
     }
 }
 
-pub fn claude() -> Claude {
-    match read_claude().map(|text| hooks::connected(&text)) {
-        Ok(Some(true)) => Claude::On,
-        Ok(Some(false)) => Claude::Off,
-        Ok(None) => Claude::Broken,
+pub fn link(agent: Agent) -> Link {
+    match read_hooks(agent).map(|text| hooks::connected(&text, agent, knows_stops(agent))) {
+        Ok(Some(Connected::Yes)) => Link::On,
+        Ok(Some(Connected::Partly)) => Link::Old,
+        Ok(Some(Connected::No)) => Link::Off,
+        Ok(None) => Link::Broken,
         Err(how) => how,
     }
 }
 
-/// Lets Claude Code ask on the island, or not any more. What was in its settings
+/// Lets one of them ask on the island, or not any more. What was in its settings
 /// before is kept next to them.
-pub fn connect_claude(on: bool) -> Claude {
-    let Ok(before) = read_claude() else { return claude() };
-    let after =
-        if on { hooks::connect(&before, &claude_command()) } else { hooks::disconnect(&before) };
+pub fn connect(agent: Agent, on: bool) -> Link {
+    let Ok(before) = read_hooks(agent) else { return link(agent) };
+    let after = if on {
+        hooks::connect(&before, agent, &command(), knows_stops(agent))
+    } else {
+        hooks::disconnect(&before, agent)
+    };
     if let Some(after) = after {
-        let file = claude_file();
-        let copy = file.with_file_name("settings.before-island.json");
-        // letting go only takes out what was put in, so the copy stays the older one
-        if !on || before.is_empty() || fs::write(copy, &before).is_ok() {
+        let file = hooks_file(agent);
+        let copy = match agent {
+            Agent::Claude => "settings.before-island.json",
+            Agent::Codex => "hooks.before-island.json",
+        };
+        let copy = file.with_file_name(copy);
+        // letting go only takes out what was put in, and learning more only adds
+        // to it, so the copy stays the older one
+        let first = hooks::connected(&before, agent, false) == Some(Connected::No);
+        if !on || !first || before.is_empty() || fs::write(copy, &before).is_ok() {
             let _ = fs::write(file, after);
         }
     }
-    claude()
+    link(agent)
 }
 
-fn claude_command() -> String {
+/// Whether every copy of it on this PC knows the hook for being interrupted. If
+/// there's none in the usual places, it isn't given one.
+fn knows_stops(agent: Agent) -> bool {
+    if agent == Agent::Codex {
+        return true;
+    }
+    let of = |name: &str| PathBuf::from(env::var_os(name).unwrap_or_default());
+    // its own installer keeps a few versions there, and starts the newest
+    let own = fs::read_dir(of("USERPROFILE").join(r".local\share\claude\versions"));
+    let name = |e: io::Result<fs::DirEntry>| {
+        let name = e.ok()?.file_name().to_string_lossy().into_owned();
+        Version::parse(name.trim_end_matches(".exe"))
+    };
+    let own = own.into_iter().flatten().filter_map(name).max();
+    let npm = of("APPDATA").join(r"npm\node_modules\@anthropic-ai\claude-code\package.json");
+    let npm = fs::read_to_string(npm).ok().and_then(|text| {
+        let line = text.lines().find_map(|l| l.trim().strip_prefix("\"version\":"))?;
+        Version::parse(line.trim().trim_matches([',', '"']))
+    });
+    let mut all = own.into_iter().chain(npm).peekable();
+    all.peek().is_some() && all.all(hooks::knows_stops)
+}
+
+fn command() -> Program {
     let beside = env::current_exe().unwrap_or_default().with_file_name("island-command.exe");
     if !super::update::is_installed() && beside.is_file() {
         // all shells take those
-        return format!("\"{}\" claude", beside.to_string_lossy().replace('\\', "/"));
+        return Program::File(beside.to_string_lossy().replace('\\', "/"));
     }
-    "island claude".into()
+    Program::Named("island")
 }
 
 pub fn starts_with_windows() -> bool {
@@ -168,10 +209,10 @@ pub fn start_from_here() -> Result<()> {
         RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, out, Some(&mut size))
             .ok()?
     };
-    if super::from_wide(&before) == command() { Ok(()) } else { start_with_windows(true) }
+    if super::from_wide(&before) == starts() { Ok(()) } else { start_with_windows(true) }
 }
 
-fn command() -> String {
+fn starts() -> String {
     format!("\"{}\"", env::current_exe().unwrap_or_default().display())
 }
 
@@ -180,7 +221,7 @@ pub fn start_with_windows(on: bool) -> Result<()> {
         if !on {
             return RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME).ok();
         }
-        let command = HSTRING::from(command());
+        let command = HSTRING::from(starts());
         let bytes = (command.len() as u32 + 1) * 2;
         let data = Some(command.as_ptr() as *const _);
         RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, data, bytes).ok()

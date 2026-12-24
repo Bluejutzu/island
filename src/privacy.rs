@@ -1,0 +1,175 @@
+//! What the island looks at, saves and sends, in words. The settings window shows
+//! this, and PRIVACY.md is written from it, so there's only one version of it.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Music,
+    Microphone,
+    Copy,
+    Photo,
+    Chat,
+    Pc,
+    History,
+    Shelf,
+    Folder,
+    Update,
+    Words,
+    Globe,
+    Shield,
+}
+
+pub struct Item {
+    pub sign: Sign,
+    pub title: &'static str,
+    pub text: &'static str,
+}
+
+const fn item(sign: Sign, title: &'static str, text: &'static str) -> Item {
+    Item { sign, title, text }
+}
+
+pub const INTRO: &str = "The island has no account, no ads and no tracking. Nothing about you or \
+                         this PC is collected, and what it knows stays here.";
+
+/// Under the words above them.
+pub const GROUPS: [(&str, &[Item]); 3] = [
+    (
+        "What it looks at",
+        &[
+            item(
+                Sign::Music,
+                "What’s playing",
+                "Title, artist, cover and app, from Windows’ own media controls. While the bars \
+                 move it also hears the sound this PC plays, never your microphone, and keeps \
+                 none of it.",
+            ),
+            item(
+                Sign::Microphone,
+                "Microphone and camera",
+                "Which app is using them, from the list Windows keeps. The island never listens \
+                 or watches itself.",
+            ),
+            item(
+                Sign::Copy,
+                "What you copy",
+                "Only to spot links and colours, if that’s switched on. None of it is saved, and \
+                 what password managers mark as secret isn’t read.",
+            ),
+            item(
+                Sign::Photo,
+                "New screenshots",
+                "The files in your screenshots folder, so new ones can go on the shelf, if that’s \
+                 switched on.",
+            ),
+            item(
+                Sign::Chat,
+                "Claude Code, Codex and your terminal",
+                "Only once you connect them or use the island command: the folder, what they’re \
+                 doing or want to do, and whose turn it is. Their hooks hand over your prompt as \
+                 well, which is thrown away right there.",
+            ),
+            item(
+                Sign::Pc,
+                "Your PC",
+                "The pointer, whether something fills the screen, volume, brightness, batteries \
+                 and Caps Lock. No other keys, except what you type into the island itself.",
+            ),
+        ],
+    ),
+    (
+        "What it saves, only on this PC",
+        &[
+            item(
+                Sign::History,
+                "The history",
+                "The last 300 times an app was on the island: who, what it wanted, in which \
+                 folder, and what came of it. Also a song now and then, and who used the \
+                 microphone or camera. You can clear it, or switch it off under General.",
+            ),
+            item(
+                Sign::Shelf,
+                "Settings and shelf",
+                "What you choose here, and where the files on the shelf are. The files \
+                 themselves stay where they were.",
+            ),
+            item(
+                Sign::Folder,
+                "Elsewhere",
+                "Pictures you convert with bmux and an update on its way, in your local app data. \
+                 One entry to start with Windows. And if you connect Claude Code or Codex, its \
+                 hooks in their settings, next to a copy of how those were.",
+            ),
+        ],
+    ),
+    (
+        "What goes over the internet, always with HTTPS",
+        &[
+            item(
+                Sign::Update,
+                "Updates",
+                "Once a day the island asks github.com over HTTPS for the newest version, and \
+                 gets it from there. GitHub sees your IP address, as any site does, and nothing \
+                 about you or your PC. Its signature is checked before it’s installed. Choose \
+                 Never look under Updates, and it only asks when you click.",
+            ),
+            item(
+                Sign::Words,
+                "Genius",
+                "Only when you click its button: the song’s title and artist go to genius.com \
+                 over HTTPS, once to see whether there’s a page for it, and then in your browser.",
+            ),
+            item(
+                Sign::Globe,
+                "Links",
+                "A link you copied opens in your browser when you click its note, just as it is. \
+                 The island doesn’t visit it.",
+            ),
+            item(
+                Sign::Shield,
+                "Nothing else",
+                "Covers come from the player and icons from your apps. The island command reaches \
+                 the island inside this PC, without any network, and other PCs can’t.",
+            ),
+        ],
+    ),
+];
+
+/// The same for whoever reads it on GitHub.
+pub fn page() -> String {
+    let mut out =
+        format!("# Privacy\n\n{INTRO}\n\nThe same is in the settings, under *Privacy*.\n");
+    for (title, items) in GROUPS {
+        out += &format!("\n## {title}\n\n");
+        for i in items {
+            out += &format!("- **{}**: {}\n", i.title, i.text);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// After a change here: UPDATE=1 cargo test the_page_says_the_same
+    #[test]
+    fn the_page_says_the_same() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/PRIVACY.md");
+        if std::env::var_os("UPDATE").is_some() {
+            std::fs::write(file, page()).unwrap();
+        }
+        let there = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
+        assert!(there == page(), "PRIVACY.md says something else");
+    }
+
+    #[test]
+    fn what_goes_out_is_in_there() {
+        let all = page();
+        // every site the program itself talks to
+        for site in ["github.com", "genius.com"] {
+            assert!(all.contains(site), "{site}");
+        }
+        assert!(crate::update::RELEASES.starts_with("https://"));
+        assert!(crate::genius::search("a", "b").starts_with("https://genius.com/"));
+    }
+}

@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemServices::MK_SHIFT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
@@ -58,6 +59,8 @@ pub enum Event {
     Update,
     /// 120 for each notch, more than 0 away from you.
     Wheel(i32),
+    /// The same sideways, more than 0 on to the next one.
+    Swipe(i32),
     /// News about what's playing.
     Song,
     Volume,
@@ -91,6 +94,7 @@ pub fn note(e: Event) {
                 | Event::Up(..)
                 | Event::MiddleClick
                 | Event::Wheel(_)
+                | Event::Swipe(_)
                 | Event::Key(_)
                 | Event::DragOver(_)
                 | Event::Dropped(_)
@@ -186,6 +190,11 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         }
         WM_CAPTURECHANGED => note(Event::Lost),
         WM_MBUTTONDOWN => note(Event::MiddleClick),
+        // as browsers have it
+        WM_MOUSEWHEEL if w.0 & MK_SHIFT.0 as usize != 0 => {
+            note(Event::Swipe(-((w.0 >> 16) as i16 as i32)));
+        }
+        WM_MOUSEHWHEEL => note(Event::Swipe((w.0 >> 16) as i16 as i32)),
         WM_MOUSEWHEEL => note(Event::Wheel((w.0 >> 16) as i16 as i32)),
         WM_RBUTTONUP => note(Event::RightClick(x, y)),
         WM_CHAR => note(Event::Key(char::from_u32(w.0 as u32).unwrap_or(' '))),

@@ -140,7 +140,7 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
     let mut out = Vec::new();
     let (mut at, mut start) = ((0.0, 0.0), (0.0, 0.0));
     // what a smooth curve goes on from
-    let mut bend = None;
+    let (mut bend, mut pull) = (None, None);
     let mut what = b'M';
     while let Some(c) = r.next() {
         if c.is_ascii_alphabetic() {
@@ -149,7 +149,7 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
         }
         let near: At = if what.is_ascii_lowercase() { at } else { (0.0, 0.0) };
         let point = |r: &mut Reader| Some((near.0 + r.number()?, near.1 + r.number()?));
-        let mut new = None;
+        let (mut new, mut far) = (None, None);
         match what.to_ascii_uppercase() {
             b'M' => {
                 at = point(&mut r)?;
@@ -195,10 +195,13 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
                         at = point(&mut r)?;
                         out.push(Piece::Arc { size, turned, large, clockwise, to: at });
                     }
-                    b'Q' => {
+                    b'Q' | b'T' => {
                         let from = at;
-                        let q = point(&mut r)?;
+                        let (x, y) = pull.unwrap_or(at);
+                        let smooth = (2.0 * at.0 - x, 2.0 * at.1 - y);
+                        let q = if kind == b'Q' { point(&mut r)? } else { smooth };
                         at = point(&mut r)?;
+                        far = Some(q);
                         let to = |p: At| (p.0 + (q.0 - p.0) / 1.5, p.1 + (q.1 - p.1) / 1.5);
                         out.push(Piece::Curve(to(from), to(at), at));
                     }
@@ -206,7 +209,7 @@ fn pieces(text: &str) -> Option<Vec<Piece>> {
                 }
             }
         }
-        bend = new;
+        (bend, pull) = (new, far);
     }
     Some(out)
 }
@@ -249,7 +252,10 @@ mod tests {
         let want =
             Arc { size: (1.0, 2.0), turned: 0.0, large: false, clockwise: true, to: (3.0, 4.0) };
         assert_eq!(arc, want);
-        assert_eq!(pieces("M0 0 T1 1"), None);
+        // a smooth one mirrors where the last one came from
+        let round = pieces("M0 0 Q1 1 2 0 T4 0").unwrap()[2];
+        assert_eq!(round, pieces("M2 0 Q3 -1 4 0").unwrap()[1]);
+        assert_eq!(pieces("M0 0 B1 1"), None);
         assert_eq!(pieces("M0"), None);
     }
 

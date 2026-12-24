@@ -4,7 +4,7 @@
 use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::places::{Area, Track};
-use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, Settings};
+use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, STAYS, Settings};
 use crate::title::When;
 use crate::update::Updates;
 
@@ -139,7 +139,7 @@ impl Menu {
 
 /// How large the settings window is at first, and at least.
 pub const USUAL: (f32, f32) = (960.0, 640.0);
-pub const LEAST: (f32, f32) = (760.0, 500.0);
+pub const LEAST: (f32, f32) = (760.0, 520.0);
 
 /// The inside of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -181,26 +181,30 @@ pub enum Section {
     Colours,
     Bars,
     Player,
+    Activity,
     Apps,
     History,
     Shelf,
     General,
     Updates,
+    Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Look,
         Self::Songs,
         Self::Titles,
         Self::Colours,
         Self::Bars,
         Self::Player,
+        Self::Activity,
         Self::Apps,
         Self::History,
         Self::Shelf,
         Self::General,
         Self::Updates,
+        Self::Privacy,
     ];
 
     pub fn name(self) -> &'static str {
@@ -211,17 +215,19 @@ impl Section {
             Self::Colours => "Colours",
             Self::Bars => "Bars",
             Self::Player => "Player",
+            Self::Activity => "Going on",
             Self::Apps => "Apps",
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
             Self::Updates => "Updates",
+            Self::Privacy => "Privacy",
         }
     }
 
     /// Goes on below the window's edge.
     pub fn is_list(self) -> bool {
-        matches!(self, Self::Apps | Self::History)
+        matches!(self, Self::Apps | Self::History | Self::Privacy)
     }
 }
 
@@ -239,11 +245,16 @@ pub enum Toggle {
     Mixer,
     /// Keep a list of who was on the island.
     History,
+    /// Whose turn it is in a chat.
+    Chats,
+    /// An island beside the first.
+    Second,
+    Swipe,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 10;
+    const EXTRAS: usize = 13;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -259,6 +270,9 @@ impl Toggle {
             Self::Caps => s.caps,
             Self::Mixer => s.mixer,
             Self::History => s.history,
+            Self::Chats => s.chats,
+            Self::Second => s.second,
+            Self::Swipe => s.swipe,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -275,6 +289,9 @@ impl Toggle {
             Self::Caps => &mut s.caps,
             Self::Mixer => &mut s.mixer,
             Self::History => &mut s.history,
+            Self::Chats => &mut s.chats,
+            Self::Second => &mut s.second,
+            Self::Swipe => &mut s.swipe,
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -292,6 +309,9 @@ impl Toggle {
             Self::Caps,
             Self::Mixer,
             Self::History,
+            Self::Chats,
+            Self::Second,
+            Self::Swipe,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -308,6 +328,9 @@ impl Toggle {
             Self::Caps => 7,
             Self::Mixer => 8,
             Self::History => 9,
+            Self::Chats => 10,
+            Self::Second => 11,
+            Self::Swipe => 12,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -325,6 +348,8 @@ pub enum Dial {
     /// Seconds until a title glides by again, and how fast it does.
     Every,
     Glide,
+    /// Minutes a chat stays when it's done.
+    Stays,
 }
 
 impl Dial {
@@ -338,6 +363,7 @@ impl Dial {
             Self::Lively => "Liveliness",
             Self::Every => "Every",
             Self::Glide => "Speed",
+            Self::Stays => "Stays",
         }
     }
 
@@ -354,6 +380,7 @@ impl Dial {
             Self::Lively => s.bars.lively,
             Self::Every => along(s.titles.every, OFTEN),
             Self::Glide => along(s.titles.pace, PACE),
+            Self::Stays => s.stays / STAYS,
         };
         part.clamp(0.0, 1.0)
     }
@@ -369,6 +396,7 @@ impl Dial {
             Self::Lively => s.bars.lively = part,
             Self::Every => s.titles.every = along(OFTEN),
             Self::Glide => s.titles.pace = along(PACE),
+            Self::Stays => s.stays = (part * STAYS).round(),
         }
     }
 }
@@ -406,7 +434,7 @@ pub enum Part {
     Add(usize),
     /// The same for the one that's open.
     Flip,
-    /// Lets Claude Code ask on the island, or not any more.
+    /// Lets Claude Code or Codex ask on the island, or not any more.
     Connect,
     Which(Which),
     /// One line of the history.
@@ -424,6 +452,9 @@ pub enum Part {
     Check,
     /// Shows what's new in this version.
     News,
+    /// Goes to the history, and shows where all files are.
+    Log,
+    Files,
 }
 
 /// What's open on a page with a list.
@@ -451,6 +482,8 @@ pub struct Counts {
     /// Lines of the history.
     pub entries: usize,
     pub opened: Opened,
+    /// How high the words about privacy are.
+    pub words: f32,
     /// How far the list was scrolled.
     pub scroll: f32,
     pub room: Room,
@@ -463,6 +496,7 @@ pub const KINDS: [Option<Kind>; 5] =
 /// Where the lists start.
 pub const CARDS: f32 = 158.0;
 pub const ENTRIES: f32 = 114.0;
+pub const WORDS: f32 = 176.0;
 const CARD: (f32, f32) = (300.0, 76.0);
 const BETWEEN: f32 = 12.0;
 /// The words above some cards, and one line of the history with what's between.
@@ -542,6 +576,7 @@ pub fn longest(section: Section, n: &Counts) -> f32 {
     let end = match section {
         Section::Apps if n.cards > 0 => card(&n, n.cards - 1).bottom,
         Section::History if n.entries > 0 => entry(&n, n.entries - 1).bottom,
+        Section::Privacy => WORDS + n.words,
         _ => 0.0,
     };
     if n.opened == Opened::List { (end + END - n.room.high).max(0.0) } else { 0.0 }
@@ -561,8 +596,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         .into_iter()
         .enumerate()
         .map(|(i, s)| {
-            let top = 60.0 + 36.0 * i as f32;
-            (Part::Section(s), area(14.0, top, room.aside(), top + 33.0))
+            let top = 58.0 + 34.0 * i as f32;
+            (Part::Section(s), area(14.0, top, room.aside(), top + 32.0))
         })
         .collect();
     list.push((Part::Fold, area(14.0, 16.0, 50.0, 48.0)));
@@ -619,6 +654,15 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Player => {
             let all = Extra::ALL.map(|e| Part::Toggle(Toggle::Extra(e)));
             list.extend(all.into_iter().enumerate().map(|(i, p)| (p, half(i, 232.0))));
+        }
+        Section::Activity => {
+            for (i, t) in [Toggle::Chats, Toggle::Second, Toggle::Swipe].into_iter().enumerate() {
+                list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
+            }
+        }
+        Section::Privacy => {
+            list.push((Part::Log, go(73.0)));
+            list.push((Part::Files, go(127.0)));
         }
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
@@ -700,6 +744,7 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
         Section::Bars => at(306.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
+        Section::Activity => at(282.0, &[Dial::Stays]),
         _ => Vec::new(),
     }
 }
@@ -789,7 +834,7 @@ mod tests {
                     Opened::Card { connects: true, lately: lately(true, Room::default()) },
                 ] {
                     for (wide, high, side) in
-                        [(960., 640., 1.), (760., 500., 1.), (2000., 900., 0.3), (760., 640., 0.)]
+                        [(960., 640., 1.), (760., 520., 1.), (2000., 900., 0.3), (760., 640., 0.)]
                     {
                         let room = Room { wide, high, side };
                         let lately = lately(true, room);
@@ -805,6 +850,7 @@ mod tests {
                             cards,
                             entries: cards,
                             opened,
+                            words: 900.0,
                             scroll: 0.0,
                             room,
                         };
@@ -866,7 +912,7 @@ mod tests {
     fn dials_come_back_the_same() {
         let mut s = Settings::default();
         let all = [Dial::Bounce, Dial::Pace, Dial::Strength, Dial::Speed, Dial::Waves];
-        for d in all.into_iter().chain([Dial::Lively, Dial::Every, Dial::Glide]) {
+        for d in all.into_iter().chain([Dial::Lively, Dial::Every, Dial::Glide, Dial::Stays]) {
             for part in [0.0, 0.3, 1.0] {
                 d.set(&mut s, part);
                 assert!((d.of(&s) - part).abs() < 1e-4, "{d:?}");

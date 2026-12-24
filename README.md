@@ -37,8 +37,13 @@ around* in the settings does that again.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
   stopwatch. While music plays it splits off into a second island. `sleep 30`
   pauses the music at the end instead of ringing.
-- **Tasks and questions** from your own scripts, and from Claude Code: see
-  [the command](#the-island-command).
+- **Several things at once**: a song, a timer, Claude, Codex and what runs in your
+  terminal. Swipe the island to switch between them: drag it, use two fingers on a
+  touchpad, or the wheel with Shift. A second island beside it shows the next one, or
+  whoever needs you, and *Going on* lists them all. A click there goes to the window.
+- **Claude Code and Codex** show whose turn it is: working, waiting for you, done or
+  stopped by an error. They can also [ask on the island](#claude-code-and-codex).
+- **Tasks and questions** from your own scripts: see [the command](#the-island-command).
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
   name to mute it), muting the microphone for every app, keeping
   the PC awake, and the batteries of Bluetooth devices.
@@ -46,7 +51,7 @@ around* in the settings does that again.
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
   copy a colour or a link. Click a link's note to open it.
 
-Four dots on the bottom edge stand for its pages. Move there and they turn into tabs.
+Five dots on the bottom edge stand for its pages. Move there and they turn into tabs.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
@@ -62,7 +67,11 @@ Saving that applies it straight away too.
 
 **Apps** is a directory of what works with the island. Type to search it, and add or
 take off an app with the button on its card. A click on the card shows what that app
-may do and what it did lately. Claude Code is connected there too.
+may do and what it did lately. Claude Code and Codex are connected there too, or while
+it shows you around.
+
+**Privacy** says what the island looks at, what it saves and what goes over the internet,
+always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md).
 
 **History** lists who was on the island: what they showed or asked, in which folder,
 which permission that took, through which programs it came, and what you answered. It
@@ -99,6 +108,10 @@ with a password in it is too.
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
+| `chats`       | `show` whose turn it is in Claude Code and Codex, or `hide` | show      |
+| `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
+| `second`      | `show` a second island when more is going on, or `hide`  | show         |
+| `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
 | `history`     | `keep` a list of who was on the island, or `off`         | keep         |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
@@ -131,26 +144,28 @@ icon. `--icon github` or `--icon C:\Tools\backup.exe` picks one.
 `island help` has the rest. Only programs you run yourself can reach it, and nothing
 goes over the network.
 
-**Claude Code** can ask on the island whether it may do something. Click *Connect* on
-its page under *Apps* in the settings, or add this to `~/.claude/settings.json`:
+### Claude Code and Codex
 
-```json
-{
-  "hooks": {
-    "PermissionRequest": [
-      { "hooks": [{ "type": "command", "command": "island claude" }] }
-    ],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "island claude" }] }]
-  }
-}
-```
+Click *Connect* on the page of Claude or ChatGPT under *Apps* in the settings. That adds a
+few hooks to `~/.claude/settings.json` or `~/.codex/hooks.json`, and keeps a copy of how
+the file was. Codex wants you to allow new hooks once: type `/hooks` there.
 
-It shows the whole command with *Allow*, *Deny* and *In the terminal*. What it can't show
-in full, or while the island is hidden, is asked in the terminal as usual, and so are
-changes to files. The history lists those as well.
+From then on the island shows whose turn it is, and asks whether they may do something,
+with the whole command and *Allow*, *Deny* and *In the terminal*. What it can't show in
+full, or while the island is hidden, is asked in the terminal as usual, and so are changes
+to files. The history lists those as well. What you write to them is never shown or kept.
+
+This works wherever Claude Code and Codex run on this PC, so also in editors. Plain chats
+in the Claude and ChatGPT apps don't tell anyone how far they are. If you interrupt an
+answer, Claude Code only says so from version 2.1.335 on. Before that, click the cross
+next to it.
+
+To do it by hand, call `island claude` or `island codex` from the hooks
+`PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `Stop` and `SessionEnd`.
 
 Links you copy show the site's logo. Those come from
-[Simple Icons](https://simpleicons.org), are part of the program and belong to their owners.
+[Simple Icons](https://simpleicons.org) and
+[Bootstrap Icons](https://icons.getbootstrap.com), are part of the program and belong to their owners.
 
 ## Building
 

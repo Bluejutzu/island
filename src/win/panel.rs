@@ -4,14 +4,15 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use island::agents::Agent;
 use island::apps::{self, Card, Kind, Who};
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
-
 use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Page, WIDTH};
+use island::privacy::{self, Item, Sign};
 use island::settings::{Amount, Colours, Extra, Look, Paused, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -33,7 +34,7 @@ use super::ink::*;
 use super::others;
 use super::screens::{self, Screen};
 use super::sound::Volume;
-use super::store::Claude;
+use super::store::Link;
 
 /// Room for the menu's shadow.
 const AROUND: f32 = 26.0;
@@ -251,6 +252,13 @@ mod sign {
     pub const TERMINAL: char = '\u{E756}';
     pub const MICROPHONE: char = '\u{E720}';
     pub const CAMERA: char = '\u{E722}';
+    pub const GOING: char = '\u{E7C4}';
+    pub const PRIVACY: char = '\u{E72E}';
+    pub const SHIELD: char = '\u{EA18}';
+    pub const PHOTO: char = '\u{E91B}';
+    pub const CHAT: char = '\u{E8BD}';
+    pub const PC: char = '\u{E7F8}';
+    pub const WORDS: char = '\u{E8D2}';
 }
 
 pub struct MenuWindow {
@@ -507,7 +515,8 @@ pub struct Facts {
     pub history: Rc<Vec<(Id, Entry)>>,
     /// Since 1970, because times are told from now.
     pub minute: u64,
-    pub claude: Claude,
+    /// In the order of `Agent::ALL`.
+    pub links: [Link; 2],
     pub palette: [Colour; 4],
     /// Only while a page that shows it is open.
     pub playing: Option<Playing>,
@@ -517,13 +526,18 @@ pub struct Facts {
 }
 
 impl Facts {
-    /// Claude has to be told of the island as well.
-    fn connects(&self, c: &Card) -> bool {
-        c.kind == Kind::Tool && c.name == apps::CLAUDE
+    /// Claude Code and Codex have to be told of the island as well.
+    fn agent(&self, c: &Card) -> Option<Agent> {
+        Agent::ALL.into_iter().find(|a| c.kind == Kind::Tool && c.name == a.app())
+    }
+
+    fn link(&self, a: Agent) -> Link {
+        self.links[a as usize]
     }
 
     fn is_on(&self, c: &Card) -> bool {
-        c.on && (!self.connects(c) || self.claude == Claude::On)
+        let linked = |a| matches!(self.link(a), Link::On | Link::Old);
+        c.on && self.agent(c).is_none_or(linked)
     }
 
     fn emblem(&self, logo: &str) -> Option<Emblem> {
@@ -541,6 +555,8 @@ pub enum Wish {
     Set(Dial),
     /// This app may be on the island from now on, or not any more.
     Flip(String, Kind),
+    /// Lets one of them ask on the island, or not any more.
+    Connect(Agent),
     Close,
 }
 
@@ -659,7 +675,7 @@ impl Lists {
         let opened = match (self.entry(f), self.card(f)) {
             (Some(_), _) if section.is_list() => Opened::Entry,
             (None, Some(c)) if section == Section::Apps => {
-                let connects = f.connects(c);
+                let connects = f.agent(c).is_some();
                 let lately = self.entries(section, f).take(lately(connects, room)).count();
                 Opened::Card { connects, lately }
             }
@@ -672,6 +688,7 @@ impl Lists {
             cards: found.len(),
             entries: if section == Section::History { self.entries(section, f).count() } else { 0 },
             opened,
+            words: 0.0,
             scroll,
             room,
         }
@@ -798,7 +815,10 @@ impl SettingsWindow {
     }
 
     fn counts(&self, f: &Facts) -> Counts {
-        self.lists.counts(self.section, f, self.room(), self.marks.scroll.now())
+        let n = self.lists.counts(self.section, f, self.room(), self.marks.scroll.now());
+        let about = self.section == Section::Privacy;
+        let words = if about { policy(&self.easel.ink, n.room, |_, _| {}) } else { 0.0 };
+        Counts { words, ..n }
     }
 
     fn find(&self, x: i32, y: i32) -> Option<Touch> {
@@ -861,7 +881,7 @@ impl SettingsWindow {
             Part::Card(i) | Part::Add(i) => {
                 let c = &f.cards[*shown.get(i)?];
                 // what that does to Claude's own settings is explained there
-                let explain = f.connects(c) && f.claude != Claude::On;
+                let explain = f.agent(c).is_some_and(|a| f.link(a) != Link::On);
                 if matches!(p, Part::Add(_)) && !explain {
                     return Some(Wish::Flip(c.id.clone(), c.kind));
                 }
@@ -877,6 +897,13 @@ impl SettingsWindow {
             Part::Entry(i) => {
                 let id = self.lists.entries(self.section, &f).nth(i).map(|(id, _)| *id);
                 self.lists.entry = id;
+                self.turn_page();
+            }
+            Part::Connect => {
+                return self.lists.card(&f).and_then(|c| f.agent(c)).map(Wish::Connect);
+            }
+            Part::Log => {
+                self.section = Section::History;
                 self.turn_page();
             }
             Part::Clear if !self.sure => self.sure = true,
@@ -1209,6 +1236,8 @@ impl Frame<'_> {
                 Section::Colours => sign::COLOURS,
                 Section::Bars => sign::BARS,
                 Section::Player => sign::PLAYER,
+                Section::Activity => sign::GOING,
+                Section::Privacy => sign::PRIVACY,
                 Section::Apps => sign::APPS,
                 Section::History => sign::HISTORY,
                 Section::Shelf => sign::SHELF,
@@ -1408,6 +1437,19 @@ impl Frame<'_> {
                 let about = "Livelier bars also jump to what’s soft in a song.";
                 pen.text(about, &texts.time, GREY, rect(start + 2.0, 322.0, end, 344.0));
             }
+            Section::Activity => {
+                let about = "Claude Code and Codex, once they’re connected under Apps";
+                toggle(&mut pen, 1, Toggle::Chats, "Show whose turn it is", about);
+                let about = "A timer beside the song, or whoever needs you";
+                toggle(&mut pen, 2, Toggle::Second, "A second island", about);
+                let about = "Drag it, two fingers on a touchpad, or Shift and the wheel";
+                toggle(&mut pen, 3, Toggle::Swipe, "Swipe to the next one", about);
+                pen.arrive(4);
+                let words = "How long a chat stays when it’s your turn";
+                let r = rect(start + 2.0, 236.0, end, 260.0);
+                pen.text(words, &texts.artist, GREY, r);
+            }
+            Section::Privacy => self.privacy(&mut pen, &list)?,
             Section::Apps | Section::History => {}
             Section::Player => {
                 pen.arrive(1);
@@ -1530,7 +1572,15 @@ impl Frame<'_> {
             };
             let r = rect(start + 2.0, track.y - 12.0, track.left - 8.0, track.y + 12.0);
             let every = format!("Every {:.0} s", set.titles.every);
-            let words = if d == Dial::Every { &every } else { d.name() };
+            let stays = match set.stays {
+                0.0 => "Not at all".to_string(),
+                m => format!("{m:.0} min"),
+            };
+            let words = match d {
+                Dial::Every => &every,
+                Dial::Stays => &stays,
+                _ => d.name(),
+            };
             pen.text(words, &texts.artist, WHITE, r);
             let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
             let over = is(self.held) || (self.held.is_none() && is(self.hover));
@@ -1679,6 +1729,69 @@ impl Frame<'_> {
         Ok(())
     }
 
+    /// What it looks at, saves and sends.
+    fn privacy(&self, pen: &mut Pen, list: &[(Part, Area)]) -> Result<()> {
+        let texts = &pen.ink.texts;
+        let (start, end) = self.n.room.page(Section::Privacy);
+        let rows = [
+            (
+                Part::Log,
+                sign::HISTORY,
+                "Who was on the island",
+                "The history lists them all",
+                "History",
+            ),
+            (Part::Files, sign::FOLDER, "Everything it saves", "In one folder, as text", "Open"),
+        ];
+        for (i, (part, sign, words, about, go)) in rows.into_iter().enumerate() {
+            let Some((_, a)) = list.iter().find(|(p, _)| *p == part) else { continue };
+            pen.arrive(1 + i);
+            pen.rounded(TILE, rect(start, a.top - 7.0, end, a.bottom + 7.0), 13.0);
+            pen.sign(sign, true, full(PEACH), start + 26.0, a.middle().1);
+            let (left, right) = (start + 52.0, a.left - 8.0);
+            let r = rect(left, a.top - 3.0, right, a.top + 18.0);
+            pen.text(words, &texts.small_title, WHITE, r);
+            let r = rect(left, a.top + 16.0, right, a.bottom + 3.0);
+            pen.text(about, &texts.time, GREY, r);
+            let over = self.over(part);
+            pen.rounded(if over { full(PEACH) } else { GROOVE }, of(*a), 11.0);
+            pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(*a));
+        }
+        pen.clip(rect(0.0, WORDS - 4.0, self.n.room.wide, self.n.room.high));
+        let top = WORDS - self.n.scroll;
+        let mut all = Vec::new();
+        policy(pen.ink, self.n.room, |line, y| all.push((line, y)));
+        for (line, y) in all {
+            let y = top + y;
+            if y > self.n.room.high || y < WORDS - 160.0 {
+                continue;
+            }
+            pen.arrive(3 + ((y - WORDS).max(0.0) / 70.0) as usize);
+            match line {
+                Policy::Words(words) => {
+                    pen.text(words, &texts.about, WHITE, rect(start + 2.0, y, end - 8.0, y + 80.0));
+                }
+                Policy::Heading(words) => {
+                    pen.text(words, &texts.title, WHITE, rect(start + 2.0, y, end, y + 28.0));
+                }
+                Policy::Item(item) => {
+                    let (x, side) = (start + 18.0, 17.0);
+                    let tile = rect(x - side, y + 1.0, x + side, y + 1.0 + 2.0 * side);
+                    pen.rounded(TILE, tile, 10.0);
+                    pen.sign(sign_about(item.sign), false, full(PEACH), x, y + 1.0 + side);
+                    let left = start + ASIDE;
+                    let r = rect(left, y, end - 8.0, y + 20.0);
+                    pen.text(item.title, &texts.small_title, WHITE, r);
+                    let r = rect(left, y + 20.0, end - 8.0, y + 160.0);
+                    pen.text(item.text, &texts.about, GREY, r);
+                }
+            }
+        }
+        pen.unclip();
+        self.scrolled(pen, WORDS);
+        Ok(())
+    }
+
     /// Where in the list this is.
     fn scrolled(&self, pen: &Pen, top: f32) {
         let (room, longest) = (self.n.room, longest(self.section, &self.n));
@@ -1745,27 +1858,40 @@ impl Frame<'_> {
         if let Some(a) = place(Part::Connect) {
             pen.arrive(3);
             pen.rounded(TILE, rect(left, a.top - 7.0, right, a.bottom + 7.0), 13.0);
-            let (words, about, go) = match f.claude {
-                Claude::On => {
-                    ("Connected", "Its hooks are in the settings file of Claude Code", "Disconnect")
+            let Some(agent) = f.agent(c) else { return Ok(()) };
+            let name = agent.program();
+            let codex = agent == Agent::Codex;
+            let (words, about, go) = match f.link(agent) {
+                Link::On if codex => (
+                    "Connected".into(),
+                    "Allow it once in Codex as well, with /hooks",
+                    "Disconnect",
+                ),
+                Link::On => {
+                    ("Connected".into(), "It asks here, and shows whose turn it is", "Disconnect")
                 }
-                Claude::Off => (
-                    "Connect Claude Code",
-                    "Adds two hooks to its settings file, and keeps a copy of how it was",
+                Link::Old => (
+                    format!("{name} can do more now"),
+                    "Adds a few more hooks, which show whose turn it is",
+                    "Update",
+                ),
+                Link::Off => (
+                    format!("Connect {name}"),
+                    "Adds hooks to its settings, and keeps a copy of how they were",
                     "Connect",
                 ),
-                Claude::Missing => {
-                    ("Claude Code isn’t on this PC", "Once it is, it can be connected here", "")
+                Link::Missing => {
+                    (format!("{name} isn’t on this PC"), "Once it is, connect it here", "")
                 }
-                Claude::Broken => (
-                    "Its settings file can’t be read",
-                    "There’s a mistake in it, so it stays as it is",
+                Link::Broken => (
+                    "Its settings can’t be read".into(),
+                    "There’s a mistake in the file, so it stays as it is",
                     "",
                 ),
             };
             let x = left + 16.0;
             pen.text(
-                words,
+                &words,
                 &texts.small_title,
                 WHITE,
                 rect(x, a.top - 3.0, a.left - 8.0, a.top + 18.0),
@@ -1923,6 +2049,53 @@ impl Frame<'_> {
         let wide = pen.ink.measure_small(came(e)) + 20.0;
         result(pen, e, left + 146.0 + wide, y + 17.0);
         Ok(())
+    }
+}
+
+/// A piece of the words about privacy.
+enum Policy {
+    Words(&'static str),
+    Heading(&'static str),
+    Item(&'static Item),
+}
+
+/// What's left of the text beside the icons.
+const ASIDE: f32 = 50.0;
+
+/// Tells where each of them goes, and returns how high they are together.
+fn policy(ink: &Ink, room: Room, mut put: impl FnMut(Policy, f32)) -> f32 {
+    let (start, end) = room.page(Section::Privacy);
+    let wide = end - 8.0 - start;
+    let high = |words: &str, wide: f32| 16.0 * ink.measure_about(words, wide) as f32;
+    put(Policy::Words(privacy::INTRO), 4.0);
+    let mut y = 4.0 + high(privacy::INTRO, wide - 2.0) + 16.0;
+    for (title, items) in privacy::GROUPS {
+        put(Policy::Heading(title), y);
+        y += 38.0;
+        for item in items {
+            put(Policy::Item(item), y);
+            y += (20.0 + high(item.text, wide - ASIDE)).max(36.0) + 16.0;
+        }
+        y += 10.0;
+    }
+    y - 16.0
+}
+
+fn sign_about(s: Sign) -> char {
+    match s {
+        Sign::Music => sign::MUSIC,
+        Sign::Microphone => sign::MICROPHONE,
+        Sign::Copy => sign::COPY,
+        Sign::Photo => sign::PHOTO,
+        Sign::Chat => sign::CHAT,
+        Sign::Pc => sign::PC,
+        Sign::History => sign::HISTORY,
+        Sign::Shelf => sign::SHELF,
+        Sign::Folder => sign::FOLDER,
+        Sign::Update => sign::UPDATES,
+        Sign::Words => sign::WORDS,
+        Sign::Globe => sign::GLOBE,
+        Sign::Shield => sign::SHIELD,
     }
 }
 
@@ -2127,7 +2300,7 @@ mod tests {
             pictures: Vec::new(),
             history: Rc::new((1..).zip(entries()).collect()),
             minute: NOW / 60,
-            claude: Claude::On,
+            links: [Link::On, Link::Off],
             playing: None,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
@@ -2170,11 +2343,13 @@ mod tests {
             show(&mut s, &f, &format!("{section:?}").to_lowercase());
         }
         let claude = Lists { card: Some(("Claude".into(), Kind::Tool)), ..Lists::default() };
+        let codex = Lists { card: Some(("ChatGPT".into(), Kind::Tool)), ..Lists::default() };
         let one = Lists { entry: Some(1), ..Lists::default() };
         let some = Lists { words: "music".into(), ..Lists::default() };
         s.hover = None;
         for (name, section, lists) in [
             ("app", Section::Apps, claude),
+            ("app-codex", Section::Apps, codex),
             ("entry", Section::History, one),
             ("found", Section::Apps, some),
         ] {
@@ -2182,11 +2357,18 @@ mod tests {
             show(&mut s, &f, name);
         }
         s.lists = Lists::default();
+        s.section = Section::Privacy;
+        for (name, by) in [("privacy-2", 480.0), ("privacy-end", 1e6)] {
+            s.scroll_by(by);
+            show(&mut s, &f, name);
+        }
+        (s.section, s.lists) = (Section::Apps, Lists::default());
+        s.scroll_by(-1e6);
         let mut folded = facts();
         folded.settings.sidebar = false;
         s.hover = Some(Touch::Part(Part::Section(Section::Colours)));
         show(&mut s, &folded, "folded");
-        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 500 }).unwrap();
+        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 520 }).unwrap();
         for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
             s.scroll_by(by);
             show(&mut s, &f, name);
@@ -2211,10 +2393,10 @@ mod tests {
             (down, s.handle(Event::Up(x, y)).unwrap())
         };
         assert_eq!(click(750, 100), (None, Some(Wish::Click(Part::Look(Look::Floating)))));
-        assert_eq!(click(60, 112), (None, None));
+        assert_eq!(click(60, 108), (None, None));
         assert_eq!(click(300, 90), (None, Some(Wish::Click(Part::Toggle(Toggle::Song)))));
         assert_eq!(click(800, 236), (None, Some(Wish::Click(Part::Paused(Paused::Stays)))));
-        assert_eq!(click(60, 184), (None, None));
+        assert_eq!(click(60, 176), (None, None));
         let (down, up) = click(616, 256);
         assert!(matches!(down, Some(Wish::Dial(Dial::Strength, p)) if (0.4..0.6).contains(&p)));
         assert_eq!(up, Some(Wish::Set(Dial::Strength)));
@@ -2234,7 +2416,7 @@ mod tests {
             [Event::Down(x, y), Event::Up(x, y)]
         };
         let n = Counts { mine: 5, cards: 50, ..Counts::default() };
-        act(&click((60.0, 292.0)));
+        act(&click((60.0, 312.0)));
         // take off the first, and add it again
         let (wish, ..) = act(&click(add(card(&n, 0)).middle()));
         assert_eq!(wish, Some(Wish::Flip("Spotify.exe".into(), Kind::Music)));
@@ -2251,7 +2433,7 @@ mod tests {
         assert_eq!((wish, lists), (None, Lists::default()));
         assert_eq!(act(&[Event::Key(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // the history, and one line of it
-        act(&click((60.0, 328.0)));
+        act(&click((60.0, 346.0)));
         let (_, lists, _) = act(&click((500.0, ENTRIES + 58.0 + 20.0)));
         assert_eq!(lists.entry, Some(2));
         let (_, lists, _) = act(&click((220.0, 34.0)));

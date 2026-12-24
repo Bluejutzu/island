@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::marks::{Logo, Mark};
-use crate::tasks::News;
+use crate::agents::Agent;
+use crate::marks::Logo;
+use crate::tasks::{News, State};
 
 /// The most answers a question can have.
 pub const ANSWERS: usize = 4;
@@ -60,11 +61,14 @@ pub struct Origin {
     pub right: String,
     /// How much it may do by itself.
     pub mode: String,
+    /// The chat it's about, by the id of its task.
+    pub chat: String,
 }
 
 impl Origin {
-    fn lines(&self) -> [(&'static str, &str); 3] {
-        [("folder", &self.folder), ("right", &self.right), ("mode", &self.mode)]
+    fn lines(&self) -> [(&'static str, &str); 4] {
+        let Self { folder, right, mode, chat } = self;
+        [("folder", folder), ("right", right), ("mode", mode), ("from", chat)]
     }
 
     pub fn read(text: &str) -> Self {
@@ -78,6 +82,7 @@ impl Origin {
             folder: find("folder"),
             right: clean(&find("right"), TITLE),
             mode: clean(&find("mode"), TITLE),
+            chat: clean(&find("from"), TITLE),
         }
     }
 }
@@ -112,7 +117,7 @@ impl Reply {
 
 /// Marks without a shape, some of which turn the direction of what follows, so
 /// that it reads as something else.
-fn hidden(c: char) -> bool {
+pub fn hidden(c: char) -> bool {
     matches!(c, '\u{ad}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
         | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
@@ -168,9 +173,23 @@ impl Said {
         };
         match self {
             Self::Note { words, .. } => line("note", words),
-            Self::Task(News { id, title, part, held, .. }) => {
+            Self::Task(News {
+                id, title, about, state, chat, known, words, part, held, ..
+            }) => {
                 line("task", id);
-                line("title", title);
+                for (name, value) in [("title", title), ("about", about), ("words", words)] {
+                    if !value.is_empty() {
+                        line(name, value);
+                    }
+                }
+                if *state != State::Busy {
+                    line("state", state.name());
+                }
+                for (name, on) in [("chat", chat), ("known", known)] {
+                    if *on {
+                        line(name, "yes");
+                    }
+                }
                 if let Some(p) = part {
                     line("part", &p.to_string());
                 }
@@ -220,9 +239,18 @@ impl Said {
             "note" => Self::Note { words: title("note")?, logo },
             "task" => {
                 let part = one("part").parse().ok().filter(|p: &f32| p.is_finite());
+                let (title, known) = (clean(&one("title"), TITLE), one("known") == "yes");
+                if title.is_empty() && !known {
+                    return None;
+                }
                 Self::Task(News {
                     id: clean(value, TITLE),
-                    title: title("title")?,
+                    title,
+                    about: clean(&one("about"), TITLE),
+                    state: State::named(&one("state")).unwrap_or_default(),
+                    chat: one("chat") == "yes",
+                    known,
+                    words: clean(&one("words"), TITLE),
                     part: part.map(|p| p.clamp(0.0, 1.0)),
                     held: one("held") == "yes",
                     logo,
@@ -271,8 +299,9 @@ pub enum Command {
         program: Vec<String>,
         logo: Option<Logo>,
     },
-    /// Answers for Claude Code, which describes what it wants on the input.
-    Claude,
+    /// Hears from Claude Code or Codex, which describe what's up on the input,
+    /// and answers for you.
+    Hook(Agent),
     Help,
     Version,
 }
@@ -289,8 +318,9 @@ island shelf photo.png notes.pdf
     Puts files on the shelf.
 island timer tea 5
     Starts a timer. \"sleep 30\" pauses the music at the end instead of ringing.
-island claude
-    For Claude Code's PermissionRequest hook: allow or deny with a click.
+island claude, island codex
+    For the hooks of Claude Code and Codex: whose turn it is, and allow or deny
+    with a click.
 island --version
 
 push, ask and run take --icon with a name such as claude, github or docker, or
@@ -311,7 +341,8 @@ pub fn command(words: &[String]) -> Result<Command, String> {
         }
         "timer" if rest.is_empty() => Err("How long? For example: island timer tea 5".into()),
         "timer" => Ok(Command::Say(Said::Timer(rest.join(" ")))),
-        "claude" => Ok(Command::Claude),
+        "claude" => Ok(Command::Hook(Agent::Claude)),
+        "codex" => Ok(Command::Hook(Agent::Codex)),
         "quit" => Ok(Command::Say(Said::Quit)),
         "help" | "--help" | "-h" => Ok(Command::Help),
         "--version" | "-V" => Ok(Command::Version),
@@ -358,7 +389,7 @@ fn push(words: &[String]) -> Result<Command, String> {
     let id = id.unwrap_or_else(|| title.clone());
     Ok(Command::Say(match (end, part) {
         (Some(well), _) => Said::End { id, words: ended(&title, well), well, logo },
-        (None, Some(_)) => Said::Task(News { id, title, part, held: false, logo }),
+        (None, Some(_)) => Said::Task(News { id, title, part, logo, ..News::default() }),
         (None, None) => Said::Note { words: title, logo },
     }))
 }
@@ -419,96 +450,6 @@ fn run(words: &[String]) -> Result<Command, String> {
     Ok(Command::Run { title, program, logo })
 }
 
-pub fn claudes() -> Option<Logo> {
-    Mark::named("claude").map(Logo::Mark)
-}
-
-/// What Claude Code wants to do with one of its tools: in words, with what, and
-/// the permission that takes.
-fn wants<'a>(tool: &'a str, inputs: &'a [(String, String)]) -> (String, &'a str, String) {
-    let find = |names: &[&str]| {
-        let of = |n: &&str| inputs.iter().find(|(m, _)| m == n).map(|(_, v)| v.as_str());
-        names.iter().find_map(of).unwrap_or_default()
-    };
-    let (does, with, right) = match tool {
-        "Bash" | "PowerShell" => ("run", find(&["command"]), "Run commands"),
-        "Read" => ("read", find(&["file_path"]), "Read files"),
-        "Glob" | "Grep" => ("look for", find(&["pattern"]), "Read files"),
-        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
-            ("change", find(&["file_path", "notebook_path"]), "Change files")
-        }
-        "WebFetch" => ("open", find(&["url"]), "Open web pages"),
-        "WebSearch" => ("search for", find(&["query"]), "Search the web"),
-        // such as `mcp__github__create_issue`
-        _ => {
-            let mut parts = tool.strip_prefix("mcp__").unwrap_or(tool).splitn(2, "__");
-            let first = clean(parts.next().unwrap_or_default(), 24).replace('_', " ");
-            return (
-                format!("use {first}"),
-                parts.next().unwrap_or_default(),
-                format!("Use {first}"),
-            );
-        }
-    };
-    (does.into(), with, right.into())
-}
-
-/// How much Claude Code may do by itself.
-fn mode(name: &str) -> &str {
-    match name {
-        "default" => "Asks before it does something",
-        "acceptEdits" => "Changes files without asking",
-        "plan" => "Only plans",
-        "auto" => "Decides by itself what to ask",
-        "dontAsk" => "Doesn’t do what isn’t allowed yet",
-        "bypassPermissions" => "Does everything without asking",
-        other => other,
-    }
-}
-
-/// What Claude Code asks for, and where that comes from. It's left to the
-/// terminal when it can't be shown whole or there's more to it than is known
-/// here, because nobody should allow what they can't see. Changes to files are
-/// left there too: it shows them.
-pub fn claude(tool: &str, inputs: &[(String, String)], folder: &str, how: &str) -> (Said, Origin) {
-    let (does, detail, right) = wants(tool, inputs);
-    let asks = matches!(tool, "Bash" | "PowerShell" | "Read" | "WebFetch" | "WebSearch");
-    // such as leaving its sandbox, which the command doesn't say
-    let known = inputs.iter().all(|(n, _)| KNOWN.contains(&n.as_str()));
-    let plain = !detail.chars().any(|c| c.is_control() || hidden(c));
-    let fits = plain && (1..=SHOWN_WHOLE).contains(&detail.trim().chars().count());
-    let last =
-        clean(folder.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(""), 30);
-    let place = if last.is_empty() { last } else { format!(", in {last}") };
-    let q = Question {
-        title: format!("Claude wants to {does}{place}"),
-        detail: clean(detail, DETAIL),
-        answers: ["Allow", "Deny", "In the terminal"].map(String::from).to_vec(),
-        whole: true,
-        logo: claudes(),
-    };
-    let origin = Origin { folder: folder.into(), right, mode: mode(how).into() };
-    (if asks && known && fits { Said::Ask(q) } else { Said::Left(q) }, origin)
-}
-
-/// Longer than this nobody reads on an island.
-const SHOWN_WHOLE: usize = 300;
-/// What a tool can be given that says nothing of note.
-const KNOWN: [&str; 12] = [
-    "command",
-    "description",
-    "timeout",
-    "run_in_background",
-    "file_path",
-    "offset",
-    "limit",
-    "pages",
-    "url",
-    "prompt",
-    "query",
-    "allowed_domains",
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -523,9 +464,18 @@ mod tests {
         let held =
             News { held: true, logo: Logo::read(&file.to_string_lossy()), ..News::default() };
         for said in [
-            Said::Note { words: "a = b".into(), logo: claudes() },
+            Said::Note { words: "a = b".into(), logo: Agent::Claude.logo() },
             Said::Task(News { id: "x".into(), title: "y".into(), part: Some(0.4), ..held.clone() }),
             Said::Task(News { id: "x".into(), title: "y".into(), ..News::default() }),
+            Said::Task(News {
+                id: "x".into(),
+                about: "Runs a=b".into(),
+                state: State::Waiting,
+                words: "Come here".into(),
+                chat: true,
+                known: true,
+                ..News::default()
+            }),
             Said::End { id: "x".into(), words: "Backup failed".into(), well: false, logo: None },
             Said::Drop("x".into()),
             Said::Ask(Question {
@@ -533,7 +483,7 @@ mod tests {
                 detail: "to production".into(),
                 answers: vec!["Yes".into(), "Later".into()],
                 whole: true,
-                logo: claudes(),
+                logo: Agent::Claude.logo(),
             }),
             Said::Shelf(vec![file]),
             Said::Timer("tea 5".into()),
@@ -562,7 +512,7 @@ mod tests {
         assert_eq!((q.title.as_str(), q.answers.len()), ("a answer=Allow", 2));
         assert_eq!(clean("rm\u{202e} x\u{200b}y\tz", 80), "rm xy z");
         assert_eq!(clean("abcdef", 4), "abc…");
-        for bad in ["", "\n", "note=", "what=x", "ask=\nanswer=x"] {
+        for bad in ["", "\n", "note=", "what=x", "ask=\nanswer=x", "task=x", "task=x\nabout=y"] {
             assert_eq!(Said::read(bad), None, "{bad:?}");
         }
         assert_eq!(Said::read("shelf=\nfile=notes.txt\n"), Some(Said::Shelf(vec![])));
@@ -601,46 +551,5 @@ mod tests {
         {
             assert!(typed(bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn claude_is_only_allowed_what_can_be_seen() {
-        let input = |name: &str, v: &str| vec![(name.to_owned(), v.to_owned())];
-        let ask = |tool, inputs: &[_]| claude(tool, inputs, r"C:\code\island", "default");
-        let (said, from) = ask("Bash", &input("command", "npm test"));
-        let Said::Ask(q) = said.clone() else { panic!("{said:?}") };
-        assert_eq!(q.title, "Claude wants to run, in island");
-        assert_eq!((q.detail.as_str(), q.answers[0].as_str()), ("npm test", "Allow"));
-        assert_eq!(
-            (from.folder.as_str(), from.right.as_str()),
-            (r"C:\code\island", "Run commands")
-        );
-        assert_eq!(from.mode, "Asks before it does something");
-        let text = said.write_from(&from);
-        assert_eq!((Said::read(&text), Origin::read(&text)), (Some(said), from));
-        // what isn't asked here is still told, but as something that can't be seen
-        let left = |(said, _)| match said {
-            Said::Left(q) => q.title + ": " + &q.detail,
-            other => panic!("{other:?}"),
-        };
-        for bad in [&"x".repeat(500), "ls\nrm -rf x", "ls \u{202e}x", " "] {
-            left(ask("Bash", &input("command", bad)));
-        }
-        let mut free = input("command", "ls");
-        free.push(("dangerouslyDisableSandbox".into(), "true".into()));
-        assert_eq!(left(ask("Bash", &free)), "Claude wants to run, in island: ls");
-        let change = ask("Write", &input("file_path", "x"));
-        assert_eq!(change.1.right, "Change files");
-        assert_eq!(left(change), "Claude wants to change, in island: x");
-        left(ask("Bash", &input("description", "harmless")));
-        assert_eq!(
-            left(ask("New", &input("command", "x"))),
-            "Claude wants to use New, in island: "
-        );
-        let mcp = ask("mcp__my_notes__add", &[]);
-        assert_eq!(mcp.1.right, "Use my notes");
-        let (said, from) = mcp;
-        let text = said.write_from(&from);
-        assert_eq!((Said::read(&text), Origin::read(&text)), (Some(said), from));
     }
 }

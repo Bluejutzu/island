@@ -114,6 +114,10 @@ $claudes = $env:CLAUDE_CONFIG_DIR; $env:CLAUDE_CONFIG_DIR = Join-Path $scratch "
 New-Item -ItemType Directory $env:CLAUDE_CONFIG_DIR | Out-Null
 $hooks = Join-Path $env:CLAUDE_CONFIG_DIR "settings.json"
 [IO.File]::WriteAllText($hooks, "{`n  `"model`": `"opus`"`n}`n"); $theirs = [IO.File]::ReadAllText($hooks)
+# nor those of Codex
+$codexs = $env:CODEX_HOME; $env:CODEX_HOME = Join-Path $scratch "codex"
+New-Item -ItemType Directory $env:CODEX_HOME | Out-Null
+$codex = Join-Path $env:CODEX_HOME "hooks.json"
 $front = [Win]::GetForegroundWindow()
 # test machines have animation effects off, until the end of this it's on
 $animated = [Win]::Animated(); [Win]::Animate($true)
@@ -136,7 +140,17 @@ try {
   Click-At -133 95; Click-At 60 136
   Check "and flow, as strong as you like" ((Settings) -match "(?s)colours = flow.*strength = 0\.5") "settings file"
   Click-At 164 234 1400; Picture "08-guide-shows"
-  Click-At 164 200 1400; Picture "09-guide-done"
+  Click-At 164 200 450; Picture "08a-guide-apps-arriving"; Start-Sleep -Milliseconds 1100; Picture "08b-guide-apps"
+  $icons = Look-At ($middle - 170) 74 340 36; Start-Sleep -Milliseconds 500
+  $moved = [Win]::Differ($icons, (Look-At ($middle - 170) 74 340 36))
+  Check "the apps drift by" ($moved -gt 200) "$moved of 48960 changed"
+  Click-At -102 149; Click-At 102 149; Picture "08c-guide-apps-connected"
+  $with = [IO.File]::ReadAllText($hooks); $also = Get-Content $codex -Raw -ErrorAction SilentlyContinue
+  Check "Claude Code connects from there" (($with -match 'UserPromptSubmit') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
+  Check "and Codex" (($also -match 'PermissionRequest') -and ($also -match 'island-command.exe\\" codex')) ($also -replace '\s+', ' ')
+  Click-At -102 149; Click-At 102 149
+  Check "and both let go" (([IO.File]::ReadAllText($hooks) -eq $theirs) -and ((Get-Content $codex -Raw) -notmatch 'island')) (Get-Content $codex -Raw)
+  Click-At 164 276 1400; Picture "09-guide-done"
   Click-At 164 202 200; Move-To $middle 600 1500
   Check "it's shown only once" ((Settings) -match "guide = seen") "settings file"
 
@@ -153,9 +167,10 @@ try {
   Check "clicks pass beside it" ([Win]::At($middle - 230, 40) -eq "Behind") ([Win]::At($middle - 230, 40))
   Check "clicks pass through its shadow" ([Win]::At($middle, 126) -eq "Behind") ([Win]::At($middle, 126))
   Check "still hasn't taken the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Click-At -30 91 1100; Picture "4a-shelf-empty"
-  Click-At 30 115 1100; Picture "4b-clock"
-  Click-At 90 127 1100; Picture "4c-controls"
+  Click-At -56 91 1100; Picture "4d-going-nothing"
+  Click-At 0 91 1100; Picture "4a-shelf-empty"
+  Click-At 56 115 1100; Picture "4b-clock"
+  Click-At 112 127 1100; Picture "4c-controls"
   Shows "the controls open" 0 60
   Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
   Move-To $middle 600 1500; Picture "5-closed"
@@ -199,12 +214,29 @@ try {
   Click-At -116 152 400; Heard "shuffle on"
   Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
   Busy "stays light while the colours flow" 900
-  Click-At 30 197 1100
+  Click-At 56 197 1100
   Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
   Click-At 145 37 900
   Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
   Shows "the stopwatch splits off" 209 20
   Shows "with a gap in between" 148 34 "Behind"
+  # swipe to what else is going on
+  function Drag-Island($from, $by) {
+    Move-To ($middle + $from) 20 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+    foreach ($i in 1..8) { [void][Win]::SetCursorPos($middle + $from + $by * $i / 8, 20); Start-Sleep -Milliseconds 25 }
+    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  }
+  Drag-Island 20 -56; Start-Sleep -Milliseconds 120; Picture "11ca-swiping"; Start-Sleep -Milliseconds 900; Picture "11cb-swiped"
+  Move-To $middle 600 1000
+  Shows "a swipe brings the stopwatch to the middle" -110 20 "Behind"
+  Shows "and the song beside it" 136 20; Picture "11cc-stopwatch-and-song"
+  Move-To $middle 20 500; [Win]::mouse_event(0x1000, 0, 0, 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 900
+  Move-To $middle 600 1000
+  Shows "two fingers do the same" -120 20
+  Shows "and it goes round" 209 20
+  Click-At 0 20 1200; Move-To $middle 196 900; Click-At -56 197 1100; Picture "11cd-going-on"
+  Shows "all of it has a page" 0 60
+  Move-To $middle 600 1500
   Click-At 209 20 1200; Picture "11c-stopwatch"
   Click-At 161 45 300; Move-To $middle 600 1500
   Shows "and goes away again" 209 20 "Behind"
@@ -304,23 +336,23 @@ try {
   Picture "22-settings" 700
   In-Settings 750 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
   In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-  In-Settings 60 112 1300; Picture "23-settings-songs" 700
+  In-Settings 60 108 1300; Picture "23-settings-songs" 700
   In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
   In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
   In-Settings 800 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
   In-Settings 568 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
-  In-Settings 60 148 1300; Picture "23e-settings-titles" 700
+  In-Settings 60 142 1300; Picture "23e-settings-titles" 700
   In-Settings 800 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
   Picture "23f-settings-titles-gliding" 700
   In-Settings 260 208; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
   In-Settings 568 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
-  In-Settings 60 184 1300; Picture "23a-settings-colours" 700
+  In-Settings 60 176 1300; Picture "23a-settings-colours" 700
   In-Settings 616 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-  In-Settings 60 220 1300; Picture "23b-settings-bars" 700
+  In-Settings 60 210 1300; Picture "23b-settings-bars" 700
   In-Settings 800 208; In-Settings 750 258; Picture "23c-settings-bars-many" 700
   Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
   In-Settings 568 208; In-Settings 300 258
-  In-Settings 60 292 1300; Picture "23d-settings-apps" 700
+  In-Settings 60 312 1300; Picture "23d-settings-apps" 700
   In-Settings 532 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
   In-Settings 532 230; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
   [Win]::Wheel(-4); Pump 900; Picture "23g-settings-apps-scrolled" 768; [Win]::Wheel(9); Pump 700
@@ -347,13 +379,19 @@ try {
   }
   $less = Pull-Edge -120; Picture "23l-settings-smaller" 768; $more = Pull-Edge 120
   Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
-  In-Settings 60 256 1300; Picture "24-settings-player" 700
+  In-Settings 60 244 1300; Picture "24-settings-player" 700
   In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
   Picture "24a-settings-player-less" 700
   In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-  In-Settings 60 364 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 400 1300; Picture "26-settings-general" 700
-  In-Settings 60 436 1300; Picture "27-settings-updates" 700
+  In-Settings 60 380 1300; Picture "25-settings-shelf" 700
+  In-Settings 60 414 1300; Picture "26-settings-general" 700
+  In-Settings 60 278 1300; Picture "26a-settings-going-on" 700
+  In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
+  In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
+  In-Settings 60 482 1300; Picture "26b-settings-privacy" 768
+  [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
+  In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
+  In-Settings 60 448 1300; Picture "27-settings-updates" 700
   In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
   In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
@@ -367,7 +405,7 @@ try {
   $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
 
   # typing one takes the keyboard, and gives it back
-  Click-At 0 6 1100; Click-At 30 91 1100; Click-At -60 37 500
+  Click-At 0 6 1100; Click-At 56 91 1100; Click-At -60 37 500
   Check "typing goes to the island" ([Win]::GetForegroundWindow() -ne $front) "window in front"
   foreach ($k in 0x54, 0x45, 0x41, 0x20, 0x35) { Press $k }
   Picture "15-typing"; Press 0x0D; Start-Sleep -Milliseconds 800; Picture "16-typed"
@@ -463,6 +501,26 @@ try {
   Check "a program ends the same way" ($code -eq 3) "exit code $code"
   Pump 4000
 
+  # chats: whose turn it is, side by side
+  function Hook($who, $chat, $what, $more = "") {
+    $json = '{"hook_event_name":"' + $what + '","session_id":"' + $chat + '","cwd":"C:\\src\\shop"' + $more + '}'
+    $json | & $Command $who | Out-Null
+  }
+  Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan"'; Pump 1700
+  Hook "claude" "one" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 900; Picture "31d-chat"
+  Shows "a chat shows while it works" 0 20
+  Hook "codex" "two" "UserPromptSubmit"; Pump 1500; Picture "31e-two-chats"
+  Shows "two of them at once" 130 20
+  Hook "claude" "one" "Stop"; Pump 700; Picture "31f-chat-done"
+  Shows "it says when it's your turn" 0 30
+  Pump 4000; Picture "31g-your-turn"
+  Click-At 0 20 1300; Picture "31h-going-on"
+  Shows "with a click they're all there" 0 80
+  Click-At 182 33 900; Picture "31i-going-on-less"
+  Move-To $middle 600 1500
+  Hook "claude" "one" "SessionEnd"; Hook "codex" "two" "SessionEnd"; Pump 1500
+  Shows "and they go when the chat ends" 0 20 "Behind"
+
   # who did what is kept
   Set-Island "quiet" "npm"
   Check "a program can be turned away" ((Say push "Not now" --icon npm) -eq 2) "quiet = npm"
@@ -473,9 +531,11 @@ try {
   Check "and what you answered to others" ($history -match "Deploy\?${t}to production${t}.*${t}Later") "history file"
   Check "and who was turned away" ($history -match "Not now${t}.*${t}Turned away") "history file"
   Check "and whose songs showed" ($history -match "played${t}1${t}Fake_player") "history file"
+  Check "and one line for each turn" (([regex]::Matches($history, "Worked for you")).Count -eq 2) "history file"
+  Check "but never what you said" ($history -notmatch "secret") "history file"
   Write-Host $history
   Open-Settings; $corner = [Win]::Corner()
-  In-Settings 60 328 1300; Picture "31a-settings-history" 768
+  In-Settings 60 346 1300; Picture "31a-settings-history" 768
   In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
   In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
   Press 0x1B; Press 0x1B; Pump 500
@@ -514,7 +574,7 @@ try {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()
-  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes
+  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes; $env:CODEX_HOME = $codexs
   [Win]::Animate($animated)
 }
 exit $failed

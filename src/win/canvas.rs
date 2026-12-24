@@ -426,7 +426,7 @@ mod tests {
     use crate::win::carry::Picture;
     use crate::win::ink::*;
     use crate::win::sound::Volume;
-    use island::brain::{Brain, Notice, Signals, View, art, side};
+    use island::brain::{Brain, Main, Notice, Signals, View, art, side};
     use island::flow::Flow;
     use island::marks::{Logo, Mark};
     use island::places::{Button, Hit, Slider, Step, Tab};
@@ -435,6 +435,7 @@ mod tests {
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
     use island::talk::Question;
+    use island::tasks::{News, State, Tasks};
     use island::timer::Timer;
     use island::title::Slide;
     use std::sync::Arc;
@@ -544,12 +545,18 @@ mod tests {
         let volume = scene.volume.is_some();
         let view = brain.view(Signals {
             player: p.map(|p| scene.layout(p)),
-            show_song: true,
+            main: if p.is_some() {
+                Some(Main::Song)
+            } else if scene.timer.is_some() {
+                Some(Main::Timer)
+            } else {
+                scene.task.as_ref().map(|t| Main::Task(canvas(1.0).measure_task(t)))
+            },
+            going: scene.going.len(),
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
             notice,
             guide: scene.guide.as_ref().map(|g| g.step),
-            task: scene.task.as_ref().map(|_| 0.0),
             asks: scene.asked.as_ref().map(Asked::size),
             shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
@@ -564,7 +571,7 @@ mod tests {
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
         let art = art(view, pose);
-        let side = side(pose, view, scene.timer.is_some() || scene.task.is_some());
+        let side = side(pose, view, scene.second.is_some());
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         Scene { view, pose, art, side, seen, tab, level, ..scene }
@@ -649,9 +656,9 @@ mod tests {
     #[test]
     fn a_second_island_splits_off() {
         let with_timer = |look| {
-            let timer = Some(Timer::minutes(5, 0.0).face(48.0));
+            let second = Some(Second::Timer(Timer::minutes(5, 0.0).face(48.0)));
             let playing = Some(playing("Low Tide", Some(cover()), None));
-            settle(look, None, None, Scene { playing, timer, ..empty(LIP) })
+            settle(look, None, None, Scene { playing, second, ..empty(LIP) })
         };
         let mut c = canvas(1.0);
         let s = with_timer(Look::Floating);
@@ -729,8 +736,10 @@ mod tests {
             t.ring(at);
             t.face(at)
         };
-        let with_timer = |look, open, playing| {
-            settle(look, open, None, Scene { playing, timer: Some(face(48.0)), ..empty(LIP) })
+        let with_timer = |look, open, playing: Option<Playing>| {
+            let second = playing.is_some().then(|| Second::Timer(face(48.0)));
+            let timer = Some(face(48.0));
+            settle(look, open, None, Scene { playing, timer, second, ..empty(LIP) })
         };
         let stopwatch = Scene { timer: Some(Timer::stopwatch(0.0).face(83.0)), ..empty(LIP) };
         let level = |slider, volume, light| {
@@ -787,6 +796,14 @@ mod tests {
                 colours,
                 levels: [0.85, 0.33, 0.6],
                 switches: [1.0, 1.0, 1.0, 0.0],
+                links: [
+                    ("Claude Code", "Asks and tells you here", 1.0, true),
+                    ("Codex", "Not on this PC", 0.0, false),
+                    ("Browsers", "Their songs show up", 1.0, true),
+                    ("Terminal", "Try: island run npm test", 0.45, true),
+                ]
+                .map(|(name, about, on, can)| LinkFace { name, about, on, can }),
+                drift: 3.0,
             });
             let s = settle(edge, None, None, Scene { guide, age, ..empty(LIP) });
             coloured(s, song.what.palette)
@@ -826,17 +843,63 @@ mod tests {
             let s = if open { player(edge, p, volume(62, false)) } else { compact(edge, p) };
             Scene { below: amount == Amount::Many, ..s }
         };
+        let task_face = |title: &str, state, about: &str, mark: Option<Mark>| {
+            let mut all = Tasks::staying(60.0);
+            let (chat, part) = (!about.is_empty(), about.is_empty().then_some(0.4));
+            let (title, about) = (title.into(), about.into());
+            let logo = mark.map(Logo::Mark);
+            let news = News { id: "x".into(), title, about, chat, part, logo, ..News::default() };
+            all.hear(news, 0.0);
+            all.turn("x", state, 40.0);
+            all.get("x").unwrap().face(83.0)
+        };
+        let beside = |state, mark: &str| {
+            let (mark, about) = (Mark::named(mark), "Runs npm test");
+            Second::Task(task_face("shop", state, about, mark), mark.map(Emblem::Mark))
+        };
         let task = |with_song: bool, mark: Option<Mark>| {
-            let (title, text, logo) = ("cargo build".into(), "40%".into(), mark.map(Logo::Mark));
-            let face = TaskFace { title, text, part: 0.4, logo };
-            let mut b = Brain::default().pose(edge, View::Rest);
-            b.width = canvas(1.0).measure_task(&face);
-            let s = Scene { task: Some(face), task_by: mark.map(Emblem::Mark), ..empty(LIP) };
+            let face = task_face("cargo build", State::Busy, "", mark);
+            let by = mark.map(Emblem::Mark);
             if with_song {
-                return settle(edge, None, None, Scene { playing: Some(song.clone()), ..s });
+                let (second, playing) = (Some(Second::Task(face, by)), Some(song.clone()));
+                return settle(edge, None, None, Scene { playing, second, ..empty(LIP) });
             }
-            let view = View::Task(b.width);
-            Scene { pose: Brain::default().pose(edge, view), ..settle(edge, None, None, s) }
+            let s = Scene { task: Some(face), task_by: by, ..empty(LIP) };
+            settle(edge, None, None, s)
+        };
+        let chat = |state, mark: &str, second: Option<Second>| {
+            let Second::Task(face, by) = beside(state, mark) else { unreachable!() };
+            let s = Scene { task: Some(face), task_by: by, second, ..empty(LIP) };
+            let s = settle(edge, None, None, s);
+            // the song is only beside it
+            Scene { playing: Some(song.clone()), acts: (3, 1.0, 1.0), ..s }
+        };
+        let going = |n: usize| {
+            let row = |what, title: &str, about: &str, text: &str| {
+                let (title, about, text) = (title.into(), about.into(), text.into());
+                Going { what, title, about, text }
+            };
+            let of = |state, mark: &str| {
+                let what = beside(state, mark);
+                let Second::Task(f, _) = &what else { unreachable!() };
+                row(what.clone(), &f.title, &f.about, &f.text)
+            };
+            let mut going = vec![
+                row(Second::Song, "Low Tide", "Harbour Lights", ""),
+                of(State::Busy, "claude"),
+                of(State::Waiting, "chatgpt"),
+                row(Second::Timer(face(48.0)), "Tea", "Timer", "4:12"),
+            ];
+            going.truncate(n);
+            let s = Scene { going, count: 5, strip: 1.0, ..empty(LIP) };
+            let hover = over(Button::Going(1));
+            let s = settle(edge, Some(Tab::Going), None, Scene { hover, ..s });
+            Scene { playing: Some(song.clone()), ..s }
+        };
+        let turning = |left| {
+            let mut s = chat(State::Busy, "claude", None);
+            (s.seen[1], s.seen[14]) = (0.6 * left, 1.0 - 0.4 * left);
+            Scene { turn: Turn { from: 1.0, left }, moving: true, ..s }
         };
         let claude = Mark::named("claude");
         let command = "git push --force-with-lease origin main && gh release create v1.2.0 \
@@ -933,6 +996,14 @@ mod tests {
             ("task", task(false, None)),
             ("task-rust", task(false, Mark::named("rust"))),
             ("song-task", task(true, Mark::named("docker"))),
+            ("chat-busy", chat(State::Busy, "claude", Some(Second::Song))),
+            ("chat-waiting", chat(State::Waiting, "claude", Some(beside(State::Busy, "chatgpt")))),
+            ("chat-done", chat(State::Done, "chatgpt", Some(Second::Timer(face(48.0))))),
+            ("chat-failed", chat(State::Failed, "claude", None)),
+            ("chat-turning", turning(0.5)),
+            ("going", going(4)),
+            ("going-few", going(2)),
+            ("going-none", going(0)),
             ("asks", asks(&["Yes", "No"], "", None)),
             ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command, claude)),
             ("note-claude", by(note("Claude is done, in island", Icon::Words), "claude")),
@@ -950,7 +1021,9 @@ mod tests {
             ("guide-3-off", Scene { tint: 0.0, ..guide(Step::Colours, 2.0, 9.0) }),
             ("guide-4", guide(Step::Shows, 0.0, 9.0)),
             ("guide-4-arriving", guide(Step::Shows, 0.0, 0.35)),
-            ("guide-5", guide(Step::Done, 0.0, 9.0)),
+            ("guide-5", guide(Step::Apps, 0.0, 9.0)),
+            ("guide-5-arriving", guide(Step::Apps, 0.0, 0.5)),
+            ("guide-6", guide(Step::Done, 0.0, 9.0)),
         ];
         std::fs::create_dir_all("pictures").unwrap();
         for (name, scene) in views {

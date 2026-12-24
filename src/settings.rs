@@ -123,6 +123,14 @@ pub struct Settings {
     pub updates: Updates,
     /// The `island` command may show and ask things.
     pub commands: bool,
+    /// Whose turn it is in the chats of Claude Code and Codex.
+    pub chats: bool,
+    /// Minutes a chat stays when it's done.
+    pub stays: f32,
+    /// A second thing going on gets an island of its own beside the first.
+    pub second: bool,
+    /// Swiping goes on to the next one.
+    pub swipe: bool,
     /// Those of them that may not.
     pub quiet: Vec<String>,
     /// Keep a list of who was on the island, and what for.
@@ -134,6 +142,9 @@ pub struct Settings {
     /// Windows' name for the screen to use, or `None` for the main one.
     pub screen: Option<String>,
 }
+
+/// The longest a chat can stay, in minutes.
+pub const STAYS: f32 = 30.0;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -160,6 +171,10 @@ impl Default for Settings {
             tabs: false,
             updates: Updates::default(),
             commands: true,
+            chats: true,
+            stays: 5.0,
+            second: true,
+            swipe: true,
             quiet: Vec::new(),
             history: true,
             sidebar: true,
@@ -197,6 +212,13 @@ impl Settings {
                 "updates" if value == "off" => s.updates = Updates::Off,
                 "commands" if value == "on" => s.commands = true,
                 "commands" if value == "off" => s.commands = false,
+                "chats" if value == "show" => s.chats = true,
+                "chats" if value == "hide" => s.chats = false,
+                "stays" => s.stays = number(0.0, STAYS).unwrap_or(s.stays),
+                "second" if value == "show" => s.second = true,
+                "second" if value == "hide" => s.second = false,
+                "swipe" if value == "on" => s.swipe = true,
+                "swipe" if value == "off" => s.swipe = false,
                 "quiet" => s.quiet = words(value),
                 "history" if value == "keep" => s.history = true,
                 "history" if value == "off" => s.history = false,
@@ -270,6 +292,8 @@ impl Settings {
             Updates::Off => "off",
         };
         let commands = if self.commands { "on" } else { "off" };
+        let (chats, second) = (shows(self.chats), shows(self.second));
+        let swipe = if self.swipe { "on" } else { "off" };
         let quiet = self.quiet.join(", ");
         let history = if self.history { "keep" } else { "off" };
         let sidebar = if self.sidebar { "names" } else { "icons" };
@@ -334,6 +358,10 @@ impl Settings {
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
+             # chats: show whose turn it is in Claude Code and Codex, or hide\nchats = {chats}\n\n\
+             # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
+             # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
+             # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
              # history: keep a list of who was on the island, or off\nhistory = {history}\n\n\
              # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
@@ -347,7 +375,8 @@ impl Settings {
             self.bars.lively,
             self.strength,
             self.speed,
-            self.waves
+            self.waves,
+            self.stays
         )
     }
 }
@@ -443,6 +472,10 @@ mod tests {
             bars: Bars { amount: Amount::Many, below: true, lively: 0.8 },
             own_volume: true,
             mixer: false,
+            chats: false,
+            stays: 12.0,
+            second: false,
+            swipe: false,
             caps: false,
             timers: vec![3, 45],
             colours: Colours::Still,

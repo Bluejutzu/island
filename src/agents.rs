@@ -1,0 +1,365 @@
+//! What Claude Code and Codex say when they call: what they want to do, and
+//! whose turn it is.
+
+use serde_json::Value;
+
+use crate::marks::{Logo, Mark};
+use crate::talk::{DETAIL, Origin, Question, Said, clean, hidden};
+use crate::tasks::{News, State};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Agent {
+    Claude,
+    /// Of ChatGPT.
+    Codex,
+}
+
+impl Agent {
+    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+
+    /// What comes after `island`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Codex => "Codex",
+        }
+    }
+
+    /// The whole name of the program.
+    pub fn program(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+        }
+    }
+
+    /// What it's called among the apps.
+    pub fn app(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude",
+            Self::Codex => "ChatGPT",
+        }
+    }
+
+    pub fn mark(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "chatgpt",
+        }
+    }
+
+    pub fn logo(self) -> Option<Logo> {
+        Mark::named(self.mark()).map(Logo::Mark)
+    }
+}
+
+type Inputs = [(String, String)];
+
+fn find<'a>(inputs: &'a Inputs, names: &[&str]) -> &'a str {
+    let of = |n: &&str| inputs.iter().find(|(m, _)| m == n).map(|(_, v)| v.as_str());
+    names.iter().find_map(of).unwrap_or_default()
+}
+
+/// The first file in a patch of Codex.
+fn patched(patch: &str) -> &str {
+    let starts = ["*** Update File: ", "*** Add File: ", "*** Delete File: "];
+    patch
+        .lines()
+        .find_map(|l| starts.iter().find_map(|s| l.strip_prefix(s)))
+        .unwrap_or_default()
+        .trim()
+}
+
+fn last(path: &str) -> &str {
+    path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or_default()
+}
+
+/// `mcp__github__create_issue` is `create_issue` of `github`.
+fn parts(tool: &str) -> (String, &str) {
+    let mut parts = tool.strip_prefix("mcp__").unwrap_or(tool).splitn(2, "__");
+    let first = clean(parts.next().unwrap_or_default(), 24).replace('_', " ");
+    (first, parts.next().unwrap_or_default())
+}
+
+/// What it wants to do with one of its tools: in words, with what, and the
+/// permission that takes.
+fn wants<'a>(tool: &'a str, inputs: &'a Inputs) -> (String, &'a str, String) {
+    let find = |names: &[&str]| find(inputs, names);
+    let (does, with, right) = match tool {
+        "Bash" | "PowerShell" => ("run", find(&["command"]), "Run commands"),
+        "Read" => ("read", find(&["file_path"]), "Read files"),
+        "Glob" | "Grep" => ("look for", find(&["pattern"]), "Read files"),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+            ("change", find(&["file_path", "notebook_path"]), "Change files")
+        }
+        "apply_patch" => ("change", patched(find(&["command"])), "Change files"),
+        "WebFetch" => ("open", find(&["url"]), "Open web pages"),
+        "WebSearch" => ("search for", find(&["query"]), "Search the web"),
+        _ => {
+            let (first, second) = parts(tool);
+            return (format!("use {first}"), second, format!("Use {first}"));
+        }
+    };
+    (does.into(), with, right.into())
+}
+
+/// What it's doing with one of its tools, in a few words.
+fn doing(tool: &str, inputs: &Inputs) -> String {
+    let (_, with, _) = wants(tool, inputs);
+    let words = match tool {
+        "Bash" | "PowerShell" => format!("Runs {with}"),
+        "Read" => format!("Reads {}", last(with)),
+        "Glob" | "Grep" => format!("Looks for {with}"),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" | "apply_patch" => {
+            format!("Changes {}", last(with))
+        }
+        "WebFetch" => {
+            let site = with.split_once("://").map_or(with, |(_, rest)| rest);
+            format!("Opens {}", site.split('/').next().unwrap_or(site))
+        }
+        "WebSearch" => format!("Searches for {with}"),
+        "Task" | "Agent" => "Sends out a helper".into(),
+        "TodoWrite" | "TaskCreate" | "TaskUpdate" | "update_plan" => "Makes a plan".into(),
+        _ => format!("Uses {}", parts(tool).0),
+    };
+    clean(&words, 60)
+}
+
+/// How much it may do by itself.
+fn mode(name: &str) -> &str {
+    match name {
+        "default" => "Asks before it does something",
+        "acceptEdits" => "Changes files without asking",
+        "plan" => "Only plans",
+        "auto" => "Decides by itself what to ask",
+        "dontAsk" => "Doesn’t do what isn’t allowed yet",
+        "bypassPermissions" => "Does everything without asking",
+        other => other,
+    }
+}
+
+/// What it asks for, and where that comes from. It's left to the terminal when
+/// it can't be shown whole or there's more to it than is known here, because
+/// nobody should allow what they can't see. Changes to files are left there too:
+/// it shows them.
+fn asks(agent: Agent, tool: &str, inputs: &Inputs, folder: &str, how: &str) -> (Said, Origin) {
+    let (does, detail, right) = wants(tool, inputs);
+    let asks = matches!(tool, "Bash" | "PowerShell" | "Read" | "WebFetch" | "WebSearch");
+    // such as leaving its sandbox, which the command doesn't say
+    let known = inputs.iter().all(|(n, _)| KNOWN.contains(&n.as_str()));
+    // where Codex says why it asks
+    let why = find(inputs, &["description"]);
+    let detail = if agent == Agent::Codex && !why.is_empty() {
+        format!("{detail} ({why})")
+    } else {
+        detail.to_owned()
+    };
+    let plain = !detail.chars().any(|c| c.is_control() || hidden(c));
+    let fits = plain && (1..=SHOWN_WHOLE).contains(&detail.trim().chars().count());
+    let q = Question {
+        title: format!("{} wants to {does}{}", agent.name(), place(folder)),
+        detail: clean(&detail, DETAIL),
+        answers: ["Allow", "Deny", "In the terminal"].map(String::from).to_vec(),
+        whole: true,
+        logo: agent.logo(),
+    };
+    let (folder, mode) = (folder.into(), mode(how).into());
+    let origin = Origin { folder, right, mode, ..Origin::default() };
+    (if asks && known && fits { Said::Ask(q) } else { Said::Left(q) }, origin)
+}
+
+fn place(folder: &str) -> String {
+    let last = clean(last(folder), 30);
+    if last.is_empty() { last } else { format!(", in {last}") }
+}
+
+/// What the island should hear when an agent calls one of its hooks.
+pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
+    let word = |name: &str| hook[name].as_str().unwrap_or_default();
+    let (name, folder, tool) = (agent.name(), word("cwd"), word("tool_name"));
+    let chat = match word("session_id") {
+        "" => String::new(),
+        id => clean(&format!("{}-{id}", agent.word()), 80),
+    };
+    let inputs = || -> Vec<(String, String)> {
+        let as_text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
+        let some = |v: &&Value| !v.is_null();
+        let all = hook["tool_input"].as_object().into_iter().flatten();
+        all.filter(|(_, v)| some(v)).map(|(n, v)| (n.clone(), as_text(v))).collect()
+    };
+    let news = || News {
+        id: chat.clone(),
+        chat: true,
+        known: true,
+        logo: agent.logo(),
+        ..News::default()
+    };
+    let turn = |state, does: &str| {
+        let words = format!("{name} {does}{}", place(folder));
+        Said::Task(News { state, words, ..news() })
+    };
+    let origin = Origin { folder: folder.into(), chat: chat.clone(), ..Origin::default() };
+    let said = match word("hook_event_name") {
+        "PermissionRequest" if hook["tool_input"].is_object() => {
+            let (said, origin) = asks(agent, tool, &inputs(), folder, word("permission_mode"));
+            return Some((said, Origin { chat, ..origin }));
+        }
+        "Notification" if word("notification_type") != "idle_prompt" => {
+            Said::Note { words: clean(word("message"), 80), logo: agent.logo() }
+        }
+        "Stop" => turn(State::Done, "is done"),
+        _ if chat.is_empty() => return None,
+        "UserPromptSubmit" => {
+            let title = clean(last(folder), 30);
+            let title = if title.is_empty() { name.into() } else { title };
+            let about = clean(word("session_title"), 60);
+            Said::Task(News { title, about, known: false, ..news() })
+        }
+        "PreToolUse" => match tool {
+            "AskUserQuestion" => turn(State::Waiting, "has a question"),
+            "ExitPlanMode" => turn(State::Waiting, "has a plan"),
+            _ => Said::Task(News { about: doing(tool, &inputs()), ..news() }),
+        },
+        "StopFailure" => turn(State::Failed, "stopped by an error"),
+        // you did that yourself, so there's nothing to say
+        "Interrupt" | "SessionEnd" => Said::Drop(chat),
+        _ => return None,
+    };
+    Some((said, origin))
+}
+
+/// Longer than this nobody reads on an island.
+const SHOWN_WHOLE: usize = 300;
+/// What a tool can be given that says nothing of note.
+const KNOWN: [&str; 12] = [
+    "command",
+    "description",
+    "timeout",
+    "run_in_background",
+    "file_path",
+    "offset",
+    "limit",
+    "pages",
+    "url",
+    "prompt",
+    "query",
+    "allowed_domains",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn input(name: &str, v: &str) -> Vec<(String, String)> {
+        vec![(name.to_owned(), v.to_owned())]
+    }
+
+    #[test]
+    fn it_is_only_allowed_what_can_be_seen() {
+        let ask =
+            |tool, inputs: &[_]| asks(Agent::Claude, tool, inputs, r"C:\code\island", "default");
+        let (said, from) = ask("Bash", &input("command", "npm test"));
+        let Said::Ask(q) = said.clone() else { panic!("{said:?}") };
+        assert_eq!(q.title, "Claude wants to run, in island");
+        assert_eq!((q.detail.as_str(), q.answers[0].as_str()), ("npm test", "Allow"));
+        assert_eq!(
+            (from.folder.as_str(), from.right.as_str()),
+            (r"C:\code\island", "Run commands")
+        );
+        assert_eq!(from.mode, "Asks before it does something");
+        let text = said.write_from(&from);
+        assert_eq!((Said::read(&text), Origin::read(&text)), (Some(said), from));
+        // what isn't asked here is still told, but as something that can't be seen
+        let left = |(said, _)| match said {
+            Said::Left(q) => q.title + ": " + &q.detail,
+            other => panic!("{other:?}"),
+        };
+        for bad in [&"x".repeat(500), "ls\nrm -rf x", "ls \u{202e}x", " "] {
+            left(ask("Bash", &input("command", bad)));
+        }
+        let mut free = input("command", "ls");
+        free.push(("dangerouslyDisableSandbox".into(), "true".into()));
+        assert_eq!(left(ask("Bash", &free)), "Claude wants to run, in island: ls");
+        let change = ask("Write", &input("file_path", "x"));
+        assert_eq!(change.1.right, "Change files");
+        assert_eq!(left(change), "Claude wants to change, in island: x");
+        left(ask("Bash", &input("description", "harmless")));
+        assert_eq!(
+            left(ask("New", &input("command", "x"))),
+            "Claude wants to use New, in island: "
+        );
+        let mcp = ask("mcp__my_notes__add", &[]);
+        assert_eq!(mcp.1.right, "Use my notes");
+        let (said, from) = mcp;
+        let text = said.write_from(&from);
+        assert_eq!((Said::read(&text), Origin::read(&text)), (Some(said), from));
+    }
+
+    #[test]
+    fn codex_says_why() {
+        let mut inputs = input("command", "npm install");
+        inputs.push(("description".into(), "needs the network".into()));
+        let (said, _) = asks(Agent::Codex, "Bash", &inputs, "/code/shop", "");
+        let Said::Ask(q) = said else { panic!("{said:?}") };
+        assert_eq!(q.title, "Codex wants to run, in shop");
+        assert_eq!(q.detail, "npm install (needs the network)");
+        let patch = "*** Begin Patch\n*** Update File: src/cart.ts\n@@\n-a\n+b\n*** End Patch";
+        let (said, _) = asks(Agent::Codex, "apply_patch", &input("command", patch), "", "");
+        let Said::Left(q) = said else { panic!("{said:?}") };
+        assert_eq!((q.title.as_str(), q.detail.as_str()), ("Codex wants to change", "src/cart.ts"));
+    }
+
+    #[test]
+    fn tells_whose_turn_it_is() {
+        let hear = |event: &str, tool: &str, input: Value| {
+            let hook = json!({
+                "session_id": "7f", "cwd": r"C:\code\shop", "hook_event_name": event,
+                "tool_name": tool, "tool_input": input, "session_title": "Fix the cart",
+                "prompt": "my secret",
+            });
+            let (said, from) = super::hear(Agent::Claude, &hook)?;
+            assert!(!said.write_from(&from).contains("secret"));
+            Some(said)
+        };
+        let task = |event: &str, tool: &str, input| match hear(event, tool, input) {
+            Some(Said::Task(n)) => {
+                assert!(n.chat && n.id == "claude-7f" && n.logo == Agent::Claude.logo());
+                n
+            }
+            other => panic!("{other:?}"),
+        };
+        let n = task("UserPromptSubmit", "", Value::Null);
+        assert_eq!((n.title.as_str(), n.about.as_str(), n.known), ("shop", "Fix the cart", false));
+        for (tool, input, about) in [
+            ("Bash", json!({ "command": "npm test\nls" }), "Runs npm test ls"),
+            ("Edit", json!({ "file_path": r"C:\code\shop\src\cart.ts" }), "Changes cart.ts"),
+            ("WebFetch", json!({ "url": "https://docs.rs/x/y?z" }), "Opens docs.rs"),
+            ("mcp__github__create_issue", json!({}), "Uses github"),
+        ] {
+            let n = task("PreToolUse", tool, input);
+            assert_eq!((n.about.as_str(), n.state, n.known), (about, State::Busy, true));
+            assert!(n.words.is_empty());
+        }
+        let n = task("PreToolUse", "AskUserQuestion", json!({ "questions": [] }));
+        assert_eq!((n.words.as_str(), n.state), ("Claude has a question, in shop", State::Waiting));
+        let n = task("Stop", "", Value::Null);
+        assert_eq!((n.words.as_str(), n.state), ("Claude is done, in shop", State::Done));
+        assert_eq!(task("StopFailure", "", Value::Null).state, State::Failed);
+        for event in ["SessionEnd", "Interrupt"] {
+            assert_eq!(hear(event, "", Value::Null), Some(Said::Drop("claude-7f".into())));
+        }
+        assert_eq!(hear("SessionStart", "", Value::Null), None);
+        assert_eq!(super::hear(Agent::Codex, &json!({ "hook_event_name": "PreToolUse" })), None);
+        // whoever calls without one can still be done
+        let bare = super::hear(Agent::Codex, &json!({ "hook_event_name": "Stop" }));
+        assert!(matches!(bare, Some((Said::Task(n), _)) if n.words == "Codex is done"));
+    }
+}
