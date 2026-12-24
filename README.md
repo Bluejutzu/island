@@ -41,6 +41,9 @@ around* in the settings does that again.
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
   whoever needs you, and *Going on* lists them all. A click there goes to the window.
+- **Sounds** of its own, soft and short: when it's your turn, someone asks, something went
+  wrong, there's news, or a timer is over. There are three kinds of them, a volume, and a
+  switch for each. They stay away during calls and full-screen apps.
 - **Claude Code and Codex** show whose turn it is: working, waiting for you, done or
   stopped by an error. Then a page opens with what you asked, the answer, the time it
   took, the steps, and how many files and lines changed. While they work it shows what
@@ -115,6 +118,10 @@ with a password in it is too.
 | `said`        | `show` what you ask and what they answer on that page, or `hide` | show  |
 | `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
+| `sounds`      | What the island's sounds are played on: `soft`, `glass`, `air`, or `off` | soft |
+| `loud`        | How loud they are, from 0 to 1                          | 0.6          |
+| `chimes`      | Which there are, of `turn`, `asks`, `failed`, `note`, `timer` and `touch` | all but `touch` |
+| `calls`       | `quiet` while an app uses the microphone, or `sound`     | quiet        |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
 | `history`     | `keep` a list of who was on the island, or `off`         | keep         |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |

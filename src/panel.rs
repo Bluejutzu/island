@@ -2,6 +2,7 @@
 //! sits and what a click lands on, in units from the top left corner.
 
 use crate::apps::{Kind, Who};
+use crate::chime::{Cue, Tone};
 use crate::history::Which;
 use crate::places::{Area, Track};
 use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, STAYS, Settings, Turns};
@@ -139,7 +140,7 @@ impl Menu {
 
 /// How large the settings window is at first, and at least.
 pub const USUAL: (f32, f32) = (960.0, 640.0);
-pub const LEAST: (f32, f32) = (760.0, 520.0);
+pub const LEAST: (f32, f32) = (760.0, 556.0);
 
 /// The inside of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -185,13 +186,14 @@ pub enum Section {
     Apps,
     History,
     Shelf,
+    Sounds,
     General,
     Updates,
     Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Look,
         Self::Songs,
         Self::Titles,
@@ -202,6 +204,7 @@ impl Section {
         Self::Apps,
         Self::History,
         Self::Shelf,
+        Self::Sounds,
         Self::General,
         Self::Updates,
         Self::Privacy,
@@ -219,6 +222,7 @@ impl Section {
             Self::Apps => "Apps",
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
+            Self::Sounds => "Sounds",
             Self::General => "General",
             Self::Updates => "Updates",
             Self::Privacy => "Privacy",
@@ -252,11 +256,15 @@ pub enum Toggle {
     Swipe,
     /// What was written in a chat.
     Said,
+    /// Sounds while an app uses the microphone.
+    Calls,
+    Chime(Cue),
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 14;
+    const CHIMES: usize = 15;
+    const EXTRAS: usize = Self::CHIMES + Cue::ALL.len();
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -276,6 +284,8 @@ impl Toggle {
             Self::Second => s.second,
             Self::Swipe => s.swipe,
             Self::Said => s.said,
+            Self::Calls => !s.sounds.calls,
+            Self::Chime(c) => s.sounds.has(c),
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -296,6 +306,8 @@ impl Toggle {
             Self::Second => &mut s.second,
             Self::Swipe => &mut s.swipe,
             Self::Said => &mut s.said,
+            Self::Calls => &mut s.sounds.calls,
+            Self::Chime(c) => return s.sounds.flip(c),
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -317,8 +329,9 @@ impl Toggle {
             Self::Second,
             Self::Swipe,
             Self::Said,
+            Self::Calls,
         ];
-        rest.into_iter().chain(Extra::ALL.map(Self::Extra))
+        rest.into_iter().chain(Cue::ALL.map(Self::Chime)).chain(Extra::ALL.map(Self::Extra))
     }
 
     pub fn slot(self) -> usize {
@@ -337,6 +350,8 @@ impl Toggle {
             Self::Second => 11,
             Self::Swipe => 12,
             Self::Said => 13,
+            Self::Calls => 14,
+            Self::Chime(c) => Self::CHIMES + c as usize,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -356,6 +371,8 @@ pub enum Dial {
     Glide,
     /// Minutes a chat stays when it's done.
     Stays,
+    /// How loud the island is.
+    Loud,
 }
 
 impl Dial {
@@ -370,6 +387,7 @@ impl Dial {
             Self::Every => "Every",
             Self::Glide => "Speed",
             Self::Stays => "Stays",
+            Self::Loud => "Volume",
         }
     }
 
@@ -387,6 +405,7 @@ impl Dial {
             Self::Every => along(s.titles.every, OFTEN),
             Self::Glide => along(s.titles.pace, PACE),
             Self::Stays => s.stays / STAYS,
+            Self::Loud => s.sounds.loud,
         };
         part.clamp(0.0, 1.0)
     }
@@ -403,6 +422,7 @@ impl Dial {
             Self::Every => s.titles.every = along(OFTEN),
             Self::Glide => s.titles.pace = along(PACE),
             Self::Stays => s.stays = (part * STAYS).round(),
+            Self::Loud => s.sounds.loud = part,
         }
     }
 }
@@ -420,6 +440,9 @@ pub enum Part {
     Colours(Colours),
     Paused(Paused),
     Turns(Turns),
+    Tone(Option<Tone>),
+    /// Lets one be heard.
+    Hear(Cue),
     /// When long titles glide by.
     Titles(When),
     /// Whether scrolling is for the volume of the app that plays.
@@ -724,6 +747,16 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 }
             }
         }
+        Section::Sounds => {
+            let all = Tone::ALL.map(Some).into_iter().chain([None]).map(Part::Tone);
+            list.extend(all.zip(cells(4, 66.0, 36.0, 0.0, start)));
+            for (i, c) in Cue::ALL.into_iter().enumerate() {
+                let a = half(i, 190.0);
+                list.push((Part::Hear(c), Area { right: a.left + 40.0, ..a }));
+                list.push((Part::Toggle(Toggle::Chime(c)), Area { left: a.left + 44.0, ..a }));
+            }
+            list.push((Part::Toggle(Toggle::Calls), row(342.0)));
+        }
         Section::General => {
             let all =
                 [Toggle::Start, Toggle::Caps, Toggle::Mixer, Toggle::Commands, Toggle::History];
@@ -755,6 +788,7 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
         Section::Bars => at(306.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
+        Section::Sounds => at(132.0, &[Dial::Loud]),
         Section::Activity => at(404.0, &[Dial::Stays]),
         _ => Vec::new(),
     }
@@ -844,9 +878,12 @@ mod tests {
                     Opened::Entry,
                     Opened::Card { connects: true, lately: lately(true, Room::default()) },
                 ] {
-                    for (wide, high, side) in
-                        [(960., 640., 1.), (760., 520., 1.), (2000., 900., 0.3), (760., 640., 0.)]
-                    {
+                    for (wide, high, side) in [
+                        (960., 640., 1.),
+                        (LEAST.0, LEAST.1, 1.),
+                        (2000., 900., 0.3),
+                        (760., 640., 0.),
+                    ] {
                         let room = Room { wide, high, side };
                         let lately = lately(true, room);
                         let opened = if let Opened::Card { connects, .. } = opened {

@@ -5,7 +5,7 @@ use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{HSTRING, Interface, PCWSTR, Result, implement, w};
+use windows::core::{Interface, PCWSTR, Result, implement};
 
 use super::others;
 use super::window::{SPEAKER_MESSAGE, VOLUME_MESSAGE};
@@ -274,21 +274,6 @@ impl Drop for Sound {
         self.let_go();
         let _ = unsafe { self.devices.UnregisterEndpointNotificationCallback(&self.ear) };
     }
-}
-
-/// Windows' own alarm, over and over until `quiet`.
-pub fn ring() {
-    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let bell = HSTRING::from(format!(r"{windows}\Media\Alarm01.wav"));
-    unsafe {
-        if !PlaySoundW(&bell, None, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT).as_bool() {
-            let _ = PlaySoundW(w!("SystemExclamation"), None, SND_ALIAS | SND_ASYNC);
-        }
-    }
-}
-
-pub fn quiet() {
-    let _ = unsafe { PlaySoundW(None, None, SND_FLAGS(0)) };
 }
 
 #[cfg(test)]

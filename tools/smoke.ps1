@@ -389,14 +389,18 @@ try {
   Picture "24a-settings-player-less" 700
   In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
   In-Settings 60 380 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 414 1300; Picture "26-settings-general" 700
+  In-Settings 60 414 1300; Picture "25a-settings-sounds" 700
+  In-Settings 480 84; Check "the sounds can be of glass" ((Settings) -match "sounds = glass") "settings file"
+  In-Settings 830 84; Check "or off" ((Settings) -match "sounds = off") "settings file"
+  In-Settings 300 84; Check "or soft again" ((Settings) -match "sounds = soft") "settings file"
+  In-Settings 60 448 1300; Picture "26-settings-general" 700
   In-Settings 60 278 1300; Picture "26a-settings-going-on" 700
   In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
   In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
-  In-Settings 60 482 1300; Picture "26b-settings-privacy" 768
+  In-Settings 60 516 1300; Picture "26b-settings-privacy" 768
   [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
   In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
-  In-Settings 60 448 1300; Picture "27-settings-updates" 700
+  In-Settings 60 482 1300; Picture "27-settings-updates" 700
   In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
   In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200

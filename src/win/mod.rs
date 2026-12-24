@@ -1,6 +1,7 @@
 pub mod app;
 mod canvas;
 mod carry;
+mod chimes;
 mod gadgets;
 mod hear;
 mod ink;
