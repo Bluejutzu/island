@@ -7,9 +7,10 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{env, fs};
 
 use island::clip::{Clip, read};
-use island::genius;
+use island::{apps, genius};
 use windows::Win32::Foundation::{CloseHandle, HGLOBAL, HWND, LPARAM, WPARAM};
 use windows::Win32::Networking::WinHttp::*;
+use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
@@ -129,7 +130,39 @@ pub fn program(name: &str) -> Option<PathBuf> {
     }
 }
 
-fn file_of(process: u32) -> Option<PathBuf> {
+/// What a program calls itself, such as `Google Chrome`.
+pub fn name_of(path: &str) -> String {
+    let file = path.rsplit('\\').next().unwrap_or(path);
+    described(path).unwrap_or_else(|| apps::name(file))
+}
+
+/// What's written about a program inside its file.
+fn described(path: &str) -> Option<String> {
+    unsafe {
+        let path = HSTRING::from(path);
+        let mut about = vec![0u8; GetFileVersionInfoSizeW(&path, None) as usize];
+        let all = about.as_mut_ptr().cast();
+        GetFileVersionInfoW(&path, None, about.len() as u32, all).ok()?;
+        let look = |what: &str| {
+            let (mut at, mut len) = (std::ptr::null_mut(), 0);
+            let there = VerQueryValueW(all, &HSTRING::from(what), &mut at, &mut len).as_bool();
+            (there && len > 0 && !at.is_null()).then_some((at, len as usize))
+        };
+        let (at, len) = look(r"\VarFileInfo\Translation")?;
+        if len < 4 {
+            return None;
+        }
+        let [language, page] = at.cast::<[u16; 2]>().read_unaligned();
+        let (at, len) =
+            look(&format!(r"\StringFileInfo\{language:04x}{page:04x}\FileDescription"))?;
+        let words = super::from_wide(std::slice::from_raw_parts(at.cast::<u16>(), len));
+        let words = words.trim();
+        // some write a whole sentence
+        (!words.is_empty() && words.chars().count() <= 40).then(|| words.to_owned())
+    }
+}
+
+pub fn file_of(process: u32) -> Option<PathBuf> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
         let mut name = [0u16; 1024];

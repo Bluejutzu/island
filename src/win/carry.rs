@@ -210,8 +210,8 @@ impl Pictures {
         let _ = self.asks.send(Wish::File(path, side));
     }
 
-    /// The icon of an app, by the name the media controls have for it. That name
-    /// is the picture's path.
+    /// The icon of an app, by the name the media controls have for it or its file.
+    /// That name is the picture's path.
     pub fn ask_app(&self, app: String, side: i32) {
         let _ = self.asks.send(Wish::App(app, side));
     }
@@ -222,7 +222,12 @@ impl Pictures {
 }
 
 fn icon(app: String, side: i32) -> Result<Picture> {
-    let running = super::others::program(&app);
+    // sound goes by the program's file, which is all it takes
+    let running = if app.contains('\\') && !app.contains('!') {
+        Some(PathBuf::from(&app))
+    } else {
+        super::others::program(&app)
+    };
     let places = running.into_iter().chain(badge::places(&app).into_iter().map(PathBuf::from));
     let mut found = Err(Error::empty());
     for place in places {

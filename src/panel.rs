@@ -1,8 +1,9 @@
 //! The island's own menu, and what its settings window holds: where everything
 //! sits and what a click lands on, in units from the top left corner.
 
+use crate::apps::Who;
 use crate::places::{Area, Track};
-use crate::settings::{Colours, Extra, Look, Settings};
+use crate::settings::{Amount, Colours, Extra, Look, Paused, Settings};
 
 /// What the menu does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,19 +145,34 @@ pub enum Section {
     #[default]
     Look,
     Songs,
+    Colours,
+    Bars,
     Player,
+    Apps,
     Shelf,
     General,
 }
 
 impl Section {
-    pub const ALL: [Self; 5] = [Self::Look, Self::Songs, Self::Player, Self::Shelf, Self::General];
+    pub const ALL: [Self; 8] = [
+        Self::Look,
+        Self::Songs,
+        Self::Colours,
+        Self::Bars,
+        Self::Player,
+        Self::Apps,
+        Self::Shelf,
+        Self::General,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Look => "Look",
             Self::Songs => "Songs",
+            Self::Colours => "Colours",
+            Self::Bars => "Bars",
             Self::Player => "Player",
+            Self::Apps => "Apps",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
         }
@@ -170,11 +186,63 @@ pub enum Toggle {
     Copied,
     Start,
     Tabs,
+    Peek,
+    Glide,
+    Caps,
+    Mixer,
     Extra(Extra),
 }
 
 impl Toggle {
-    pub const COUNT: usize = 5 + Extra::ALL.len();
+    const EXTRAS: usize = 9;
+    pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
+
+    /// Whether it's on, except for `Start`, which only Windows knows.
+    pub fn of(self, s: &Settings) -> bool {
+        match self {
+            Self::Song => s.show_song,
+            Self::Screenshots => s.screenshots,
+            Self::Copied => s.copied,
+            Self::Start => false,
+            Self::Tabs => s.tabs,
+            Self::Peek => s.peek,
+            Self::Glide => s.glide,
+            Self::Caps => s.caps,
+            Self::Mixer => s.mixer,
+            Self::Extra(e) => s.extras.has(e),
+        }
+    }
+
+    pub fn flip(self, s: &mut Settings) {
+        let on = match self {
+            Self::Song => &mut s.show_song,
+            Self::Screenshots => &mut s.screenshots,
+            Self::Copied => &mut s.copied,
+            Self::Start => return,
+            Self::Tabs => &mut s.tabs,
+            Self::Peek => &mut s.peek,
+            Self::Glide => &mut s.glide,
+            Self::Caps => &mut s.caps,
+            Self::Mixer => &mut s.mixer,
+            Self::Extra(e) => return s.extras.flip(e),
+        };
+        *on = !*on;
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        let rest = [
+            Self::Song,
+            Self::Screenshots,
+            Self::Copied,
+            Self::Start,
+            Self::Tabs,
+            Self::Peek,
+            Self::Glide,
+            Self::Caps,
+            Self::Mixer,
+        ];
+        rest.into_iter().chain(Extra::ALL.map(Self::Extra))
+    }
 
     pub fn slot(self) -> usize {
         match self {
@@ -183,7 +251,11 @@ impl Toggle {
             Self::Copied => 2,
             Self::Start => 3,
             Self::Tabs => 4,
-            Self::Extra(e) => 5 + e as usize,
+            Self::Peek => 5,
+            Self::Glide => 6,
+            Self::Caps => 7,
+            Self::Mixer => 8,
+            Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
 }
@@ -195,6 +267,8 @@ pub enum Dial {
     Strength,
     Speed,
     Waves,
+    /// Of the bars.
+    Lively,
 }
 
 impl Dial {
@@ -205,6 +279,7 @@ impl Dial {
             Self::Strength => "Strength",
             Self::Speed => "Speed",
             Self::Waves => "Waves",
+            Self::Lively => "Liveliness",
         }
     }
 
@@ -217,6 +292,7 @@ impl Dial {
             Self::Strength => s.strength,
             Self::Speed => s.speed / 3.0,
             Self::Waves => s.waves,
+            Self::Lively => s.bars.lively,
         };
         part.clamp(0.0, 1.0)
     }
@@ -228,6 +304,7 @@ impl Dial {
             Self::Strength => s.strength = part,
             Self::Speed => s.speed = part * 3.0,
             Self::Waves => s.waves = part,
+            Self::Lively => s.bars.lively = part,
         }
     }
 }
@@ -239,6 +316,15 @@ pub enum Part {
     Look(Look),
     Screen(usize),
     Colours(Colours),
+    Paused(Paused),
+    /// Whether scrolling is for the volume of the app that plays.
+    Own(bool),
+    Amount(Amount),
+    /// Whether the bars rise from the bottom.
+    Below(bool),
+    Who(Who),
+    /// One of the apps on the list.
+    App(usize),
     Toggle(Toggle),
     Less(usize),
     More(usize),
@@ -247,16 +333,26 @@ pub enum Part {
     File,
 }
 
-pub const TITLE: f32 = 24.0;
+/// The most apps on the list of those that count.
+pub const LISTED: usize = 10;
 
-pub fn parts(section: Section, screens: usize, timers: usize) -> Vec<(Part, Area)> {
+/// How many there are of what the pages list.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Counts {
+    pub screens: usize,
+    pub timers: usize,
+    pub apps: usize,
+}
+
+pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
+    let Counts { screens, timers, apps } = n;
     let area = |left, top, right, bottom| Area { left, top, right, bottom };
     let mut list: Vec<_> = Section::ALL
         .into_iter()
         .enumerate()
         .map(|(i, s)| {
-            let top = 64.0 + 42.0 * i as f32;
-            (Part::Section(s), area(14.0, top, 168.0, top + 36.0))
+            let top = 60.0 + 38.0 * i as f32;
+            (Part::Section(s), area(14.0, top, 168.0, top + 34.0))
         })
         .collect();
     // next to each other on one line
@@ -268,6 +364,11 @@ pub fn parts(section: Section, screens: usize, timers: usize) -> Vec<(Part, Area
         })
     };
     let row = |top: f32| area(LEFT, top, RIGHT, top + 46.0);
+    // two next to each other, line by line
+    let half = |i: usize, top: f32| {
+        let (left, top) = (LEFT + 214.0 * (i % 2) as f32, top + 48.0 * (i / 2) as f32);
+        area(left, top, left + 206.0, top + 40.0)
+    };
     match section {
         Section::Look => {
             let looks = [Look::Edge, Look::Floating].map(Part::Look);
@@ -279,16 +380,32 @@ pub fn parts(section: Section, screens: usize, timers: usize) -> Vec<(Part, Area
             }
         }
         Section::Songs => {
-            list.push((Part::Toggle(Toggle::Song), row(66.0)));
+            for (i, t) in [Toggle::Song, Toggle::Peek, Toggle::Glide].into_iter().enumerate() {
+                list.push((Part::Toggle(t), row(66.0 + 54.0 * i as f32)));
+            }
+            let all = [Paused::Leaves, Paused::Lingers, Paused::Stays].map(Part::Paused);
+            list.extend(all.into_iter().zip(cells(3, 254.0, 36.0, 0.0, LEFT)));
+            let all = [false, true].map(Part::Own);
+            list.extend(all.into_iter().zip(cells(2, 330.0, 36.0, 0.0, LEFT)));
+        }
+        Section::Colours => {
             let all = [Colours::Flow, Colours::Still, Colours::Off].map(Part::Colours);
-            list.extend(all.into_iter().zip(cells(3, 214.0, 36.0, 0.0, LEFT)));
+            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, LEFT)));
+        }
+        Section::Bars => {
+            let all = [Amount::Few, Amount::Normal, Amount::Many].map(Part::Amount);
+            list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, LEFT)));
+            let all = [false, true].map(Part::Below);
+            list.extend(all.into_iter().zip(cells(2, 240.0, 36.0, 0.0, LEFT)));
         }
         Section::Player => {
-            for (i, e) in Extra::ALL.into_iter().enumerate() {
-                let (left, top) = (LEFT + 214.0 * (i % 2) as f32, 232.0 + 48.0 * (i / 2) as f32);
-                let part = Part::Toggle(Toggle::Extra(e));
-                list.push((part, area(left, top, left + 206.0, top + 40.0)));
-            }
+            let all = Extra::ALL.map(|e| Part::Toggle(Toggle::Extra(e)));
+            list.extend(all.into_iter().enumerate().map(|(i, p)| (p, half(i, 232.0))));
+        }
+        Section::Apps => {
+            let all = [Who::All, Who::NoBrowsers, Who::Picked].map(Part::Who);
+            list.extend(all.into_iter().zip(cells(3, 66.0, 36.0, 0.0, LEFT)));
+            list.extend((0..apps.min(LISTED)).map(|i| (Part::App(i), half(i, 140.0))));
         }
         Section::Shelf => {
             list.push((Part::Toggle(Toggle::Screenshots), row(66.0)));
@@ -303,8 +420,10 @@ pub fn parts(section: Section, screens: usize, timers: usize) -> Vec<(Part, Area
         }
         Section::General => {
             list.push((Part::Toggle(Toggle::Start), row(66.0)));
-            list.push((Part::Guide, area(RIGHT - 92.0, 127.0, RIGHT - 10.0, 159.0)));
-            list.push((Part::File, area(RIGHT - 92.0, 181.0, RIGHT - 10.0, 213.0)));
+            list.push((Part::Toggle(Toggle::Caps), row(120.0)));
+            list.push((Part::Toggle(Toggle::Mixer), row(174.0)));
+            list.push((Part::Guide, area(RIGHT - 92.0, 235.0, RIGHT - 10.0, 267.0)));
+            list.push((Part::File, area(RIGHT - 92.0, 289.0, RIGHT - 10.0, 321.0)));
         }
     }
     list
@@ -318,7 +437,8 @@ pub fn dials(section: Section) -> Vec<(Dial, Track)> {
     };
     match section {
         Section::Look => at(208.0, &[Dial::Bounce, Dial::Pace]),
-        Section::Songs => at(278.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
+        Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
+        Section::Bars => at(306.0, &[Dial::Lively]),
         _ => Vec::new(),
     }
 }
@@ -329,12 +449,12 @@ pub enum Touch {
     Dial(Dial, f32),
 }
 
-pub fn touch(section: Section, screens: usize, timers: usize, x: f32, y: f32) -> Option<Touch> {
+pub fn touch(section: Section, n: Counts, x: f32, y: f32) -> Option<Touch> {
     let on = |t: &Track| (t.left - 8.0..=t.right + 8.0).contains(&x) && (y - t.y).abs() <= 13.0;
     if let Some((d, t)) = dials(section).into_iter().find(|(_, t)| on(t)) {
         return Some(Touch::Dial(d, t.along(x)));
     }
-    let list = parts(section, screens, timers);
+    let list = parts(section, n);
     list.into_iter().find(|(_, a)| a.holds(x, y, 0.0)).map(|(p, _)| Touch::Part(p))
 }
 
@@ -399,12 +519,13 @@ mod tests {
     #[test]
     fn the_settings_fit_and_can_be_hit() {
         for section in Section::ALL {
-            for (screens, timers) in [(1, 0), (2, 4), (4, 5), (9, 12)] {
-                let list = parts(section, screens, timers);
+            for (screens, timers, apps) in [(1, 0, 0), (2, 4, 3), (4, 5, 10), (9, 12, 40)] {
+                let n = Counts { screens, timers, apps };
+                let list = parts(section, n);
                 for (p, a) in &list {
                     assert!(a.left >= 0. && a.right <= WIDE && a.bottom <= HIGH - 40.0, "{p:?}");
                     let (x, y) = a.middle();
-                    assert_eq!(touch(section, screens, timers, x, y), Some(Touch::Part(*p)));
+                    assert_eq!(touch(section, n, x, y), Some(Touch::Part(*p)));
                     for (q, b) in &list {
                         let apart = a.right <= b.left
                             || b.right <= a.left
@@ -414,7 +535,7 @@ mod tests {
                     }
                 }
                 for (d, t) in dials(section) {
-                    let hit = touch(section, screens, timers, (t.left + t.right) / 2.0, t.y);
+                    let hit = touch(section, n, (t.left + t.right) / 2.0, t.y);
                     assert_eq!(hit, Some(Touch::Dial(d, 0.5)));
                     assert!(list.iter().all(|(_, a)| !a.holds(t.left + 9.0, t.y, 12.0)), "{d:?}");
                 }
@@ -425,13 +546,30 @@ mod tests {
     #[test]
     fn dials_come_back_the_same() {
         let mut s = Settings::default();
-        for d in [Dial::Bounce, Dial::Pace, Dial::Strength, Dial::Speed, Dial::Waves] {
+        let all = [Dial::Bounce, Dial::Pace, Dial::Strength, Dial::Speed, Dial::Waves];
+        for d in all.into_iter().chain([Dial::Lively]) {
             for part in [0.0, 0.3, 1.0] {
                 d.set(&mut s, part);
                 assert!((d.of(&s) - part).abs() < 1e-4, "{d:?}");
                 // what's written can be read back
                 assert!((d.of(&Settings::parse(&s.write())) - part).abs() < 0.02, "{d:?}");
             }
+        }
+    }
+
+    #[test]
+    fn every_switch_flips_and_is_kept() {
+        assert_eq!(Toggle::all().count(), Toggle::COUNT);
+        for (i, t) in Toggle::all().enumerate() {
+            assert_eq!(t.slot(), i);
+            let mut s = Settings::default();
+            let before = t.of(&s);
+            t.flip(&mut s);
+            assert!(t == Toggle::Start || t.of(&s) != before, "{t:?}");
+            assert_eq!(Settings::parse(&s.write()), s);
+            // and it's on a page
+            let on = |p| parts(p, Counts::default()).iter().any(|(p, _)| *p == Part::Toggle(t));
+            assert_eq!(Section::ALL.into_iter().filter(|p| on(*p)).count(), 1, "{t:?}");
         }
     }
 

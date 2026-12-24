@@ -11,8 +11,9 @@ const SIZE: usize = 2048;
 /// From the deepest bass to where music has little left, in Hertz.
 const LOW: f32 = 45.0;
 const HIGH: f32 = 13_000.0;
-/// This much quieter than the loudest lately, in decibels, and a bar lies flat.
-const RANGE: f32 = 26.0;
+/// This much quieter than the loudest lately, in decibels, and a bar lies flat:
+/// for calm bars, and what's added for the liveliest.
+const RANGE: (f32, f32) = (16.0, 20.0);
 /// Quieter than this is silence.
 const SILENCE: f32 = -75.0;
 
@@ -113,8 +114,10 @@ impl Default for Dance {
 }
 
 impl Dance {
-    /// `dt` is the time since the last one, in seconds.
-    pub fn hear(&mut self, now: &Pitches, dt: f32) {
+    /// `dt` is the time since the last one, in seconds. `lively` is how easily they
+    /// jump, from 0 to 1.
+    pub fn hear(&mut self, now: &Pitches, dt: f32, lively: f32) {
+        let range = RANGE.0 + RANGE.1 * lively;
         let dt = dt.clamp(0.0, 0.2);
         let loudest = now.iter().copied().fold(-120.0, f32::max);
         self.silent = if loudest > SILENCE { 0.0 } else { self.silent + dt };
@@ -129,7 +132,7 @@ impl Dance {
             let to = if *db <= SILENCE {
                 0.0
             } else {
-                (1.0 + (db - full) / RANGE).clamp(0.0, 1.0).powf(1.3)
+                (1.0 + (db - full) / range).clamp(0.0, 1.0).powf(1.3)
             };
             let quick = if to > *height { 0.018 } else { 0.13 };
             *height += (to - *height) * (1.0 - (-dt / quick).exp());
@@ -141,8 +144,13 @@ impl Dance {
         Self { guess: 1.0, ..Self::default() }
     }
 
-    /// The wide row in the open player, from 0 to 1. `level` 0 lays it flat.
-    pub fn wide(&self, time: f64, level: f32) -> [f32; WAVE] {
+    /// The row in the open player, `count` of them.
+    pub fn row(&self, time: f64, level: f32, count: usize) -> Vec<f32> {
+        spread(&self.wide(time, level), count)
+    }
+
+    /// The wide row, from 0 to 1. `level` 0 lays it flat.
+    fn wide(&self, time: f64, level: f32) -> [f32; WAVE] {
         let made_up = if self.guess > 0.01 { wave(time, 0.8) } else { [0.0; WAVE] };
         std::array::from_fn(|i| {
             let heard = self.heights[i];
@@ -150,16 +158,28 @@ impl Dance {
         })
     }
 
-    /// The five on the small island, each for a few of the others.
-    pub fn small(&self, time: f64, level: f32) -> [f32; 5] {
+    /// The few on the small island, each for some of the others.
+    pub fn small(&self, time: f64, level: f32, count: usize) -> Vec<f32> {
         let wide = self.wide(time, 1.0).map(|v| (v - 0.12) / 0.88);
-        std::array::from_fn(|i| {
-            let part = &wide[i * WAVE / 5..(i + 1) * WAVE / 5];
-            let most = part.iter().copied().fold(0.0, f32::max);
-            let usual = part.iter().sum::<f32>() / part.len() as f32;
-            0.2 + 0.8 * (0.6 * most + 0.4 * usual) * level
-        })
+        spread(&wide, count).into_iter().map(|v| 0.2 + 0.8 * v * level).collect()
     }
+}
+
+/// The same row with another number of bars.
+pub fn spread(bars: &[f32], count: usize) -> Vec<f32> {
+    let n = bars.len();
+    let fewer = |i: usize| {
+        let part = &bars[i * n / count..(i + 1) * n / count];
+        let most = part.iter().copied().fold(0.0, f32::max);
+        let usual = part.iter().sum::<f32>() / part.len() as f32;
+        0.6 * most + 0.4 * usual
+    };
+    let more = |i: usize| {
+        let at = ((i as f32 + 0.5) * n as f32 / count as f32 - 0.5).clamp(0.0, n as f32 - 1.0);
+        let (low, part) = (at as usize, at.fract());
+        bars[low] + (bars[(low + 1).min(n - 1)] - bars[low]) * part
+    };
+    (0..count).map(|i| if count < n { fewer(i) } else { more(i) }).collect()
 }
 
 #[cfg(test)]
@@ -180,7 +200,7 @@ mod tests {
     }
 
     fn settled(d: &mut Dance, p: &Pitches, steps: usize) -> [f32; WAVE] {
-        (0..steps).for_each(|_| d.hear(p, 0.033));
+        (0..steps).for_each(|_| d.hear(p, 0.033, 0.5));
         d.wide(0.0, 1.0)
     }
 
@@ -247,8 +267,37 @@ mod tests {
         // and stays within its bounds, flat when paused
         for t in 0..300 {
             assert!(d.wide(t as f64 * 0.1, 1.0).iter().all(|b| (0.12..=1.0).contains(b)));
-            assert!(d.small(t as f64 * 0.1, 1.0).iter().all(|b| (0.2..=1.0).contains(b)));
+            for n in [3, 5, 7, 9, 16, 26] {
+                let (small, row) = (d.small(t as f64 * 0.1, 1.0, n), d.row(t as f64, 1.0, n));
+                assert!(small.len() == n && small.iter().all(|b| (0.2..=1.0).contains(b)));
+                assert!(row.len() == n && row.iter().all(|b| (0.119..=1.0).contains(b)));
+            }
         }
-        assert_eq!((d.wide(1.0, 0.0), d.small(1.0, 0.0)), ([0.12; WAVE], [0.2; 5]));
+        assert_eq!((d.wide(1.0, 0.0), d.small(1.0, 0.0, 5)), ([0.12; WAVE], vec![0.2; 5]));
+    }
+
+    #[test]
+    fn another_number_keeps_the_shape() {
+        let hill: Vec<f32> = (0..WAVE).map(|i| i as f32 / 15.0).collect();
+        assert_eq!(spread(&hill, WAVE), hill);
+        for n in [3, 9, 26] {
+            let s = spread(&hill, n);
+            assert!(s.is_sorted() && s[0] < 0.3 && s[n - 1] > 0.8, "{s:?}");
+        }
+    }
+
+    #[test]
+    fn lively_bars_jump_higher() {
+        // a loud bit, and then a softer one
+        let song = |by: f32| tone(48_000, &[60.0, 900.0, 6000.0].map(|h| (h, 0.3 * by)));
+        let (loud, soft) = (song(1.0), song(0.25));
+        let of = |lively: f32| {
+            let mut d = Dance::default();
+            (0..30).for_each(|_| d.hear(&loud, 0.033, lively));
+            (0..20).for_each(|_| d.hear(&soft, 0.033, lively));
+            d.wide(0.0, 1.0).iter().copied().fold(0.0, f32::max)
+        };
+        let (calm, usual, wild) = (of(0.0), of(0.5), of(1.0));
+        assert!(calm + 0.08 < usual && usual + 0.08 < wild, "{calm} {usual} {wild}");
     }
 }

@@ -17,6 +17,10 @@ const ROW: f32 = 34.0;
 pub const SHOWN: usize = 5;
 /// The most timers to choose from that fit in a row.
 pub const PRESETS: usize = 5;
+/// The most apps with a volume of their own on the controls page, and how high
+/// each of them is.
+pub const APPS: usize = 4;
+const APP: f32 = 30.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -61,6 +65,8 @@ pub enum Button {
     Clear,
     Microphone,
     Awake,
+    /// Mutes one app.
+    App(usize),
     Tab(Tab),
     /// The guide's footer: back or skip, and on or done.
     Back,
@@ -75,6 +81,9 @@ pub enum Button {
 pub enum Slider {
     Progress,
     Volume,
+    /// Of the app that plays, and of one on the controls page.
+    Own,
+    App(usize),
     Light,
     /// Of the song's colours, in the guide.
     Strength,
@@ -212,6 +221,17 @@ impl Layout {
             _ => (56.0, 56.0),
         }
     }
+
+    /// Where the title and artist start and end.
+    pub fn names(self) -> (f32, f32) {
+        let taken = self.extras.has(Extra::Bars) || self.volume;
+        (108.0, if taken { 296.0 } else { WIDTH - 20.0 })
+    }
+}
+
+/// The same for the title on the small island.
+pub fn small_names(bars: bool) -> (f32, f32) {
+    (46.0, if bars { 217.0 } else { 256.0 })
 }
 
 /// What the open island can show, above its tabs.
@@ -231,6 +251,8 @@ pub enum Page {
     Controls {
         volume: bool,
         light: bool,
+        /// How many apps have a volume of their own.
+        apps: usize,
         microphone: bool,
         gadgets: bool,
     },
@@ -264,8 +286,15 @@ impl Page {
 
     /// Where the row of switches on the controls page starts.
     fn chips(self) -> f32 {
+        let Self::Controls { apps, .. } = self else { return 0.0 };
+        // a little more room below the last app
+        self.app(apps) - if apps > 0 { 5.0 } else { 12.0 }
+    }
+
+    /// The middle height of one app on the controls page.
+    pub fn app(self, i: usize) -> f32 {
         let Self::Controls { volume, light, .. } = self else { return 0.0 };
-        18.0 + 36.0 * (volume as u8 + light as u8) as f32
+        30.0 + 36.0 * (volume as u8 + light as u8) as f32 + APP * i as f32
     }
 
     /// The middle height of the batteries on the controls page.
@@ -343,9 +372,13 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Preset(i), Area::new(left, 68.0, left + wide, 104.0)));
             }
         }
-        Page::Controls { volume, microphone, .. } => {
+        Page::Controls { volume, microphone, apps, .. } => {
             if volume {
                 list.push((Button::Mute, Area::new(14.0, 18.0, 46.0, 46.0)));
+            }
+            for i in 0..apps {
+                let y = page.app(i);
+                list.push((Button::App(i), Area::new(14.0, y - 13.0, 140.0, y + 13.0)));
             }
             let (top, bottom) = (page.chips(), page.chips() + 42.0);
             if microphone {
@@ -375,7 +408,7 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
             }
             list
         }
-        View::Open(Page::Controls { volume, light, .. }) => {
+        View::Open(page @ Page::Controls { volume, light, apps, .. }) => {
             let track = |row: f32| Track { left: 56.0, right: 376.0, y: 32.0 + 36.0 * row };
             let mut list = Vec::new();
             if volume {
@@ -384,6 +417,10 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
             if light {
                 list.push((Slider::Light, track(volume as u8 as f32)));
             }
+            list.extend(
+                (0..apps)
+                    .map(|i| (Slider::App(i), Track { left: 150.0, right: 376.0, y: page.app(i) })),
+            );
             list
         }
         View::Guide(Step::Colours) => [Slider::Strength, Slider::Speed, Slider::Waves]
@@ -440,8 +477,8 @@ mod tests {
                     list.push(View::Open(Page::Player(Layout { length, volume: on, extras })));
                 }
             }
-            for (light, gadgets) in [(false, true), (true, false), (true, true)] {
-                let page = Page::Controls { volume: on, light, microphone: on, gadgets };
+            for (light, gadgets, apps) in [(false, true, 0), (true, false, 1), (true, true, APPS)] {
+                let page = Page::Controls { volume: on, light, apps, microphone: on, gadgets };
                 list.push(View::Open(page));
             }
             list.push(View::Open(Page::Running { stopwatch: on }));
@@ -487,6 +524,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn each_app_has_a_bar_and_a_button() {
+        let page =
+            Page::Controls { volume: true, light: true, apps: 3, microphone: true, gadgets: true };
+        let v = View::Open(page);
+        for i in 0..3 {
+            let t = track(v, Slider::App(i)).unwrap();
+            assert_eq!(hit(v, 263.0, t.y), Some(Hit::Bar(Slider::App(i), 0.5)));
+            assert_eq!(hit(v, 30.0, t.y), Some(Hit::Button(Button::App(i))));
+        }
+        assert_eq!(track(v, Slider::App(3)), None);
     }
 
     #[test]

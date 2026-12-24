@@ -9,12 +9,14 @@ use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    Area, Button, Hit, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH, area, track,
+    Area, Button, Hit, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH, area, small_names,
+    track,
 };
 use island::power::Power;
 use island::settings::{Extra, Extras, Look};
-use island::song::{Colour, PEACH, Repeat, Song, WAVE, clock};
+use island::song::{Colour, PEACH, Repeat, Song, clock};
 use island::timer::Face;
+use island::title::{GAP, Slide};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
@@ -69,6 +71,7 @@ mod sign {
     pub const POINTER: char = '\u{E962}';
     pub const LOOK: char = '\u{E771}';
     pub const MENU: char = '\u{E700}';
+    pub const APP: char = '\u{E767}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -89,8 +92,14 @@ pub struct Scene {
     pub tint: f32,
     pub playing: Option<Playing>,
     pub extras: Extras,
+    /// The bars rise from the bottom.
+    pub below: bool,
     pub timer: Option<Face>,
     pub volume: Option<Volume>,
+    /// The app that plays, when its volume is the one to change.
+    pub own: Option<AppFace>,
+    /// What the bar that shows for a moment is about, also while it fades out.
+    pub level: Slider,
     pub light: Option<u8>,
     pub note: Option<Note>,
     pub shelf: Option<ShelfFace>,
@@ -123,8 +132,11 @@ impl Scene {
             tint: 0.0,
             playing: None,
             extras: Extras::default(),
+            below: false,
             timer: None,
             volume: None,
+            own: None,
+            level: Slider::Volume,
             light: None,
             note: None,
             shelf: None,
@@ -160,8 +172,11 @@ pub struct Playing {
     /// Seconds into the song and the part of the bar that's filled, 0 to 1.
     pub position: f32,
     pub part: f32,
-    pub bars: [f32; 5],
-    pub wave: [f32; WAVE],
+    pub bars: Vec<f32>,
+    pub wave: Vec<f32>,
+    /// The title on the small island, and the title and artist on the large one,
+    /// when they're too long and glide.
+    pub slides: [Option<Slide>; 3],
     /// Fades in the title and cover of a new song.
     pub fresh: f32,
     pub badge: Option<Badge>,
@@ -177,6 +192,21 @@ pub struct Badge {
 impl PartialEq for Badge {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.picture, &other.picture) && self.seen == other.seen
+    }
+}
+
+/// An app with a volume of its own.
+#[derive(Clone, Debug)]
+pub struct AppFace {
+    pub name: String,
+    pub picture: Option<Arc<Picture>>,
+    pub volume: Volume,
+}
+
+impl PartialEq for AppFace {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.name, self.volume) == (&other.name, other.volume)
+            && self.picture.is_some() == other.picture.is_some()
     }
 }
 
@@ -198,6 +228,8 @@ pub enum Icon {
     Photo(Option<Arc<Picture>>),
     Shelf,
     Look,
+    /// Caps Lock, on or off.
+    Caps(bool),
 }
 
 impl PartialEq for Icon {
@@ -207,6 +239,7 @@ impl PartialEq for Icon {
             (Self::Battery(a), Self::Battery(b)) => a == b,
             (Self::Headphones(a), Self::Headphones(b)) => a == b,
             (Self::Swatch(a), Self::Swatch(b)) => a == b,
+            (Self::Caps(a), Self::Caps(b)) => a == b,
             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
         }
     }
@@ -246,6 +279,7 @@ pub struct Controls {
     /// Muted, and who listens.
     pub microphone: Option<(bool, Option<String>)>,
     pub awake: bool,
+    pub apps: Vec<AppFace>,
     pub batteries: Vec<(String, u8)>,
 }
 
@@ -436,6 +470,14 @@ impl Ink {
         self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
     }
 
+    /// How wide the song's title is on the small and on the large island, and the
+    /// artist.
+    pub fn measure_song(&self, title: &str, artist: &str) -> [f32; 3] {
+        let t = &self.texts;
+        [(title, &t.small_title), (title, &t.title), (artist, &t.artist)]
+            .map(|(words, format)| t.width(words, format).unwrap_or(0.0).ceil())
+    }
+
     /// The song's colours, for a place this large with its top left corner at `at`.
     pub fn flow_brush(
         &mut self,
@@ -578,7 +620,9 @@ impl Ink {
         });
         let files = scene.shelf.iter().flat_map(|s| &s.files).filter_map(|f| f.picture.as_ref());
         let badge = scene.playing.as_ref().and_then(|p| p.badge.as_ref()).map(|b| &b.picture);
-        let want: Vec<_> = files.chain(note).chain(badge).collect();
+        let apps = scene.controls.iter().flat_map(|c| &c.apps).chain(&scene.own);
+        let apps = apps.filter_map(|a| a.picture.as_ref());
+        let want: Vec<_> = files.chain(note).chain(badge).chain(apps).collect();
         self.pictures.retain(|(p, _)| want.iter().any(|w| Arc::ptr_eq(w, p)));
         for p in want {
             if !self.pictures.iter().any(|(have, _)| Arc::ptr_eq(have, p)) {
@@ -761,7 +805,7 @@ impl<'a> Pen<'a> {
             // stays where it is while the island grows a little around it
             let (left, top) = (middle - SONG / 2.0 * zoom, gap + height / 2.0 - 20.0 * zoom);
             self.enter(then(stretch(zoom, left, top), world), song);
-            self.song(p, scene.extras.has(Extra::Bars));
+            self.song(p, scene)?;
         }
         if player > 0.0 {
             let page = Page::Player(scene.layout(p));
@@ -822,6 +866,68 @@ impl<'a> Pen<'a> {
         unsafe { self.t.DrawText(&words, format, &r, self.colour(c), options, measure) };
     }
 
+    /// The same for a name that may be too long, which then glides by and fades at
+    /// both ends.
+    fn name(
+        &self,
+        words: &str,
+        format: &IDWriteTextFormat,
+        c: Paint,
+        r: D2D_RECT_F,
+        slide: Option<Slide>,
+    ) -> Result<()> {
+        let Some(s) = slide else {
+            self.text(words, format, c, r);
+            return Ok(());
+        };
+        let stop = |position: f32, by: f32| D2D1_GRADIENT_STOP {
+            position,
+            color: solid(thin(c, self.see * by)),
+        };
+        let wide = r.right - r.left;
+        let stops = [
+            stop(0.0, 1.0 - s.leaving()),
+            stop(12.0 / wide, 1.0),
+            stop(1.0 - 20.0 / wide, 1.0),
+            stop(1.0, 0.0),
+        ];
+        let ends = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+            startPoint: Vector2 { x: r.left, y: 0.0 },
+            endPoint: Vector2 { x: r.right, y: 0.0 },
+        };
+        let words: Vec<u16> = words.encode_utf16().collect();
+        unsafe {
+            let (gamma, clamp) = (D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP);
+            let stops = self.t.CreateGradientStopCollection(&stops, gamma, clamp)?;
+            let brush = self.t.CreateLinearGradientBrush(&ends, None, &stops)?;
+            // emoji bring their own colours, which don't fade
+            self.t.PushAxisAlignedClip(&r, D2D1_ANTIALIAS_MODE_ALIASED);
+            let first = r.left - s.gone;
+            for left in [first, first + s.wide + GAP] {
+                if left < r.right && left + s.wide > r.left {
+                    let r = rect(left, r.top, left + s.wide + 4.0, r.bottom);
+                    let options = D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
+                    let measure = DWRITE_MEASURING_MODE_NATURAL;
+                    self.t.DrawText(&words, format, &r, &brush, options, measure);
+                }
+            }
+            self.t.PopAxisAlignedClip();
+        }
+        Ok(())
+    }
+
+    /// Dancing bars that fill a place from side to side.
+    pub fn bars(&self, heights: &[f32], r: D2D_RECT_F, below: bool, c: Paint) {
+        let step = (r.right - r.left) / (heights.len() as f32 - 0.52);
+        let high = r.bottom - r.top;
+        for (i, h) in heights.iter().enumerate() {
+            let x = r.left + step * i as f32;
+            let gone = high * (1.0 - h);
+            let (top, bottom) = if below { (gone, 0.0) } else { (gone / 2.0, gone / 2.0) };
+            self.pill(c, rect(x, r.top + top, x + 0.48 * step, r.bottom - bottom));
+        }
+    }
+
     pub fn sign(&self, sign: char, large: bool, c: Paint, x: f32, y: f32) {
         let texts = &self.ink.texts;
         let format = if large { &texts.signs } else { &texts.small_signs };
@@ -880,7 +986,7 @@ impl<'a> Pen<'a> {
 
     /// From its left edge, with `y` in the middle.
     fn speaker(&self, x: f32, y: f32, v: &Volume, c: Paint) -> Result<()> {
-        let level = if v.muted { 0.0 } else { v.percent as f32 / 100.0 };
+        let level = v.part();
         let edge = [(0.0, -2.5), (3.0, -2.5), (7.0, -6.0), (7.0, 6.0), (3.0, 2.5), (0.0, 2.5)];
         self.shape(&edge.map(|(dx, dy)| (x + dx, y + dy)), 1.6, c)?;
         if level <= 0.0 {
@@ -898,16 +1004,23 @@ impl<'a> Pen<'a> {
     }
 
     fn level(&self, scene: &Scene) -> Result<()> {
-        let light = scene.view == View::Level(Slider::Light);
-        let slider = if light { Slider::Light } else { Slider::Volume };
+        let light = scene.level == Slider::Light;
+        let own = scene.own.as_ref().filter(|_| scene.level == Slider::Own);
+        let slider = match own {
+            _ if light => Slider::Light,
+            Some(_) => Slider::Own,
+            None => Slider::Volume,
+        };
         let view = View::Level(slider);
-        let (part, number) = match (&scene.volume, scene.light) {
+        let (part, number) = match (own.map(|o| o.volume).or(scene.volume), scene.light) {
             (_, Some(p)) if light => (p as f32 / 100.0, p.to_string()),
-            (Some(v), _) if !v.muted => (v.percent as f32 / 100.0, v.percent.to_string()),
+            (Some(v), _) => (v.part(), v.words()),
             _ => (0.0, "Off".into()),
         };
         if light {
             self.sign(sign::SUN, true, WHITE, 29.0, 23.0);
+        } else if let Some(p) = own.and_then(|o| o.picture.as_ref()) {
+            self.picture(p, rect(17.0, 12.0, 39.0, 34.0), 0.0)?;
         } else if let Some(v) = &scene.volume {
             self.speaker(20.0, 23.0, v, WHITE)?;
         }
@@ -950,6 +1063,20 @@ impl<'a> Pen<'a> {
             Icon::Link => self.sign(sign::LINK, true, WHITE, 28.0, 20.0),
             Icon::Shelf => self.sign(sign::SHELF, true, WHITE, 28.0, 20.0),
             Icon::Look => self.sign(sign::LOOK, true, WHITE, 28.0, 20.0),
+            Icon::Caps(on) => {
+                let c = if *on { full(PEACH) } else { [1.0, 1.0, 1.0, 0.45] };
+                let arrow = [
+                    (28.0, 11.0),
+                    (35.0, 18.5),
+                    (31.0, 18.5),
+                    (31.0, 23.5),
+                    (25.0, 23.5),
+                    (25.0, 18.5),
+                    (21.0, 18.5),
+                ];
+                self.shape(&arrow, 1.6, c)?;
+                self.line((25.0, 28.0), (31.0, 28.0), 2.2, c);
+            }
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
                 self.rounded(full(c), rect(16.0, 9.0, 38.0, 31.0), 6.0);
@@ -1111,6 +1238,7 @@ impl<'a> Pen<'a> {
         let page = Page::Controls {
             volume: scene.volume.is_some(),
             light: scene.light.is_some(),
+            apps: c.apps.len(),
             microphone: c.microphone.is_some(),
             gadgets: !c.batteries.is_empty(),
         };
@@ -1123,10 +1251,8 @@ impl<'a> Pen<'a> {
             row += 1;
             let c = if scene.over(Button::Mute) { WHITE } else { GREY };
             self.speaker(22.0, t.y, v, c)?;
-            let part = if v.muted { 0.0 } else { v.percent as f32 / 100.0 };
-            self.bar(view, Slider::Volume, part, WHITE, scene);
-            let words = if v.muted { "Off".into() } else { v.percent.to_string() };
-            self.text(&words, &texts.number, WHITE, number(t));
+            self.bar(view, Slider::Volume, v.part(), WHITE, scene);
+            self.text(&v.words(), &texts.number, WHITE, number(t));
         }
         if let (Some(p), Some(t)) = (scene.light, track(view, Slider::Light)) {
             self.arrive(row);
@@ -1134,6 +1260,24 @@ impl<'a> Pen<'a> {
             self.sign(sign::SUN, true, GREY, 31.0, t.y);
             self.bar(view, Slider::Light, p as f32 / 100.0, WHITE, scene);
             self.text(&p.to_string(), &texts.number, WHITE, number(t));
+        }
+        for (i, app) in c.apps.iter().enumerate() {
+            let Some(t) = track(view, Slider::App(i)) else { continue };
+            self.arrive(row);
+            row += 1;
+            let see = self.see;
+            // one that's off steps back
+            self.see *= if app.volume.muted { 0.45 } else { 1.0 };
+            match &app.picture {
+                Some(p) => self.picture(p, rect(21.0, t.y - 10.0, 41.0, t.y + 10.0), 0.0)?,
+                None => self.sign(sign::APP, true, GREY, 31.0, t.y),
+            }
+            let c = if scene.over(Button::App(i)) { WHITE } else { GREY };
+            let words = rect(50.0, t.y - 12.0, 140.0, t.y + 12.0);
+            self.text(&app.name, &texts.time, c, words);
+            self.text(&app.volume.words(), &texts.number, GREY, number(t));
+            self.see = see;
+            self.bar(view, Slider::App(i), app.volume.part(), GREY, scene);
         }
         let chip = |s: &Self,
                     b: Button,
@@ -1226,18 +1370,18 @@ impl<'a> Pen<'a> {
         }
     }
 
-    fn song(&mut self, p: &Playing, bars: bool) {
+    fn song(&mut self, p: &Playing, scene: &Scene) -> Result<()> {
+        let bars = scene.extras.has(Extra::Bars);
         self.see = self.seen * p.fresh;
-        let r = rect(46.0, 0.0, if bars { 217.0 } else { 256.0 }, 40.0);
-        self.text(&p.what.title, &self.ink.texts.small_title, WHITE, r);
+        let (left, right) = small_names(bars);
+        let r = rect(left, 0.0, right, 40.0);
+        self.name(&p.what.title, &self.ink.texts.small_title, WHITE, r, p.slides[0])?;
         self.see = self.seen;
-        if !bars {
-            return;
+        if bars {
+            let r = rect(229.0, 11.0, 256.0, 29.0);
+            self.bars(&p.bars, r, scene.below, full(p.what.accent));
         }
-        for (i, bar) in p.bars.iter().enumerate() {
-            let (x, half) = (229.0 + 6.0 * i as f32, 9.0 * bar);
-            self.pill(full(p.what.accent), rect(x, 20.0 - half, x + 3.0, 20.0 + half));
-        }
+        Ok(())
     }
 
     fn player(&mut self, p: &Playing, view: View, scene: &Scene) -> Result<()> {
@@ -1245,26 +1389,25 @@ impl<'a> Pen<'a> {
         let accent = full(p.what.accent);
         self.see = self.seen * p.fresh;
         let l = scene.layout(p);
-        let bars = l.extras.has(Extra::Bars);
-        let end = if bars || l.volume { 296.0 } else { WIDTH - 20.0 };
+        let ((left, right), [_, title, artist]) = (l.names(), p.slides);
+        let line = |top: f32, bottom: f32| rect(left, top, right, bottom);
         if p.what.artist.is_empty() {
-            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 20.0, end, 92.0));
+            self.name(&p.what.title, &texts.title, WHITE, line(20.0, 92.0), title)?;
         } else {
-            self.text(&p.what.title, &texts.title, WHITE, rect(108.0, 31.0, end, 57.0));
-            self.text(&p.what.artist, &texts.artist, GREY, rect(108.0, 57.0, end, 79.0));
+            self.name(&p.what.title, &texts.title, WHITE, line(31.0, 57.0), title)?;
+            self.name(&p.what.artist, &texts.artist, GREY, line(57.0, 79.0), artist)?;
         }
         self.see = self.seen;
         // the sound, and how loud it is
-        let y = l.right().0;
-        for (i, bar) in p.wave.iter().enumerate().filter(|_| bars) {
-            let (x, half) = (310.0 + 7.1 * i as f32, 19.0 * bar);
-            self.pill(accent, rect(x, y - half, x + 3.4, y + half));
+        if l.extras.has(Extra::Bars) {
+            let y = l.right().0;
+            self.bars(&p.wave, rect(310.0, y - 19.0, 420.0, y + 19.0), scene.below, accent);
         }
-        if let (Some(v), Some(t)) = (&scene.volume, track(view, Slider::Volume)) {
+        let volume = scene.own.as_ref().map(|o| o.volume).or(scene.volume);
+        if let (Some(v), Some(t)) = (&volume, track(view, Slider::Volume)) {
             let c = if scene.over(Button::Mute) { WHITE } else { GREY };
             self.speaker(309.0, t.y, v, c)?;
-            let part = if v.muted { 0.0 } else { v.percent as f32 / 100.0 };
-            self.bar(view, Slider::Volume, part, WHITE, scene);
+            self.bar(view, Slider::Volume, v.part(), WHITE, scene);
         }
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
+use island::apps::{self, Apps};
 use island::brain::{Brain, Notice, REACH, Signals, View, art, distance, side};
 use island::clip::Clip;
 use island::ease::Glide;
@@ -14,13 +15,14 @@ use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
 use island::motion::{Body, Fade};
 use island::panel::{Act, Dial, Menu, Part, Toggle, stepped};
-use island::places::{self, Button, Hit, Layout, PRESETS, Slider, Step, Tab};
+use island::places::{self, APPS, Button, Hit, Layout, PRESETS, Slider, Step, Tab, small_names};
 use island::power::Power;
 use island::settings::{Colours, Extra, Look, Settings};
 use island::shelf::{self, Shelf};
-use island::song::{Colour, Listening, WAVE};
+use island::song::{Colour, Listening, Song};
 use island::spectrum::Dance;
 use island::timer::{self, Timer};
+use island::title::{Slide, glide};
 use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
@@ -29,13 +31,16 @@ use windows::Win32::System::Power::{
 };
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CAPITAL};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, Result, w};
 
 use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
 use super::hear::Hearing;
-use super::ink::{Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace};
+use super::ink::{
+    AppFace, Badge, ClockFace, Controls, File, Guide, Icon, Note, Playing, Scene, ShelfFace,
+};
 use super::light::Light;
 use super::media::{Ask, Media};
 use super::others::{self, Bmux};
@@ -57,6 +62,13 @@ const DANCE: Duration = Duration::from_millis(33);
 /// How often the progress bar moves on.
 const PROGRESS: Duration = Duration::from_millis(100);
 
+/// Long names glide smoother than that.
+const NAMES: Duration = Duration::from_millis(25);
+
+/// How long a new song shows when songs are hidden otherwise, in seconds.
+const PEEK: f64 = 4.0;
+/// How old the list of apps with a sound may be when someone scrolls.
+const VOICES: Duration = Duration::from_secs(1);
 /// How long the volume and a few words show, in seconds.
 const LEVEL_SHOWS: f64 = 1.6;
 const NOTE_SHOWS: f64 = 3.5;
@@ -87,6 +99,7 @@ enum Next {
 /// What a click on a note does.
 #[derive(Clone, Debug)]
 enum Tap {
+    Nothing,
     Open(Tab),
     Link(String),
 }
@@ -97,6 +110,18 @@ struct Saying {
     tap: Tap,
     /// The file whose picture belongs to it.
     file: Option<PathBuf>,
+}
+
+/// A program that makes sound, as it was the last time.
+struct Voice {
+    path: String,
+    name: String,
+    volume: Volume,
+}
+
+/// Whether Caps Lock is on. That's the only key it asks about.
+fn caps_lock() -> bool {
+    unsafe { GetKeyState(VK_CAPITAL.0 as i32) & 1 != 0 }
 }
 
 /// Someone is typing a timer.
@@ -145,13 +170,17 @@ impl Glides {
 }
 
 struct App {
+    /// Those that could play a song lately.
+    apps: Vec<String>,
     awake: bool,
-    /// The icon of an app, once it's there.
-    badge: Option<(String, Option<Arc<Picture>>)>,
     bmux: Bmux,
     brain: Brain,
     body: Body,
     canvas: Canvas,
+    /// Caps Lock is on.
+    caps: bool,
+    /// Whose songs the media controls were told to look for.
+    counted: Apps,
     drawn: Option<Scene>,
     dropping: bool,
     hearing: Hearing,
@@ -172,16 +201,26 @@ struct App {
     held: Option<Hit>,
     held_at: (i32, i32),
     hover: Option<Hit>,
+    /// The icons of apps by name or file, once they're there.
+    icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
     last_frame: Option<Instant>,
+    /// The bar that showed last.
+    level: Slider,
     light: Light,
     listening: Listening,
+    /// How wide the title is, small and large, and the artist.
+    lengths: [f32; 3],
     media: Media,
     /// The menu, and the file it's about.
     menu: Option<(MenuWindow, Option<PathBuf>)>,
     motion: bool,
     /// Something that shows until this moment.
     notice: Option<(Notice, f64)>,
+    /// Which of the voices is the app that plays, when its volume is the one to change.
+    own: Option<usize>,
+    /// Until then a new song shows even if they're hidden.
+    peeks_until: f64,
     /// The colours that are going, and the ones that are coming.
     palettes: [[Colour; 4]; 2],
     paused_until: Option<Instant>,
@@ -201,6 +240,8 @@ struct App {
     settings_window: Option<SettingsWindow>,
     shelf: Shelf,
     shown: bool,
+    /// When this song came up.
+    song_since: f64,
     sound: Option<Sound>,
     started: Instant,
     starts: bool,
@@ -212,6 +253,10 @@ struct App {
     typing: Option<Typing>,
     view: View,
     view_since: Instant,
+    /// The programs that make sound, in the order `sound` has them, and when they
+    /// were asked.
+    voices: Vec<Voice>,
+    voices_at: Option<Instant>,
     volume: Option<Volume>,
     // last, so the tray icon goes before the window it belongs to
     windows: Windows,
@@ -277,12 +322,14 @@ impl App {
         let _ = carry::welcome(window);
         let resting = Glide::resting;
         Ok(Self {
+            apps: Vec::new(),
             awake: false,
-            badge: None,
             bmux: Bmux::find(),
             body: Body::new(pose, art(View::Rest, pose), side(pose, View::Rest, false)),
             brain,
             canvas: Canvas::new(screen.clone())?,
+            caps: caps_lock(),
+            counted: settings.apps.clone(),
             drawn: None,
             dropping: false,
             hearing: Hearing::new(),
@@ -304,14 +351,19 @@ impl App {
             held: None,
             held_at: (0, 0),
             hover: None,
+            icons: HashMap::new(),
             last_dance: None,
             last_frame: None,
+            level: Slider::Volume,
             light: Light::start(window, &screen),
-            listening: Listening::default(),
-            media: Media::start(window, started),
+            listening: Listening::new(settings.paused.for_long()),
+            lengths: [0.0; 3],
+            media: Media::start(window, started, settings.apps.clone()),
             menu: None,
             motion: screens::wants_motion(),
             notice: None,
+            own: None,
+            peeks_until: 0.0,
             palettes: [SAMPLE; 2],
             paused_until: None,
             pictures: Pictures::start(window),
@@ -328,6 +380,9 @@ impl App {
             settings_window: None,
             shelf: store.read_shelf(),
             shown: false,
+            song_since: 0.0,
+            voices: Vec::new(),
+            voices_at: None,
             volume: sound.as_ref().and_then(Sound::volume),
             sound,
             started,
@@ -370,6 +425,7 @@ impl App {
                 look_around = now + LOOK_AROUND;
             }
             self.check_timer();
+            self.see_caps();
             let panels = self.panels()?;
             let next = if self.shown { self.frame()? } else { Next::Whenever };
             if matches!(next, Next::Refresh) {
@@ -406,14 +462,10 @@ impl App {
 
     fn signals(&self) -> Signals {
         let now = self.now();
-        let length = |s: &island::song::Song| s.timeline.map(|t| t.length);
-        let volume = self.volume.is_some();
         Signals {
-            player: self
-                .listening
-                .song(now)
-                .map(|s| Layout::new(length(s), volume, self.settings.extras)),
-            show_song: self.settings.show_song && self.listening.active(now),
+            player: self.listening.song(now).map(|s| self.layout(s)),
+            show_song: (self.settings.show_song || now < self.peeks_until)
+                && self.listening.active(now),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
             rang: self.timer.as_ref().is_some_and(Timer::rang),
             notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
@@ -422,10 +474,16 @@ impl App {
             dropping: self.dropping,
             presets: self.settings.timers.len().min(PRESETS),
             light: self.light.percent().is_some(),
-            volume,
+            volume: self.volume.is_some(),
+            apps: if self.settings.mixer { self.voices.len().min(APPS) } else { 0 },
             microphone: self.sound.as_ref().is_some_and(|s| s.microphone_muted().is_some()),
             gadgets: !self.gadgets.is_empty(),
         }
+    }
+
+    fn layout(&self, song: &Song) -> Layout {
+        let length = song.timeline.map(|t| t.length);
+        Layout::new(length, self.volume.is_some(), self.settings.extras)
     }
 
     fn view(&self) -> View {
@@ -534,8 +592,37 @@ impl App {
     }
 
     fn dances(&self, view: View, playing: bool) -> bool {
-        let bars = playing && self.motion && self.settings.extras.has(Extra::Bars);
-        bars && matches!(view, View::Song | View::Open(places::Page::Player(_)))
+        let there = matches!(view, View::Song | View::Open(places::Page::Player(_)));
+        let bars = there && self.settings.extras.has(Extra::Bars);
+        playing && self.motion && (bars || self.previews())
+    }
+
+    /// The settings window shows the song as well.
+    fn previews(&self) -> bool {
+        self.settings_window.as_ref().is_some_and(SettingsWindow::shows_player)
+    }
+
+    /// How far the names that are too long have glided, and in how many seconds
+    /// they move again.
+    fn slides(&self, song: bool, player: bool) -> ([Option<Slide>; 3], Option<f64>) {
+        let mut list = [None; 3];
+        let mut next: Option<f64> = None;
+        let Some(s) = self.listening.last().filter(|_| self.settings.glide && self.motion) else {
+            return (list, next);
+        };
+        let shown = (self.view_since - self.started).as_secs_f64().max(self.song_since);
+        let quiet = self.listening.quiet_since().map(|q| q - shown);
+        let wide = |(left, right): (f32, f32)| right - left;
+        let small = song.then(|| wide(small_names(self.settings.extras.has(Extra::Bars))));
+        let large = player.then(|| wide(self.layout(s).names()));
+        for (i, room) in [small, large, large].into_iter().enumerate() {
+            if room.is_some_and(|r| self.lengths[i] > r) {
+                let (slide, soon) = glide(self.lengths[i], self.now() - shown, quiet);
+                list[i] = Some(Slide { gone: step(slide.gone, 4.0), ..slide });
+                next = [next, soon].into_iter().flatten().reduce(f64::min);
+            }
+        }
+        (list, next)
     }
 
     /// Listens to the sound and lets the colours flow on.
@@ -554,7 +641,7 @@ impl App {
             self.flowed = (self.flowed + dt * self.settings.speed) % 10_000.0;
         }
         if dances {
-            self.steps.hear(&self.hearing.pitches(), dt);
+            self.steps.hear(&self.hearing.pitches(), dt, self.settings.bars.lively);
         }
     }
 
@@ -580,6 +667,13 @@ impl App {
         }
         if let Some(s) = self.listening.changes_in(now) {
             within(s);
+        }
+        let player = matches!(view, View::Open(places::Page::Player(_)));
+        if let (_, Some(s)) = self.slides(view == View::Song, player) {
+            within(s.max(NAMES.as_secs_f64()));
+        }
+        if now < self.peeks_until {
+            within(self.peeks_until - now);
         }
         soonest.map_or(Next::Whenever, |s| Next::In(Duration::from_secs_f64(s)))
     }
@@ -614,16 +708,26 @@ impl App {
         self.thumbs.get(path).cloned().flatten()
     }
 
-    /// Asks for the icon of the app that plays, once for each app.
     fn find_badge(&mut self) {
-        let Some(app) = self.listening.last().map(|s| &s.app).filter(|a| !a.is_empty()) else {
-            return;
-        };
-        if self.badge.as_ref().is_none_or(|(of, _)| of != app) {
+        if let Some(app) = self.listening.last().map(|s| s.app.clone()) {
+            self.find_icon(app);
+        }
+    }
+
+    /// Asks for the icon of an app, once for each.
+    fn find_icon(&mut self, app: String) {
+        if !app.is_empty() && !self.icons.contains_key(&app) {
+            if self.icons.len() >= 32 {
+                self.icons.clear();
+            }
             let size = (24.0 * self.screen.scale).round() as i32;
             self.pictures.ask_app(app.clone(), size);
-            self.badge = Some((app.clone(), None));
+            self.icons.insert(app, None);
         }
+    }
+
+    fn icon(&self, app: &str) -> Option<Arc<Picture>> {
+        self.icons.get(app).cloned().flatten()
     }
 
     /// Asks for the pictures that are about to be seen, and lets go of others.
@@ -663,20 +767,20 @@ impl App {
             // one moment of it, when nothing should move
             let still = Dance::still();
             let (steps, time) = if self.motion { (&self.steps, time) } else { (&still, 0.4) };
-            let dance = if song { steps.small(time, level) } else { [0.2; 5] };
-            let row = if player { steps.wide(time, level) } else { [0.12; WAVE] };
+            let (few, many) = self.settings.bars.amount.counts();
+            let dance = if song { steps.small(time, level, few) } else { Vec::new() };
+            let row = if player { steps.row(time, level, many) } else { Vec::new() };
             Playing {
                 position: (part * length).floor(),
                 part: step(part, 640.0),
-                bars: dance.map(|b| step(b, 36.0)),
-                wave: row.map(|b| step(b, 76.0)),
+                bars: dance.into_iter().map(|b| step(b, 36.0)).collect(),
+                wave: row.into_iter().map(|b| step(b, 76.0)).collect(),
+                slides: self.slides(song, player).0,
                 fresh: self.fades.fresh.now(),
-                badge: self.badge.as_ref().filter(|(of, _)| icon && *of == s.app).and_then(
-                    |(_, p)| {
-                        let seen = self.fades.badge.now();
-                        p.clone().map(|picture| Badge { picture, seen })
-                    },
-                ),
+                badge: self.icon(&s.app).filter(|_| icon).map(|picture| {
+                    let seen = self.fades.badge.now();
+                    Badge { picture, seen }
+                }),
                 what: s.clone(),
             }
         })
@@ -699,6 +803,9 @@ impl App {
         let tint = self.fades.tint.now();
         Scene {
             extras: self.settings.extras,
+            below: set.bars.below,
+            level: self.level,
+            own: self.own.filter(|_| level || player).and_then(|i| self.face(i)),
             pose: self.body.now(),
             art: self.body.art(),
             side: self.body.side(),
@@ -751,6 +858,7 @@ impl App {
                     .and_then(Sound::microphone_muted)
                     .map(|muted| (muted, self.privacy.live().microphone.clone())),
                 awake: self.awake,
+                apps: (0..self.signals().apps).filter_map(|i| self.face(i)).collect(),
                 batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
             }),
             guide: guide.then(|| Guide {
@@ -824,10 +932,16 @@ impl App {
     fn slide(&mut self, slider: Slider, part: f32) {
         match slider {
             Slider::Progress => {} // once it's let go
+            Slider::Volume if self.own_here() => self.set_voice(self.own, |v| v.set(part)),
             Slider::Volume => self.set_volume(part),
+            Slider::Own => {
+                self.set_voice(self.own, |v| v.set(part));
+                self.show_level(Slider::Own);
+            }
+            Slider::App(i) => self.set_voice(Some(i), |v| v.set(part)),
             Slider::Light => {
                 self.light.set((part * 100.0).round() as u8);
-                self.level(Slider::Light);
+                self.show_level(Slider::Light);
             }
             Slider::Strength => self.settings.strength = part,
             Slider::Speed => self.settings.speed = part * FASTEST,
@@ -892,7 +1006,7 @@ impl App {
                 match self.saying.as_ref().map(|s| s.tap.clone()) {
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Link(link)) => others::open(&link),
-                    None => {}
+                    Some(Tap::Nothing) | None => {}
                 }
             }
             _ => self.open(self.signals().first()),
@@ -908,7 +1022,57 @@ impl App {
         if tab == Tab::Shelf {
             self.tidy();
         }
+        match tab {
+            Tab::Controls if self.settings.mixer => self.hear_apps(true),
+            Tab::Music if self.settings.own_volume => self.hear_apps(false),
+            _ => {}
+        }
         self.brain.open(tab);
+    }
+
+    /// Looks up how loud each app is.
+    fn hear_apps(&mut self, fresh: bool) {
+        if let Some(s) = &mut self.sound {
+            s.find_voices(fresh);
+        }
+        self.voices_at = Some(Instant::now());
+        self.see_voices();
+        let shown = self.voices.iter().take(APPS).map(|v| v.path.clone());
+        let own = self.own.and_then(|i| self.voices.get(i)).map(|v| v.path.clone());
+        for path in shown.chain(own).collect::<Vec<_>>() {
+            self.find_icon(path);
+        }
+    }
+
+    fn see_voices(&mut self) {
+        let list = self.sound.iter().flat_map(|s| &s.voices);
+        self.voices = list
+            .map(|v| Voice {
+                path: v.path.clone(),
+                name: v.name.clone(),
+                volume: v.volume().unwrap_or_default(),
+            })
+            .collect();
+        let app = self.listening.last().filter(|_| self.settings.own_volume).map(|s| &s.app);
+        self.own = app.and_then(|app| self.voices.iter().position(|v| apps::plays(app, &v.path)));
+    }
+
+    /// Changes the volume of one app.
+    fn set_voice(&mut self, i: Option<usize>, how: impl FnOnce(&sound::Voice)) {
+        if let Some(v) = i.and_then(|i| self.sound.as_ref()?.voices.get(i)) {
+            how(v);
+            self.see_voices();
+        }
+    }
+
+    fn face(&self, i: usize) -> Option<AppFace> {
+        let v = self.voices.get(i)?;
+        Some(AppFace { name: v.name.clone(), picture: self.icon(&v.path), volume: v.volume })
+    }
+
+    /// The volume next to the song is that of the app that plays.
+    fn own_here(&self) -> bool {
+        self.own.is_some() && matches!(self.view(), View::Open(places::Page::Player(_)))
     }
 
     /// Forgets files that were moved or deleted since.
@@ -959,6 +1123,12 @@ impl App {
                 if let Some(s) = self.listening.last() {
                     others::show_player(&s.app);
                 }
+            }
+            Button::Mute if self.own_here() => {
+                self.set_voice(self.own, |v| v.mute(!v.volume().is_some_and(|v| v.muted)));
+            }
+            Button::App(i) => {
+                self.set_voice(Some(i), |v| v.mute(!v.volume().is_some_and(|v| v.muted)));
             }
             Button::Mute => {
                 if let (Some(s), Some(v)) = (&self.sound, self.volume) {
@@ -1041,7 +1211,19 @@ impl App {
     fn change(&mut self, how: impl FnOnce(&mut Settings)) {
         how(&mut self.settings);
         self.save();
+        self.follow_settings();
+    }
+
+    /// Passes on what others have to know about the settings.
+    fn follow_settings(&mut self) {
         self.watch_screenshots();
+        self.listening.lingers = self.settings.paused.for_long();
+        if self.counted != self.settings.apps {
+            self.counted = self.settings.apps.clone();
+            self.media.ask(Ask::Apps(self.counted.clone()));
+        }
+        // whose volume it is may have changed
+        self.see_voices();
     }
 
     fn watch_screenshots(&mut self) {
@@ -1140,8 +1322,21 @@ impl App {
         }
     }
 
+    /// Says so when Caps Lock was switched.
+    fn see_caps(&mut self) {
+        let on = caps_lock();
+        if std::mem::replace(&mut self.caps, on) != on && self.settings.caps && self.shown {
+            let words = if on { "Caps Lock is on" } else { "Caps Lock is off" };
+            self.say(words.into(), Icon::Caps(on), Tap::Nothing, None);
+            // it takes no longer to read
+            let until = self.now() + LEVEL_SHOWS;
+            self.notice = self.notice.map(|(n, _)| (n, until));
+        }
+    }
+
     /// Shows a bar for a moment.
-    fn level(&mut self, slider: Slider) {
+    fn show_level(&mut self, slider: Slider) {
+        self.level = slider;
         self.notice = Some((Notice::Level(slider), self.now() + LEVEL_SHOWS));
     }
 
@@ -1157,7 +1352,7 @@ impl App {
         if let Some(s) = &self.sound {
             s.set(level);
             self.volume = s.volume();
-            self.level(Slider::Volume);
+            self.show_level(Slider::Volume);
         }
     }
 
@@ -1165,7 +1360,7 @@ impl App {
     fn hear_volume(&mut self) {
         let volume = self.sound.as_ref().and_then(Sound::volume);
         if volume.is_some() && volume != self.volume {
-            self.level(Slider::Volume);
+            self.show_level(Slider::Volume);
         }
         self.volume = volume;
     }
@@ -1181,7 +1376,10 @@ impl App {
     fn wheel(&mut self, by: i32) {
         let notches = by as f32 / 120.0;
         let view = self.view();
-        if view.tab() == Some(Tab::Shelf) {
+        let by_notches = |v: &sound::Voice| v.change(notches * NOTCH);
+        if let Some(Hit::Bar(Slider::App(i), _) | Hit::Button(Button::App(i))) = self.hover {
+            self.set_voice(Some(i), by_notches);
+        } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
         } else if view == View::Level(Slider::Light)
             || matches!(self.hover, Some(Hit::Bar(Slider::Light, _)))
@@ -1189,14 +1387,31 @@ impl App {
             if let Some(p) = self.light.percent() {
                 let to = p as f32 + notches * NOTCH * 100.0;
                 self.light.set(to.clamp(0.0, 100.0).round() as u8);
-                self.level(Slider::Light);
+                self.show_level(Slider::Light);
             }
+        } else if self.finds_own(view) {
+            self.set_voice(self.own, by_notches);
+            self.show_level(Slider::Own);
         } else if let Some(s) = &self.sound {
             s.change(notches * NOTCH);
             // also says so when it can't go any further
             self.volume = s.volume();
-            self.level(Slider::Volume);
+            self.show_level(Slider::Volume);
         }
+    }
+
+    /// Whether scrolling is for the app that plays, and it can be heard.
+    fn finds_own(&mut self, view: View) -> bool {
+        if !self.settings.own_volume
+            || view.tab() == Some(Tab::Controls)
+            || self.listening.song(self.now()).is_none()
+        {
+            return false;
+        }
+        if self.voices_at.is_none_or(|t| t.elapsed() > VOICES) {
+            self.hear_apps(false);
+        }
+        self.own.is_some()
     }
 
     fn put_on_shelf(&mut self, files: Vec<PathBuf>) {
@@ -1211,11 +1426,20 @@ impl App {
         }
         if let Some(s) = self.store.read_if_changed() {
             self.settings = s;
-            self.watch_screenshots();
+            self.follow_settings();
             self.find_screen()?;
         }
         if self.settings_window.is_some() {
             self.screens = screens::all();
+        }
+        match self.view() {
+            View::Open(places::Page::Controls { .. }) if self.settings.mixer => {
+                self.hear_apps(false);
+            }
+            View::Open(places::Page::Player(_)) if self.settings.own_volume => {
+                self.hear_apps(false);
+            }
+            _ => {}
         }
         let power = screens::power();
         if let (Some(new), Some(old)) = (power, self.power)
@@ -1263,7 +1487,7 @@ impl App {
             self.light.move_to(&s);
             if s.scale != self.screen.scale {
                 self.thumbs.clear();
-                self.badge = None;
+                self.icons.clear();
             }
             self.screen = s;
             self.drawn = None;
@@ -1306,11 +1530,12 @@ impl App {
             }
             Event::Picture => {
                 for p in self.pictures.ready() {
-                    if let Some((app, badge)) = &mut self.badge
-                        && p.path.as_os_str() == app.as_str()
-                    {
-                        *badge = Some(p);
-                        self.fades.badge.again();
+                    let app = p.path.to_string_lossy().into_owned();
+                    if let Some(icon) = self.icons.get_mut(&app) {
+                        *icon = Some(p);
+                        if self.listening.last().is_some_and(|s| s.app == app) {
+                            self.fades.badge.again();
+                        }
                         continue;
                     }
                     if let Some(place) = self.thumbs.get_mut(&p.path) {
@@ -1320,7 +1545,7 @@ impl App {
             }
             Event::Light(by_someone) => {
                 if by_someone {
-                    self.level(Slider::Light);
+                    self.show_level(Slider::Light);
                 }
             }
             Event::Gadgets => self.see_gadgets(),
@@ -1344,14 +1569,29 @@ impl App {
                     // another device at another volume is not a change
                     self.volume = s.volume();
                 }
+                self.voices_at = None;
             }
             Event::Song => {
+                for app in self.media.apps().unwrap_or_default() {
+                    if !self.apps.contains(&app) {
+                        self.apps.push(app);
+                    }
+                }
                 if let Some(song) = self.media.news() {
                     if let Some(s) = &song {
                         self.blend_to(s.palette);
                     }
-                    if self.listening.update(song, self.now()) {
+                    let now = self.now();
+                    if self.listening.update(song, now) {
                         self.fades.fresh.again();
+                        self.song_since = now;
+                        if let Some(s) = self.listening.last() {
+                            self.lengths = self.canvas.measure_song(&s.title, &s.artist);
+                            if s.playing && self.settings.peek && !self.settings.show_song {
+                                self.peeks_until = now + PEEK;
+                            }
+                        }
+                        self.see_voices();
                     }
                 }
             }
@@ -1451,14 +1691,17 @@ impl App {
     }
 
     fn facts(&self) -> Facts {
-        let shows_player = self.settings_window.as_ref().is_some_and(SettingsWindow::shows_player);
+        let playing = self.previews().then(|| self.playing(false, true)).flatten();
+        let count = |app: &String| (apps::name(app), self.settings.apps.count(app));
         Facts {
+            apps: self.settings.apps.known(&self.apps).iter().map(count).collect(),
             settings: self.settings.clone(),
             starts: self.starts,
             screen: self.screens.iter().position(|s| s.name == self.screen.name).unwrap_or(0),
             screens: self.screens.clone(),
             palette: self.palettes[1],
-            playing: shows_player.then(|| self.playing(false, true)).flatten(),
+            // names stand still there
+            playing: playing.map(|p| Playing { slides: [None; 3], ..p }),
             volume: self.volume,
         }
     }
@@ -1546,12 +1789,26 @@ impl App {
                 }
             }
             Part::Colours(c) => self.change(|s| s.colours = c),
-            Part::Toggle(Toggle::Song) => self.change(|s| s.show_song ^= true),
-            Part::Toggle(Toggle::Screenshots) => self.change(|s| s.screenshots ^= true),
-            Part::Toggle(Toggle::Tabs) => self.change(|s| s.tabs ^= true),
-            Part::Toggle(Toggle::Copied) => self.change(|s| s.copied ^= true),
-            Part::Toggle(Toggle::Extra(e)) => self.change(|s| s.extras.flip(e)),
+            Part::Paused(how) => self.change(|s| s.paused = how),
+            Part::Own(on) => self.change(|s| s.own_volume = on),
+            Part::Amount(amount) => self.change(|s| s.bars.amount = amount),
+            Part::Below(on) => self.change(|s| s.bars.below = on),
+            Part::Who(_) | Part::App(_) => {
+                // so they stay on the list, and in their place
+                self.apps = self.settings.apps.known(&self.apps);
+                let known = self.apps.clone();
+                self.change(|s| match part {
+                    Part::Who(who) => s.apps.choose(who, &known),
+                    Part::App(i) => {
+                        if let Some(app) = known.get(i) {
+                            s.apps.flip(app);
+                        }
+                    }
+                    _ => {}
+                });
+            }
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
+            Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
                 if let Some(m) = s.timers.get_mut(i) {
                     *m = stepped(*m, matches!(part, Part::More(_)));

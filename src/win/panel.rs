@@ -3,13 +3,15 @@
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
+use island::apps::Who;
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::motion::Pose;
 use island::panel::*;
 use island::places::{Page, WIDTH};
-use island::settings::{Colours, Extra, Look, Settings};
-use island::song::{Colour, PEACH, Repeat, Song, Timeline, bars, wave};
+use island::settings::{Amount, Colours, Extra, Look, Paused, Settings};
+use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
+use island::spectrum::{Dance, spread};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -214,6 +216,9 @@ mod sign {
     pub const MUSIC: char = '\u{E8D6}';
     pub const SHELF: char = '\u{E7B8}';
     pub const PLAYER: char = '\u{E768}';
+    pub const COLOURS: char = '\u{E790}';
+    pub const BARS: char = '\u{E9D9}';
+    pub const APPS: char = '\u{E71D}';
 }
 
 pub struct MenuWindow {
@@ -457,10 +462,19 @@ pub struct Facts {
     pub screens: Vec<Screen>,
     /// The one the island is on.
     pub screen: usize,
+    /// The apps that play, by name, and whether they count.
+    pub apps: Vec<(String, bool)>,
     pub palette: [Colour; 4],
-    /// Only while the page about the player shows.
+    /// Only while a page that shows it is open.
     pub playing: Option<Playing>,
     pub volume: Option<Volume>,
+}
+
+impl Facts {
+    fn counts(&self) -> Counts {
+        let (screens, timers) = (self.screens.len(), self.settings.timers.len());
+        Counts { screens, timers, apps: self.apps.len() }
+    }
 }
 
 /// What was asked for in the settings window.
@@ -478,13 +492,34 @@ struct Marks {
     look: Glide,
     colours: Glide,
     screen: Glide,
+    paused: Glide,
+    own: Glide,
+    amount: Glide,
+    below: Glide,
+    who: Glide,
     switches: [Glide; Toggle::COUNT],
+    apps: [Glide; LISTED],
 }
 
 impl Marks {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
-        let Self { section, look, colours, screen, switches } = self;
-        [section, look, colours, screen].into_iter().chain(switches)
+        let Self {
+            section,
+            look,
+            colours,
+            screen,
+            paused,
+            own,
+            amount,
+            below,
+            who,
+            switches,
+            apps,
+        } = self;
+        [section, look, colours, screen, paused, own, amount, below, who]
+            .into_iter()
+            .chain(switches)
+            .chain(apps)
     }
 
     fn aim(&mut self, section: Section, f: &Facts) {
@@ -493,10 +528,17 @@ impl Marks {
         self.look.aim(s.look as usize as f32);
         self.colours.aim(s.colours as usize as f32);
         self.screen.aim(f.screen as f32);
-        let first = [s.show_song, s.screenshots, s.copied, f.starts, s.tabs];
-        let extras = Extra::ALL.map(|e| s.extras.has(e));
-        for (g, on) in self.switches.iter_mut().zip(first.into_iter().chain(extras)) {
-            g.aim(on as u8 as f32);
+        self.paused.aim(s.paused as usize as f32);
+        self.own.aim(s.own_volume as u8 as f32);
+        self.amount.aim(s.bars.amount as usize as f32);
+        self.below.aim(s.bars.below as u8 as f32);
+        self.who.aim(s.apps.who as usize as f32);
+        for t in Toggle::all() {
+            let on = if t == Toggle::Start { f.starts } else { t.of(s) };
+            self.switches[t.slot()].aim(on as u8 as f32);
+        }
+        for (g, (_, on)) in self.apps.iter_mut().zip(&f.apps) {
+            g.aim(*on as u8 as f32);
         }
     }
 }
@@ -554,7 +596,13 @@ impl SettingsWindow {
             look: rest(0.0),
             colours: rest(0.0),
             screen: rest(0.0),
+            paused: rest(0.0),
+            own: rest(0.0),
+            amount: rest(0.0),
+            below: rest(0.0),
+            who: rest(0.0),
             switches: [rest(0.0); Toggle::COUNT],
+            apps: [rest(0.0); LISTED],
         };
         marks.aim(Section::Look, facts);
         marks.all().for_each(Glide::jump);
@@ -582,7 +630,7 @@ impl SettingsWindow {
     }
 
     pub fn shows_player(&self) -> bool {
-        self.section == Section::Player
+        matches!(self.section, Section::Player | Section::Bars)
     }
 
     pub fn to_front(&self) {
@@ -597,7 +645,7 @@ impl SettingsWindow {
     fn find(&self, x: i32, y: i32) -> Option<Touch> {
         let f = self.seen.as_ref()?;
         let unit = |v: i32| v as f32 / self.easel.scale;
-        touch(self.section, f.screens.len(), f.settings.timers.len(), unit(x), unit(y))
+        touch(self.section, f.counts(), unit(x), unit(y))
     }
 
     pub fn handle(&mut self, e: Event) -> Result<Option<Wish>> {
@@ -676,9 +724,10 @@ impl SettingsWindow {
         self.marks.all().for_each(|g| g.step(dt.min(0.05)));
         let age = if self.motion { self.since.elapsed().as_secs_f32() } else { 9.0 };
         let moving = age < ARRIVED || self.marks.all().any(|g| g.moving());
-        let flows = matches!(self.section, Section::Songs | Section::Player)
-            && self.motion
+        let coloured = matches!(self.section, Section::Colours | Section::Player)
             && facts.settings.colours == Colours::Flow;
+        // the bars dance even when nothing plays, so there's something to judge
+        let flows = self.motion && (coloured || self.section == Section::Bars);
         if flows {
             self.flowed = (self.flowed + dt.min(0.1) * facts.settings.speed) % 10_000.0;
         }
@@ -739,9 +788,9 @@ impl Frame<'_> {
         // where the colours show, from the top left to the bottom right
         let area = match self.section {
             Section::Player => rect(LEFT, 66.0, RIGHT, 220.0),
-            _ => rect(LEFT, 126.0, RIGHT, 200.0),
+            _ => rect(LEFT, 66.0, RIGHT, 176.0),
         };
-        let coloured = matches!(self.section, Section::Songs | Section::Player);
+        let coloured = matches!(self.section, Section::Colours | Section::Player);
         let set = &f.settings;
         let world = stretch(scale, 0.0, 0.0);
         let on = (2.0 - self.marks.colours.now()).clamp(0.0, 1.0);
@@ -757,7 +806,7 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         pen.rounded(BACK, rect(-1.0, -1.0, WIDE + 1.0, HIGH + 1.0), 0.0);
         pen.text("Island", &texts.title, WHITE, rect(26.0, 18.0, 168.0, 48.0));
-        let list = parts(self.section, f.screens.len(), set.timers.len());
+        let list = parts(self.section, f.counts());
         let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
 
         // the names of the pages
@@ -775,7 +824,10 @@ impl Frame<'_> {
             let sign = match s {
                 Section::Look => sign::LOOK,
                 Section::Songs => sign::MUSIC,
+                Section::Colours => sign::COLOURS,
+                Section::Bars => sign::BARS,
                 Section::Player => sign::PLAYER,
+                Section::Apps => sign::APPS,
                 Section::Shelf => sign::SHELF,
                 Section::General => sign::GEAR,
             };
@@ -813,6 +865,22 @@ impl Frame<'_> {
                 let round = D2D1_ROUNDED_RECT { rect: area, radiusX: 18.0, radiusY: 18.0 };
                 unsafe { t.FillRoundedRectangle(&round, brush) };
             }
+        };
+        // a few to choose from, with a word above them
+        let choose = |pen: &mut Pen, i: usize, all: &[Part], names: &[&str], at: f32| {
+            let cells: Vec<_> = all.iter().filter_map(|p| place(*p)).collect();
+            pen.arrive(i);
+            pen.choices(&cells, names, at, |i| self.over(all[i]));
+        };
+        let label = |pen: &Pen, words: &str, y: f32| {
+            pen.text(words, &texts.artist, GREY, rect(LEFT + 2.0, y, RIGHT, y + 24.0));
+        };
+        let small = |pen: &Pen, part: Part, words: &str, on: f32| {
+            let Some(a) = place(part) else { return };
+            pen.rounded(if self.over(part) { GROOVE } else { TILE }, of(a), 13.0);
+            let r = rect(a.left + 14.0, a.top, a.right - 50.0, a.bottom);
+            pen.text(words, &texts.artist, WHITE, r);
+            pen.switch(on, a.right - 12.0, a.middle().1);
         };
         let mut shown = 0.0;
         match self.section {
@@ -855,15 +923,69 @@ impl Frame<'_> {
             Section::Songs => {
                 let about = "Without this, only when you open the island";
                 toggle(&mut pen, 1, Toggle::Song, "Show the song while it plays", about);
-                pen.arrive(2);
+                let about = "Cover and title, even if the song is hidden otherwise";
+                toggle(&mut pen, 2, Toggle::Peek, "Show a new song for a moment", about);
+                let about = "Otherwise they end in dots";
+                toggle(&mut pen, 3, Toggle::Glide, "Long titles glide by", about);
+                let all = [Paused::Leaves, Paused::Lingers, Paused::Stays].map(Part::Paused);
+                let names = ["Leaves", "Waits 8 seconds", "Stays"];
+                choose(&mut pen, 4, &all, &names, self.marks.paused.now());
+                label(&pen, "A song you pause", 228.0);
+                let all = [false, true].map(Part::Own);
+                let names = ["The PC", "The app that plays"];
+                choose(&mut pen, 5, &all, &names, self.marks.own.now());
+                label(&pen, "Scrolling changes the volume of", 304.0);
+            }
+            Section::Colours => {
+                pen.arrive(1);
                 colours(&pen);
                 pen.text("The cover’s colours, behind the song", &texts.label, WHITE, area);
-                pen.arrive(3);
-                let all = [Colours::Flow, Colours::Still, Colours::Off];
-                let cells: Vec<_> = all.iter().filter_map(|c| place(Part::Colours(*c))).collect();
+                let all = [Colours::Flow, Colours::Still, Colours::Off].map(Part::Colours);
                 let names = ["Flowing", "Still", "Off"];
-                let over = |i: usize| self.over(Part::Colours(all[i]));
-                pen.choices(&cells, &names, self.marks.colours.now(), over);
+                choose(&mut pen, 2, &all, &names, self.marks.colours.now());
+            }
+            Section::Bars => {
+                pen.arrive(1);
+                pen.rounded(full(island::flow::BLACK), area, 18.0);
+                let (small, large) = set.bars.amount.counts();
+                let (accent, row) = match &f.playing {
+                    Some(p) => (p.what.accent, p.wave.clone()),
+                    None => (PEACH, spread(&wave(self.flowed as f64, 0.95), large)),
+                };
+                let y = area.top + 55.0;
+                let r = rect(LEFT + 36.0, y - 27.0, LEFT + 250.0, y + 27.0);
+                pen.bars(&row, r, set.bars.below, full(accent));
+                let r = rect(RIGHT - 104.0, y - 17.0, RIGHT - 52.0, y + 17.0);
+                pen.bars(&spread(&row, small), r, set.bars.below, full(accent));
+                let all = [Amount::Few, Amount::Normal, Amount::Many].map(Part::Amount);
+                let names = ["Few", "Some", "Many"];
+                choose(&mut pen, 2, &all, &names, self.marks.amount.now());
+                let all = [false, true].map(Part::Below);
+                let names = ["From the middle", "From the bottom"];
+                choose(&mut pen, 3, &all, &names, self.marks.below.now());
+                pen.arrive(4);
+                let about = "Livelier bars also jump to what’s soft in a song.";
+                pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 322.0, RIGHT, 344.0));
+            }
+            Section::Apps => {
+                let all = [Who::All, Who::NoBrowsers, Who::Picked].map(Part::Who);
+                let names = ["Every app", "No browsers", "Only picked"];
+                choose(&mut pen, 1, &all, &names, self.marks.who.now());
+                pen.arrive(2);
+                let about = if f.apps.is_empty() {
+                    "Play something, and its app shows up here."
+                } else {
+                    match set.apps.who {
+                        Who::All => "Apps you turn off stay off the island.",
+                        Who::NoBrowsers => "No videos from the browser, unless you turn it on.",
+                        Who::Picked => "Only the ones you turn on. Play something to add its app.",
+                    }
+                };
+                pen.text(about, &texts.time, GREY, rect(LEFT + 2.0, 108.0, RIGHT, 134.0));
+                for (i, (name, _)) in f.apps.iter().take(LISTED).enumerate() {
+                    pen.arrive(3 + i / 2);
+                    small(&pen, Part::App(i), name, self.marks.apps[i].now());
+                }
             }
             Section::Player => {
                 pen.arrive(1);
@@ -880,14 +1002,9 @@ impl Frame<'_> {
                 .into_iter()
                 .enumerate()
                 {
-                    let part = Part::Toggle(Toggle::Extra(e));
-                    let Some(a) = place(part) else { continue };
+                    let t = Toggle::Extra(e);
                     pen.arrive(2 + i / 2);
-                    pen.rounded(if self.over(part) { GROOVE } else { TILE }, of(a), 13.0);
-                    let r = rect(a.left + 14.0, a.top, a.right - 50.0, a.bottom);
-                    pen.text(words, &texts.artist, WHITE, r);
-                    let on = self.marks.switches[Toggle::Extra(e).slot()].now();
-                    pen.switch(on, a.right - 12.0, a.middle().1);
+                    small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now());
                 }
             }
             Section::Shelf => {
@@ -931,6 +1048,10 @@ impl Frame<'_> {
             Section::General => {
                 let about = "So it’s there right after you sign in";
                 toggle(&mut pen, 1, Toggle::Start, "Start with Windows", about);
+                let about = "A short note when it goes on or off";
+                toggle(&mut pen, 2, Toggle::Caps, "Show Caps Lock", about);
+                let about = "On the page with the controls";
+                toggle(&mut pen, 3, Toggle::Mixer, "A volume for each app", about);
                 for (i, (part, words, about, go)) in [
                     (
                         Part::Guide,
@@ -949,7 +1070,7 @@ impl Frame<'_> {
                 .enumerate()
                 {
                     let Some(a) = place(part) else { continue };
-                    pen.arrive(2 + i);
+                    pen.arrive(4 + i);
                     let r = rect(LEFT, a.top - 7.0, RIGHT, a.bottom + 7.0);
                     pen.rounded(TILE, r, 13.0);
                     let (left, right) = (LEFT + 16.0, a.left - 8.0);
@@ -980,9 +1101,11 @@ impl Frame<'_> {
         }
         pen.settle();
         if shown > 0.0 {
-            let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette)));
+            let playing =
+                Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set.bars.amount)));
             let volume = f.volume.or(Some(Volume { percent: 60, muted: false }));
-            let scene = Scene { playing, volume, extras: set.extras, ..Scene::empty(NO_POSE) };
+            let (extras, below) = (set.extras, set.bars.below);
+            let scene = Scene { playing, volume, extras, below, ..Scene::empty(NO_POSE) };
             let high =
                 scene.playing.as_ref().map_or(0.0, |p| Page::Player(scene.layout(p)).height());
             const BY: f32 = 0.8;
@@ -995,7 +1118,7 @@ impl Frame<'_> {
 }
 
 /// Something to show while nothing plays.
-fn sample(palette: [Colour; 4]) -> Playing {
+fn sample(palette: [Colour; 4], amount: Amount) -> Playing {
     let timeline = Timeline { position: 0.0, at: 0.0, length: 214.0, rate: 1.0, seekable: true };
     Playing {
         what: Song {
@@ -1015,8 +1138,9 @@ fn sample(palette: [Colour; 4]) -> Playing {
         },
         position: 74.0,
         part: 74.0 / 214.0,
-        bars: bars(0.4, 1.0),
-        wave: wave(0.4, 1.0),
+        bars: Vec::new(),
+        wave: Dance::still().row(0.4, 1.0, amount.counts().1),
+        slides: [None; 3],
         fresh: 1.0,
         badge: None,
     }
@@ -1033,6 +1157,11 @@ mod tests {
             starts: true,
             screens: vec![screen(true), screen(false)],
             screen: 0,
+            apps: vec![
+                ("Spotify".into(), true),
+                ("Chrome".into(), false),
+                ("Media Player".into(), true),
+            ],
             playing: None,
             volume: None,
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
@@ -1065,7 +1194,7 @@ mod tests {
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
         for section in Section::ALL {
             s.section = section;
-            s.hover = parts(section, 2, 4).last().map(|(p, _)| Touch::Part(*p));
+            s.hover = parts(section, f.counts()).last().map(|(p, _)| Touch::Part(*p));
             s.dirty = true;
             s.frame(&f).unwrap();
             save(&format!("{section:?}").to_lowercase(), &mut s.easel.sheet);
@@ -1081,9 +1210,11 @@ mod tests {
             (down, s.handle(Event::Up(x, y)).unwrap())
         };
         assert_eq!(click(500, 100), (None, Some(Wish::Click(Part::Look(Look::Floating)))));
-        assert_eq!(click(60, 120), (None, None));
+        assert_eq!(click(60, 115), (None, None));
         assert_eq!(click(300, 90), (None, Some(Wish::Click(Part::Toggle(Toggle::Song)))));
-        let (down, up) = click(450, 278);
+        assert_eq!(click(500, 272), (None, Some(Wish::Click(Part::Paused(Paused::Stays)))));
+        assert_eq!(click(60, 153), (None, None));
+        let (down, up) = click(450, 256);
         assert!(matches!(down, Some(Wish::Dial(Dial::Strength, p)) if (0.4..0.6).contains(&p)));
         assert_eq!(up, Some(Wish::Set(Dial::Strength)));
     }

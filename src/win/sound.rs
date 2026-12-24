@@ -1,12 +1,13 @@
 //! The volume of whatever plays the sound right now, and the timer's bell.
 
-use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, S_OK, WPARAM};
 use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{HSTRING, PCWSTR, Result, implement, w};
+use windows::core::{HSTRING, Interface, PCWSTR, Result, implement, w};
 
+use super::others;
 use super::window::{SPEAKER_MESSAGE, VOLUME_MESSAGE};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -14,6 +15,59 @@ pub struct Volume {
     /// Whole percent, as Windows shows it.
     pub percent: u8,
     pub muted: bool,
+}
+
+impl Volume {
+    /// From 0 to 1, as it sounds.
+    pub fn part(self) -> f32 {
+        if self.muted { 0.0 } else { self.percent as f32 / 100.0 }
+    }
+
+    pub fn words(self) -> String {
+        if self.muted { "Off".into() } else { self.percent.to_string() }
+    }
+}
+
+/// A program that makes sound, with a volume of its own. Some do it in more than
+/// one place at once.
+pub struct Voice {
+    pub path: String,
+    pub name: String,
+    active: bool,
+    places: Vec<ISimpleAudioVolume>,
+}
+
+impl Voice {
+    pub fn volume(&self) -> Option<Volume> {
+        let v = self.places.first()?;
+        unsafe {
+            let level = v.GetMasterVolume().ok()?;
+            let muted = v.GetMute().ok()?.as_bool();
+            Some(Volume { percent: (level * 100.0).round() as u8, muted })
+        }
+    }
+
+    /// `level` runs from 0 to 1. Setting it also ends a mute.
+    pub fn set(&self, level: f32) {
+        for v in &self.places {
+            let _ = unsafe { v.SetMasterVolume(level.clamp(0.0, 1.0), std::ptr::null()) };
+        }
+        self.mute(false);
+    }
+
+    pub fn change(&self, by: f32) {
+        if let Some(v) = self.places.first()
+            && let Ok(level) = unsafe { v.GetMasterVolume() }
+        {
+            self.set(level + by);
+        }
+    }
+
+    pub fn mute(&self, on: bool) {
+        for v in &self.places {
+            let _ = unsafe { v.SetMute(on, std::ptr::null()) };
+        }
+    }
 }
 
 /// Windows calls this from threads of its own, so it only passes a message on.
@@ -59,6 +113,8 @@ pub struct Sound {
     speaker: Option<IAudioEndpointVolume>,
     /// The usual one and the one for calls, which can be the same.
     microphones: Vec<IAudioEndpointVolume>,
+    /// The programs that make sound, as of the last time someone asked.
+    pub voices: Vec<Voice>,
 }
 
 impl Sound {
@@ -76,6 +132,7 @@ impl Sound {
             volume_ear: Ear(window).into(),
             speaker: None,
             microphones: Vec::new(),
+            voices: Vec::new(),
         };
         sound.find_devices();
         Ok(sound)
@@ -120,6 +177,64 @@ impl Sound {
         if let Some(s) = &self.speaker {
             let _ = unsafe { s.SetMute(on, std::ptr::null()) };
         }
+    }
+
+    /// Looks for the programs that make sound. Those that were there stay in their
+    /// place, unless it's a `fresh` start: then the ones to be heard come first.
+    pub fn find_voices(&mut self, fresh: bool) {
+        let mut found = self.sessions(std::process::id()).unwrap_or_default();
+        found.sort_by_key(|v| (!v.active, v.name.to_lowercase()));
+        if !fresh {
+            let was = |v: &Voice| self.voices.iter().position(|o| o.path == v.path);
+            found.sort_by_key(|v| was(v).unwrap_or(usize::MAX));
+        }
+        self.voices = found;
+    }
+
+    /// Those of every process but `except`.
+    fn sessions(&self, except: u32) -> Result<Vec<Voice>> {
+        let mut list: Vec<Voice> = Vec::new();
+        unsafe {
+            let device = self.devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?;
+            let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
+            let all = manager.GetSessionEnumerator()?;
+            for i in 0..all.GetCount()? {
+                let Ok(control) = all.GetSession(i) else { continue };
+                let Ok(session) = control.cast::<IAudioSessionControl2>() else { continue };
+                let state = control.GetState().unwrap_or(AudioSessionStateExpired);
+                let process = session.GetProcessId().unwrap_or(0);
+                if state == AudioSessionStateExpired
+                    || session.IsSystemSoundsSession() == S_OK
+                    || process == 0
+                    || process == except
+                {
+                    continue;
+                }
+                let (Some(path), Ok(volume)) =
+                    (others::file_of(process), control.cast::<ISimpleAudioVolume>())
+                else {
+                    continue;
+                };
+                let (path, active) =
+                    (path.to_string_lossy().into_owned(), state == AudioSessionStateActive);
+                let at = list.iter().position(|v| v.path.eq_ignore_ascii_case(&path));
+                match at.map(|at| &mut list[at]) {
+                    // the one that can be heard goes first
+                    Some(v) if active && !v.active => {
+                        v.active = true;
+                        v.places.insert(0, volume);
+                    }
+                    Some(v) => v.places.push(volume),
+                    None => {
+                        // asked once for each program, as long as it's around
+                        let known = self.voices.iter().find(|v| v.path == path);
+                        let name = known.map_or_else(|| others::name_of(&path), |v| v.name.clone());
+                        list.push(Voice { path, name, active, places: vec![volume] });
+                    }
+                }
+            }
+        }
+        Ok(list)
     }
 
     /// Whether nobody can hear you, or `None` without a microphone.
@@ -174,4 +289,46 @@ pub fn ring() {
 
 pub fn quiet() {
     let _ = unsafe { PlaySoundW(None, None, SND_FLAGS(0)) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use island::apps;
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+
+    /// Makes a sound of its own, quieter than a whisper, and finds it.
+    #[test]
+    fn finds_and_changes_a_program() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let mut sound = Sound::new(HWND::default()).unwrap();
+            // a machine without sound has nothing to try it on
+            let Ok(device) = sound.devices.GetDefaultAudioEndpoint(eRender, eMultimedia) else {
+                return;
+            };
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None).unwrap();
+            let format = client.GetMixFormat().unwrap();
+            let second = 10_000_000;
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, second, 0, format, None).unwrap();
+            let _out: IAudioRenderClient = client.GetService().unwrap();
+            client.Start().unwrap();
+            assert!(sound.sessions(std::process::id()).unwrap().iter().all(|v| {
+                let ours = std::env::current_exe().unwrap();
+                !v.path.eq_ignore_ascii_case(&ours.to_string_lossy())
+            }));
+            sound.voices = sound.sessions(0).unwrap();
+            let exe = std::env::current_exe().unwrap();
+            let file = exe.file_name().unwrap().to_string_lossy().into_owned();
+            let v = sound.voices.iter().find(|v| apps::plays(&file, &v.path)).unwrap();
+            v.set(0.4);
+            assert_eq!(v.volume(), Some(Volume { percent: 40, muted: false }));
+            v.change(0.05);
+            v.mute(true);
+            assert_eq!(v.volume(), Some(Volume { percent: 45, muted: true }));
+            v.set(1.0);
+            assert_eq!(v.volume(), Some(Volume { percent: 100, muted: false }));
+            client.Stop().unwrap();
+        }
+    }
 }

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use island::apps::Apps;
 use island::song::{Colour, Cover, PEACH, Repeat, Song, Timeline, names, shades};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
@@ -34,7 +35,7 @@ const CHECK_AFTER: Duration = Duration::from_millis(900);
 /// Covers are kept no larger than this: 72 units on a screen scaled to 400%.
 const COVER: u32 = 288;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
     Previous,
     Toggle,
@@ -43,6 +44,8 @@ pub enum Ask {
     Seek(f32),
     Shuffle(bool),
     Repeat(Repeat),
+    /// Others count from now on.
+    Apps(Apps),
     /// Something about the playing changed.
     Look,
     /// The title, artist or cover changed.
@@ -54,23 +57,29 @@ pub enum Ask {
 pub struct Media {
     asks: Sender<Ask>,
     songs: Receiver<Option<Song>>,
+    /// The names of all apps that could play something, whether they count or not.
+    apps: Receiver<Vec<String>>,
 }
 
 impl Media {
     /// Times in the songs are counted from `started`. The window gets a
     /// `SONG_MESSAGE` when there is news.
-    pub fn start(window: HWND, started: Instant) -> Self {
+    pub fn start(window: HWND, started: Instant, count: Apps) -> Self {
         let (asks, asked) = channel();
         let (tell, songs) = channel();
+        let (list, apps) = channel();
         let events = asks.clone();
         let window = window.0 as isize;
         std::thread::spawn(move || {
             // some editions of Windows come without media controls: then it stays quiet
             let _ = (|| -> Result<()> {
                 unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
-                let mut desk = Desk::new(events, started)?;
-                desk.run(&asked, |song| {
-                    let _ = tell.send(song);
+                let mut desk = Desk::new(events, started, count)?;
+                desk.run(&asked, |news| {
+                    let _ = match news {
+                        News::Song(song) => tell.send(song).is_ok(),
+                        News::Apps(apps) => list.send(apps).is_ok(),
+                    };
                     let window = HWND(window as *mut _);
                     let _ =
                         unsafe { PostMessageW(Some(window), SONG_MESSAGE, WPARAM(0), LPARAM(0)) };
@@ -78,7 +87,7 @@ impl Media {
                 Ok(())
             })();
         });
-        Self { asks, songs }
+        Self { asks, songs, apps }
     }
 
     pub fn ask(&self, ask: Ask) {
@@ -89,6 +98,15 @@ impl Media {
     pub fn news(&self) -> Option<Option<Song>> {
         self.songs.try_iter().last()
     }
+
+    pub fn apps(&self) -> Option<Vec<String>> {
+        self.apps.try_iter().last()
+    }
+}
+
+enum News {
+    Song(Option<Song>),
+    Apps(Vec<String>),
 }
 
 /// What rarely changes and takes longer to read.
@@ -117,6 +135,8 @@ impl Drop for Player {
 }
 
 struct Desk {
+    /// Whose songs count.
+    apps: Apps,
     events: Sender<Ask>,
     images: Option<IWICImagingFactory>,
     label: Label,
@@ -129,7 +149,7 @@ struct Desk {
 }
 
 impl Desk {
-    fn new(events: Sender<Ask>, started: Instant) -> Result<Self> {
+    fn new(events: Sender<Ask>, started: Instant, apps: Apps) -> Result<Self> {
         let manager = wait(Manager::RequestAsync()?)?;
         let tell = events.clone();
         manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
@@ -144,6 +164,7 @@ impl Desk {
         let images =
             unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }.ok();
         Ok(Self {
+            apps,
             events,
             images,
             label: Label::default(),
@@ -155,10 +176,12 @@ impl Desk {
         })
     }
 
-    fn run(&mut self, asked: &Receiver<Ask>, mut tell: impl FnMut(Option<Song>)) {
+    fn run(&mut self, asked: &Receiver<Ask>, mut tell: impl FnMut(News)) {
         let _ = self.find_players();
+        let mut names = self.names();
+        tell(News::Apps(names.clone()));
         let mut last = self.look(true);
-        tell(last.clone());
+        tell(News::Song(last.clone()));
         let mut check: Option<Instant> = None;
         loop {
             let first = match check {
@@ -182,6 +205,15 @@ impl Desk {
                     Ask::LookForPlayers => {
                         look = true;
                         let _ = self.find_players();
+                        let now = self.names();
+                        if now != names {
+                            tell(News::Apps(now.clone()));
+                            names = now;
+                        }
+                    }
+                    Ask::Apps(apps) => {
+                        look = true;
+                        self.apps = apps;
                     }
                     click => {
                         let _ = self.click(click);
@@ -192,7 +224,7 @@ impl Desk {
             if look {
                 let song = self.look(at_song);
                 if song != last {
-                    tell(song.clone());
+                    tell(News::Song(song.clone()));
                     last = song;
                 }
             }
@@ -202,10 +234,10 @@ impl Desk {
     fn find_players(&mut self) -> Result<()> {
         self.players.clear();
         for session in self.manager.GetSessions()? {
-            let send = |ask| {
+            let send = |ask: Ask| {
                 let tell = self.events.clone();
                 move || {
-                    let _ = tell.send(ask);
+                    let _ = tell.send(ask.clone());
                     Ok(())
                 }
             };
@@ -228,6 +260,11 @@ impl Desk {
         Ok(())
     }
 
+    fn names(&self) -> Vec<String> {
+        let ids = self.players.iter().filter_map(|p| p.session.SourceAppUserModelId().ok());
+        ids.map(|id| id.to_string_lossy()).filter(|id| !id.is_empty()).collect()
+    }
+
     /// The one that's playing; Windows' own favourite when that's not clear.
     fn pick(&self) -> Option<Session> {
         let favourite = self.manager.GetCurrentSession().and_then(|s| s.SourceAppUserModelId());
@@ -239,9 +276,11 @@ impl Desk {
             if status == Status::Closed {
                 continue;
             }
-            let favoured = favourite
-                .as_ref()
-                .is_ok_and(|f| session.SourceAppUserModelId().is_ok_and(|id| id == *f));
+            let id = session.SourceAppUserModelId();
+            if id.as_ref().is_ok_and(|id| !self.apps.count(&id.to_string_lossy())) {
+                continue;
+            }
+            let favoured = favourite.as_ref().is_ok_and(|f| id.is_ok_and(|id| id == *f));
             let shown = self.shown.as_ref() == Some(session);
             let playing = status == Status::Playing || (shown && status == Status::Changing);
             let score = playing as u8 * 4 + favoured as u8 * 2 + shown as u8;

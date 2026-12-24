@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
+use crate::settings::Paused;
+
 pub type Colour = [f32; 3];
 
 /// Used when a cover has no colour of its own.
 pub const PEACH: Colour = [1.0, 0.769, 0.604];
 
-/// A paused song stays on the island this long before it goes back to the lip.
-const LINGER: f64 = 8.0;
 /// Players drop out for a moment between songs.
 const GAP: f64 = 1.5;
 /// After a click, what we expect counts for more than what the player still says.
@@ -244,15 +244,28 @@ impl Song {
 }
 
 /// Follows the player, and smooths over its gaps and delays.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Listening {
     song: Option<Song>,
     quiet_since: Option<f64>,
     gone_since: Option<f64>,
     trust_until: f64,
+    /// A paused song stays on the island this long before it goes back to the lip.
+    pub lingers: f64,
+}
+
+impl Default for Listening {
+    fn default() -> Self {
+        let lingers = Paused::default().for_long();
+        Self { song: None, quiet_since: None, gone_since: None, trust_until: 0.0, lingers }
+    }
 }
 
 impl Listening {
+    pub fn new(lingers: f64) -> Self {
+        Self { lingers, ..Default::default() }
+    }
+
     /// The song, or `None` when nothing is playing.
     pub fn song(&self, now: f64) -> Option<&Song> {
         self.last().filter(|_| self.gone_since.is_none_or(|t| now - t < GAP))
@@ -265,14 +278,19 @@ impl Listening {
 
     /// Whether the song is worth showing without being asked.
     pub fn active(&self, now: f64) -> bool {
-        self.song(now).is_some() && self.quiet_since.is_none_or(|t| now - t < LINGER)
+        self.song(now).is_some() && self.quiet_since.is_none_or(|t| now - t < self.lingers)
+    }
+
+    /// Since when it's paused.
+    pub fn quiet_since(&self) -> Option<f64> {
+        self.quiet_since
     }
 
     /// Seconds until `active` or `song` may change by itself.
     pub fn changes_in(&self, now: f64) -> Option<f64> {
-        let quiet = self.quiet_since.map(|t| t + LINGER - now);
+        let quiet = self.quiet_since.map(|t| t + self.lingers - now);
         let gone = self.gone_since.map(|t| t + GAP - now);
-        [quiet, gone].into_iter().flatten().filter(|s| *s > 0.0).reduce(f64::min)
+        [quiet, gone].into_iter().flatten().filter(|s| *s > 0.0 && s.is_finite()).reduce(f64::min)
     }
 
     /// The player said something new. True when it's a different song.
@@ -295,7 +313,7 @@ impl Listening {
             self.quiet_since = None;
         } else if self.quiet_since.is_none() {
             // one that was already paused when we found it isn't news
-            self.quiet_since = Some(if before.is_some() { now } else { now - LINGER });
+            self.quiet_since = Some(if before.is_some() { now } else { f64::NEG_INFINITY });
         }
         self.gone_since = None;
         self.song = Some(song);
@@ -447,6 +465,22 @@ mod tests {
         assert!(l.active(507.0) && !l.active(509.0));
         assert!(l.song(509.0).is_some());
         assert_eq!(l.changes_in(507.0), Some(1.0));
+    }
+
+    #[test]
+    fn a_pause_can_last_or_not() {
+        for (how, soon, late) in [(Paused::Leaves, false, false), (Paused::Stays, true, true)] {
+            let mut l = Listening { lingers: how.for_long(), ..Default::default() };
+            l.update(Some(song("a", true)), 0.0);
+            l.update(Some(song("a", false)), 10.0);
+            assert!(l.active(10.5));
+            assert_eq!((l.active(12.0), l.active(9000.0)), (soon, late));
+            assert_eq!(l.changes_in(12.0), None);
+            // still, one that was paused before the island started isn't news
+            let mut l = Listening { lingers: how.for_long(), ..Default::default() };
+            l.update(Some(song("a", false)), 0.0);
+            assert!(!l.active(0.0) && l.changes_in(0.0).is_none());
+        }
     }
 
     #[test]

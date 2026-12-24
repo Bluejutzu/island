@@ -18,7 +18,7 @@ use super::screens::Screen;
 use super::window::Windows;
 
 /// Room for the open island, its bounce and its shadow, in units of 1/96 inch.
-const ROOM: (f32, f32) = (700.0, 340.0);
+const ROOM: (f32, f32) = (700.0, 400.0);
 
 /// The shadow is this many faint copies of the shape, each larger than the last.
 const SHADOW_RINGS: i32 = 9;
@@ -191,6 +191,10 @@ impl Canvas {
     /// How wide a note's words are, in units.
     pub fn measure(&self, words: &str) -> f32 {
         self.ink.measure(words)
+    }
+
+    pub fn measure_song(&self, title: &str, artist: &str) -> [f32; 3] {
+        self.ink.measure_song(title, artist)
     }
 
     pub fn move_to(&mut self, screen: Screen) -> Result<()> {
@@ -411,9 +415,11 @@ mod tests {
     use island::flow::Flow;
     use island::places::{Button, Hit, Slider, Step, Tab};
     use island::power::Power;
-    use island::settings::{Extras, Look};
+    use island::settings::{Amount, Extras, Look};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
+    use island::spectrum::spread;
     use island::timer::Timer;
+    use island::title::Slide;
     use std::sync::Arc;
 
     const OPEN: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
@@ -482,8 +488,9 @@ mod tests {
             },
             position: 74.0,
             part: 74.0 / 214.0,
-            bars: bars(0.4, 1.0),
-            wave: wave(0.4, 1.0),
+            bars: bars(0.4, 1.0).to_vec(),
+            wave: wave(0.4, 1.0).to_vec(),
+            slides: [None; 3],
             fresh: 1.0,
             badge: Some(badge()),
         }
@@ -530,6 +537,7 @@ mod tests {
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
             light: scene.light.is_some(),
             volume,
+            apps: scene.controls.as_ref().map_or(0, |c| c.apps.len()),
             microphone: scene.controls.as_ref().is_some_and(|c| c.microphone.is_some()),
             gadgets: scene.controls.as_ref().is_some_and(|c| !c.batteries.is_empty()),
         });
@@ -539,7 +547,8 @@ mod tests {
         let art = art(view, pose);
         let side = side(pose, view, scene.timer.is_some());
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
-        Scene { view, pose, art, side, seen, tab, ..scene }
+        let level = if let View::Level(s) = view { s } else { scene.level };
+        Scene { view, pose, art, side, seen, tab, level, ..scene }
     }
 
     fn coloured(scene: Scene, palette: [island::song::Colour; 4]) -> Scene {
@@ -666,7 +675,7 @@ mod tests {
     fn pictures() {
         let long = "A Very Long Song Title That Can’t Possibly Fit in Here (Remastered)";
         let mut paused = playing(long, None, Some(4000.0));
-        (paused.what.playing, paused.what.next, paused.bars) = (false, false, bars(0.0, 0.0));
+        (paused.what.playing, paused.what.next, paused.bars) = (false, false, vec![0.2; 5]);
         let live = playing("夜に駆ける 🎧", Some(cover()), None);
         let song = playing("Low Tide", Some(cover()), Some(214.0));
         let (edge, float) = (Look::Edge, Look::Floating);
@@ -743,7 +752,7 @@ mod tests {
         };
         let controls = |microphone, awake, light, batteries: &[(&str, u8)]| {
             let batteries = batteries.iter().map(|(n, p)| (n.to_string(), *p)).collect();
-            let controls = Some(Controls { microphone, awake, batteries });
+            let controls = Some(Controls { microphone, awake, apps: Vec::new(), batteries });
             let s = Scene { controls, light, volume: volume(40, false), ..empty(LIP) };
             settle(edge, Some(Tab::Controls), None, s)
         };
@@ -758,6 +767,41 @@ mod tests {
             });
             let s = settle(edge, None, None, Scene { guide, age, ..empty(LIP) });
             coloured(s, song.what.palette)
+        };
+        let app = |name: &str, percent, muted| AppFace {
+            name: name.into(),
+            picture: (name != "Discord").then(|| badge().picture),
+            volume: Volume { percent, muted },
+        };
+        let mixer = {
+            let some = controls(Some((false, None)), false, Some(70), &[("WH-1000XM5", 80)]);
+            let mut c = some.controls.clone().unwrap();
+            let long = "Counter-Strike 2, the Game";
+            c.apps = vec![
+                app("Spotify", 80, false),
+                app("Google Chrome", 35, false),
+                app("Discord", 60, true),
+                app(long, 100, false),
+            ];
+            settle(edge, Some(Tab::Controls), None, Scene { controls: Some(c), ..some })
+        };
+        let own = Scene {
+            own: Some(app("Spotify", 45, false)),
+            ..level(Slider::Own, volume(62, false), None)
+        };
+        // a title in the middle of its way
+        let gliding = |open: bool, gone| {
+            let mut p = playing(long, Some(cover()), Some(214.0));
+            let wide = ink.measure_song(long, "Harbour Lights");
+            p.slides = wide.map(|wide| (wide > 180.0).then_some(Slide { wide, gone }));
+            if open { player(edge, p, volume(62, false)) } else { compact(edge, p) }
+        };
+        let bars_as = |open: bool, amount: Amount| {
+            let mut p = song.clone();
+            let (few, many) = amount.counts();
+            (p.bars, p.wave) = (spread(&p.wave, few), spread(&p.wave, many));
+            let s = if open { player(edge, p, volume(62, false)) } else { compact(edge, p) };
+            Scene { below: amount == Amount::Many, ..s }
         };
         let dots = Scene { dots: [1.0, 0.0, 1.0], ..empty(LIP) };
         let power = |percent, plugged| {
@@ -811,6 +855,18 @@ mod tests {
                     &[("WH-1000XM5", 80), ("MX Master 3", 15)],
                 ),
             ),
+            ("controls-mixer", mixer),
+            ("volume-own", own),
+            ("compact-gliding", gliding(false, 0.0)),
+            ("compact-gliding-on", gliding(false, 90.0)),
+            ("compact-gliding-round", gliding(false, 400.0)),
+            ("player-gliding", gliding(true, 90.0)),
+            ("compact-few", bars_as(false, Amount::Few)),
+            ("compact-many", bars_as(false, Amount::Many)),
+            ("player-few", bars_as(true, Amount::Few)),
+            ("player-many", bars_as(true, Amount::Many)),
+            ("note-caps", note("Caps Lock is on", Icon::Caps(true))),
+            ("note-caps-off", note("Caps Lock is off", Icon::Caps(false))),
             ("controls-muted", controls(Some((true, None)), false, None, &[])),
             ("nothing", scene(edge, true, None)),
             ("dots", dots),
@@ -900,11 +956,11 @@ mod tests {
                 (s.moving, s.pose.width) = (true, 300.0 + i / 2.0);
             });
             let dancing = time(scene(Look::Edge, false, song()), |s, i| {
-                s.playing.as_mut().unwrap().bars = bars(i as f64 / 30.0, 1.0);
+                s.playing.as_mut().unwrap().bars = bars(i as f64 / 30.0, 1.0).to_vec();
             });
             let palette = cover().palette();
             let flowing = time(coloured(scene(Look::Edge, true, song()), palette), |s, i| {
-                s.playing.as_mut().unwrap().wave = wave(i as f64 / 30.0, 1.0);
+                s.playing.as_mut().unwrap().wave = wave(i as f64 / 30.0, 1.0).to_vec();
                 s.flow.as_mut().unwrap().time = i / 30.0;
             });
             println!(

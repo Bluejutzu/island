@@ -13,21 +13,23 @@ around* in the settings does that again.
   to what you hear, bass on the left. The cover's colours flow behind it, and the
   icon of the app sits on its corner. Click the cover to get to the app,
   or the Genius mark for the song's page there. Middle-click the island to pause at any size.
+  Long titles glide by, and you choose which apps count.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
   pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
   stopwatch. While music plays it splits off into a second island.
-- **Controls**: volume, brightness, muting the microphone for every app, keeping
+- **Controls**: volume, brightness, a volume for each app that makes sound (click its
+  name to mute it), muting the microphone for every app, keeping
   the PC awake, and the batteries of Bluetooth devices.
 - **Short notes** when you plug in or out, the battery runs low, a Bluetooth device
-  connects, an app starts using the microphone or camera, or you copy a colour or a
-  link. Click a link's note to open it.
+  connects, Caps Lock is switched, an app starts using the microphone or camera, or you
+  copy a colour or a link. Click a link's note to open it.
 
 Four dots on the bottom edge stand for its pages. Move there and they turn into tabs.
 
-Scroll on the island for the volume, or on the shelf for more files. A dot on the
+Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
 there's something on the shelf.
 
@@ -44,6 +46,17 @@ their own, where everything applies right away. They're kept in a text file, whi
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
 | `song`        | `show`, or `hide` to keep it small while music plays     | show         |
+| `peek`        | `show` a new song for a moment even then, or `hide`      | show         |
+| `titles`      | `glide` when they're too long, or `cut`                  | glide        |
+| `paused`      | A song you pause can `leave`, `linger` for 8 seconds or `stay` | linger |
+| `apps`        | Whose songs show: `all`, `no browsers` or `picked`       | all          |
+| `with`, `without` | Apps that always or never count, such as `Spotify.exe` | none       |
+| `bars`        | `few`, `normal` or `many`                                | normal       |
+| `rise`        | Bars grow from the `middle` or the `bottom`              | middle       |
+| `lively`      | How easily they jump, from 0 to 1                        | 0.50         |
+| `volume`      | What scrolling changes: `pc`, or `player` for the app that plays | pc   |
+| `mixer`       | `show` the volume of each app with the controls, or `hide` | show       |
+| `caps`        | `show` when Caps Lock goes on or off, or `hide`          | show         |
 | `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
@@ -55,7 +68,7 @@ their own, where everything applies right away. They're kept in a text file, whi
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark. The bars listen to what the PC plays, never to the microphone, and only while they
-show. What you copy is only looked at on your PC, and never when a password manager marks
+show. Of your keys, it only ever asks whether Caps Lock is on. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
 It hides while a full-screen game, film or presentation is in front, and doesn't

@@ -1,6 +1,7 @@
 //! Settings, kept as `name = value` lines so they're easy to edit by hand.
 //! Anything missing or unreadable falls back to its default.
 
+use crate::apps::{Apps, Who};
 use crate::motion::Feel;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -19,6 +20,62 @@ pub enum Colours {
     Off,
 }
 
+/// How many bars dance next to a song.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Amount {
+    Few,
+    #[default]
+    Normal,
+    Many,
+}
+
+impl Amount {
+    /// On the small island, and in the open player.
+    pub fn counts(self) -> (usize, usize) {
+        match self {
+            Self::Few => (3, 9),
+            Self::Normal => (5, 16),
+            Self::Many => (7, 26),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bars {
+    pub amount: Amount,
+    /// They rise from the bottom instead of growing both ways.
+    pub below: bool,
+    /// How easily they jump, from 0 to 1.
+    pub lively: f32,
+}
+
+impl Default for Bars {
+    fn default() -> Self {
+        Self { amount: Amount::Normal, below: false, lively: 0.5 }
+    }
+}
+
+/// How long a paused song stays on the island.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Paused {
+    Leaves,
+    #[default]
+    Lingers,
+    Stays,
+}
+
+impl Paused {
+    /// In seconds.
+    pub fn for_long(self) -> f64 {
+        match self {
+            // a moment, or it would flicker when it's only skipped
+            Self::Leaves => 0.8,
+            Self::Lingers => 8.0,
+            Self::Stays => f64::INFINITY,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     /// What the player shows besides the song.
@@ -27,6 +84,21 @@ pub struct Settings {
     pub feel: Feel,
     /// Show the song without having to open the island.
     pub show_song: bool,
+    /// A new song shows for a moment even without that.
+    pub peek: bool,
+    /// Long names glide by instead of ending in dots.
+    pub glide: bool,
+    pub paused: Paused,
+    /// Whose songs show.
+    pub apps: Apps,
+    pub bars: Bars,
+    /// Scrolling and the player's bar change the volume of the app that plays,
+    /// not of the whole PC.
+    pub own_volume: bool,
+    /// The volume of each app is on the page with the controls.
+    pub mixer: bool,
+    /// Say so when Caps Lock goes on or off.
+    pub caps: bool,
     /// Minutes to choose from in the menu.
     pub timers: Vec<u32>,
     pub colours: Colours,
@@ -54,6 +126,14 @@ impl Default for Settings {
             look: Look::Edge,
             feel: Feel::default(),
             show_song: true,
+            peek: true,
+            glide: true,
+            paused: Paused::default(),
+            apps: Apps::default(),
+            bars: Bars::default(),
+            own_volume: false,
+            mixer: true,
+            caps: true,
             timers: vec![1, 5, 10, 25],
             colours: Colours::Flow,
             strength: 0.85,
@@ -84,6 +164,30 @@ impl Settings {
                 "length" => s.feel.length = number(0.1, 3.0).unwrap_or(s.feel.length),
                 "song" if value == "show" => s.show_song = true,
                 "song" if value == "hide" => s.show_song = false,
+                "peek" if value == "show" => s.peek = true,
+                "peek" if value == "hide" => s.peek = false,
+                "titles" if value == "glide" => s.glide = true,
+                "titles" if value == "cut" => s.glide = false,
+                "paused" if value == "leave" => s.paused = Paused::Leaves,
+                "paused" if value == "linger" => s.paused = Paused::Lingers,
+                "paused" if value == "stay" => s.paused = Paused::Stays,
+                "apps" if value == "all" => s.apps.who = Who::All,
+                "apps" if value == "no browsers" => s.apps.who = Who::NoBrowsers,
+                "apps" if value == "picked" => s.apps.who = Who::Picked,
+                "with" => s.apps.with = words(value),
+                "without" => s.apps.without = words(value),
+                "bars" if value == "few" => s.bars.amount = Amount::Few,
+                "bars" if value == "normal" => s.bars.amount = Amount::Normal,
+                "bars" if value == "many" => s.bars.amount = Amount::Many,
+                "rise" if value == "middle" => s.bars.below = false,
+                "rise" if value == "bottom" => s.bars.below = true,
+                "lively" => s.bars.lively = number(0.0, 1.0).unwrap_or(s.bars.lively),
+                "volume" if value == "pc" => s.own_volume = false,
+                "volume" if value == "player" => s.own_volume = true,
+                "mixer" if value == "show" => s.mixer = true,
+                "mixer" if value == "hide" => s.mixer = false,
+                "caps" if value == "show" => s.caps = true,
+                "caps" if value == "hide" => s.caps = false,
                 "colours" if value == "flow" => s.colours = Colours::Flow,
                 "colours" if value == "still" => s.colours = Colours::Still,
                 "colours" if value == "off" => s.colours = Colours::Off,
@@ -118,7 +222,29 @@ impl Settings {
             Look::Edge => "edge",
             Look::Floating => "floating",
         };
-        let song = if self.show_song { "show" } else { "hide" };
+        let shows = |on: bool| if on { "show" } else { "hide" };
+        let song = shows(self.show_song);
+        let peek = shows(self.peek);
+        let titles = if self.glide { "glide" } else { "cut" };
+        let paused = match self.paused {
+            Paused::Leaves => "leave",
+            Paused::Lingers => "linger",
+            Paused::Stays => "stay",
+        };
+        let apps = match self.apps.who {
+            Who::All => "all",
+            Who::NoBrowsers => "no browsers",
+            Who::Picked => "picked",
+        };
+        let (with, without) = (self.apps.with.join(", "), self.apps.without.join(", "));
+        let bars = match self.bars.amount {
+            Amount::Few => "few",
+            Amount::Normal => "normal",
+            Amount::Many => "many",
+        };
+        let rise = if self.bars.below { "bottom" } else { "middle" };
+        let volume = if self.own_volume { "player" } else { "pc" };
+        let (mixer, caps) = (shows(self.mixer), shows(self.caps));
         let colours = match self.colours {
             Colours::Flow => "flow",
             Colours::Still => "still",
@@ -126,7 +252,7 @@ impl Settings {
         };
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
         let tabs = if self.tabs { "always" } else { "hover" };
-        let copied = if self.copied { "show" } else { "hide" };
+        let copied = shows(self.copied);
         let player = self.extras.write();
         let guide = if self.guided { "seen" } else { "new" };
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
@@ -136,6 +262,18 @@ impl Settings {
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
              # length: seconds, bigger is slower\nlength = {:.2}\n\n\
              # song: show, or hide to keep the island small while music plays\nsong = {song}\n\n\
+             # peek: show a new song for a moment even then, or hide\npeek = {peek}\n\n\
+             # titles: glide when they're too long, or cut\ntitles = {titles}\n\n\
+             # paused: a song you pause can leave, linger for a few seconds, or stay\npaused = {paused}\n\n\
+             # apps: whose songs show: all, no browsers, or picked\napps = {apps}\n\n\
+             # with, without: apps that always or never count, whatever apps says\n\
+             with = {with}\nwithout = {without}\n\n\
+             # bars: few, normal or many\nbars = {bars}\n\n\
+             # rise: from the middle or the bottom\nrise = {rise}\n\n\
+             # lively: how easily the bars jump, 0 to 1\nlively = {:.2}\n\n\
+             # volume: what scrolling changes, pc or player\nvolume = {volume}\n\n\
+             # mixer: show the volume of each app with the controls, or hide\nmixer = {mixer}\n\n\
+             # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
              # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
              # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
@@ -148,9 +286,18 @@ impl Settings {
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
              # screen: empty for the main one\nscreen = {screen}\n",
-            self.feel.bounce, self.feel.length, self.strength, self.speed, self.waves
+            self.feel.bounce,
+            self.feel.length,
+            self.bars.lively,
+            self.strength,
+            self.speed,
+            self.waves
         )
     }
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split(',').map(str::trim).filter(|w| !w.is_empty()).map(String::from).collect()
 }
 
 /// One of the things not everyone wants to see around a song.
@@ -224,6 +371,18 @@ mod tests {
             look: Look::Floating,
             feel: Feel { bounce: 0.45, length: 0.6 },
             show_song: false,
+            peek: false,
+            glide: false,
+            paused: Paused::Stays,
+            apps: Apps {
+                who: Who::Picked,
+                with: vec!["Spotify.exe".into(), "a_b!App".into()],
+                without: vec!["Chrome".into()],
+            },
+            bars: Bars { amount: Amount::Many, below: true, lively: 0.8 },
+            own_volume: true,
+            mixer: false,
+            caps: false,
             timers: vec![3, 45],
             colours: Colours::Still,
             strength: 0.3,

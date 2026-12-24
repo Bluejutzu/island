@@ -27,7 +27,7 @@ mod fake {
         position: i64,
     }
 
-    const TRACKS: [&str; 2] = ["Low Tide", "Harbour at Night"];
+    const TRACKS: [&str; 2] = ["Low Tide", "Harbour at Night, the Long Way Home Along the Water"];
     const SECOND: i64 = 10_000_000;
 
     pub fn run() -> Result<()> {

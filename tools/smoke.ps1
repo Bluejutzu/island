@@ -88,6 +88,12 @@ function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $
 function Click-At($x, $y, $ms = 900) { Move-To ($middle + $x) $y 250; Click; Start-Sleep -Milliseconds $ms }
 function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
 function Settings { Get-Content (Join-Path $env:APPDATA "Island\settings.txt") -Raw }
+# changes a line of the settings file, which the island picks up by itself
+function Set-Island($name, $value, $ms = 1500) {
+  $path = Join-Path $env:APPDATA "Island\settings.txt"
+  $text = [IO.File]::ReadAllText($path) -replace "(?m)^$name =.*$", "$name = $value"
+  [IO.File]::WriteAllText($path, $text); Start-Sleep -Milliseconds $ms
+}
 function Move-To($x, $y, $ms = 700) { [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds $ms }
 
 # a light window behind it, so the shape and its shadow can be seen
@@ -194,6 +200,56 @@ try {
   Click-At 161 45 300; Move-To $middle 600 1500
   Shows "and goes away again" 209 20 "Behind"
   Move-To $middle 600 1000
+
+  # a long title glides by; without colours and bars nothing else moves there
+  Set-Island "colours" "off"; Set-Island "player" "volume, progress, shuffle, genius, icon"
+  Click-At 0 20 1200; Click-At 60 152 300; Heard "next"
+  Move-To $middle 600 1200; Picture "11e-long-title"
+  $title = Look-At ($middle - 88) 8 200 24
+  Start-Sleep -Milliseconds 3500; Picture "11f-long-title-glides"
+  $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
+  Check "a long title glides by" ($moved -gt 300) "$moved of 19200 changed"
+  Set-Island "titles" "cut"; Picture "11g-long-title-cut"
+  $title = Look-At ($middle - 88) 8 200 24
+  Start-Sleep -Milliseconds 3500
+  $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
+  Check "or stays cut" ($moved -lt 40) "$moved of 19200 changed"
+  Set-Island "titles" "glide"; Set-Island "colours" "flow"
+  Set-Island "player" "bars, volume, progress, shuffle, genius, icon"
+  Set-Island "bars" "many"; Set-Island "rise" "bottom"; Picture "11h-many-bars"
+  Click-At 0 20 1200; Picture "11i-many-bars-open"; Move-To $middle 600 1200
+  Set-Island "bars" "normal"; Set-Island "rise" "middle"
+
+  # hidden songs still show for a moment when they're new
+  Set-Island "song" "hide"
+  Shows "a hidden song is gone" -120 20 "Behind"
+  Click-At 0 6 1200; Click-At -60 152 200; Heard "previous"
+  Move-To $middle 600 1500; Picture "11j-peek"
+  Shows "a new one shows for a moment" -120 20
+  Start-Sleep -Milliseconds 4000
+  Shows "and goes again" -120 20 "Behind"
+  Set-Island "song" "show"
+  Shows "back to always" -120 20
+
+  # apps that don't count
+  Set-Island "without" "fake_player.exe" 2600
+  Shows "a song from an app that's off is gone" -120 20 "Behind"
+  Set-Island "without" "" 1600
+  Shows "and back when it counts again" -120 20
+  Set-Island "apps" "picked" 2600
+  Shows "nobody counts until picked" -120 20 "Behind"
+  Set-Island "with" "fake_player.exe" 1600
+  Shows "and then they do" -120 20
+  Set-Island "with" ""; Set-Island "apps" "all" 1600
+
+  # how long a paused song stays
+  Set-Island "paused" "leave"
+  Move-To $middle 20 400; Click "middle"; Heard "pause"; Move-To $middle 600 2500
+  Shows "a paused song can leave at once" -120 20 "Behind"
+  Set-Island "paused" "stay"
+  Shows "or stay" -120 20
+  Move-To $middle 20 400; Click "middle"; Heard "play"; Move-To $middle 600 800
+  Set-Island "paused" "linger"
   $music.Kill(); Start-Sleep -Seconds 3
   Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
 
@@ -212,6 +268,13 @@ try {
   Move-To ($middle + 161) 45; Click; Move-To $middle 600 1500
   Shows "and stops" -60 30 "Behind"
 
+  Press 0x14; Start-Sleep -Milliseconds 500; Picture "14a-caps-on"
+  Shows "Caps Lock shows" 0 30
+  Press 0x14; Start-Sleep -Milliseconds 500; Picture "14b-caps-off"
+  Shows "off as well" 0 30
+  Start-Sleep -Milliseconds 2000
+  Shows "for a moment" 0 30 "Behind"
+
   # clicking somewhere else closes the menu
   Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
   Move-To ($middle - 300) 300; Click; Pump 600
@@ -226,16 +289,26 @@ try {
   Picture "22-settings" 700
   In-Settings 500 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
   In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-  In-Settings 60 122 1300; Picture "23-settings-songs" 700
+  In-Settings 60 115 1300; Picture "23-settings-songs" 700
   In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
   In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
-  In-Settings 450 278; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-  In-Settings 60 164 1300; Picture "24-settings-player" 700
+  In-Settings 560 272; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
+  In-Settings 400 272; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
+  In-Settings 60 153 1300; Picture "23a-settings-colours" 700
+  In-Settings 450 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+  In-Settings 60 191 1300; Picture "23b-settings-bars" 700
+  In-Settings 540 208; In-Settings 500 258; Picture "23c-settings-bars-many" 700
+  Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
+  In-Settings 400 208; In-Settings 300 258
+  In-Settings 60 267 1300; Picture "23d-settings-apps" 700
+  In-Settings 300 160; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
+  In-Settings 300 160; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
+  In-Settings 60 229 1300; Picture "24-settings-player" 700
   In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
   Picture "24a-settings-player-less" 700
   In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-  In-Settings 60 206 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 248 1300; Picture "26-settings-general" 700
+  In-Settings 60 305 1300; Picture "25-settings-shelf" 700
+  In-Settings 60 343 1300; Picture "26-settings-general" 700
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
   [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
   Move-To ($corner.X + 260) ($corner.Y + 28) 200
