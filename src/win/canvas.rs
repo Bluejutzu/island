@@ -514,6 +514,7 @@ mod tests {
         let mut brain = Brain::default();
         if let Some(tab) = open {
             brain.open(tab);
+            brain.reach_for_tabs(0.0, 0.0, scene.strip > 0.0);
         }
         let p = scene.playing.as_ref();
         let volume = scene.volume.is_some();
@@ -685,6 +686,11 @@ mod tests {
             let s = Scene { playing: Some(p), volume: volume(60, false), ..empty(LIP) };
             settle(edge, Some(Tab::Music), None, Scene { extras: Extras::NONE, ..s })
         };
+        let tabs = {
+            let p = playing("Low Tide", Some(cover()), Some(214.0));
+            let s = Scene { playing: Some(p), volume: volume(60, false), ..empty(LIP) };
+            settle(edge, Some(Tab::Music), None, Scene { strip: 1.0, ..s })
+        };
         let over_next = Scene {
             hover: over(Button::Next),
             pressed: true,
@@ -765,6 +771,7 @@ mod tests {
             ("player", player(edge, song.clone(), volume(62, false))),
             ("player-hover", over_next),
             ("player-bare", bare),
+            ("player-tabs", tabs),
             ("player-off", scene(edge, true, Some(song.clone()))),
             ("player-paused", player(edge, paused, volume(0, true))),
             ("player-live", player(edge, live, volume(30, false))),

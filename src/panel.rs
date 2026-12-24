@@ -169,11 +169,12 @@ pub enum Toggle {
     Screenshots,
     Copied,
     Start,
+    Tabs,
     Extra(Extra),
 }
 
 impl Toggle {
-    pub const COUNT: usize = 4 + Extra::ALL.len();
+    pub const COUNT: usize = 5 + Extra::ALL.len();
 
     pub fn slot(self) -> usize {
         match self {
@@ -181,7 +182,8 @@ impl Toggle {
             Self::Screenshots => 1,
             Self::Copied => 2,
             Self::Start => 3,
-            Self::Extra(e) => 4 + e as usize,
+            Self::Tabs => 4,
+            Self::Extra(e) => 5 + e as usize,
         }
     }
 }
@@ -270,8 +272,9 @@ pub fn parts(section: Section, screens: usize, timers: usize) -> Vec<(Part, Area
         Section::Look => {
             let looks = [Look::Edge, Look::Floating].map(Part::Look);
             list.extend(looks.into_iter().zip(cells(2, 66.0, 104.0, 12.0, LEFT)));
+            list.push((Part::Toggle(Toggle::Tabs), row(264.0)));
             if screens > 1 {
-                let cells = cells(screens.min(4), 290.0, 36.0, 0.0, LEFT + 100.0);
+                let cells = cells(screens.min(4), 326.0, 36.0, 0.0, LEFT + 100.0);
                 list.extend((0..).map(Part::Screen).zip(cells));
             }
         }

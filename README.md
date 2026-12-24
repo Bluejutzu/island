@@ -25,6 +25,8 @@ around* in the settings does that again.
   connects, an app starts using the microphone or camera, or you copy a colour or a
   link. Click a link's note to open it.
 
+Four dots on the bottom edge stand for its pages. Move there and they turn into tabs.
+
 Scroll on the island for the volume, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
 there's something on the shelf.
@@ -49,6 +51,7 @@ their own, where everything applies right away. They're kept in a text file, whi
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon` | all |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
+| `tabs`        | `hover` to have them come out at the bottom edge, or `always` | hover |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark. The bars listen to what the PC plays, never to the microphone, and only while they

@@ -37,6 +37,8 @@ pub struct Settings {
     pub waves: f32,
     /// New screenshots land on the shelf.
     pub screenshots: bool,
+    /// The tabs are always out while the island is open.
+    pub tabs: bool,
     /// Say so when a colour or link is copied.
     pub copied: bool,
     /// The introduction was shown.
@@ -59,6 +61,7 @@ impl Default for Settings {
             waves: 0.6,
             screenshots: true,
             copied: true,
+            tabs: false,
             guided: false,
             screen: None,
         }
@@ -89,6 +92,8 @@ impl Settings {
                 "waves" => s.waves = number(0.0, 1.0).unwrap_or(s.waves),
                 "screenshots" if value == "keep" => s.screenshots = true,
                 "screenshots" if value == "ignore" => s.screenshots = false,
+                "tabs" if value == "always" => s.tabs = true,
+                "tabs" if value == "hover" => s.tabs = false,
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
                 "player" => s.extras = Extras::parse(value),
@@ -120,6 +125,7 @@ impl Settings {
             Colours::Off => "off",
         };
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
+        let tabs = if self.tabs { "always" } else { "hover" };
         let copied = if self.copied { "show" } else { "hide" };
         let player = self.extras.write();
         let guide = if self.guided { "seen" } else { "new" };
@@ -137,6 +143,7 @@ impl Settings {
              # player: what to show around a song, out of\n\
              # bars, volume, progress, shuffle, genius, icon\nplayer = {player}\n\n\
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
+             # tabs: hover to have them only at the bottom edge, or always\ntabs = {tabs}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
@@ -224,6 +231,7 @@ mod tests {
             waves: 0.0,
             screenshots: false,
             copied: false,
+            tabs: true,
             guided: true,
             extras: Extras([true, false, true, false, false, true]),
             screen: Some(r"\\.\DISPLAY2".into()),

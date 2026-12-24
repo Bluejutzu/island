@@ -379,9 +379,33 @@ pub fn wave(time: f64, level: f32) -> [f32; WAVE] {
     })
 }
 
+/// Videos and some players put the artist into the title.
+pub fn names(title: &str, artist: &str) -> (String, String) {
+    if artist.is_empty()
+        && let Some((who, what)) = title.split_once(" - ")
+        && !who.trim().is_empty()
+        && !what.trim().is_empty()
+    {
+        return (what.trim().into(), who.trim().into());
+    }
+    (title.into(), artist.into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_artist_in_the_title() {
+        let of = |t, a| names(t, a);
+        assert_eq!(
+            of("Harbour Lights - Low - Tide", ""),
+            ("Low - Tide".into(), "Harbour Lights".into())
+        );
+        assert_eq!(of("Low - Tide", "Harbour Lights").0, "Low - Tide");
+        assert_eq!(of(" - Tide", ""), (" - Tide".into(), String::new()));
+        assert_eq!(of("Tide", ""), ("Tide".into(), String::new()));
+    }
 
     fn song(title: &str, playing: bool) -> Song {
         Song {

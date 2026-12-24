@@ -2,7 +2,7 @@
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
 use crate::motion::{Art, Pose, Side};
-use crate::places::{self, Layout, Page, Slider, Step, TABS, Tab};
+use crate::places::{self, HINT, Layout, Page, Slider, Step, TABS, Tab};
 use crate::settings::Look;
 
 /// The pointer starts to matter this close.
@@ -136,6 +136,10 @@ pub struct Brain {
     at: (f32, f32),
     /// How far off the pointer is since the shape shrank away from below it.
     shrank: Option<f32>,
+    /// The tabs are out.
+    tabs: bool,
+    /// Where the pointer was when it picked a tab.
+    picked: Option<(f32, f32)>,
 }
 
 impl Brain {
@@ -171,12 +175,30 @@ impl Brain {
         }
     }
 
+    /// The tabs come out when the pointer gets to the bottom of the page, and go
+    /// back in when it returns to what's on it. `y` is measured from the top of
+    /// the island, `height` is the page's.
+    pub fn reach_for_tabs(&mut self, y: f32, height: f32, always: bool) {
+        // a little later on the way out than in, so it can't flicker
+        let from = height - if self.tabs { 14.0 } else { 8.0 };
+        // a taller page takes them away from the pointer, which may want another
+        let near = |p: &(f32, f32)| (p.0 - self.at.0).hypot(p.1 - self.at.1) < 24.0;
+        self.picked = self.picked.filter(near);
+        let there = self.picked.is_some() || y > from && (self.tabs || self.over);
+        self.tabs = self.open.is_some() && (always || there);
+    }
+
+    pub fn tabs(&self) -> bool {
+        self.tabs
+    }
+
     /// While the island is open and the pointer is off it, closing is on a clock.
     pub fn waiting(&self) -> bool {
         self.left_at.is_some()
     }
 
     pub fn open(&mut self, tab: Tab) {
+        self.picked = self.tabs.then_some(self.at);
         self.open = Some(tab);
         self.left_at = None;
     }
@@ -185,6 +207,8 @@ impl Brain {
         self.open = None;
         self.left_at = None;
         self.shrank = None;
+        self.tabs = false;
+        self.picked = None;
     }
 
     /// The one that matters most right now.
@@ -225,7 +249,10 @@ impl Brain {
             View::Level(_) => (304.0, 46.0, 22.0, 18.0),
             View::Note(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
-            View::Open(page) => (places::WIDTH, page.height() + TABS, 36.0, 22.0),
+            View::Open(page) => {
+                let strip = if self.tabs { TABS } else { HINT };
+                (places::WIDTH, page.height() + strip, 36.0, 22.0)
+            }
             View::Guide(step) => (places::WIDTH, step.height(), 36.0, 22.0),
         };
         match look {
@@ -337,6 +364,41 @@ mod tests {
             // and the second island keeps its distance
             assert!(b.3.x - b.3.width / 2.0 - b.0.width / 2.0 >= 6.0);
         }
+    }
+
+    #[test]
+    fn the_tabs_come_out_at_the_bottom() {
+        let mut b = Brain::default();
+        let page = Page::Nothing;
+        let high = |b: &Brain| b.pose(Look::Edge, View::Open(page)).height - page.height();
+        let at = |b: &mut Brain, y: f32, always| {
+            let below = (y - b.pose(Look::Edge, View::Open(page)).height).max(0.0);
+            b.pointer(below, (0.0, y), 0.0);
+            b.reach_for_tabs(y, page.height(), always);
+            b.tabs()
+        };
+        // not before it's open
+        assert!(!at(&mut b, 80.0, false) && !at(&mut b, 80.0, true));
+        b.open(Tab::Music);
+        assert!(!at(&mut b, 40.0, false));
+        assert_eq!(high(&b), HINT);
+        // the very last bit of the small strip is enough, but not below it
+        assert!(!at(&mut b, page.height() + HINT + 3.0, false));
+        assert!(at(&mut b, page.height() + HINT, false));
+        assert_eq!(high(&b), TABS);
+        assert!(at(&mut b, page.height() + 30.0, false) && at(&mut b, page.height() - 10.0, false));
+        assert!(!at(&mut b, page.height() - 20.0, false) && at(&mut b, 5.0, true));
+        // picking one leaves them out until the pointer goes somewhere
+        assert!(at(&mut b, page.height() + 10.0, false));
+        b.open(Tab::Clock);
+        b.reach_for_tabs(80.0, 200.0, false);
+        assert!(b.tabs());
+        b.pointer(0.0, (0.0, 20.0), 0.0);
+        b.reach_for_tabs(20.0, 200.0, false);
+        assert!(!b.tabs());
+        b.open(Tab::Music);
+        b.close();
+        assert!(!b.tabs());
     }
 
     #[test]

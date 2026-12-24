@@ -493,7 +493,7 @@ impl Marks {
         self.look.aim(s.look as usize as f32);
         self.colours.aim(s.colours as usize as f32);
         self.screen.aim(f.screen as f32);
-        let first = [s.show_song, s.screenshots, s.copied, f.starts];
+        let first = [s.show_song, s.screenshots, s.copied, f.starts, s.tabs];
         let extras = Extra::ALL.map(|e| s.extras.has(e));
         for (g, on) in self.switches.iter_mut().zip(first.into_iter().chain(extras)) {
             g.aim(on as u8 as f32);
@@ -832,8 +832,10 @@ impl Frame<'_> {
                     let r = rect(a.left, a.bottom - 32.0, a.right, a.bottom - 8.0);
                     pen.text(words, &texts.label, WHITE, r);
                 }
+                let about = "Otherwise they come out at the bottom edge";
+                toggle(&mut pen, 5, Toggle::Tabs, "Always show the tabs", about);
                 if f.screens.len() > 1 {
-                    pen.arrive(5);
+                    pen.arrive(6);
                     let cells: Vec<_> =
                         (0..f.screens.len()).filter_map(|i| place(Part::Screen(i))).collect();
                     let names: Vec<_> = (0..cells.len())

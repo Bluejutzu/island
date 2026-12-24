@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use island::song::{Colour, Cover, PEACH, Repeat, Song, Timeline, shades};
+use island::song::{Colour, Cover, PEACH, Repeat, Song, Timeline, names, shades};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
@@ -333,6 +333,7 @@ impl Desk {
             .map(|a| a.to_string_lossy().trim().to_owned())
             .find(|a| !a.is_empty())
             .unwrap_or_default();
+        let (title, artist) = names(&title, &artist);
         let app = session.SourceAppUserModelId().map(|id| id.to_string_lossy()).unwrap_or_default();
         let cover = about
             .Thumbnail()

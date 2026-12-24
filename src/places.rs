@@ -9,6 +9,8 @@ use crate::settings::{Extra, Extras};
 pub const WIDTH: f32 = 440.0;
 /// The strip with the tabs below each page.
 pub const TABS: f32 = 38.0;
+/// The same strip while nobody needs it, with only a dot for each.
+pub const HINT: f32 = 16.0;
 /// What the row with the progress bar takes up, when there is one.
 const ROW: f32 = 34.0;
 /// Files next to each other on the shelf.

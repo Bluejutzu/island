@@ -130,6 +130,8 @@ impl Fades {
 
 struct Glides {
     tab: Glide,
+    /// How far the tabs are out.
+    strip: Glide,
     step: Glide,
     colours: Glide,
     switches: [Glide; 4],
@@ -137,8 +139,8 @@ struct Glides {
 
 impl Glides {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
-        let Self { tab, step, colours, switches } = self;
-        [tab, step, colours].into_iter().chain(switches)
+        let Self { tab, strip, step, colours, switches } = self;
+        [tab, strip, step, colours].into_iter().chain(switches)
     }
 }
 
@@ -292,6 +294,7 @@ impl App {
             gadget_news: super::gadgets::start(window),
             glides: Glides {
                 tab: resting(0.0),
+                strip: resting(0.0),
                 step: resting(0.0),
                 colours: resting(0.0),
                 switches: [resting(0.0); 4],
@@ -474,6 +477,7 @@ impl App {
             self.glides.tab.aim(tab as usize as f32);
             if self.view.tab().is_none() {
                 self.glides.tab.jump();
+                self.glides.strip.jump();
             }
         }
         if let View::Guide(step) = view {
@@ -506,6 +510,9 @@ impl App {
         watching.show(small && live.camera.is_some());
         shelf.show(matches!(view, View::Rest | View::Timer) && !self.shelf.is_empty());
         let s = &self.settings;
+        if view.tab().is_some() {
+            self.glides.strip.aim(self.brain.tabs() as u8 as f32);
+        }
         self.glides.step.aim(self.guide_step as usize as f32);
         self.glides.colours.aim(units_of(s.colours));
         let switches = [s.show_song, s.screenshots, s.copied, self.starts];
@@ -755,6 +762,7 @@ impl App {
                 switches: self.glides.switches.map(|g| g.now()),
             }),
             tab: self.glides.tab.now(),
+            strip: self.glides.strip.now(),
             dots: self.fades.dots.map(|f| f.now()),
             hover,
             pressed: self.held.is_some(),
@@ -789,6 +797,10 @@ impl App {
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || self.held.is_some();
         self.brain.pointer(if busy { 0.0 } else { d }, (x, y), self.now());
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
+        if self.held.is_none() {
+            let page = if let View::Open(page) = self.view() { page.height() } else { 0.0 };
+            self.brain.reach_for_tabs(y, page, self.settings.tabs);
+        }
         self.hover = self.find(x, y);
         match self.held {
             Some(Hit::Bar(slider, _)) => {
@@ -1536,6 +1548,7 @@ impl App {
             Part::Colours(c) => self.change(|s| s.colours = c),
             Part::Toggle(Toggle::Song) => self.change(|s| s.show_song ^= true),
             Part::Toggle(Toggle::Screenshots) => self.change(|s| s.screenshots ^= true),
+            Part::Toggle(Toggle::Tabs) => self.change(|s| s.tabs ^= true),
             Part::Toggle(Toggle::Copied) => self.change(|s| s.copied ^= true),
             Part::Toggle(Toggle::Extra(e)) => self.change(|s| s.extras.flip(e)),
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),

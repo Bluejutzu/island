@@ -9,7 +9,7 @@ use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    Area, Button, Hit, Layout, Page, Slider, Step, Tab, Track, WIDTH, area, track,
+    Area, Button, Hit, Layout, Page, Slider, Step, TABS, Tab, Track, WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{Extra, Extras, Look};
@@ -99,6 +99,8 @@ pub struct Scene {
     pub guide: Option<Guide>,
     /// Where the mark behind the chosen tab is, counted in tabs.
     pub tab: f32,
+    /// How far the tabs are out, from 0, where they're only dots, to 1.
+    pub strip: f32,
     /// Someone is listening or watching, and something is on the shelf.
     pub dots: [f32; 3],
     /// What the pointer is on, and whether the button is down on it.
@@ -130,6 +132,7 @@ impl Scene {
             controls: None,
             guide: None,
             tab: 0.0,
+            strip: 0.0,
             dots: [0.0; 3],
             hover: None,
             pressed: false,
@@ -746,7 +749,7 @@ impl<'a> Pen<'a> {
         let tabs = scene.seen[6..12].iter().copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
-            let top = gap + height - 38.0;
+            let top = gap + height - TABS;
             self.enter(then(stretch(1.0, middle - WIDTH / 2.0, top), world), tabs);
             self.tabs(scene);
         }
@@ -1181,22 +1184,27 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// Dots along the bottom edge that grow into the tabs.
     fn tabs(&self, scene: &Scene) {
-        // the same for every page, so any of them will do
-        let at = |t: Tab| {
-            let list = area(View::Open(Page::Nothing), Button::Tab(t));
-            list.map(|a| Area { top: 1.0, bottom: 29.0, ..a })
-        };
-        let (Some(first), Some(second)) = (at(Tab::Music), at(Tab::Shelf)) else { return };
-        let along = (second.left - first.left) * scene.tab;
-        self.pill(GROOVE, rect(first.left + along, 1.0, first.right + along, 29.0));
+        let out = scene.strip;
+        let between = |small: f32, large: f32| small + (large - small) * out;
+        let y = between(30.0, 15.0);
+        let x = |i: f32| WIDTH / 2.0 + (i - 1.5) * between(13.0, 60.0);
+        let (wide, high) = (between(14.0, 48.0) / 2.0, between(4.0, 28.0) / 2.0);
+        let mark = thin(WHITE, between(0.7, GROOVE[3]));
+        let along = x(scene.tab);
+        self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
         let signs = [sign::MUSIC, sign::SHELF, sign::CLOCK, sign::CONTROLS];
-        for (t, sign) in Tab::ALL.into_iter().zip(signs) {
-            let Some(a) = at(t) else { continue };
-            let near = 1.0 - (scene.tab - t as usize as f32).abs().min(1.0);
+        for (i, (t, sign)) in Tab::ALL.into_iter().zip(signs).enumerate() {
+            // the marked one is longer, so the others make room for it
+            let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);
+            let x = x(i as f32) + room;
+            let near = 1.0 - (scene.tab - i as f32).abs().min(1.0);
+            // the marked one is a dot already
+            self.dot(thin(WHITE, 0.34 * (1.0 - out) * (1.0 - near)), x, y, 2.0);
             let lift: f32 = if scene.over(Button::Tab(t)) { 0.8 } else { 0.5 };
-            let c = thin(WHITE, lift.max(near));
-            self.sign(sign, false, c, a.middle().0, 15.0);
+            let there = ((out - 0.35) / 0.65).max(0.0);
+            self.sign(sign, false, thin(WHITE, lift.max(near) * there), x, y);
         }
     }
 
