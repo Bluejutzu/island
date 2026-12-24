@@ -22,7 +22,7 @@ enum Ask {
 pub struct Chimes(Sender<Ask>);
 
 /// Until then only something more important may cut one off.
-const HEARD: Duration = Duration::from_millis(900);
+const HEARD: Duration = Duration::from_millis(350);
 
 impl Chimes {
     pub fn new() -> Self {

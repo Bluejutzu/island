@@ -59,9 +59,6 @@ impl Cue {
     /// Its notes: how high in Hz, when in seconds, how loud, and from which side.
     fn notes(self) -> &'static [(f32, f32, f32, f32)] {
         // all from one scale, so whichever two come together, they go together
-        const D3: f32 = 146.83;
-        const A3: f32 = 220.0;
-        const D4: f32 = 293.66;
         const E4: f32 = 329.63;
         const F4: f32 = 369.99;
         const A4: f32 = 440.0;
@@ -72,29 +69,19 @@ impl Cue {
         const A5: f32 = 880.0;
         match self {
             // up, and home
-            Self::Turn => &[
-                (A4, 0.0, 0.7, -0.3),
-                (D5, 0.11, 0.8, 0.0),
-                (F5, 0.23, 0.9, 0.3),
-                (D4, 0.23, 0.4, 0.0),
-            ],
+            Self::Turn => &[(A4, 0.0, 0.7, -0.2), (F5, 0.06, 0.9, 0.2)],
             // up, and left open like a question
-            Self::Asks => &[(A4, 0.0, 0.8, -0.2), (E5, 0.17, 1.0, 0.2), (A3, 0.0, 0.3, 0.0)],
+            Self::Asks => &[(E5, 0.0, 0.8, -0.2), (E5, 0.09, 0.6, 0.0), (A5, 0.15, 0.9, 0.2)],
             // down, but not far
-            Self::Failed => &[(B4, 0.0, 0.8, 0.2), (F4, 0.2, 0.9, -0.2), (D3, 0.2, 0.35, 0.0)],
-            Self::Note => &[(D5, 0.0, 0.5, -0.1), (A5, 0.07, 0.7, 0.1)],
-            // a slow round that starts over
+            Self::Failed => &[(B4, 0.0, 0.8, 0.2), (F4, 0.08, 0.9, -0.2)],
+            Self::Note => &[(D5, 0.0, 0.9, 0.0)],
             Self::Timer => &[
-                (D5, 0.0, 0.8, -0.4),
-                (F5, 0.28, 0.7, -0.1),
-                (A5, 0.56, 0.8, 0.2),
-                (F5, 0.98, 0.5, 0.4),
-                (E5, 1.4, 0.7, 0.1),
-                (A4, 1.68, 0.7, -0.2),
-                (D4, 0.0, 0.35, 0.0),
-                (A3, 1.4, 0.35, 0.0),
+                (D5, 0.0, 0.8, -0.2),
+                (A5, 0.08, 0.9, 0.2),
+                (D5, 0.24, 0.8, -0.2),
+                (A5, 0.32, 0.9, 0.2),
             ],
-            Self::Touch => &[(E4, 0.0, 0.7, 0.0), (A4, 0.035, 0.5, 0.0)],
+            Self::Touch => &[(E4, 0.0, 0.7, 0.0)],
         }
     }
 
@@ -103,7 +90,7 @@ impl Cue {
         match self {
             Self::Turn | Self::Asks => 1.0,
             Self::Failed => 0.9,
-            Self::Note => 0.7,
+            Self::Note => 0.8,
             Self::Timer => 1.2,
             Self::Touch => 0.35,
         }
@@ -134,21 +121,36 @@ impl Tone {
     fn voice(self) -> Voice {
         match self {
             Self::Soft => Voice {
-                parts: &[(1.0, 1.0, 0.42), (2.0, 0.2, 0.2), (3.0, 0.05, 0.1), (4.0, 0.05, 0.05)],
-                attack: 0.012,
-                room: 0.2,
+                parts: &[
+                    (1.0, 1.0, 0.055),
+                    (2.0, 0.2, 0.03),
+                    (3.0, 0.05, 0.02),
+                    (4.0, 0.05, 0.012),
+                ],
+                attack: 0.006,
+                room: 0.1,
                 bright: 4200.0,
             },
             Self::Glass => Voice {
-                parts: &[(1.0, 1.0, 0.7), (2.0, 0.12, 0.45), (2.76, 0.07, 0.25), (5.4, 0.02, 0.08)],
-                attack: 0.007,
-                room: 0.28,
+                parts: &[
+                    (1.0, 1.0, 0.075),
+                    (2.0, 0.14, 0.05),
+                    (2.76, 0.08, 0.03),
+                    (5.4, 0.02, 0.015),
+                ],
+                attack: 0.004,
+                room: 0.14,
                 bright: 6500.0,
             },
             Self::Air => Voice {
-                parts: &[(0.5, 0.16, 0.7), (1.0, 1.0, 0.6), (2.0, 0.14, 0.4), (3.0, 0.04, 0.25)],
-                attack: 0.1,
-                room: 0.38,
+                parts: &[
+                    (0.5, 0.16, 0.07),
+                    (1.0, 1.0, 0.065),
+                    (2.0, 0.14, 0.045),
+                    (3.0, 0.04, 0.03),
+                ],
+                attack: 0.025,
+                room: 0.16,
                 bright: 3000.0,
             },
         }
@@ -166,10 +168,12 @@ struct Voice {
 }
 
 pub const RATE: u32 = 44_100;
-/// How long the room rings on after the last note, in seconds.
-const TAIL: f32 = 2.2;
+/// How long the last note has to fade away, in seconds.
+const TAIL: f32 = 0.26;
+/// And how long a timer waits before it rings again.
+const PAUSE: f32 = 1.4;
 /// The end fades out for this long, so it never stops with a click.
-const FADE: f32 = 0.5;
+const FADE: f32 = 0.12;
 
 /// Both sides of it, one after the other.
 pub fn play(cue: Cue, tone: Tone) -> Vec<[f32; 2]> {
@@ -177,8 +181,7 @@ pub fn play(cue: Cue, tone: Tone) -> Vec<[f32; 2]> {
     let voice = tone.voice();
     let notes = cue.notes();
     let last = notes.iter().fold(0.0, |l: f32, n| l.max(n.1));
-    let tail = if cue == Cue::Touch { TAIL / 3.0 } else { TAIL };
-    let mut out = vec![[0.0; 2]; ((last + tail) * rate) as usize];
+    let mut out = vec![[0.0; 2]; ((last + TAIL) * rate) as usize];
     for (high, at, loud, side) in notes {
         let from = (at * rate) as usize;
         // the lower ones need more to be heard as well
@@ -207,13 +210,16 @@ pub fn play(cue: Cue, tone: Tone) -> Vec<[f32; 2]> {
     }
     echo(&mut out, voice.room);
     soften(&mut out, voice.bright);
-    let fade = (FADE.min(tail / 2.0) * rate) as usize;
+    let fade = (FADE * rate) as usize;
     let from = out.len() - fade;
     for (i, f) in out[from..].iter_mut().enumerate() {
         let left = 0.5 + 0.5 * (PI * (i + 1) as f32 / fade as f32).cos();
         *f = f.map(|v| v * left);
     }
     level(&mut out, LOUD * cue.loud());
+    if cue == Cue::Timer {
+        out.resize(out.len() + (PAUSE * rate) as usize, [0.0; 2]);
+    }
     out
 }
 
@@ -230,7 +236,7 @@ fn echo(out: &mut [[f32; 2]], room: f32) {
                 let old = line[*at];
                 // every round is a little darker
                 *dark = old * 0.55 + *dark * 0.45;
-                line[*at] = dry + *dark * 0.82;
+                line[*at] = dry + *dark * 0.45;
                 *at = (*at + 1) % line.len();
                 wet += old * 0.25;
             }
@@ -320,7 +326,19 @@ mod tests {
             }
             // and nothing jumps in between
             let jump = s.windows(2).map(|w| (w[1][0] - w[0][0]).abs()).fold(0.0, f32::max);
-            assert!(jump < 0.08, "{c:?} on {t:?} jumps by {jump}");
+            let peak = s.iter().map(|f| f[0].abs()).fold(0.0, f32::max);
+            assert!(jump < 0.2 * peak, "{c:?} on {t:?} jumps by {jump} of {peak}");
+        }
+    }
+
+    #[test]
+    fn they_are_over_in_no_time() {
+        for (c, t, s) in all().filter(|(c, ..)| *c != Cue::Timer) {
+            assert!(s.len() < RATE as usize * 45 / 100, "{c:?} on {t:?} takes {}", s.len());
+            // most of it well before that
+            let power = |s: &[[f32; 2]]| s.iter().flatten().map(|v| v * v).sum::<f32>();
+            let soon = power(&s[..s.len().min(RATE as usize * 3 / 10)]) / power(&s);
+            assert!(soon > 0.95, "{c:?} on {t:?}: {soon} in the first 0.3 s");
         }
     }
 
