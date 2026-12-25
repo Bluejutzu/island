@@ -20,8 +20,10 @@ its text from here.
   of the island, on small islands of their own.
 - **Next up.** The next song can wait on its own small island, with its cover and its colours,
   either all the time or shortly before the end. If the two islands are connected, the colours
-  of both songs run into each other. Turn it on under *Player › Songs*. To know your queue it
-  needs Spotify connected; without that it works while you play an album in order.
+  of both songs run into each other. Turn it on under *Player › Songs*. Once you connect
+  Spotify there it knows your queue; without that it works while you play an album in order.
+  Spotify only lets a few people in with the island's app so far. Until that changes you can
+  use one of your own, and the settings take you there.
 - **A big player to lean back with.** The new button at the bottom left of the player opens
   it up: a large cover with everything to control it on the left, and all of the lyrics on
   the right. Adlibs sit below their line in the colour of the song. Click a line to start

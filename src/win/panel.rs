@@ -2437,15 +2437,11 @@ impl Frame<'_> {
                 next::Link::On => ("Spotify", "Connected. It tells what’s next", "Disconnect"),
                 next::Link::Waits => ("Spotify", "Say yes in your browser", "Cancel"),
                 next::Link::No(why) => ("Spotify", why, "Connect"),
-                next::Link::Off if set.client.is_empty() => {
-                    let about = "Knows your queue. Copy the Client ID of your app there first";
-                    ("Spotify", about, "Connect")
-                }
                 next::Link::Off => ("Spotify", "Knows your queue, once you connect it", "Connect"),
             },
             Part::Dashboard => (
-                "Your app at Spotify",
-                "Make one there once, for the Web API. That takes Premium",
+                "An app of your own there",
+                "If Spotify doesn’t let you in. Copy its Client ID, then connect",
                 "Open",
             ),
             Part::Address => ("Its redirect address", island::next::BACK, "Copy"),

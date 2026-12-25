@@ -7,6 +7,9 @@ use crate::lyrics::encoded;
 use crate::song::Song;
 use crate::stats::{Source, key, list, text, who};
 
+/// The island's own app at Spotify. That's no secret, but until Spotify allows it for
+/// everyone only its owner and a few people they add get an answer.
+pub const CLIENT: &str = "64cb2815c2f842c5a0f9901d51b733a1";
 /// Where Spotify sends the browser back to, which it wants to know beforehand.
 pub const PORT: u16 = 8898;
 pub const BACK: &str = "http://127.0.0.1:8898/island";
@@ -287,7 +290,7 @@ mod tests {
         assert!(is_client(id) && !is_client(&id[1..]) && !is_client(&id.replace('a', "&")));
         let to = asks(id, "hash", "word");
         assert!(to.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8898%2Fisland&"), "{to}");
-        assert!(BACK.contains(&PORT.to_string()));
+        assert!(BACK.contains(&PORT.to_string()) && is_client(CLIENT));
         assert!(with_code(id, "c", "s").ends_with("&code_verifier=s"));
         assert!(with_token(id, "a/b").contains("refresh_token=a%2Fb&"));
     }

@@ -348,7 +348,13 @@ impl Desk {
                     continue;
                 }
                 403 => {
-                    let why = "Spotify only answers with Premium, and whom you added to your app";
+                    let ours = self.kept().is_some_and(|(client, _)| client == CLIENT);
+                    let why = match ours {
+                        true => "Spotify only lets a few people in so far. Use your own app below",
+                        false => {
+                            "Spotify only answers with Premium, and whom you added to your app"
+                        }
+                    };
                     return Err(Some(Link::No(why)));
                 }
                 429 => {

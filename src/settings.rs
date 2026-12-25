@@ -936,7 +936,7 @@ impl Settings {
              # early: seconds lyrics come earlier, or later below 0\nearly = {:.1}\n\n\
              # next: the song after this one beside the island: hide, at the end, or always\nnext = {}\n\n\
              # soon: how many seconds before the end, 5 to 60\nsoon = {:.0}\n\n\
-             # spotify: the Client ID of your own app there, which knows what's next\nspotify = {}\n\n\
+             # spotify: the Client ID of your own app there, instead of the island's\nspotify = {}\n\n\
              # cover: rounded, round or record\ncover = {}\n\n\
              # drawn: the bars as bars, dots or a line\ndrawn = {}\n\n\
              # paint: the bars like the song, white or accent\npaint = {}\n\n\
