@@ -2620,7 +2620,7 @@ mod tests {
         folded.settings.sidebar = false;
         s.hover = Some(Touch::Part(Part::Section(Section::Colours)));
         show(&mut s, &folded, "folded");
-        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 556 }).unwrap();
+        s.easel.sheet = Sheet::new(SIZE { cx: LEAST.0 as i32, cy: LEAST.1 as i32 }).unwrap();
         for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
             s.scroll_by(by);
             show(&mut s, &f, name);
