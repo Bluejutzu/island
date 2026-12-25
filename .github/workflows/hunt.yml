@@ -7,61 +7,36 @@ permissions:
   contents: read
 env:
   CARGO_INCREMENTAL: 0
-  CARGO_PROFILE_RELEASE_DEBUG: "1"
-  CARGO_PROFILE_RELEASE_STRIP: none
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: cargo build --release --locked --bins --example fake_player
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: build-checks-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-checks-
+      - run: cargo build --profile checks --example race
       - uses: actions/upload-artifact@v4
         with:
-          name: island
-          path: |
-            target/release/island.exe
-            target/release/island.pdb
-            target/release/island-command.exe
-            target/release/examples/fake_player.exe
+          name: race
+          path: target/checks/examples/race.exe
           if-no-files-found: error
-  hunt:
+  race:
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        how: [old, quiet, inside]
+        n: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: island
-          path: programs
-      - name: Keep a dump of whatever crashes
-        run: |
-          $k = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\island.exe"
-          New-Item $k -Force | Out-Null
-          New-Item -ItemType Directory C:\dumps | Out-Null
-          New-ItemProperty $k DumpFolder -PropertyType ExpandString -Value C:\dumps | Out-Null
-          New-ItemProperty $k DumpType -PropertyType DWord -Value 2 | Out-Null
-      - name: Try
-        continue-on-error: true
-        run: tools/smoke.ps1 -Part stress -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
-      - name: What happened
-        if: always()
-        run: |
-          Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error", "Windows Error Reporting" } -ErrorAction SilentlyContinue | Where-Object Message -match "island" | Format-List TimeCreated, Message
-          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
-          "cdb: $(Test-Path $cdb)"
-          foreach ($d in Get-ChildItem C:\dumps -ErrorAction SilentlyContinue) {
-            "CRASHED: $($d.Name) $($d.Length)"
-            if (Test-Path $cdb) { & $cdb -z $d.FullName -y "srv*C:\sym*https://msdl.microsoft.com/download/symbols;$pwd\programs" -c ".ecxr;kn 60;~*kn 30;q" 2>&1 | Select-Object -First 400 }
-          }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: dumps-${{ matrix.n }}
-          path: C:\dumps
-          if-no-files-found: ignore
+          name: race
+      - run: .\race.exe many-${{ matrix.how }} 240
