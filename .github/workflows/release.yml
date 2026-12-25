@@ -1,7 +1,8 @@
 name: Release
 # Run it by hand and pick what to do. It tests everything, builds and signs, and only
 # then tags the version and publishes it. A pushed tag like v1.2.3 does the same for the
-# version that's in Cargo.toml. The keys come from tools/keys.ps1.
+# version that's in Cargo.toml. Its text comes from CHANGELOG.md, and the keys come from
+# tools/keys.ps1.
 on:
   push:
     tags: ["v*"]
@@ -54,6 +55,10 @@ jobs:
               [ "$GITHUB_REF_NAME" = "$MAIN" ] || fail "Releases are made from $MAIN."
               ! git rev-parse -q --verify "refs/tags/v$version" || fail "v$version is out already."
             fi
+          fi
+          if $publish; then
+            tools/version.sh "$version"
+            tools/notes.sh "$version" || fail "Say what's new in CHANGELOG.md first, under Next."
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
@@ -111,30 +116,28 @@ jobs:
         run: |
           tag=v$VERSION
           before=$(git describe --tags --abbrev=0 --match 'v*' --exclude "$tag" 2>/dev/null || true)
+          tools/version.sh "$VERSION"
           {
+            tools/notes.sh "$VERSION"
+            echo
             echo "## Install"
             echo
-            echo "Download **Island-Setup.exe** below and run it. It needs no administrator. Windows may warn about an unknown publisher: *More info*, then *Run anyway*."
+            echo "Download **Island-Setup.exe** below and run it. If you have the island already, it offers you this version by itself. Windows may warn about an unknown publisher: *More info*, then *Run anyway*."
             echo
-            echo "\`island.exe\` is the program alone, without an installer. From source: \`cargo install --git https://github.com/$GITHUB_REPOSITORY --tag $tag\`"
-            echo
-            echo "## What's Changed"
-            echo
-            git log --no-merges --pretty='- %s' ${before:+"$before.."}HEAD | grep -v '^- Release v' || true
+            echo "\`island.exe\` is the program alone, without an installer."
             if [ -n "$before" ]; then
               echo
-              echo "**Full diff:** https://github.com/$GITHUB_REPOSITORY/compare/$before...$tag"
+              echo "[Every change since $before](https://github.com/$GITHUB_REPOSITORY/compare/$before...$tag)"
             fi
-          } > notes.md
+          } > "$RUNNER_TEMP/notes.md"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if ! git rev-parse -q --verify "refs/tags/$tag"; then
-            tools/version.sh "$VERSION"
             git diff --quiet || git commit -am "Release $tag"
             git tag -a "$tag" -m "Island $VERSION"
             # both or neither, so a tag always has its version on the branch
             git push --atomic origin "HEAD:refs/heads/$MAIN" "refs/tags/$tag"
           fi
           gh release create "$tag" dist/Island-Setup.exe dist/island.exe dist/update.txt dist/SHA256SUMS \
-            --verify-tag --title "Island $VERSION" --notes-file notes.md
+            --verify-tag --title "Island $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           echo "Published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
