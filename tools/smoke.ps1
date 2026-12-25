@@ -475,6 +475,11 @@ try {
     In-Settings 300 139; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 139; Check "and come back" ((Settings) -match "chats = show") "settings file"
     In-Settings 60 210 1300; In-Settings 300 100; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
+    # Windows itself asks whether it may know, which takes the keyboard
+    Pump 2500; Picture "26fa-windows-asks" 768
+    if ([Win]::Front() -notlike "*Island*") { Press 0x1B; Pump 900 }
+    if ([Win]::Front() -notlike "*Island*") { Press 0x0D; Pump 900 }
+    In-Settings 400 258
     foreach ($k in 0x53, 0x59, 0x44, 0x4E, 0x45) { Press $k }
     Picture "26f-settings-weather-found" 768
     Press 0x0D; Pump 500; Check "a town can be added" ((Settings) -match "places = here; -33\.8\d 151\.2\d Sydney") "settings file"
@@ -549,10 +554,11 @@ try {
     if ([Win]::There("Island settings")) { & $Command settings; Pump 800; Press 0x1B; Pump 500 }
 
     # the weather, there and of where the PC is
-    Set-Island "keys page weather" "Ctrl + Alt + W"; Set-Island "sky" "show"; Move-To $middle 600 1500
+    Set-Island "keys page weather" "Ctrl + Alt + W"; Set-Island "sky" "show"
+    Set-Island "places" "38.72 -9.13 Lisbon; -33.87 151.21 Sydney"; Set-Island "weather" "show"; Move-To $middle 600 1500
     Chord 0x11, 0x12, 0x57; Pump 5000; Picture "28-weather"
     Shows "the weather has a page" 0 200
-    Move-To $middle 40 300; [Win]::Wheel(-1); Pump 5000; Picture "28a-weather-here"
+    Move-To $middle 40 300; [Win]::Wheel(-1); Pump 5000; Picture "28a-weather-next"
     Press 0x1B; Move-To $middle 600 2500; Picture "28b-weather-small"
     Set-Island "weather" "hide"; Set-Island "sky" "hide"; Set-Island "keys page weather" "off"
 
