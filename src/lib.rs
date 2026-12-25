@@ -28,6 +28,7 @@ pub mod panel;
 pub mod places;
 pub mod power;
 pub mod privacy;
+pub mod profiles;
 pub mod roam;
 pub mod settings;
 pub mod shelf;

@@ -72,7 +72,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Pc,
                 "Your PC",
-                "The pointer, whether something fills the screen and which program that is, volume, brightness, batteries, \
+                "The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, \
                  Caps Lock and, while the island hides, whether a mouse button is down. Windows \
                  tells it when you press the keys that open it. It knows no other keys, except \
                  what you type while it’s open that way or you type into it.",
@@ -85,7 +85,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::History,
                 "The history",
-                "The last 300 times an app used the island: which one, what it wanted, in which \
+                "The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which \
                  folder, and what came of it. Also a song now and then, and who used the \
                  microphone or camera. Commands are in it as they were asked, with any \
                  password in them. You can clear it, or switch it off under General.",
@@ -93,7 +93,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shelf,
                 "Settings and shelf",
-                "What you choose here, and where the files on the shelf are. The files \
+                "What you choose here, with the apps in your profiles, and where the files on the \
+                 shelf are. The files \
                  themselves stay where they were.",
             ),
             item(

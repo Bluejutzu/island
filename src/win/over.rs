@@ -62,11 +62,23 @@ extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
     true.into()
 }
 
-/// Lets someone pick the file of a program, on a thread of its own so that the
+/// What a file is wanted for.
+#[derive(Clone, Debug)]
+pub enum For {
+    /// The island stays over this program.
+    Over,
+    /// A profile comes with it.
+    Profile(usize),
+    /// A look to use, and one to write.
+    Look,
+    Save(String),
+}
+
+/// Lets someone pick a file, on a thread of its own so that the
 /// island goes on meanwhile.
 pub struct Picker {
-    tell: Sender<String>,
-    pub picked: Receiver<String>,
+    tell: Sender<(For, String)>,
+    pub picked: Receiver<(For, String)>,
     window: isize,
 }
 
@@ -77,13 +89,14 @@ impl Picker {
         Self { tell, picked, window: window.0 as isize }
     }
 
-    pub fn ask(&self, over: HWND) {
+    pub fn ask(&self, what: For, over: HWND) {
         let (tell, window, over) = (self.tell.clone(), self.window, over.0 as isize);
         std::thread::spawn(move || {
-            let file = pick(HWND(over as *mut _));
+            let file = pick(&what, HWND(over as *mut _));
+            let saves = matches!(what, For::Save(_));
             // whoever closes it wants none
-            let Some(file) = file.ok().filter(|f| Path::new(f).is_file()) else { return };
-            if tell.send(file).is_ok() {
+            let Some(file) = file.ok().filter(|f| saves || Path::new(f).is_file()) else { return };
+            if tell.send((what, file)).is_ok() {
                 let window = HWND(window as *mut _);
                 let _ = unsafe { PostMessageW(Some(window), PICKED_MESSAGE, WPARAM(0), LPARAM(0)) };
             }
@@ -91,13 +104,27 @@ impl Picker {
     }
 }
 
-fn pick(over: HWND) -> Result<String> {
+fn pick(what: &For, over: HWND) -> Result<String> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
-        dialog.SetTitle(w!("Which app should the island stay over?"))?;
-        let kinds = [COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") }];
-        dialog.SetFileTypes(&kinds)?;
+        let dialog: IFileDialog = match what {
+            For::Save(_) => CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)?,
+            _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?,
+        };
+        dialog.SetTitle(match what {
+            For::Over => w!("Which app should the island stay over?"),
+            For::Profile(_) => w!("Which app should this profile come with?"),
+            For::Look => w!("Which look would you like?"),
+            For::Save(_) => w!("Where should your look go?"),
+        })?;
+        let looks = COMDLG_FILTERSPEC { pszName: w!("Island looks"), pszSpec: w!("*.island") };
+        let programs = COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") };
+        let look = matches!(what, For::Look | For::Save(_));
+        dialog.SetFileTypes(&[if look { looks } else { programs }])?;
+        if matches!(what, For::Save(_)) {
+            dialog.SetDefaultExtension(w!("island"))?;
+            dialog.SetFileName(w!("My look.island"))?;
+        }
         dialog.Show(Some(over))?;
         let name = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
         let file = name.to_string().unwrap_or_default();

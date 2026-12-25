@@ -4,7 +4,7 @@
 use crate::talk::clean;
 
 /// Older ones than these are forgotten.
-const MOST: usize = 300;
+const MOST: usize = 2000;
 /// A player that comes back within this many seconds never really left.
 const SAME_PLAYER: u64 = 3600;
 
@@ -114,6 +114,14 @@ impl Entry {
 
     pub fn is_same(&self, o: &Self) -> bool {
         Self { at: o.at, times: o.times, ..self.clone() } == *o
+    }
+
+    /// Whether all of these words are in there somewhere.
+    pub fn has(&self, words: &str) -> bool {
+        let all = [&self.who, &self.what, &self.detail, &self.folder, &self.right, &self.end];
+        let all: Vec<_> = all.iter().map(|t| t.to_lowercase()).collect();
+        let words = words.to_lowercase();
+        words.split_whitespace().all(|w| all.iter().any(|t| t.contains(w)))
     }
 
     /// Good, bad or neither.
@@ -261,6 +269,13 @@ impl History {
         list
     }
 
+    /// Forgets what's older than this many days. True if anything was.
+    pub fn keep(&mut self, days: u64, now: u64) -> bool {
+        let before = self.list.len();
+        self.list.retain(|(_, e)| e.at.saturating_add(days * DAY as u64) > now);
+        self.list.len() != before
+    }
+
     pub fn clear(&mut self) {
         // what still goes on is there again when it ends
         self.list.clear();
@@ -352,8 +367,18 @@ mod tests {
     #[test]
     fn forgets_the_oldest() {
         let mut h = History::default();
-        (0..1000).for_each(|i| _ = h.add(asked(i)));
+        (0..2700).for_each(|i| _ = h.add(asked(i)));
         assert_eq!((h.entries().count(), h.entries().last().unwrap().1.at), (MOST, 700));
+        // and those that are too long ago
+        let day = DAY as u64;
+        assert!(!h.keep(7, 7 * day) && h.keep(7, 7 * day + 1000));
+        assert_eq!(h.entries().last().unwrap().1.at, 1001);
+    }
+
+    #[test]
+    fn looks_for_words() {
+        let e = Entry { folder: r"C:\code\Shop".into(), ..asked(3) };
+        assert!(e.has("") && e.has("claude test") && e.has("SHOP npm") && !e.has("claude build"));
     }
 
     #[test]
