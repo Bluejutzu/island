@@ -66,9 +66,9 @@ choice! {
     Tabs {
         /// One for each.
         Dots = "hover", "Dots";
-        Hidden = "hidden", "Nothing";
+        Hidden = "hidden", "Hidden";
         /// They're out all the time.
-        Always = "always", "All of them";
+        Always = "always", "Always there";
     }
 }
 choice! {
@@ -120,7 +120,7 @@ choice! {
 choice! {
     /// What's next to the cover on the small island.
     Names {
-        Title = "title", "The title";
+        Title = "title", "Title only";
         Both = "both", "Title and artist";
     }
 }
@@ -202,8 +202,8 @@ choice! {
 choice! {
     /// How the second island sits next to the first.
     Pair {
-        Apart = "apart", "On its own";
-        Joined = "joined", "Joined to the first";
+        Apart = "apart", "Apart";
+        Joined = "joined", "Joined";
     }
 }
 choice! {
@@ -312,7 +312,7 @@ pub enum Turns {
 
 impl Turns {
     pub const ALL: &[Self] = &[Self::Open, Self::Note, Self::Quiet];
-    pub const NAMES: &[&str] = &["Opens its page", "A few words", "Nothing"];
+    pub const NAMES: &[&str] = &["Opens the chat", "Shows a short note", "Nothing"];
 }
 
 /// How long a paused song stays on the island.
@@ -326,7 +326,7 @@ pub enum Paused {
 
 impl Paused {
     pub const ALL: &[Self] = &[Self::Leaves, Self::Lingers, Self::Stays];
-    pub const NAMES: &[&str] = &["Leaves right away", "Waits 8 seconds", "Stays"];
+    pub const NAMES: &[&str] = &["Goes right away", "Stays 8 seconds", "Stays"];
 
     /// In seconds.
     pub fn for_long(self) -> f64 {

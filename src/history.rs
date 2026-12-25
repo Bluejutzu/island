@@ -216,6 +216,11 @@ impl History {
         self.list.iter().map(|(id, e)| (*id, e))
     }
 
+    /// All of it, for whoever shows it.
+    pub fn listed(&self) -> Vec<(Id, Entry)> {
+        self.list.clone()
+    }
+
     pub fn add(&mut self, e: Entry) -> Id {
         if let Some((id, last)) = self.list.first_mut()
             && !e.end.is_empty()

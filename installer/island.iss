@@ -167,6 +167,6 @@ begin
   if RegQueryStringValue(HKCU, RunKey, 'Island', Start) and (Pos(Lowercase(ExpandConstant('{app}\')), Lowercase(Start)) > 0) then
     RegDeleteValue(HKCU, RunKey, 'Island');
   if not UninstallSilent() and DirExists(ExpandConstant('{userappdata}\Island')) then
-    if MsgBox('Should your settings and the list of files on the shelf go too? The files themselves stay where they are.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if MsgBox('Should your settings, the history and the list of files on the shelf go too? The files themselves stay where they are.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       DelTree(ExpandConstant('{userappdata}\Island'), True, True, True);
 end;

@@ -729,6 +729,7 @@ impl App {
     fn new(updated: bool) -> Result<Self> {
         let mut store = Store::new();
         let settings = store.read_if_changed().unwrap_or_default();
+        let history = store.read_history();
         let screen = find_screen(&settings, None).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
         let window = windows.island;
@@ -799,10 +800,11 @@ impl App {
             held_tasks: Vec::new(),
             task_lines: Vec::new(),
             listeners: [None, None],
-            past: Rc::default(),
+            // there from the start, and not only once something new happens
+            past: Rc::new(history.listed()),
             links: Agent::ALL.map(store::link),
             told_links: [false; 2],
-            history: store.read_history(),
+            history,
             hover: None,
             icons: HashMap::new(),
             last_dance: None,
@@ -4178,7 +4180,7 @@ impl App {
     }
 
     fn see_history(&mut self) {
-        self.past = Rc::new(self.history.entries().map(|(id, e)| (id, e.clone())).collect());
+        self.past = Rc::new(self.history.listed());
         self.store.write_history(&self.history);
     }
 
@@ -5181,7 +5183,6 @@ impl App {
     /// Does what was asked for in the settings window.
     /// Does what someone chose in the settings, and shows what became of it.
     fn grant(&mut self, wish: Wish) -> Result<()> {
-        let section = self.settings_window.as_ref().map(SettingsWindow::section);
         let (dial, part) = match &wish {
             Wish::Dial(d, _) | Wish::Step(d, _) | Wish::Set(d) => (Some(*d), None),
             Wish::Click(
@@ -5195,6 +5196,7 @@ impl App {
             Wish::Places(_) => (None, None),
             _ => return self.fulfil(wish),
         };
+        let section = self.settings_window.as_ref().map(|s| s.page_of(dial, part));
         self.fulfil(wish)?;
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
@@ -5448,7 +5450,7 @@ impl App {
             }
             Part::Pick(p, i) => self.change(|s| p.choose(s, i)),
             Part::UsualPick(p) => self.change(|s| p.set(s, p.of(&Settings::default()))),
-            Part::Section(_) | Part::Tab(_) => {}
+            Part::Section(_) | Part::Tab(_) | Part::Go(_) => {}
         }
         Ok(())
     }

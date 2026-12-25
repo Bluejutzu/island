@@ -50,6 +50,8 @@ pub type Paint = [f32; 4];
 
 pub const WHITE: Paint = [1.0, 1.0, 1.0, 1.0];
 pub const GREY: Paint = [1.0, 1.0, 1.0, 0.66];
+/// What explains something, a little clearer than what's only beside it.
+pub const QUIET: Paint = [1.0, 1.0, 1.0, 0.74];
 pub const FAINT: Paint = [1.0, 1.0, 1.0, 0.34];
 /// How bright words are that nobody has sung yet, and how soft the way there is.
 const DIM: f32 = 0.38;
@@ -832,6 +834,13 @@ pub struct Texts {
     pub tiny: IDWriteTextFormat,
     pub time_right: IDWriteTextFormat,
     pub time_middle: IDWriteTextFormat,
+    /// In the settings: above what belongs together, what a row is for, what it's
+    /// set to, and the two ends of a bar.
+    pub group: IDWriteTextFormat,
+    pub said: IDWriteTextFormat,
+    pub value: IDWriteTextFormat,
+    pub end: IDWriteTextFormat,
+    pub end_right: IDWriteTextFormat,
     pub note: IDWriteTextFormat,
     pub hint: IDWriteTextFormat,
     pub big: IDWriteTextFormat,
@@ -1565,6 +1574,17 @@ impl<'a> Pen<'a> {
         self.pill(GROOVE, rect(x, y - 9.0, right, y + 9.0));
         self.pill(thin(self.tint(), on), rect(x, y - 9.0, right, y + 9.0));
         self.dot(full(mix([1.0; 3], BLACK, on)), x + 9.0 + 14.0 * on, y, 6.5);
+    }
+
+    /// The one in the settings, where there's more room. Without its colour it has
+    /// an edge, so it doesn't only differ by that.
+    pub fn large_switch(&self, on: f32, right: f32, y: f32) {
+        let r = rect(right - 42.0, y - 11.0, right, y + 11.0);
+        self.pill([1.0, 1.0, 1.0, 0.08], r);
+        self.line_box(r, 11.0, 1.4, thin(WHITE, 0.55 * (1.0 - on)));
+        self.pill(thin(self.tint(), on), r);
+        let c = full(mix([1.0; 3], BLACK, on));
+        self.dot(c, right - 31.0 + 20.0 * on, y, 6.0 + 1.5 * on);
     }
 
     /// A small screen with an island on it, around `x`.
@@ -4447,6 +4467,11 @@ impl Texts {
                 time: make(12.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
                 tiny: make(9.5, DWRITE_FONT_WEIGHT_NORMAL, left)?,
                 time_right: make(12.0, DWRITE_FONT_WEIGHT_NORMAL, right)?,
+                group: make(15.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
+                said: make(13.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
+                value: make(13.0, DWRITE_FONT_WEIGHT_MEDIUM, right)?,
+                end: make(11.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
+                end_right: make(11.0, DWRITE_FONT_WEIGHT_NORMAL, right)?,
                 note: make(15.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 hint: make(13.0, DWRITE_FONT_WEIGHT_NORMAL, middle)?,
                 huge: make(44.0, DWRITE_FONT_WEIGHT_BOLD, left)?,

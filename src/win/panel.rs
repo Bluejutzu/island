@@ -18,7 +18,7 @@ use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
 use island::settings::Next as Upcoming;
-use island::settings::{Accent, Black, Censor, Colours, From, Lines, Look, Settings};
+use island::settings::{Accent, Black, Censor, Colours, Drawn, From, Lines, Look, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -59,6 +59,9 @@ const LIT: Paint = [1.0, 1.0, 1.0, 0.15];
 const BACK: Paint = [0.067, 0.067, 0.075, 1.0];
 /// The icon's colour.
 const CORAL: Paint = [0.98, 0.53, 0.40, 1.0];
+/// Behind the words of what deletes or resets everything, and under the pointer.
+const DANGER: Paint = [0.76, 0.16, 0.17, 1.0];
+const ALARM: Paint = [0.88, 0.20, 0.21, 1.0];
 /// Nothing yet, for the first sheet.
 const NO_POSE: Pose = Pose { width: 0.0, height: 0.0, radius: 0.0, shoulder: 0.0, gap: 0.0 };
 const NO_AREA: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
@@ -293,7 +296,6 @@ mod sign {
     pub const TERMINAL: char = '\u{E756}';
     pub const MICROPHONE: char = '\u{E720}';
     pub const CAMERA: char = '\u{E722}';
-    pub const GOING: char = '\u{E7C4}';
     pub const CLOUD: char = '\u{E753}';
     pub const PRIVACY: char = '\u{E72E}';
     pub const SHIELD: char = '\u{EA18}';
@@ -787,6 +789,7 @@ impl Lists {
             scroll,
             store: !f.updates,
             open: None,
+            hits: Hits::default(),
             keyed: Deed::ALL
                 .iter()
                 .fold(0, |all, d| all | (f.settings.keys.of(*d).is_some() as u64) << *d as u32),
@@ -1020,7 +1023,18 @@ impl SettingsWindow {
         let n = self.lists.counts(self.section, f, self.room(), self.marks.scroll.now());
         let about = self.section == Section::Privacy;
         let words = if about { policy(&self.easel.ink, n.room, |_, _| {}) } else { 0.0 };
-        Counts { words, open: self.open, ..n }
+        let hits = match self.section {
+            Section::Find => Hits::of(&self.lists.words, &n),
+            _ => Hits::default(),
+        };
+        Counts { words, hits, open: self.open, ..n }
+    }
+
+    /// Where something belongs that was just changed. It may have been found from
+    /// elsewhere.
+    pub fn page_of(&self, dial: Option<Dial>, part: Option<Part>) -> Section {
+        let hits = self.seen.as_ref().map(|f| self.counts(f).hits);
+        hits.and_then(|h| h.page_of(dial, part)).unwrap_or(self.section)
     }
 
     fn find(&self, x: i32, y: i32) -> Option<Touch> {
@@ -1093,7 +1107,7 @@ impl SettingsWindow {
             self.stop_recording();
         }
         match p {
-            Part::Section(s) => {
+            Part::Section(s) | Part::Go(s) => {
                 // a click on the one that's open goes back to its start
                 self.lists = Lists::default();
                 self.section = s;
@@ -1310,9 +1324,25 @@ impl SettingsWindow {
         self.marks.scroll.aim(0.0);
     }
 
+    /// The best of what was found: an app, or the page a setting is on.
+    fn open_first(&mut self) -> Option<Wish> {
+        if self.section == Section::Apps {
+            return self.click(Part::Card(0));
+        }
+        let n = self.counts(self.seen.as_ref()?);
+        let to = rows(self.section, &n).into_iter().find_map(|row| match row {
+            Line::Crumb(s) | Line::Go(s, ..) => Some(s),
+            _ => None,
+        })?;
+        self.click(Part::Go(to))
+    }
+
     pub fn handle(&mut self, e: Event) -> Result<Option<Wish>> {
         self.dirty = true;
-        let lists = self.section == Section::Apps && self.lists.card.is_none();
+        let lists = match self.section {
+            Section::Apps => self.lists.card.is_none(),
+            s => s == Section::Find,
+        };
         const FIND: Touch = Touch::Part(Part::Find);
         let few = self.seen.as_ref().is_some_and(|f| f.settings.places.len() < PLACES);
         let finds = self.section == Section::Weather && self.open.is_none() && few;
@@ -1426,7 +1456,7 @@ impl SettingsWindow {
                     let line = laid(self.section, &n).into_iter().find(|(l, _)| *l == Line::Find);
                     let top = line.map_or(0.0, |(_, a)| a.top - upper(self.section));
                     let now = self.marks.scroll.to();
-                    self.marks.scroll.aim(now.clamp((top - 180.0).max(0.0), top));
+                    self.marks.scroll.aim(now.clamp((top - 220.0).max(0.0), top));
                 }
                 None
             }
@@ -1442,6 +1472,18 @@ impl SettingsWindow {
                 self.look_for(words);
                 None
             }
+            // on every other page, letters look through all of them
+            Event::Typed(c)
+                if !finds
+                    && self.section != Section::Apps
+                    && self.records.is_none()
+                    && !c.is_control()
+                    && c != ' ' =>
+            {
+                self.click(Part::Section(Section::Find));
+                self.look_for(c.into());
+                None
+            }
             Event::Again(..) if self.records.is_some() => None,
             Event::Key(_, held) if self.records.is_some() => self.record(held),
             Event::Behind if self.records.is_some() => self.keep_keys(),
@@ -1450,6 +1492,7 @@ impl SettingsWindow {
                 match VIRTUAL_KEY(k) {
                     // Alt and F4 and such are for Windows
                     _ if held.alt => {}
+                    VK_F if held.ctrl => _ = self.click(Part::Section(Section::Find)),
                     VK_TAB if held.ctrl => self.beside(held.shift),
                     VK_TAB => self.go_on(held.shift),
                     VK_RETURN | VK_SPACE if self.focus.is_some() => {
@@ -1458,7 +1501,7 @@ impl SettingsWindow {
                                 // the space goes into the words, and Enter opens the first
                                 let opens = VIRTUAL_KEY(k) == VK_RETURN;
                                 let found = opens && !self.lists.words.is_empty();
-                                if found { self.click(Part::Card(0)) } else { None }
+                                if found { self.open_first() } else { None }
                             }
                             Some(FIND) if !self.lists.words.is_empty() => {
                                 if VIRTUAL_KEY(k) == VK_RETURN {
@@ -1504,7 +1547,7 @@ impl SettingsWindow {
                         return Ok(self.click(Part::Found(0)));
                     }
                     VK_RETURN if lists && !self.lists.words.is_empty() => {
-                        return Ok(self.click(Part::Card(0)));
+                        return Ok(self.open_first());
                     }
                     VK_DOWN => self.scroll_by(60.0),
                     VK_UP => self.scroll_by(-60.0),
@@ -1810,12 +1853,14 @@ impl Frame<'_> {
         let home = self.section.home();
         for s in Section::SIDE.concat() {
             let Some(a) = place(Part::Section(s)) else { continue };
-            if self.over(Part::Section(s)) && s != home {
+            if (self.over(Part::Section(s)) || s == Section::Find) && s != home {
                 pen.rounded(TILE, of(a), 11.0);
             }
             let sign = match s {
+                Section::Find => sign::SEARCH,
                 Section::Look => sign::LOOK,
-                Section::Activity => sign::GOING,
+                Section::Chats => sign::CHAT,
+                Section::Hiding => sign::HIDE,
                 Section::Privacy => sign::PRIVACY,
                 Section::Apps => sign::APPS,
                 Section::History => sign::HISTORY,
@@ -1920,6 +1965,10 @@ impl Frame<'_> {
                 let r = rect(end - 78.0 - half, y - 17.0, end - 78.0 + half, y + 17.0);
                 pen.bars(&spread(&row, small), r, set.bars, c)?;
             }
+            Section::Find => {
+                let hint = "What would you like to change? Just type, “joined” for example";
+                self.search(&pen, place(Part::Search), hint);
+            }
             Section::Privacy => self.privacy(&mut pen, &list)?,
             Section::Keys => {
                 let about = "They work wherever you are, also while the island is out of sight.";
@@ -1928,8 +1977,8 @@ impl Frame<'_> {
                 pen.clip(rect(0.0, KEYS - 4.0, room.wide, room.high));
                 for (i, (name, all)) in Deed::GROUPS.iter().enumerate() {
                     let y = deeds(&self.n, i);
-                    let r = rect(start + 2.0, y + 6.0, end, y + 28.0);
-                    pen.text(name, &texts.artist, GREY, r);
+                    let r = rect(start + 2.0, y + 4.0, end, y + 28.0);
+                    pen.text(name, &texts.group, WHITE, r);
                     for d in *all {
                         let a = deed(&self.n, *d);
                         if a.bottom > KEYS - 10.0 && a.top < room.high {
@@ -1950,6 +1999,22 @@ impl Frame<'_> {
                 Some(Touch::Part(Part::Grip(i))) => Some(Line::Place(i)),
                 _ => None,
             };
+            // what belongs together is in one box, with a thin line in between
+            let mut boxes: Vec<Area> = Vec::new();
+            for (row, a) in rows.iter().filter(|(row, _)| row.boxed()) {
+                match boxes.last_mut().filter(|b| (b.bottom - a.top).abs() < 0.5) {
+                    Some(b) => {
+                        b.bottom = a.bottom;
+                        let left = a.left + if *row == Line::Find { 0.0 } else { 18.0 };
+                        let thin = rect(left, a.top - 0.5, a.right - 18.0, a.top + 0.5);
+                        pen.rounded([1.0, 1.0, 1.0, 0.07], thin, 0.0);
+                    }
+                    None => boxes.push(*a),
+                }
+            }
+            for b in boxes {
+                pen.rounded(TILE, of(b), 14.0);
+            }
             let mut pulled = None;
             for (row, a) in rows {
                 if held == Some(row) {
@@ -1957,9 +2022,9 @@ impl Frame<'_> {
                     let half = (a.bottom - a.top) / 2.0;
                     let y = self.lists.pulled;
                     pulled = Some((row, Area { top: y - half, bottom: y + half, ..a }));
-                    pen.rounded([0.0, 0.0, 0.0, 0.18], of(a), 14.0);
+                    pen.rounded([0.0, 0.0, 0.0, 0.18], of(a), 0.0);
                 } else if a.bottom > top - 3.0 && a.top < room.high {
-                    pen.see *= if matters(row, set) { 1.0 } else { 0.4 };
+                    pen.see *= if lacks(row, set).is_none() { 1.0 } else { 0.56 };
                     self.row(&pen, f, row, a);
                     pen.settle();
                 }
@@ -2086,22 +2151,24 @@ impl Frame<'_> {
             pen.text(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
             return;
         }
-        pen.text(name, &texts.small_title, WHITE, rect(left, y - 21.0, right, y));
-        pen.text(about, &texts.time, GREY, rect(left, y - 1.0, right, y + 20.0));
+        pen.text(name, &texts.small_title, WHITE, rect(left, y - 22.0, right, y - 1.0));
+        pen.text(about, &texts.said, QUIET, rect(left, y - 1.0, right, y + 21.0));
     }
 
     /// What's picked, with the arrow that folds the others out.
     fn chosen(&self, pen: &Pen, f: &Facts, p: Pick, v: Area) {
         let texts = &pen.ink.texts;
         let open = self.n.open == Some(p);
-        pen.rounded(if open || self.over(Part::Open(p)) { LIT } else { GROOVE }, of(v), 10.0);
+        let over = open || self.over(Part::Open(p));
+        pen.rounded(if over { LIT } else { [1.0, 1.0, 1.0, 0.10] }, of(v), 10.0);
+        pen.line_box(of(v), 10.0, 1.0, if open { pen.tint() } else { GROOVE });
         let r = rect(v.left + 14.0, v.top, v.right - 30.0, v.bottom);
         let names = f.names(p);
         pen.text(names.get(f.now(p)).map_or("", |n| n), &texts.artist, WHITE, r);
         let (x, y) = (v.right - 18.0, v.middle().1);
         let up = if open { -2.5 } else { 2.5 };
-        pen.line((x - 4.5, y - up), (x, y + up), 1.6, GREY);
-        pen.line((x, y + up), (x + 4.5, y - up), 1.6, GREY);
+        pen.line((x - 4.5, y - up), (x, y + up), 1.8, WHITE);
+        pen.line((x, y + up), (x + 4.5, y - up), 1.8, WHITE);
     }
 
     /// One line of a page.
@@ -2121,21 +2188,50 @@ impl Frame<'_> {
     fn line_of(&self, pen: &Pen, f: &Facts, row: Line, a: Area) {
         let (set, texts) = (&f.settings, &pen.ink.texts);
         let (left, y) = (a.left + 18.0, a.middle().1);
-        let back = |over: bool| pen.rounded(if over { LIT } else { TILE }, of(a), 14.0);
+        // the box is there already
+        let back = |over: bool| {
+            if over {
+                let r = rect(a.left + 5.0, a.top + 5.0, a.right - 5.0, a.bottom - 5.0);
+                pen.rounded([1.0, 1.0, 1.0, 0.08], r, 10.0);
+            }
+        };
+        // what it waits for says more than what it would do
+        let lacks = lacks(row, set);
         // what it's called makes room for the arrow
         let undo = usual(row, a, &self.n).map(|(_, a)| a);
         match row {
             Line::Head(words) => {
-                let r = rect(a.left + 2.0, a.bottom - 27.0, a.right, a.bottom - 5.0);
-                pen.text(words, &texts.small_title, GREY, r);
+                let r = rect(a.left + 2.0, a.bottom - 32.0, a.right, a.bottom - 8.0);
+                pen.text(words, &texts.group, WHITE, r);
+            }
+            Line::Crumb(s) => {
+                let r = rect(a.left + 2.0, a.bottom - 32.0, a.right, a.bottom - 8.0);
+                let words = s.path();
+                let c = if self.over(Part::Go(s)) { pen.tint() } else { WHITE };
+                pen.text(&words, &texts.group, c, r);
+                let (x, y) = (r.left + pen.ink.measure(&words) * 1.09 + 12.0, a.bottom - 20.0);
+                pen.line((x, y - 4.0), (x + 4.0, y), 1.6, c);
+                pen.line((x + 4.0, y), (x, y + 4.0), 1.6, c);
+            }
+            Line::Go(s, name, about) => {
+                let over = self.over(Part::Go(s));
+                back(over);
+                self.says(pen, a, left, a.right - 44.0, name, about);
+                let (x, c) = (a.right - 24.0, if over { WHITE } else { GREY });
+                pen.line((x - 2.5, y - 5.0), (x + 2.5, y), 1.8, c);
+                pen.line((x + 2.5, y), (x - 2.5, y + 5.0), 1.8, c);
             }
             Line::Note(words) => {
                 pen.text(words, &texts.artist, GREY, rect(a.left + 2.0, a.top, a.right, a.bottom))
             }
             Line::Toggle(t, name, about) => {
                 back(self.over(Part::Toggle(t)));
-                self.says(pen, a, left, a.right - 66.0, name, about);
-                pen.switch(self.marks.switches[t.slot()].now(), a.right - 16.0, y);
+                self.says(pen, a, left, a.right - 106.0, name, lacks.unwrap_or(about));
+                let on = self.marks.switches[t.slot()].now();
+                let r = rect(a.right - 106.0, y - 11.0, a.right - 68.0, y + 11.0);
+                let (word, c) = if on > 0.5 { ("On", WHITE) } else { ("Off", GREY) };
+                pen.text(word, &texts.value, c, r);
+                pen.large_switch(on, a.right - 16.0, y);
             }
             Line::Pick(p, name, about) => {
                 back(false);
@@ -2146,14 +2242,34 @@ impl Frame<'_> {
                     c => format!("“Bullshit” shows as “{}”", censored("Bullshit", c)),
                 };
                 let about = if p == Pick::Censor { &stars } else { about };
+                let about = lacks.unwrap_or(about);
                 self.says(pen, a, left, right, name, about);
                 self.chosen(pen, f, p, v);
+            }
+            Line::Show(p, name, about) => {
+                let top = Area { bottom: a.bottom - 96.0, ..a };
+                let right = undo.map_or(a.right - 18.0, |a| a.left);
+                self.says(pen, top, left, right, name, lacks.unwrap_or(about));
+                let now = self.marks.picks[p as usize].now();
+                for (i, a) in pictures(a, p.names().len()).into_iter().enumerate() {
+                    let over = self.over(Part::Pick(p, i));
+                    let near = 1.0 - (now - i as f32).abs().min(1.0);
+                    pen.rounded([1.0, 1.0, 1.0, if over { 0.13 } else { 0.06 }], of(a), 11.0);
+                    pen.line_box(of(a), 11.0, 1.0, thin(WHITE, 0.10));
+                    pen.line_box(of(a), 11.0, 1.8, thin(pen.tint(), near));
+                    self.picture(pen, set, p, i, (a.middle().0, a.top + 31.0));
+                    let r = rect(a.left, a.bottom - 28.0, a.right, a.bottom - 5.0);
+                    pen.text(p.names()[i], &texts.label, thin(WHITE, 0.75 + 0.25 * near), r);
+                }
             }
             Line::Count(d, name, about) => {
                 back(false);
                 let [less, more] = steps(a);
-                self.says(pen, a, left, undo.map_or(less.left - 10.0, |a| a.left), name, about);
-                pen.rounded(GROOVE, rect(less.left, less.top, more.right, more.bottom), 10.0);
+                let right = undo.map_or(less.left - 10.0, |a| a.left);
+                self.says(pen, a, left, right, name, lacks.unwrap_or(about));
+                let all = rect(less.left, less.top, more.right, more.bottom);
+                pen.rounded([1.0, 1.0, 1.0, 0.10], all, 10.0);
+                pen.line_box(all, 10.0, 1.0, GROOVE);
                 let r = rect(less.right, less.top, more.left, more.bottom);
                 pen.text(&d.words(set), &texts.label, WHITE, r);
                 // nothing happens at either end
@@ -2162,21 +2278,33 @@ impl Frame<'_> {
                     self.step(pen, Part::Step(d, up), at, up, ends[up as usize]);
                 }
             }
-            Line::Dial(d, name) => {
+            Line::Dial(d, name, about) => {
                 back(false);
                 let v = value(a);
-                let track = Track { left: v.left - 70.0, right: v.right - 74.0, y };
-                self.says(pen, a, left, undo.map_or(track.left - 10.0, |a| a.left), name, "");
-                let r = rect(track.right + 8.0, y - 12.0, a.right - 18.0, y + 12.0);
-                pen.text(&d.words(set), &texts.time_right, GREY, r);
+                let track = Track { left: v.left - 70.0, right: v.right - 74.0, y: y - 7.0 };
+                let right = undo.map_or(track.left - 10.0, |a| a.left);
+                self.says(pen, a, left, right, name, lacks.unwrap_or(about));
+                let r = rect(track.right + 8.0, y - 18.0, a.right - 16.0, y + 4.0);
+                pen.text(&d.words(set), &texts.value, WHITE, r);
                 let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
                 let over = is(self.held) || (self.held.is_none() && is(self.hover));
+                let at = |part: f32| track.left + (track.right - track.left) * part;
                 // a place rather than an amount fills nothing up
                 let part = if d == Dial::Place { 0.0 } else { d.of(set) };
                 pen.groove(track, part, pen.tint(), over);
-                let x = track.left + (track.right - track.left) * d.of(set);
-                let r = if over { 8.0 } else { 7.0 };
+                // where it was at first
+                if undo.is_some() {
+                    let (x, y) = (at(d.usual()), track.y);
+                    pen.rounded(GREY, rect(x - 1.0, y + 7.0, x + 1.0, y + 12.0), 1.0);
+                }
+                let y = track.y;
+                let (from, to) = d.ends();
+                let below = rect(track.left, y + 9.0, track.right, y + 26.0);
+                pen.text(from, &texts.end, QUIET, below);
+                pen.text(to, &texts.end_right, QUIET, below);
+                let (x, r) = (at(d.of(set)), if over { 9.5 } else { 8.5 });
                 pen.pill(WHITE, rect(x - r, y - r, x + r, y + r));
+                pen.pill(DARK, rect(x - 3.0, y - 3.0, x + 3.0, y + 3.0));
             }
             Line::Do(p) => {
                 back(false);
@@ -2195,7 +2323,11 @@ impl Frame<'_> {
                     left += 44.0;
                 }
                 let b = button(a);
-                self.says(pen, a, left, b.left - 10.0, &name, about);
+                self.says(pen, a, left, b.left - 10.0, &name, lacks.unwrap_or(about));
+                if p == Part::Reset {
+                    self.danger(pen, p, b, go);
+                    return;
+                }
                 let over = self.over(p);
                 pen.rounded(if over { pen.tint() } else { GROOVE }, of(b), 10.0);
                 pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(b));
@@ -2219,7 +2351,7 @@ impl Frame<'_> {
             Line::Accents => {
                 back(false);
                 let about = Accent::NAMES[set.accent as usize];
-                self.says(pen, a, left, dot(a, 0).left - 10.0, "Accent", about);
+                self.says(pen, a, left, dot(a, 0).left - 10.0, "Accent colour", about);
                 let now = self.marks.picks[Pick::Accent as usize].now();
                 for (i, accent) in Accent::ALL.iter().enumerate() {
                     let c = match *accent {
@@ -2251,9 +2383,9 @@ impl Frame<'_> {
                     let m = set.timers.get(i).or(set.focus.get(i.wrapping_sub(ROUNDS)));
                     let m = m.map_or(0, |m| *m);
                     let words = match i {
-                        ROUNDS => format!("{m} of work"),
-                        i if i > ROUNDS => format!("{m} of a break"),
-                        _ => m.to_string(),
+                        ROUNDS => format!("{m} min of work"),
+                        i if i > ROUNDS => format!("{m} min of a break"),
+                        _ => format!("{m} min"),
                     };
                     let r = rect(a.left, a.top + 8.0, a.right, a.bottom - 46.0);
                     pen.text(&words, &texts.note, WHITE, r);
@@ -2320,9 +2452,7 @@ impl Frame<'_> {
                 let all = if on { &f.over } else { &f.running };
                 let Some((file, name)) = all.get(i) else { return };
                 let over = self.over(if on { Part::Leaves(i) } else { Part::Stays(i) });
-                if on || over {
-                    pen.rounded(if over && !on { LIT } else { TILE }, of(a), 14.0);
-                }
+                back(over && !on);
                 // without a picture there's still a sign
                 let _ = tile(pen, f, file, sign::APPS, a.left + 29.0, y, 32.0);
                 let left = a.left + 58.0;
@@ -2343,9 +2473,7 @@ impl Frame<'_> {
             Line::Found(i) => {
                 let Some((name, land, _)) = self.lists.found.get(i) else { return };
                 let over = self.over(Part::Found(i));
-                if over {
-                    back(false);
-                }
+                back(over);
                 let r = rect(a.left + 46.0, a.top, a.right - 230.0, a.bottom);
                 pen.text(name, &texts.small_title, WHITE, r);
                 let r = rect(a.right - 230.0, a.top, a.right - 46.0, a.bottom);
@@ -2373,6 +2501,67 @@ impl Frame<'_> {
                     let r = rect(a.left + 102.0, y + 3.0, a.right - 10.0, y + 31.0);
                     pen.text(words, &texts.artist, WHITE, r);
                 }
+            }
+        }
+    }
+
+    /// A button for what can't be undone. It's red, whatever the accent colour is.
+    fn danger(&self, pen: &Pen, p: Part, a: Area, words: &str) {
+        let sure = self.sure == Some(p);
+        pen.rounded(if sure || self.over(p) { ALARM } else { DANGER }, of(a), 11.0);
+        if sure {
+            pen.line_box(of(a), 11.0, 1.6, WHITE);
+        }
+        pen.text(words, &pen.ink.texts.label, WHITE, of(a));
+    }
+
+    /// What one of a few looks like, around a point.
+    fn picture(&self, pen: &Pen, set: &Settings, p: Pick, i: usize, (x, y): (f32, f32)) {
+        let tint = pen.tint();
+        match (p, i) {
+            (Pick::Pair, i) => {
+                let (dark, half) = ([0.0, 0.0, 0.0, 0.5], 66.0);
+                pen.rounded(dark, rect(x - half, y - 21.0, x + half, y + 21.0), 7.0);
+                let (top, bottom) = (y - 9.0, y + 9.0);
+                if i == 0 {
+                    pen.pill(WHITE, rect(x - 42.0, top, x + 14.0, bottom));
+                    pen.pill(tint, rect(x + 22.0, top, x + 48.0, bottom));
+                } else {
+                    // one shape, with the colours of both
+                    pen.pill(tint, rect(x + 4.0, top, x + 42.0, bottom));
+                    pen.pill(WHITE, rect(x - 42.0, top, x + 20.0, bottom));
+                    for i in 0..12 {
+                        let left = x + 2.0 + 1.5 * i as f32;
+                        let c = thin(tint, (i + 1) as f32 / 12.0);
+                        pen.rounded(c, rect(left, top, left + 1.5, bottom), 0.0);
+                    }
+                    pen.rounded(tint, rect(x + 19.5, top, x + 30.0, bottom), 0.0);
+                }
+            }
+            (Pick::Cover, i) => {
+                let r = rect(x - 18.0, y - 18.0, x + 18.0, y + 18.0);
+                match i {
+                    0 => pen.rounded(tint, r, 8.0),
+                    1 => pen.pill(tint, r),
+                    _ => {
+                        pen.pill([0.0, 0.0, 0.0, 0.75], r);
+                        for by in [15.0, 12.0] {
+                            let ring = rect(x - by, y - by, x + by, y + by);
+                            pen.line_box(ring, by, 0.8, thin(WHITE, 0.3));
+                        }
+                        pen.pill(tint, rect(x - 8.0, y - 8.0, x + 8.0, y + 8.0));
+                        pen.pill(DARK, rect(x - 2.0, y - 2.0, x + 2.0, y + 2.0));
+                        return;
+                    }
+                }
+                pen.sign(sign::MUSIC, false, DARK, x, y);
+            }
+            (_, i) => {
+                let bars = island::settings::Bars { drawn: Drawn::ALL[i], ..set.bars };
+                let r = rect(x - 38.0, y - 17.0, x + 38.0, y + 17.0);
+                let row = [0.35, 0.7, 0.5, 1.0, 0.6, 0.85, 0.4, 0.65, 0.3];
+                // a picture that's missing is no reason to stop
+                let _ = pen.bars(&row, r, bars, tint);
             }
         }
     }
@@ -2511,26 +2700,35 @@ impl Frame<'_> {
         }
     }
 
+    /// What to look for, on a page that does.
+    fn search(&self, pen: &Pen, a: Option<Area>, hint: &str) {
+        let Some(a) = a else { return };
+        let (texts, words) = (&pen.ink.texts, &self.lists.words);
+        pen.rounded(if self.over(Part::Search) { GROOVE } else { TILE }, of(a), 13.0);
+        pen.sign(sign::SEARCH, false, GREY, a.left + 21.0, a.middle().1);
+        let left = a.left + 40.0;
+        let r = rect(left, a.top, a.right - 34.0, a.bottom);
+        let caret = |x: f32| {
+            pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, pen.tint());
+        };
+        if words.is_empty() {
+            pen.text(hint, &texts.artist, GREY, r);
+            if self.section == Section::Find {
+                caret(left - 3.0);
+            }
+        } else {
+            pen.text(words, &texts.artist, WHITE, r);
+            caret((left + pen.ink.measure(words) + 1.0).min(r.right));
+            pen.sign(sign::CROSS, false, GREY, a.right - 19.0, a.middle().1);
+        }
+    }
+
     /// All apps, the ones that were there first.
     fn directory(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
         let n = &self.n;
         let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
         let texts = &pen.ink.texts;
-        if let Some(a) = place(Part::Search) {
-            let words = &self.lists.words;
-            pen.rounded(if self.over(Part::Search) { GROOVE } else { TILE }, of(a), 13.0);
-            pen.sign(sign::SEARCH, false, GREY, a.left + 21.0, a.middle().1);
-            let left = a.left + 40.0;
-            let r = rect(left, a.top, a.right - 34.0, a.bottom);
-            if words.is_empty() {
-                pen.text("Search apps", &texts.artist, GREY, r);
-            } else {
-                pen.text(words, &texts.artist, WHITE, r);
-                let x = (left + pen.ink.measure(words) + 1.0).min(r.right);
-                pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, pen.tint());
-                pen.sign(sign::CROSS, false, GREY, a.right - 19.0, a.middle().1);
-            }
-        }
+        self.search(pen, place(Part::Search), "Search apps");
         let choose = |pen: &Pen, all: &[Part], names: &[&str], at: f32| {
             let cells: Vec<_> = all.iter().filter_map(|p| place(*p)).collect();
             pen.choices(&cells, names, at, |i| self.over(all[i]));
@@ -2638,7 +2836,11 @@ impl Frame<'_> {
             pen.text(words, &texts.small_title, WHITE, r);
             let r = rect(left, a.top + 16.0, right, a.bottom + 3.0);
             pen.text(about, &texts.time, GREY, r);
-            let over = self.over(part) || self.sure == Some(part);
+            if part == Part::Delete {
+                self.danger(pen, part, *a, go);
+                continue;
+            }
+            let over = self.over(part);
             pen.rounded(if over { pen.tint() } else { GROOVE }, of(*a), 11.0);
             pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(*a));
         }
@@ -2803,21 +3005,8 @@ impl Frame<'_> {
         let names = ["Everything", "Questions", "Shown", "Mic, camera"];
         pen.choices(&cells, &names, self.marks.which.now(), |i| self.over(all[i]));
         if let Some(a) = place(Part::Clear).filter(|_| !f.history.is_empty()) {
-            let over = self.over(Part::Clear);
-            let sure = self.sure == Some(Part::Clear);
-            pen.rounded(
-                if sure {
-                    pen.tint()
-                } else if over {
-                    GROOVE
-                } else {
-                    TILE
-                },
-                of(a),
-                11.0,
-            );
-            let words = if sure { "Sure?" } else { "Clear" };
-            pen.text(words, &texts.label, if sure { DARK } else { WHITE }, of(a));
+            let words = if self.sure == Some(Part::Clear) { "Sure?" } else { "Clear" };
+            self.danger(pen, Part::Clear, a, words);
         }
         let (left, right) = self.n.room.page(Section::History);
         if self.n.entries == 0 {
@@ -3261,6 +3450,25 @@ mod tests {
                 .find(|t| matches!(t, Touch::Part(Part::Usual(_) | Part::UsualTimes(_))));
             show(&mut s, &other, &format!("{section:?}-changed").to_lowercase());
         }
+        // what was found, and nothing at all
+        for (name, words) in
+            [("find-joined", "joined"), ("find-lyrics", "lyrics"), ("find-no", "xyz")]
+        {
+            (s.section, s.hover) = (Section::Find, None);
+            s.lists.words = words.into();
+            show(&mut s, &f, name);
+        }
+        s.lists = Lists::default();
+        for (name, section, p) in [
+            ("reset-sure", Section::General, Part::Reset),
+            ("delete-sure", Section::Privacy, Part::Delete),
+        ] {
+            (s.section, s.hover, s.sure) = (section, None, Some(p));
+            s.scroll_by(1e6 * (section == Section::General) as u8 as f32);
+            show(&mut s, &f, name);
+            s.scroll_by(-1e6);
+        }
+        s.sure = None;
         // the song after this one, and where that's from
         let mut then = facts();
         then.settings.next = Upcoming::End;
@@ -3298,7 +3506,7 @@ mod tests {
         show(&mut s, &sings, "small-lyrics");
         // what folds out, also where there's no room below, and rows further down
         for (name, section, p, by) in [
-            ("open-look", Section::Look, Pick::Tabs, 0.0),
+            ("open-overview", Section::Overview, Pick::Tabs, 0.0),
             ("open-screen", Section::Look, Pick::Screen, 1e6),
             ("open-player", Section::Player, Pick::Corner, 0.0),
             ("open-small", Section::Small, Pick::Last, 0.0),
@@ -3438,6 +3646,28 @@ mod tests {
     }
 
     #[test]
+    fn typing_looks_for_a_setting_that_works_right_there() {
+        let f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.click(Part::Section(Section::Bars));
+        for c in "joined".chars() {
+            s.handle(Event::Typed(c)).unwrap();
+            s.frame(&f).unwrap();
+        }
+        assert_eq!((s.section, s.lists.words.as_str()), (Section::Find, "joined"));
+        let joined = Part::Pick(Pick::Pair, 1);
+        let all = parts(s.section, s.counts(&f));
+        let (_, a) = all.into_iter().find(|(p, _)| *p == joined).unwrap();
+        let (x, y) = (a.middle().0 as i32, a.middle().1 as i32);
+        s.handle(Event::Down(x, y)).unwrap();
+        assert_eq!(s.handle(Event::Up(x, y)).unwrap(), Some(Wish::Click(joined)));
+        assert_eq!(s.page_of(None, Some(joined)), Section::Beside);
+        // Enter goes to its page, and the words are gone
+        assert_eq!(s.handle(press(VK_RETURN.0)).unwrap(), None);
+        assert_eq!((s.section, s.lists.words.as_str()), (Section::Beside, ""));
+    }
+
+    #[test]
     fn places_are_found_named_and_moved() {
         let mut f = facts();
         f.settings.weather = true;
@@ -3514,7 +3744,7 @@ mod tests {
         let part = |p| Some(Touch::Part(p));
         act(&f, &[]);
         assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Tab(Section::Look)));
-        assert_eq!(act(&f, &[(VK_TAB, ""); 3]).2, part(Part::Look(Look::Edge)));
+        assert_eq!(act(&f, &[(VK_TAB, ""); 4]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
         let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
@@ -3523,11 +3753,11 @@ mod tests {
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 7];
+        let back = [(VK_TAB, "shift"); 8];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
-        assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).1, Section::Look);
+        assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).1, Section::Find);
         // what was chosen on a page isn't any more on the next
         let to = [(VK_TAB, "ctrl"); Section::Apps as usize];
         assert_eq!(act(&f, &to).1, Section::Apps);
@@ -3535,7 +3765,7 @@ mod tests {
         assert!((0..20).any(|_| on(&act(&f, &[(VK_TAB, "")]).2)));
         assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).2, None);
         let to = [(VK_TAB, "ctrl"); Section::ALL.len() - 1 - Section::Apps as usize];
-        assert_eq!(act(&f, &to).1, Section::Look);
+        assert_eq!(act(&f, &to).1, Section::Find);
         // new keys: the first half of them is not enough
         let to = [(VK_TAB, "ctrl"); Section::Keys as usize];
         assert_eq!(act(&f, &to).1, Section::Keys);

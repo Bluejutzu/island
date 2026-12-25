@@ -185,23 +185,28 @@ impl Room {
     }
 }
 
-/// A page of the settings, in the order of the sidebar. Some share a name there,
-/// and have tabs next to each other instead.
+/// A page of the settings, in the order of the sidebar. They're sorted by where
+/// someone would look, not by what the code has to do with each other. Some share
+/// a name there, and have tabs next to each other instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
+    /// Looks through all others.
+    Find,
     #[default]
     Look,
+    Small,
+    /// What's beside the island, and how the two sit together.
+    Beside,
     Overview,
     Hiding,
     Player,
-    Small,
     Songs,
     Lyrics,
     Colours,
     Bars,
-    Activity,
-    Shelf,
+    Chats,
     Weather,
+    Shelf,
     Apps,
     History,
     General,
@@ -212,19 +217,21 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
+        Self::Find,
         Self::Look,
+        Self::Small,
+        Self::Beside,
         Self::Overview,
         Self::Hiding,
         Self::Player,
-        Self::Small,
         Self::Songs,
         Self::Lyrics,
         Self::Colours,
         Self::Bars,
-        Self::Activity,
-        Self::Shelf,
+        Self::Chats,
         Self::Weather,
+        Self::Shelf,
         Self::Apps,
         Self::History,
         Self::General,
@@ -235,8 +242,9 @@ impl Section {
     ];
     /// Those with a name of their own in the sidebar, a little apart by what
     /// they're for.
-    pub const SIDE: [&[Self]; 3] = [
-        &[Self::Look, Self::Player, Self::Activity, Self::Shelf, Self::Weather],
+    pub const SIDE: [&[Self]; 4] = [
+        &[Self::Find],
+        &[Self::Look, Self::Hiding, Self::Player, Self::Chats, Self::Weather, Self::Shelf],
         &[Self::Apps, Self::History],
         &[Self::General, Self::Keys, Self::Updates, Self::Privacy],
     ];
@@ -244,9 +252,8 @@ impl Section {
     /// Whose name it's under.
     pub fn home(self) -> Self {
         match self {
-            Self::Overview | Self::Hiding => Self::Look,
-            Self::Small | Self::Songs | Self::Lyrics => Self::Player,
-            Self::Colours | Self::Bars => Self::Player,
+            Self::Small | Self::Beside | Self::Overview => Self::Look,
+            Self::Songs | Self::Lyrics | Self::Colours | Self::Bars => Self::Player,
             Self::Mouse => Self::Keys,
             other => other,
         }
@@ -255,10 +262,8 @@ impl Section {
     /// All pages under the same name, if there's more than this one.
     pub fn tabs(self) -> &'static [Self] {
         match self.home() {
-            Self::Look => &[Self::Look, Self::Overview, Self::Hiding],
-            Self::Player => {
-                &[Self::Player, Self::Small, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars]
-            }
+            Self::Look => &[Self::Look, Self::Small, Self::Beside, Self::Overview],
+            Self::Player => &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars],
             Self::Keys => &[Self::Keys, Self::Mouse],
             _ => &[],
         }
@@ -287,39 +292,93 @@ impl Section {
         )
     }
 
-    /// In the sidebar, or on its tab.
+    /// In the sidebar.
     pub fn name(self) -> &'static str {
-        match self {
+        match self.home() {
+            Self::Find => "Find a setting",
             Self::Look => "Look",
-            Self::Overview => "Overview",
+            Self::Hiding => "Hiding",
+            Self::Player => "Music",
+            Self::Chats => "Chats",
+            Self::Weather => "Weather",
+            Self::Shelf => "Shelf and timers",
+            Self::Apps => "Apps",
+            Self::History => "History",
+            Self::General => "General",
+            Self::Keys => "Shortcuts",
+            Self::Updates => "Updates",
+            _ => "Privacy",
+        }
+    }
+
+    /// Next to the others under the same name.
+    pub fn tab(self) -> &'static str {
+        match self {
+            Self::Look => "Shape",
             Self::Small => "Small island",
+            Self::Beside => "Side islands",
+            Self::Overview => "Overview",
+            Self::Player => "Player",
             Self::Songs => "Songs",
             Self::Lyrics => "Lyrics",
             Self::Colours => "Colours",
             Self::Bars => "Bars",
-            Self::Player => "Player",
-            Self::Activity => "Going on",
-            Self::Apps => "Apps",
-            Self::History => "History",
-            Self::Shelf => "Shelf and timers",
-            Self::Weather => "Weather",
-            Self::General => "General",
-            Self::Keys => "Shortcuts",
-            Self::Mouse => "Keys and mouse",
-            Self::Hiding => "Hiding",
-            Self::Updates => "Updates",
-            Self::Privacy => "Privacy",
+            Self::Keys => "Everywhere",
+            Self::Mouse => "On the island",
+            other => other.name(),
         }
     }
 
-    pub fn tab(self) -> &'static str {
+    /// Where it is, from the sidebar on.
+    pub fn path(self) -> String {
+        match self.tabs() {
+            [] => self.name().into(),
+            _ => format!("{} › {}", self.name(), self.tab()),
+        }
+    }
+
+    /// What's on it, for someone who looks for something.
+    pub fn about(self) -> &'static str {
         match self {
-            Self::Look => "Shape",
-            Self::Player => "Open",
-            Self::Small => "Small",
-            Self::Keys => "Anywhere",
-            Self::Mouse => "On it",
-            other => other.name(),
+            Self::Find => "",
+            Self::Look => "Shape, size, position, accent colour and how it moves",
+            Self::Small => "What’s on it while it’s closed, and how wide it is",
+            Self::Beside => "A second island, joined or apart, and what’s always beside it",
+            Self::Overview => "The cards it opens with, and the buttons of the pages",
+            Self::Hiding => "When it’s out of sight, and what it does in full screen",
+            Self::Player => "Buttons, cover, stats and the big player",
+            Self::Songs => "New and paused songs, long titles, and the next song",
+            Self::Lyrics => "Where they show, how they light up, adlibs and rude words",
+            Self::Colours => "The colours of the song behind it",
+            Self::Bars => "How the moving bars look, and what they listen to",
+            Self::Chats => "Claude Code and Codex: whose turn it is",
+            Self::Weather => "Your places, rain, and degrees",
+            Self::Shelf => "Screenshots, copied links, timers and focus",
+            Self::Apps => "Which apps may show something, and connecting Claude or Codex",
+            Self::History => "What apps did on the island",
+            Self::General => "Start with Windows, short notes, and resetting everything",
+            Self::Keys => "Keys that work everywhere on your PC",
+            Self::Mouse => "The wheel, the middle button, and keys once it’s open",
+            Self::Updates => "New versions, licences and reporting a problem",
+            Self::Privacy => "What’s saved, what goes online, and deleting it all",
+        }
+    }
+
+    /// Other words someone might look for.
+    fn more(self) -> &'static str {
+        match self {
+            Self::Beside => "two second lip connected merged",
+            Self::Hiding => "hide fullscreen",
+            Self::Chats => "ai agents",
+            Self::Apps => "programs block allow browser spotify chatgpt permissions",
+            Self::History => "log who accessed permissions",
+            Self::Keys => {
+                "hotkeys keybinds keyboard shortcut play pause next mute timer clipboard screenshot"
+            }
+            Self::Privacy => "data files delete internet policy https",
+            Self::Colours => "colors gradient",
+            Self::Shelf => "files clipboard",
+            _ => "",
         }
     }
 
@@ -607,7 +666,7 @@ macro_rules! either {
     };
 }
 
-either!(Hides: "Always there", "Only there on hover");
+either!(Hides: "Always", "Only on hover");
 either!(Own: "The whole PC", "The app that plays");
 either!(Below: "From the middle", "From the bottom");
 
@@ -1088,6 +1147,20 @@ impl Dial {
         }
     }
 
+    /// What its two ends mean.
+    pub fn ends(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Place => ("Left", "Right"),
+            Self::Bounce => ("None", "A lot"),
+            Self::Strength => ("Faint", "Strong"),
+            Self::Waves => ("Straight", "Wavy"),
+            Self::Lively => ("Calm", "Wild"),
+            Self::Wide => ("Narrow", "Wide"),
+            Self::Size | Self::Letters => ("Small", "Large"),
+            _ => ("Slow", "Fast"),
+        }
+    }
+
     /// How far along its bar it is after a click on one of its buttons.
     pub fn next(self, s: &Settings, up: bool) -> f32 {
         let step = match self {
@@ -1172,6 +1245,8 @@ pub enum Part {
     Section(Section),
     /// Another page under the same name.
     Tab(Section),
+    /// To the page where something is.
+    Go(Section),
     Pick(Pick, usize),
     /// Folds out what there is to pick.
     Open(Pick),
@@ -1302,6 +1377,8 @@ pub struct Counts {
     pub running: usize,
     /// The Microsoft Store sees to the updates.
     pub store: bool,
+    /// What was found on all pages.
+    pub hits: Hits,
     /// What's folded out.
     pub open: Option<Pick>,
     pub room: Room,
@@ -1314,12 +1391,18 @@ pub enum Line {
     Head(&'static str),
     Toggle(Toggle, &'static str, &'static str),
     Pick(Pick, &'static str, &'static str),
+    /// The same with a picture of each, for what's easier to see than to say.
+    Show(Pick, &'static str, &'static str),
     /// A bar to drag along.
-    Dial(Dial, &'static str),
+    Dial(Dial, &'static str, &'static str),
     /// A number with a button on either side.
     Count(Dial, &'static str, &'static str),
     /// Something to do, with a button.
     Do(Part),
+    /// Leads to another page.
+    Go(Section, &'static str, &'static str),
+    /// Which page the next ones were found on.
+    Crumb(Section),
     /// The two shapes of the island.
     Looks,
     Accents,
@@ -1340,93 +1423,378 @@ pub enum Line {
 impl Line {
     fn high(self) -> f32 {
         match self {
-            Self::Head(_) => 38.0,
-            Self::Toggle(..) | Self::Pick(..) | Self::Count(..) => 58.0,
-            Self::Do(_) | Self::Accents => 58.0,
-            Self::Dial(..) => 50.0,
+            Self::Head(_) | Self::Crumb(_) => 44.0,
+            Self::Toggle(..) | Self::Pick(..) | Self::Count(..) | Self::Dial(..) => ROW,
+            Self::Do(_) | Self::Go(..) | Self::Accents => ROW,
+            Self::Show(..) => ROW + 96.0,
             Self::Looks => 110.0,
             Self::Timers | Self::Rounds => 92.0,
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
-            Self::Place(_) => 52.0,
-            Self::Find | Self::Found(_) => 44.0,
-            Self::Over(_) | Self::Runs(_) => 50.0,
+            Self::Place(_) | Self::Over(_) | Self::Runs(_) => 52.0,
+            Self::Find | Self::Found(_) => 46.0,
         }
     }
 
-    /// The room below it.
-    fn gap(self) -> f32 {
+    /// It's in one box with those above and below.
+    pub fn boxed(self) -> bool {
+        let own = matches!(self, Self::Looks | Self::Timers | Self::Rounds);
+        !own && !matches!(self, Self::Head(_) | Self::Crumb(_) | Self::Note(_))
+    }
+
+    /// What it's called and what that means, as far as that's always the same.
+    fn says(self) -> (&'static str, &'static str) {
         match self {
-            Self::Head(_) | Self::Note(_) => 0.0,
-            Self::Found(_) => 2.0,
-            Self::Place(_) => 6.0,
-            _ => 8.0,
+            Self::Toggle(_, name, about)
+            | Self::Pick(_, name, about)
+            | Self::Show(_, name, about)
+            | Self::Dial(_, name, about)
+            | Self::Count(_, name, about)
+            | Self::Go(_, name, about) => (name, about),
+            Self::Looks => ("Shape", "Grows from the edge, or floats"),
+            Self::Accents => ("Accent colour", "Of switches, marks and buttons"),
+            Self::Timers => ("Timers", "Minutes to choose from"),
+            Self::Rounds => ("Focus", "Minutes of work and of a break"),
+            Self::Known => ("Keys once it’s open", ""),
+            Self::Do(Part::Browse) => ("Stay visible over a full-screen app", ""),
+            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next"),
+            Self::Do(Part::Dashboard | Part::Address) => ("Your own Spotify app", ""),
+            Self::Do(Part::Origin(_)) => ("Where stats come from", ""),
+            Self::Do(Part::Site(_)) => ("Where lyrics come from", ""),
+            Self::Do(Part::Location) => ("Location in Windows", ""),
+            Self::Do(Part::Forecasts | Part::Towns) => ("Where the weather comes from", ""),
+            Self::Do(Part::Guide) => ("Show me around", "The introduction"),
+            Self::Do(Part::File) => ("Settings file", ""),
+            Self::Do(Part::Reset) => ("Reset all settings", ""),
+            Self::Do(Part::Check) => ("Look for updates", "Version"),
+            Self::Do(Part::News) => ("What’s new", ""),
+            Self::Do(Part::Licences) => ("Licences", ""),
+            Self::Do(Part::Report) => ("Something’s wrong?", "Tell us"),
+            _ => ("", ""),
+        }
+    }
+
+    /// Other words someone might look for.
+    fn more(self) -> &'static str {
+        match self {
+            Self::Looks => "notch pill floating attached style",
+            Self::Accents => "color theme tint",
+            Self::Rounds => "pomodoro",
+            Self::Known => "keyboard escape tab arrows",
+            Self::Show(Pick::Pair, ..) => {
+                "joined connected merged together attached apart separate gap lip beside others \
+                 second two islands"
+            }
+            Self::Toggle(Toggle::Second, ..) => "two islands several multiple double beside split",
+            Self::Toggle(Toggle::Swipe, ..) => "switch slide touchpad next",
+            Self::Pick(Pick::Left | Pick::Right, ..) => {
+                "side beside lip clock time date day weather battery"
+            }
+            Self::Pick(Pick::First | Pick::Middlemost | Pick::Last, ..) => {
+                "cover title lyrics bars time order"
+            }
+            Self::Dial(Dial::Size, ..) => "scale zoom bigger smaller large small",
+            Self::Dial(Dial::Place, ..) => "place move left right middle centre center",
+            Self::Dial(Dial::Bounce | Dial::Pace, ..) => "animation motion spring slow fast",
+            Self::Dial(Dial::Wide, ..) => "wider larger room size",
+            Self::Dial(Dial::Letters, ..) => "font text",
+            Self::Pick(Pick::Screen, ..) => "monitor display second",
+            Self::Pick(Pick::Tabs, ..) => "tabs dots navigation bottom",
+            Self::Toggle(Toggle::Clock, ..) => "clock hour",
+            Self::Pick(Pick::Hides, ..) => "hide hidden always visible hover auto",
+            Self::Count(Dial::After, ..) => "delay hover hide",
+            Self::Toggle(Toggle::Comes, ..) => "notification appear hidden",
+            Self::Toggle(Toggle::Throws, ..) => "throw swipe drag handle slime",
+            Self::Do(Part::Browse) => "fullscreen game video exception exe program",
+            Self::Show(Pick::Cover, ..) => "art album picture vinyl round square",
+            Self::Pick(Pick::Corner | Pick::Foot, ..) => "place move lyrics bars corner bottom",
+            Self::Toggle(Toggle::Extra(Extra::Volume), ..) => "sound loud",
+            Self::Toggle(Toggle::Extra(Extra::Bars), ..) => "visualizer visualiser",
+            Self::Toggle(Toggle::Extra(Extra::Large) | Toggle::Big, ..) => "focus full expanded",
+            Self::Toggle(Toggle::Peek, ..) => "popup notification change",
+            Self::Pick(Pick::Titles, ..) => "scroll marquee moving text name",
+            Self::Dial(Dial::Glide, ..) => "scroll title text",
+            Self::Pick(Pick::Next, ..) | Self::Count(Dial::Soon, ..) => {
+                "queue upcoming up next coming"
+            }
+            Self::Do(Part::Spotify) => "queue login account premium",
+            Self::Pick(Pick::Sung, ..) => "karaoke word line sync style",
+            Self::Pick(Pick::Censor, ..) => "censor explicit swear slurs stars",
+            Self::Count(Dial::Early, ..) => "delay offset sync late early bluetooth",
+            Self::Pick(Pick::Lines, ..) => "source provider lrclib lastwave",
+            Self::Pick(Pick::Colours | Pick::From, ..) => "colors gradient background cover glow",
+            Self::Pick(Pick::Black, ..) => "gradient direction turn flip black top bottom",
+            Self::Show(Pick::Drawn, ..) => "visualizer visualiser dots line look",
+            Self::Pick(Pick::Hears, ..) => "discord call listen hear audio sound",
+            Self::Toggle(Toggle::Chats, ..) => "claude codex ai agent running",
+            Self::Pick(Pick::Turns, ..) => "claude codex notify done finished",
+            Self::Toggle(Toggle::Start, ..) => "startup boot autostart sign in login",
+            Self::Count(Dial::Notes, ..) => "notification popup duration usb battery",
+            Self::Toggle(Toggle::Mixer, ..) => "sound apps mixer",
+            Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
+            Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
+            Self::Pick(Pick::Own, ..) => "wheel scroll sound mouse",
+            Self::Pick(Pick::Middle, ..) => "mouse wheel button press",
+            Self::Do(Part::Reset) => "default restore factory",
+            Self::Pick(Pick::Updates, ..) => "automatic install upgrade",
+            Self::Do(Part::Report) => "bug feedback issue github help",
+            _ => "",
         }
     }
 }
 
-/// What a page has from top to bottom.
+/// What most rows take.
+const ROW: f32 = 60.0;
+
+/// What's found on all pages at most.
+const MOST: usize = 12;
+
+/// The rows on all pages that fit what someone looks for, the best first.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Hits {
+    asked: bool,
+    all: [Option<(Section, Line)>; MOST],
+}
+
+impl Hits {
+    /// Of those with the most of the words, whatever has them in its name comes
+    /// first. So "joined by others" finds "Joined", even if no one says "others".
+    pub fn of(words: &str, n: &Counts) -> Self {
+        const SMALL: [&str; 17] = [
+            "the", "a", "an", "of", "by", "to", "on", "in", "is", "it", "and", "or", "for", "my",
+            "with", "how", "i",
+        ];
+        let split = |text: &str| -> Vec<String> {
+            let text = text.to_lowercase();
+            let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+            words.map(Into::into).collect()
+        };
+        let mut asks = split(words);
+        if asks.is_empty() {
+            return Self::default();
+        }
+        if asks.iter().any(|w| !SMALL.contains(&w.as_str())) {
+            asks.retain(|w| !SMALL.contains(&w.as_str()));
+        }
+        // half a word is enough, and so is "connected" for "connect"
+        let has = |text: &[String], ask: &String| {
+            let fits = |w: &String| {
+                w.starts_with(ask) || w.chars().count() > 3 && ask.starts_with(w.as_str())
+            };
+            text.iter().any(fits)
+        };
+        let points = |texts: &[(&str, usize)]| {
+            let texts: Vec<_> = texts.iter().map(|(t, p)| (split(t), *p)).collect();
+            let there = |ask| texts.iter().filter(move |(t, _)| has(t, ask)).map(|(_, p)| *p);
+            let found: Vec<_> = asks.iter().filter_map(|a| there(a).max()).collect();
+            // whatever says it more than once is more about that
+            let all = asks.iter().flat_map(there).sum::<usize>();
+            (found.len(), found.iter().sum::<usize>(), all)
+        };
+        let mut all = Vec::new();
+        let plain = Counts { screens: n.screens, store: n.store, ..Counts::default() };
+        for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
+            let page = Line::Go(s, s.tab(), s.about());
+            let path = s.path();
+            all.push((points(&[(&path, 5), (s.more(), 4), (s.about(), 1)]), s, page));
+            let mut head = "";
+            for row in rows(s, &plain) {
+                match row {
+                    Line::Head(words) => head = words,
+                    Line::Go(..) => {}
+                    row if row.says().0.is_empty() => {}
+                    row => {
+                        let (name, about) = row.says();
+                        let names = match row {
+                            Line::Pick(p, ..) | Line::Show(p, ..) => p.names().join(" "),
+                            _ => String::new(),
+                        };
+                        let texts = [
+                            (name, 6),
+                            (row.more(), 4),
+                            (&names, 3),
+                            (head, 2),
+                            (&path, 2),
+                            (about, 1),
+                        ];
+                        all.push((points(&texts), s, row));
+                    }
+                }
+            }
+        }
+        all.sort_by_key(|(points, ..)| std::cmp::Reverse(*points));
+        let best = all[0].0;
+        all.retain(|((words, points, _), ..)| {
+            *words > 0 && *words == best.0 && points * 2 >= best.1
+        });
+        let mut hits = Self { asked: true, ..Self::default() };
+        for (to, (_, s, row)) in hits.all.iter_mut().zip(all) {
+            *to = Some((s, row));
+        }
+        hits
+    }
+
+    /// What was found, page by page, or all pages while nobody asked.
+    fn rows(&self) -> Vec<Line> {
+        let page = |s: &Section| Line::Go(*s, s.tab(), s.about());
+        if !self.asked {
+            let mut list = Vec::new();
+            for home in [Section::Look, Section::Player] {
+                list.push(Line::Head(home.name()));
+                list.extend(home.tabs().iter().map(page));
+            }
+            list.push(Line::Head("Everything else"));
+            let rest = Section::ALL
+                .iter()
+                .filter(|s| !matches!(s.home(), Section::Find | Section::Look | Section::Player));
+            list.extend(rest.map(page));
+            return list;
+        }
+        let all = || self.all.iter().flatten();
+        let is_page = |row: &Line| matches!(row, Line::Go(..));
+        let mut list = Vec::new();
+        let mut shown = Vec::new();
+        for (s, _) in all().filter(|(_, row)| !is_page(row)) {
+            if !shown.contains(s) {
+                shown.push(*s);
+                list.push(Line::Crumb(*s));
+                let there = all().filter(|(o, row)| o == s && !is_page(row));
+                list.extend(there.map(|(_, row)| *row));
+            }
+        }
+        // a whole page, unless something on it leads there already
+        let pages: Vec<_> =
+            all().filter(|(s, r)| is_page(r) && !shown.contains(s)).map(|(_, r)| *r).collect();
+        if !pages.is_empty() {
+            let first = all().next().is_some_and(|(s, r)| is_page(r) && !shown.contains(s));
+            let at = if first { 0 } else { list.len() };
+            list.splice(at..at, std::iter::once(Line::Head("Pages")).chain(pages));
+        }
+        if list.is_empty() {
+            list.push(Line::Note(
+                "Nothing fits that. Try one word, like “size”, “lyrics” or “joined”.",
+            ));
+        }
+        list
+    }
+
+    /// The page of something that was found.
+    pub fn page_of(&self, dial: Option<Dial>, part: Option<Part>) -> Option<Section> {
+        let is = |row: &Line| match (*row, part) {
+            (Line::Dial(d, ..) | Line::Count(d, ..), None) => dial == Some(d),
+            (Line::Toggle(t, ..), Some(Part::Toggle(o))) => t == o,
+            (Line::Pick(p, ..) | Line::Show(p, ..), Some(Part::Pick(o, _))) => p == o,
+            (Line::Accents, Some(Part::Pick(o, _))) => o == Pick::Accent,
+            (Line::Looks, Some(Part::Look(_))) => true,
+            (Line::Timers | Line::Rounds, Some(Part::Less(_) | Part::More(_))) => true,
+            (Line::Timers | Line::Rounds, Some(Part::UsualTimes(_))) => true,
+            _ => false,
+        };
+        self.all.iter().flatten().find(|(_, row)| is(row)).map(|(s, _)| *s)
+    }
+}
+
+/// What a page has from top to bottom. Every name says what it's about without
+/// the heading above it, as it can also be found from elsewhere.
 pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
-    use Line::{Count, Do, Head, Note};
+    use Line::{Count, Do, Go, Head, Note, Show};
     let toggle = Line::Toggle;
     let pick = Line::Pick;
     let dial = Line::Dial;
     match section {
+        Section::Find => n.hits.rows(),
         Section::Look => {
             let mut list = vec![
                 Line::Looks,
-                dial(Dial::Size, "Size"),
-                dial(Dial::Place, "Place on the edge"),
-                Line::Accents,
-                pick(Pick::Tabs, "Tabs", "What you see of them until you move to the bottom edge"),
-                toggle(
-                    Toggle::Clock,
-                    "Show the time",
-                    "On the small island, while nothing else is going on",
-                ),
+                Head("Size and position"),
+                dial(Dial::Size, "Size", "Of the whole island, with everything on it"),
+                dial(Dial::Place, "Position", "Along the top edge of the screen"),
             ];
             if n.screens > 1 {
-                list.push(pick(Pick::Screen, "Screen", "Which one the island is on"));
+                list.push(pick(Pick::Screen, "Screen", "The one the island is on"));
             }
             list.extend([
-                Head("How it moves"),
-                dial(Dial::Bounce, "Bounce"),
-                dial(Dial::Pace, "Pace"),
+                Head("Colour"),
+                Line::Accents,
+                Head("Movement"),
+                dial(Dial::Bounce, "Bounce", "How much it springs when it changes"),
+                dial(Dial::Pace, "Speed of movement", "How fast it opens and closes"),
             ]);
             list
         }
-        Section::Overview => vec![
-            Head("What it shows"),
-            pick(Pick::Card1, "First card", "A click on one goes to its page"),
-            pick(Pick::Card2, "Second card", "Beside the first"),
-            pick(Pick::Card3, "Third card", "Below them, if there is one"),
-            pick(Pick::Card4, "Fourth card", "Beside the third"),
-            toggle(Toggle::Home, "Always open with it", "Otherwise only while nothing is going on"),
+        Section::Small => vec![
+            Head("While a song plays"),
+            pick(Pick::First, "Left end", "What’s there on the small island"),
+            pick(Pick::Middlemost, "Middle", "Lyrics have the most room here"),
+            pick(Pick::Last, "Right end", ""),
+            pick(Pick::Names, "Song title", "Also in place of lyrics, for songs without them"),
+            dial(Dial::Wide, "Width of the small island", "More room for titles and lyrics"),
+            Head("While nothing is going on"),
+            toggle(Toggle::Clock, "Show the time", "Instead of an empty island"),
+            Go(Section::Weather, "Show the weather", "Turn it on under Weather"),
+        ],
+        Section::Beside => vec![
+            Head("When two things happen at once"),
+            toggle(
+                Toggle::Second,
+                "Show a second island",
+                "Such as a timer beside the song, or whoever needs you",
+            ),
+            Show(
+                Pick::Pair,
+                "How the two sit together",
+                "Also for the next song, and what always stays there",
+            ),
+            toggle(
+                Toggle::Swipe,
+                "Swipe to switch between things",
+                "Drag it, two fingers on a touchpad, or Shift and the wheel",
+            ),
             Head("Always beside the island"),
-            pick(Pick::Left, "On the left", "On a small island of its own"),
-            pick(Pick::Right, "On the right", "Makes room when a second thing is going on"),
+            pick(Pick::Left, "On the left side", "Stays there on a small island of its own"),
+            pick(Pick::Right, "On the right side", "Makes room when a second thing happens"),
+            Go(Section::Songs, "The next song", "It can wait beside the island too, under Songs"),
+        ],
+        Section::Overview => vec![
+            Head("Cards on the overview"),
+            pick(Pick::Card1, "Top left card", "A click on a card opens its page"),
+            pick(Pick::Card2, "Top right card", ""),
+            pick(Pick::Card3, "Bottom left card", ""),
+            pick(Pick::Card4, "Bottom right card", ""),
+            Head("When you open the island"),
+            toggle(
+                Toggle::Home,
+                "Always start with the overview",
+                "Otherwise only while nothing is going on",
+            ),
+            pick(Pick::Tabs, "Page buttons", "Before you move the pointer down to them"),
         ],
         Section::Hiding => {
             let mut list = vec![
-                pick(Pick::Hides, "The island is", "Rest the pointer at the top edge to see it"),
-                Count(Dial::After, "It shows after", "This long at the edge, if it hides"),
+                Head("When you see it"),
+                pick(Pick::Hides, "Show the island", "On hover means resting at the top edge"),
+                Count(
+                    Dial::After,
+                    "Time until it comes out",
+                    "How long the pointer rests at the edge",
+                ),
                 toggle(
                     Toggle::Comes,
-                    "Come out when it needs you",
+                    "Come out when something needs you",
                     "A question, your turn, a timer, or something that’s done",
                 ),
                 toggle(
                     Toggle::Throws,
-                    "Throw it up to get rid of it",
-                    "Take the handle that comes out below it, and push it up as fast as you like",
+                    "Push it up to hide it",
+                    "Take the handle that comes out below it, and push it up",
                 ),
-                Head("In full screen it hides, except over these"),
+                Head("In full screen it hides, except over these apps"),
             ];
             list.extend((0..n.over).map(Line::Over));
             if n.over < OVER {
                 list.push(Do(Part::Browse));
                 if n.running > 0 {
-                    list.push(Head("Running right now"));
+                    list.push(Head("Running right now, click one to add it"));
                     list.extend((0..n.running).map(Line::Runs));
                 }
             }
@@ -1442,57 +1810,46 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
         Section::Player => {
             let extra = |e: Extra, name, about| toggle(Toggle::Extra(e), name, about);
             vec![
-                Head("Where things go"),
-                pick(Pick::Corner, "In the corner", "Beside the title"),
-                pick(Pick::Foot, "At the bottom", "Below the buttons, where there’s more room"),
-                pick(Pick::Cover, "Cover", "Its shape. A record turns while it plays"),
-                pick(Pick::Hand, "Cover side", ""),
-                Head("What’s there"),
+                Head("Cover"),
+                Show(Pick::Cover, "Shape of the cover", "A record turns while the song plays"),
+                pick(Pick::Hand, "Side of the cover", ""),
+                Head("Where bars and lyrics go"),
+                pick(Pick::Corner, "Beside the title", "In the upper corner"),
+                pick(Pick::Foot, "Below the buttons", "There’s more room for lyrics here"),
+                Head("What the player has"),
                 extra(Extra::Bars, "Moving bars", "They follow the music"),
-                extra(Extra::Volume, "Volume", "To drag, or to click for silence"),
-                extra(
-                    Extra::Progress,
-                    "Progress",
-                    "How far the song is, and to go elsewhere in it",
-                ),
-                extra(Extra::Modes, "Shuffle and repeat", "If the player can"),
-                extra(Extra::Genius, "Genius button", "Opens the page of the song"),
-                extra(
-                    Extra::Stats,
-                    "Stats button",
-                    "Streams, release, album and artist of the song",
-                ),
+                extra(Extra::Volume, "Volume", "Drag it, or click the speaker for silence"),
+                extra(Extra::Progress, "Progress", "How far the song is. Click it to go elsewhere"),
+                extra(Extra::Modes, "Shuffle and repeat", "If the app that plays can do that"),
+                extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
+                extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
-                Head("The big player"),
+                Head("Big player"),
                 extra(
                     Extra::Large,
-                    "Button for it",
-                    "Down on the left. A large cover, and all of the lyrics",
+                    "Button for the big player",
+                    "It has a large cover, and all of the lyrics",
                 ),
-                toggle(Toggle::Big, "Always open it", "Instead of the small one"),
-                toggle(Toggle::Keeps, "Stay open", "Also when the pointer goes elsewhere"),
-                toggle(Toggle::Aside, "Adlibs on their own", "Below the line they belong to"),
-                dial(Dial::Letters, "Size of the lyrics"),
+                toggle(Toggle::Big, "Always open the big player", "Instead of the usual one"),
+                toggle(
+                    Toggle::Keeps,
+                    "Keep the big player open",
+                    "Also when the pointer goes elsewhere",
+                ),
+                dial(Dial::Letters, "Lyrics size in the big player", ""),
+                toggle(
+                    Toggle::Aside,
+                    "Adlibs on a line of their own",
+                    "Below the line they belong to",
+                ),
                 Head("Where stats come from"),
                 Do(Part::Origin(Source::Kworb)),
                 Do(Part::Origin(Source::Deezer)),
                 Do(Part::Origin(Source::Wikipedia)),
             ]
         }
-        Section::Small => vec![
-            Head("From left to right"),
-            pick(Pick::First, "Left", ""),
-            pick(Pick::Middlemost, "Middle", ""),
-            pick(Pick::Last, "Right", ""),
-            Head("Details"),
-            pick(
-                Pick::Names,
-                "The title shows",
-                "Songs without lyrics show their title instead of them",
-            ),
-            dial(Dial::Wide, "Width"),
-        ],
         Section::Songs => vec![
+            Head("On the small island"),
             toggle(
                 Toggle::Song,
                 "Show the song while it plays",
@@ -1500,23 +1857,18 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             toggle(
                 Toggle::Peek,
-                "Show a new song for a moment",
+                "Show each new song for a moment",
                 "Cover and title, even if the song is hidden otherwise",
             ),
-            pick(Pick::Paused, "A song you pause", "How long it stays on the island"),
-            pick(Pick::Own, "Scrolling changes the volume of", ""),
-            Head("Titles that are too long"),
-            pick(Pick::Titles, "What they do", "What doesn’t fit ends in dots"),
-            dial(Dial::Glide, "Speed"),
-            Count(Dial::Every, "They rest for", "Before they glide by again"),
-            Head("Next up"),
-            pick(
-                Pick::Next,
-                "Show the next song",
-                "Beside the island, with its own colours. Click it to go there",
-            ),
-            Count(Dial::Soon, "This long before the end", ""),
-            Head("Where the next one is from"),
+            pick(Pick::Paused, "When you pause", "What happens to the song on the island"),
+            Head("Long titles"),
+            pick(Pick::Titles, "Titles that don’t fit", "Gliding by lets you read all of them"),
+            dial(Dial::Glide, "Gliding speed", ""),
+            Count(Dial::Every, "Time between two rounds", "Before a title glides by again"),
+            Head("Next song"),
+            pick(Pick::Next, "Show the next song", "Beside the island. Click it to go there"),
+            Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
+            Head("Connect Spotify to know what’s next"),
             Do(Part::Spotify),
             Do(Part::Dashboard),
             Do(Part::Address),
@@ -1525,77 +1877,79 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
         ],
         Section::Lyrics => vec![
-            toggle(Toggle::Along, "On the small island", "Where the title was"),
-            toggle(Toggle::Within, "In the open player", "Below its buttons"),
-            pick(Pick::Sung, "They light up", "Without a time for each word, it’s line by line"),
-            Count(Dial::Early, "Timing", "If they don’t fit the sound, as with some headphones"),
+            Head("Where you see them"),
+            toggle(Toggle::Along, "Lyrics on the small island", "Where the title is otherwise"),
+            toggle(Toggle::Within, "Lyrics in the open player", "Below its buttons"),
+            Head("How they look"),
+            pick(
+                Pick::Sung,
+                "Lyrics light up",
+                "Line by line, if a song has no time for each word",
+            ),
             pick(Pick::Censor, "Stars for rude words", ""),
+            Count(
+                Dial::Early,
+                "Timing of the lyrics",
+                "If they don’t fit the sound, as with some headphones",
+            ),
             toggle(
                 Toggle::Intro,
-                "Show the name beside them",
-                "Once, when a song is sung before you can read it",
+                "Show the title beside them first",
+                "If a song is sung before you can read its name",
             ),
             Head("Adlibs, such as (yeah)"),
             pick(
                 Pick::Adlibs,
-                "On the small island",
+                "Adlibs on the small island",
                 "By the bars they’re there before they’re sung",
             ),
             toggle(
                 Toggle::Gives,
-                "No bars in songs with them",
+                "Hide the bars in songs with adlibs",
                 "The lyrics have the room until something is called out",
             ),
-            toggle(Toggle::Calls, "In the open player", "In their line, in brackets"),
+            toggle(Toggle::Calls, "Adlibs in the open player", "In their line, in brackets"),
             Head("Where they come from"),
-            pick(Pick::Lines, "Ask", "Only while they’re on the island"),
+            pick(Pick::Lines, "Look for lyrics at", "Only while they’re on the island"),
             Do(Part::Site(0)),
             Do(Part::Site(1)),
         ],
         Section::Colours => vec![
-            pick(Pick::Colours, "Behind the song", "Off is plain black"),
-            pick(Pick::From, "They come from", ""),
-            dial(Dial::Strength, "Strength"),
-            dial(Dial::Speed, "Speed"),
-            dial(Dial::Waves, "Waves"),
-            pick(Pick::Black, "Black is", "The colours fade into it there"),
+            Head("Colours behind the song"),
+            pick(Pick::Colours, "Background", "Off is plain black"),
+            pick(Pick::From, "Colours taken from", ""),
+            pick(Pick::Black, "Black part", "Where the colours fade into black"),
+            Head("Strength and movement"),
+            dial(Dial::Strength, "Strength of the colours", ""),
+            dial(Dial::Speed, "Speed of the colours", ""),
+            dial(Dial::Waves, "Waves in the colours", "How much they bend"),
         ],
         Section::Bars => vec![
-            Count(Dial::Bars, "How many", "On the small island. The player has more room"),
-            pick(Pick::Drawn, "Drawn as", ""),
-            pick(Pick::Paint, "Coloured", ""),
-            pick(Pick::Below, "They grow", ""),
-            dial(Dial::Lively, "Liveliness"),
-            pick(Pick::Hears, "They hear", "Before Windows 10 version 2004, it’s the whole PC"),
+            Head("How they look"),
+            Show(Pick::Drawn, "Style of the bars", ""),
+            pick(Pick::Paint, "Colour of the bars", ""),
+            Count(Dial::Bars, "Number of bars", "On the small island. The player has more"),
+            pick(Pick::Below, "Bars grow", ""),
+            Head("How they follow the music"),
+            dial(Dial::Lively, "Movement of the bars", "How much they jump"),
+            pick(Pick::Hears, "Bars listen to", "Only the player leaves out calls and games"),
         ],
-        Section::Activity => vec![
-            Head("Chats"),
-            toggle(
-                Toggle::Chats,
-                "Show whose turn it is",
-                "Claude Code and Codex, once they’re connected under Apps",
-            ),
+        Section::Chats => vec![
+            Head("Claude Code and Codex"),
+            toggle(Toggle::Chats, "Show your chats", "Which ones work, and whose turn it is"),
             toggle(
                 Toggle::Said,
-                "What you ask and what they answer",
+                "Show what you ask and what they answer",
                 "On the page of a chat. It’s never saved",
             ),
             pick(Pick::Turns, "When it’s your turn", "What the island does"),
-            Count(Dial::Stays, "A chat stays", "After it’s done"),
-            Head("Several things at once"),
-            toggle(
-                Toggle::Second,
-                "A second island",
-                "A timer beside the song, or whoever needs you",
-            ),
-            pick(Pick::Pair, "How it sits there", "Apart from the first, or grown out of it"),
-            toggle(
-                Toggle::Swipe,
-                "Swipe to the next one",
-                "Drag it, two fingers on a touchpad, or Shift and the wheel",
-            ),
+            Count(Dial::Stays, "Keep finished chats for", "Then they leave the island"),
+            Head("More about them"),
+            Go(Section::Apps, "Connect Claude Code or Codex", "Under Apps, once for each"),
+            Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),
         ],
         Section::Shelf => vec![
+            Head("Shelf"),
             toggle(
                 Toggle::Screenshots,
                 "Keep new screenshots on the shelf",
@@ -1606,13 +1960,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Show copied colours and links",
                 "Click a link’s note to open it",
             ),
-            Head("Timers to choose from, in minutes"),
+            Head("Timers to choose from"),
             Line::Timers,
-            Head("A round of focus, in minutes"),
+            Head("A round of focus"),
             Line::Rounds,
         ],
         Section::Weather => {
             let mut list = vec![
+                Head("Weather"),
                 toggle(Toggle::Weather, "Show the weather", "On a page of its own, by the hour"),
                 Head("Places, in your order"),
             ];
@@ -1625,21 +1980,21 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 }
             }
             list.extend([
-                Head("Where you are"),
-                pick(
-                    Pick::Near,
-                    "What the island tells",
-                    "The town is found on your PC. Precise is to a kilometre",
-                ),
-                Do(Part::Location),
                 Head("How it shows"),
                 toggle(
                     Toggle::Sky,
-                    "On the small island",
+                    "Weather on the small island",
                     "While nothing else is going on, beside the time",
                 ),
                 toggle(Toggle::Rain, "Tell me before it rains", "At the first place, once"),
                 pick(Pick::Degrees, "Degrees", ""),
+                Head("Where you are"),
+                pick(
+                    Pick::Near,
+                    "Location sent for the forecast",
+                    "Approximate is your town, precise is to a kilometre",
+                ),
+                Do(Part::Location),
                 Head("Where it comes from"),
                 Do(Part::Forecasts),
                 Do(Part::Towns),
@@ -1647,10 +2002,13 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             list
         }
         Section::General => vec![
+            Head("Windows"),
             toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
-            toggle(Toggle::Caps, "Show Caps Lock", "A short note when it goes on or off"),
-            Count(Dial::Notes, "Notes show for", "What you plug in, copy, or get done"),
             toggle(Toggle::Mixer, "A volume for each app", "On the page with the controls"),
+            Head("Short notes"),
+            toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
+            Count(Dial::Notes, "How long notes stay", "For what you plug in, copy, or get done"),
+            Head("Other apps"),
             toggle(
                 Toggle::Commands,
                 "Listen to the island command",
@@ -1667,14 +2025,15 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Do(Part::Reset),
         ],
         Section::Mouse => vec![
-            Head("Once it’s open"),
+            Head("Mouse, on a song"),
+            pick(Pick::Wheel, "Scrolling changes", ""),
+            pick(Pick::Own, "Scrolling changes the volume of", ""),
+            pick(Pick::Middle, "A click with the wheel", ""),
+            Head("Keyboard, once it’s open"),
             Line::Known,
             Note(
                 "On the page with the clock, just type a timer. These windows know the same keys.",
             ),
-            Head("On a song"),
-            pick(Pick::Wheel, "The wheel", ""),
-            pick(Pick::Middle, "A click with the wheel", ""),
         ],
         Section::Updates => {
             let mut list = vec![Do(Part::Check), Do(Part::News)];
@@ -1698,6 +2057,7 @@ pub fn upper(section: Section) -> f32 {
         Section::Apps => CARDS,
         Section::History => ENTRIES,
         Section::Keys => KEYS,
+        Section::Find => 116.0,
         Section::Player => 252.0,
         _ if section.has_preview() => 202.0,
         _ => 72.0,
@@ -1708,10 +2068,16 @@ pub fn upper(section: Section) -> f32 {
 pub fn laid(section: Section, n: &Counts) -> Vec<(Line, Area)> {
     let (left, right) = n.room.page(section);
     let mut top = upper(section) - n.scroll;
+    let mut after = false;
     let place = |row: Line| {
+        // words below a box keep away from it
+        if after && matches!(row, Line::Note(_)) {
+            top += 12.0;
+        }
+        after = row.boxed();
         let bottom = top + row.high();
         let a = Area { left, top, right, bottom };
-        top = bottom + row.gap();
+        top = bottom;
         (row, a)
     };
     rows(section, n).into_iter().map(place).collect()
@@ -1740,7 +2106,8 @@ impl Sample {
         Some(match (section, dial, part) {
             // a note shows how it moves, and another screen is a sample itself
             (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
-            (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides | Pick::Pair, _))) => return None,
+            (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides, _))) => return None,
+            (Section::Beside, ..) => Small,
             (_, Some(Dial::Letters), _) => Self::Large,
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Keeps | Toggle::Aside))) => Self::Large,
             (_, Some(Dial::Bars), _) | (Section::Small, ..) => Small,
@@ -1755,7 +2122,7 @@ impl Sample {
             | (Section::Lyrics, ..)
             | (Section::Colours, ..)
             | (Section::Bars, ..) => Page(Tab::Music),
-            (Section::Activity, ..) => Page(Tab::Going),
+            (Section::Chats, ..) => Page(Tab::Going),
             (Section::Shelf, _, Some(Part::Toggle(_))) => Page(Tab::Shelf),
             (Section::Shelf, ..) => Page(Tab::Clock),
             (Section::Weather, ..) => Page(Tab::Weather),
@@ -1787,7 +2154,7 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
     let above =
         Area { left: a.right - 32.0, top: a.top - 34.0, right: a.right, bottom: a.top - 2.0 };
     match row {
-        Line::Dial(d, _) if dials & 1 << d as u32 != 0 => {
+        Line::Dial(d, ..) if dials & 1 << d as u32 != 0 => {
             Some((Part::Usual(d), left_of(value(a).left - 76.0)))
         }
         Line::Count(d, ..) if dials & 1 << d as u32 != 0 => {
@@ -1795,6 +2162,11 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
         }
         Line::Pick(p, ..) if picks & 1 << p as u32 != 0 => {
             Some((Part::UsualPick(p), left_of(value(a).left)))
+        }
+        Line::Show(p, ..) if picks & 1 << p as u32 != 0 => {
+            let (right, y) = (a.right - 12.0, a.top + ROW / 2.0);
+            let area = Area { left: right - 32.0, top: y - 16.0, right, bottom: y + 16.0 };
+            Some((Part::UsualPick(p), area))
         }
         Line::Timers if times[0] => Some((Part::UsualTimes(false), above)),
         Line::Rounds if times[1] => Some((Part::UsualTimes(true), above)),
@@ -1804,7 +2176,7 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
 
 /// Which line a place gets that's dragged to this height.
 pub fn dropped(n: &Counts, y: f32) -> usize {
-    let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom + 3.0 < y;
+    let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom < y;
     laid(Section::Weather, n).iter().filter(|l| above(l)).count().min(n.places.saturating_sub(1))
 }
 
@@ -1831,36 +2203,64 @@ pub fn dot(row: Area, i: usize) -> Area {
     Area { left, top: y - 17.0, right: left + 34.0, bottom: y + 17.0 }
 }
 
-/// Whether a row does anything right now, with everything else as it is.
-pub fn matters(row: Line, s: &Settings) -> bool {
+/// What a row waits for if it does nothing right now, with everything else as it
+/// is. It says so instead of only looking pale.
+pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
     let words = Toggle::Along.of(s) || Toggle::Within.of(s);
-    match row {
-        Line::Pick(Pick::From | Pick::Black, ..) | Line::Dial(Dial::Strength | Dial::Waves, _) => {
-            s.colours != Colours::Off
+    let sides = s.second || s.next != Next::Never || [s.left, s.right] != [Lip::Nothing; 2];
+    let (does, why) = match row {
+        Line::Pick(Pick::From | Pick::Black, ..) | Line::Dial(Dial::Strength | Dial::Waves, ..) => {
+            (s.colours != Colours::Off, "Needs a background that isn’t off")
         }
-        Line::Dial(Dial::Speed, _) => s.colours == Colours::Flow,
-        Line::Count(Dial::After, ..) => s.hides,
-        Line::Dial(Dial::Glide, _) => s.titles.when != When::Never,
-        Line::Count(Dial::Soon, ..) => s.next == Next::End,
-        Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => s.next != Next::Never,
-        Line::Count(Dial::Every, ..) => s.titles.when == When::Every,
-        Line::Pick(Pick::Pair, ..) => Toggle::Second.of(s),
+        Line::Dial(Dial::Speed, ..) => {
+            (s.colours == Colours::Flow, "Needs a background that flows")
+        }
+        Line::Count(Dial::After, ..) => (s.hides, "Only if you show it on hover"),
+        Line::Dial(Dial::Glide, ..) => {
+            (s.titles.when != When::Never, "Only for titles that glide by")
+        }
+        Line::Count(Dial::Every, ..) => {
+            (s.titles.when == When::Every, "Only for titles that glide by again and again")
+        }
+        Line::Count(Dial::Soon, ..) => {
+            (s.next == Next::End, "Only if the next song shows near the end")
+        }
+        Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
+            (s.next != Next::Never, "Only if the next song shows")
+        }
+        Line::Show(Pick::Pair, ..) => (sides, "Needs something beside the island"),
+        Line::Pick(Pick::Own, ..) => {
+            (s.wheel == Wheel::Volume, "Only if scrolling changes the volume")
+        }
         Line::Toggle(Toggle::Said, ..)
         | Line::Pick(Pick::Turns, ..)
-        | Line::Count(Dial::Stays, ..) => Toggle::Chats.of(s),
-        Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => {
-            s.weather && s.places.contains(&Place::Here)
+        | Line::Count(Dial::Stays, ..) => (s.chats, "Needs your chats to show"),
+        Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => (
+            s.weather && s.places.contains(&Place::Here),
+            "Only if “Where you are” is one of your places",
+        ),
+        Line::Pick(Pick::Degrees, ..)
+        | Line::Toggle(Toggle::Sky | Toggle::Rain, ..)
+        | Line::Place(_)
+        | Line::Find
+        | Line::Found(_)
+        | Line::Do(Part::Here) => (s.weather, "Needs the weather to show"),
+        Line::Toggle(Toggle::Gives, ..) => (
+            Toggle::Along.of(s) && s.adlibs == Adlibs::Apart,
+            "Needs adlibs where the bars are, on the small island",
+        ),
+        Line::Pick(Pick::Adlibs, ..) | Line::Toggle(Toggle::Intro, ..) => {
+            (Toggle::Along.of(s), "Needs lyrics on the small island")
         }
-        Line::Pick(Pick::Degrees, ..) | Line::Toggle(Toggle::Sky | Toggle::Rain, ..) => s.weather,
-        Line::Place(_) | Line::Find | Line::Found(_) | Line::Do(Part::Here) => s.weather,
-        Line::Pick(Pick::Adlibs, ..) | Line::Toggle(Toggle::Intro, ..) => Toggle::Along.of(s),
-        Line::Toggle(Toggle::Calls, ..) => Toggle::Within.of(s),
-        Line::Toggle(Toggle::Gives, ..) => Toggle::Along.of(s) && s.adlibs == Adlibs::Apart,
+        Line::Toggle(Toggle::Calls, ..) => {
+            (Toggle::Within.of(s), "Needs lyrics in the open player")
+        }
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
-            words
+            (words, "Needs lyrics to show somewhere")
         }
-        _ => true,
-    }
+        _ => return None,
+    };
+    (!does).then_some(why)
 }
 
 /// How many there are to pick from.
@@ -2027,7 +2427,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
     list.push((Part::Fold, area(14.0, 16.0, 50.0, 48.0)));
     // next to the heading
     let tabs = section.tabs();
-    let wide = ((end - start - 110.0) / tabs.len().max(1) as f32).min(96.0);
+    let wide = ((end - start - 110.0) / tabs.len().max(1) as f32).min(110.0);
     list.extend(tabs.iter().enumerate().map(|(i, s)| {
         let x = |i: usize| end - wide * (tabs.len() - i) as f32;
         (Part::Tab(*s), area(x(i), 18.0, x(i + 1), 50.0))
@@ -2064,6 +2464,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     put(Part::Step(d, true), more);
                 }
                 Line::Do(p) => put(p, button(a)),
+                Line::Show(p, ..) => {
+                    for (i, a) in pictures(a, p.names().len()).into_iter().enumerate() {
+                        put(Part::Pick(p, i), a);
+                    }
+                }
+                Line::Go(s, ..) => put(Part::Go(s), a),
+                Line::Crumb(s) => put(Part::Go(s), Area { top: a.top + 12.0, ..a }),
                 Line::Looks => {
                     let half = (a.right - a.left - 12.0) / 2.0;
                     put(Part::Look(Look::Edge), Area { right: a.left + half, ..a });
@@ -2098,6 +2505,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         }
     }
     match section {
+        Section::Find => list.push((Part::Search, area(start, 62.0, end, 102.0))),
         Section::Privacy => {
             list.push((Part::Log, go(73.0)));
             list.push((Part::Files, go(127.0)));
@@ -2172,15 +2580,27 @@ pub fn tiles(row: Line, n: &Counts, a: Area) -> Vec<(usize, Area)> {
     (0..count).map(one).collect()
 }
 
+/// The pictures of a row, next to each other below its words.
+pub fn pictures(a: Area, count: usize) -> Vec<Area> {
+    let (left, wide) = (a.left + 14.0, a.right - a.left - 28.0 + 10.0);
+    let one = |i: usize| {
+        let left = left + wide / count as f32 * i as f32;
+        let right = left + wide / count as f32 - 10.0;
+        Area { left, right, top: a.top + ROW, bottom: a.bottom - 14.0 }
+    };
+    (0..count).map(one).collect()
+}
+
 /// The bars to drag that are in sight.
 pub fn dials(section: Section, n: &Counts) -> Vec<(Dial, Track)> {
     if n.open.is_some() {
         return Vec::new();
     }
     let track = |(row, a): (Line, Area)| {
-        let Line::Dial(d, _) = row else { return None };
+        let Line::Dial(d, ..) = row else { return None };
         let v = value(a);
-        let y = a.middle().1;
+        // what its ends mean is below
+        let y = a.middle().1 - 7.0;
         let seen = y - 14.0 >= upper(section) && y + 14.0 <= n.room.high;
         // the words at its end
         let track = Track { left: v.left - 70.0, right: v.right - 74.0, y };
@@ -2353,6 +2773,10 @@ mod tests {
                             found: screens % 4,
                             store: screens == 1,
                             keyed: if screens < 4 { u64::MAX } else { 0 },
+                            hits: Hits::of(
+                                ["", "e", "lyrics", "spotify"][timers % 4],
+                                &Counts::default(),
+                            ),
                             open: None,
                             scroll: 0.0,
                             room,
@@ -2428,6 +2852,7 @@ mod tests {
                 assert_eq!(all.iter().filter(|(t, _)| *t == Touch::Part(p)).count(), 1, "{p:?}");
             }
             assert!(!matches!(all[0].0, Touch::Part(Part::Section(_))), "{section:?}");
+            assert!(all.iter().any(|(t, _)| *t == Touch::Part(Part::Section(Section::Find))));
             for i in 1..n.cards * (section == Section::Apps) as usize {
                 let at = |p| all.iter().position(|(t, _)| *t == Touch::Part(p)).unwrap();
                 assert!(at(Part::Card(i)) > at(Part::Card(i - 1)));
@@ -2538,11 +2963,87 @@ mod tests {
             of(Section::Overview, None, Some(Part::Pick(Pick::Card1, 1))),
             Some(Sample::Page(Tab::Home))
         );
-        assert_eq!(
-            of(Section::Overview, None, Some(Part::Pick(Pick::Left, 1))),
-            Some(Sample::Small)
-        );
+        assert_eq!(of(Section::Beside, None, Some(Part::Pick(Pick::Pair, 1))), Some(Sample::Small));
         assert_eq!(of(Section::Privacy, None, None), None);
+    }
+
+    /// What someone would type to get there, in their own words.
+    #[test]
+    fn settings_are_found_by_what_people_call_them() {
+        let n = Counts { screens: 2, ..Counts::default() };
+        let first = |words: &str| {
+            let n = Counts { hits: Hits::of(words, &n), ..n };
+            rows(Section::Find, &n)
+        };
+        let pair = |row: &Line| matches!(row, Line::Show(Pick::Pair, ..));
+        for words in ["joined", "Joined by others", "connected islands", "merge", "apart"] {
+            let list = first(words);
+            assert_eq!(list[0], Line::Crumb(Section::Beside), "{words}: {list:?}");
+            assert!(list[1..].iter().take(3).any(pair), "{words}: {list:?}");
+        }
+        assert_eq!(first("lyrics")[0], Line::Crumb(Section::Lyrics));
+        for (words, page) in [
+            ("size", Section::Look),
+            ("color of switches", Section::Look),
+            ("width", Section::Small),
+            ("second island", Section::Beside),
+            ("next song", Section::Songs),
+            ("swear words", Section::Lyrics),
+            ("discord", Section::Bars),
+            ("fullscreen", Section::Hiding),
+            ("autostart", Section::General),
+            ("reset", Section::General),
+            ("monitor", Section::Look),
+            ("visualizer", Section::Bars),
+            ("fahrenheit", Section::Weather),
+        ] {
+            let list = first(words);
+            let on = |row: &Line| matches!(row, Line::Crumb(s) | Line::Go(s, ..) if *s == page);
+            assert!(list.iter().take(5).any(on), "{words}: {list:?}");
+        }
+        // pages with a layout of their own come up as a whole
+        for (words, page) in [
+            ("hotkeys", Section::Keys),
+            ("delete data", Section::Privacy),
+            ("chatgpt", Section::Apps),
+            ("log", Section::History),
+        ] {
+            let list = first(words);
+            let on = |row: &Line| matches!(row, Line::Go(s, ..) if *s == page);
+            assert!(list.iter().any(on), "{words}: {list:?}");
+        }
+        assert!(matches!(first("xyzzy")[..], [Line::Note(_)]));
+        // without any words, all pages are there
+        let all = first(" ");
+        let on = |s: &Section| all.iter().any(|r| matches!(r, Line::Go(o, ..) if o == s));
+        assert!(Section::ALL[1..].iter().all(on));
+        // and what's changed there shows the same as on its own page
+        let hits = Hits::of("joined", &n);
+        assert_eq!(hits.page_of(None, Some(Part::Pick(Pick::Pair, 1))), Some(Section::Beside));
+        assert_eq!(hits.page_of(Some(Dial::Size), None), None);
+    }
+
+    /// Whoever finds a setting has to understand it without what's around it.
+    #[test]
+    fn no_two_settings_have_the_same_name() {
+        let n = Counts { screens: 2, ..Counts::default() };
+        let mut names = Vec::new();
+        for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
+            for row in rows(s, &n) {
+                let own = matches!(
+                    row,
+                    Line::Toggle(..)
+                        | Line::Pick(..)
+                        | Line::Show(..)
+                        | Line::Dial(..)
+                        | Line::Count(..)
+                );
+                if own {
+                    assert!(!names.contains(&row.says().0), "{row:?}");
+                    names.push(row.says().0);
+                }
+            }
+        }
     }
 
     #[test]
@@ -2572,7 +3073,7 @@ mod tests {
         for p in Pick::ALL {
             let n = Counts { screens: 2, ..Counts::default() };
             let is = |row: &Line| match row {
-                Line::Pick(q, ..) => *q == p,
+                Line::Pick(q, ..) | Line::Show(q, ..) => *q == p,
                 Line::Accents => p == Pick::Accent,
                 _ => false,
             };

@@ -27,6 +27,13 @@ fn usual(name: &str) -> PathBuf {
     env::var_os(name).map_or_else(env::temp_dir, PathBuf::from).join("Island")
 }
 
+/// Writes a file in one go, so there's no half of it if the PC goes off meanwhile.
+fn replace(path: PathBuf, text: &str) -> io::Result<()> {
+    let new = path.with_extension("new");
+    fs::write(&new, text)?;
+    fs::rename(new, path)
+}
+
 /// Where larger things go that nobody misses.
 pub fn aside() -> PathBuf {
     package::folder().unwrap_or_else(|| usual("LOCALAPPDATA"))
@@ -86,7 +93,7 @@ impl Store {
     pub fn write_shelf(&self, shelf: &Shelf) {
         // losing it is no reason to bother anyone
         let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
-        let _ = fs::write(self.shelf_path(), shelf.write());
+        let _ = replace(self.shelf_path(), &shelf.write());
     }
 }
 
@@ -108,7 +115,7 @@ impl Store {
         }
         // losing it is no reason to bother anyone
         let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
-        let _ = fs::write(path, text);
+        let _ = replace(path, &text);
     }
 }
 

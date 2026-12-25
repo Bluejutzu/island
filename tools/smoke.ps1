@@ -432,28 +432,28 @@ try {
     Picture "22-settings" 700
     In-Settings 777 127; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
     In-Settings 399 127; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-    In-Settings 60 108 1300; In-Settings 624 34 1300; Picture "23-settings-songs" 700
-    In-Settings 300 231; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
-    In-Settings 300 231; Check "and back" ((Settings) -match "song = show") "settings file"
-    In-Settings 828 363 500; Picture "23l-settings-choices" 700
+    In-Settings 60 190 1300; In-Settings 575 34 1300; Picture "23-settings-songs" 700
+    In-Settings 300 276; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
+    In-Settings 300 276; Check "and back" ((Settings) -match "song = show") "settings file"
+    In-Settings 828 396 500; Picture "23l-settings-choices" 700
     Press 0x1B; Check "Escape only folds it in again" ([Win]::Front() -eq "Island settings") ([Win]::Front())
-    Pick-Setting 363 2; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
-    Pick-Setting 363 1; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
+    Pick-Setting 396 2; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
+    Pick-Setting 396 1; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
     [Win]::Wheel(-1); Pump 700; Picture "23e-settings-titles" 700
-    Pick-Setting 423 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+    Pick-Setting 390 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
     Picture "23f-settings-titles-gliding" 700
-    Pick-Setting 423 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
-    Pick-Setting 423 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
-    In-Settings 816 34 1300; Picture "23a-settings-colours" 700
-    In-Settings 756 359; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-    Pick-Setting 537 1 900; Picture "23aa-settings-colours-turned" 700
+    Pick-Setting 390 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
+    Pick-Setting 390 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+    In-Settings 795 34 1300; Picture "23a-settings-colours" 700
+    In-Settings 756 493; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+    Pick-Setting 396 1 900; Picture "23aa-settings-colours-turned" 700
     Check "the colours can come from above" ((Settings) -match "black = bottom") "settings file"
-    Pick-Setting 537 0; Check "or from below" ((Settings) -match "black = top") "settings file"
-    In-Settings 912 34 1300; Picture "23b-settings-bars" 700
-    In-Settings 932 231; In-Settings 932 231; Pick-Setting 429 1; Picture "23c-settings-bars-many" 700
+    Pick-Setting 396 0; Check "or from below" ((Settings) -match "black = top") "settings file"
+    In-Settings 905 34 1300; Picture "23b-settings-bars" 700
+    In-Settings 932 492; In-Settings 932 492; Pick-Setting 552 1; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
-    In-Settings 788 231; In-Settings 788 231; Pick-Setting 429 0
-    In-Settings 60 258 1300; Picture "23d-settings-apps" 700
+    In-Settings 788 492; In-Settings 788 492; Pick-Setting 552 0
+    In-Settings 60 340 1300; Picture "23d-settings-apps" 700
     Pick-Setting 84 1; Check "browsers can stay away" ((Settings) -match "apps = no browsers") "settings file"
     Pick-Setting 84 0; Check "and come back" ((Settings) -match "apps = all") "settings file"
     In-Settings 552 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
@@ -482,85 +482,93 @@ try {
     }
     $less = Pull-Edge -120; Picture "23m-settings-smaller" 768; $more = Pull-Edge 120
     Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
-    In-Settings 60 108 1300; Picture "24-settings-player" 700
-    [Win]::Wheel(-3); Pump 700
-    In-Settings 300 621; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
-    In-Settings 300 621; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
-    In-Settings 300 555; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
+    In-Settings 60 190 1300; Picture "24-settings-player" 700
+    [Win]::Wheel(-5); Pump 700
+    In-Settings 300 500; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
+    In-Settings 300 500; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
+    In-Settings 300 440; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
     Picture "24a-settings-player-less" 700
-    In-Settings 300 555; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-    [Win]::Wheel(9); Pump 700; Pick-Setting 319 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
-    Pick-Setting 385 0; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
+    In-Settings 300 440; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+    [Win]::Wheel(3); Pump 700; Pick-Setting 366 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
+    Pick-Setting 426 0; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
     Picture "24b-settings-player-moved" 700
-    Pick-Setting 319 0; Pick-Setting 385 2
+    Pick-Setting 366 0; Pick-Setting 426 2
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
-    In-Settings 528 34 1300; Picture "24c-settings-small" 700
-    Pick-Setting 401 0; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
+    In-Settings 60 122 1300; In-Settings 685 34 1300; Picture "24c-settings-small" 700
+    Pick-Setting 396 0; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
-    Pick-Setting 269 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
-    In-Settings 720 34 1300; Picture "24e-settings-lyrics" 700
-    Pick-Setting 363 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+    Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
+    In-Settings 60 190 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
+    Pick-Setting 440 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
-    Pick-Setting 363 0; In-Settings 300 231
+    Pick-Setting 440 0; In-Settings 300 276
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
     [Win]::Wheel(-2); Pump 700
-    Pick-Setting 273 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Setting 443 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    In-Settings 300 509; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
-    In-Settings 300 509; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
+    Pick-Setting 280 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
+    Pick-Setting 504 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    In-Settings 300 564; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
+    In-Settings 300 564; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
     [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-2); Pump 700
-    Pick-Setting 273 0; Pick-Setting 443 0; [Win]::Wheel(9); Pump 700
+    Pick-Setting 280 0; Pick-Setting 504 0; [Win]::Wheel(9); Pump 700
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
-    In-Settings 300 231; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
+    In-Settings 300 276; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
-    In-Settings 60 176 1300; Picture "25-settings-shelf" 700
+    In-Settings 60 292 1300; Picture "25-settings-shelf" 700
     # what's changed shows itself for a while, and has a way back
     $before = (Settings) -match "timers = 1, 5"
-    In-Settings 323 310 900; Picture "25a-settings-shows-timers" 700
+    In-Settings 324 348 900; Picture "25a-settings-shows-timers" 700
     Shows "a change shows what it's about" 0 24
     Check "one more minute" ($before -and (Settings) -notmatch "timers = 1, 5") "settings file"
     Pump 4500; Shows "and it goes again after that" 0 24 "Behind"
-    In-Settings 944 223; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5") "settings file"
+    In-Settings 944 262; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5") "settings file"
     Pump 4800
-    In-Settings 60 340 1300; Picture "26-settings-general" 700
-    In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
-    In-Settings 300 139; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
-    In-Settings 300 139; Check "and come back" ((Settings) -match "chats = show") "settings file"
-    In-Settings 60 210 1300; In-Settings 300 100; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
+    In-Settings 60 422 1300; Picture "26-settings-general" 700
+    In-Settings 60 224 1300; Picture "26a-settings-chats" 700
+    In-Settings 300 146; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
+    In-Settings 300 146; Check "and come back" ((Settings) -match "chats = show") "settings file"
+    In-Settings 60 258 1300; In-Settings 300 146; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
     # Windows itself asks whether it may know, which takes the keyboard
     Pump 2500; Picture "26fa-windows-asks" 768
     if ([Win]::Front() -notlike "*Island*") { Press 0x1B; Pump 900 }
     if ([Win]::Front() -notlike "*Island*") { Press 0x0D; Pump 900 }
-    In-Settings 400 258
+    In-Settings 400 295
     foreach ($k in 0x53, 0x59, 0x44, 0x4E, 0x45) { Press $k }
     Picture "26f-settings-weather-found" 768
     Press 0x0D; Pump 500; Check "a town can be added" ((Settings) -match "places = here; -33\.8\d 151\.2\d Sydney") "settings file"
-    Move-To ($corner.X + 239) ($corner.Y + 259) 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
-    foreach ($y in 250, 235, 220, 205) { Move-To ($corner.X + 239) ($corner.Y + $y) 60 }
+    Move-To ($corner.X + 239) ($corner.Y + 298) 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
+    foreach ($y in 285, 270, 255, 240) { Move-To ($corner.X + 239) ($corner.Y + $y) 60 }
     Picture "26g-settings-weather-dragged" 768; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 500
     Check "and dragged to the front" ((Settings) -match "places = -33\.8\d 151\.2\d Sydney; here") "settings file"
     Pump 3000; Picture "26h-settings-weather" 768
-    In-Settings 60 442 1300; Picture "26b-settings-privacy" 768
+    In-Settings 60 524 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
-    In-Settings 60 74 1300; In-Settings 816 34 1300; Picture "26i-settings-overview" 700
-    Pick-Setting 271 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
-    Pick-Setting 271 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
-    Pick-Above 508 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
-    Pick-Above 508 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
-    In-Settings 912 34 1300; Picture "26e-settings-hiding" 700
-    In-Settings 500 502 900; Picture "26ea-settings-stays-over" 700
+    In-Settings 60 122 1300; In-Settings 905 34 1300; Picture "26i-settings-overview" 700
+    Pick-Setting 266 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
+    Pick-Setting 266 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
+    In-Settings 795 34 1300; Picture "26j-settings-side-islands" 700
+    Pick-Above 466 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
+    Pick-Above 466 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
+    # what people call it finds it, and it works right there
+    foreach ($k in 0x4A, 0x4F, 0x49, 0x4E, 0x45, 0x44) { Press $k }
+    Pump 500; Picture "26k-settings-find-joined" 700
+    In-Settings 770 261 900; Check "typing finds a setting to change right there" ((Settings) -match "(?m)^pair = joined") "settings file"
+    In-Settings 406 261 900; Check "and to change back" ((Settings) -match "(?m)^pair = apart") "settings file"
+    Press 0x0D; Pump 900; In-Settings 770 277 900; Check "Enter goes to its page" ((Settings) -match "(?m)^pair = joined") "settings file"
+    In-Settings 406 277 900
+    In-Settings 60 156 1300; Picture "26e-settings-hiding" 700
+    In-Settings 500 530 900; Picture "26ea-settings-stays-over" 700
     Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"
-    In-Settings 936 399 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
-    In-Settings 896 403 900; Until { [Win]::Front() -like "Which app*" }; Pump 900; Picture "26eb-settings-browse" 768
+    In-Settings 938 426 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
+    In-Settings 896 430 900; Until { [Win]::Front() -like "Which app*" }; Pump 900; Picture "26eb-settings-browse" 768
     Check "Windows asks for the file" ([Win]::Front() -like "Which app*") ([Win]::Front())
     Press 0x1B; Pump 700
-    In-Settings 60 408 1300; Picture "27-settings-updates" 700
-    Pick-Setting 233 2; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
-    Pick-Setting 233 1; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
+    In-Settings 60 490 1300; Picture "27-settings-updates" 700
+    Pick-Setting 222 2; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
+    Pick-Setting 222 1; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
     # nothing's left of it but what you wanted
     $saved = Join-Path $env:APPDATA "Island"; $kept = Get-Content $saved\settings.txt -Raw
-    In-Settings 60 442 1300; In-Settings 899 197; Picture "27a-settings-sure" 700
+    In-Settings 60 524 1300; In-Settings 899 197; Picture "27a-settings-sure" 700
     Check "deleting asks once more" (Test-Path $saved\settings.txt) "settings file"
     In-Settings 899 197; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\shelf.txt)) "$(Get-ChildItem $saved | ForEach-Object Name)"
     Set-Content $saved\settings.txt $kept -NoNewline; Pump 1500
@@ -633,7 +641,7 @@ try {
 
     # other keys, and back to how it came
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 374 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
+    In-Settings 60 456 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
     Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
     In-Settings 810 213; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
     Chord 0x11, 0x12, 0x4B; Picture "27d-settings-keys-taken" 700
@@ -643,9 +651,9 @@ try {
     Pump 500; Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "a shortcut throws it away" 0 4 "Behind"
     Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "and gets it back" 0 4
     Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-    In-Settings 60 340 1300; [Win]::Wheel(-3); Pump 700; In-Settings 897 615; Picture "27c-settings-sure" 700
+    In-Settings 60 422 1300; [Win]::Wheel(-3); Pump 700; In-Settings 897 614; Picture "27c-settings-sure" 700
     Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
-    In-Settings 897 615; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
+    In-Settings 897 614; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
 
     [System.Windows.Forms.Clipboard]::SetText("#FF8A5C"); Pump 1200; Picture "17-copied-colour"
@@ -792,11 +800,22 @@ try {
     Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
     Write-Host $history
     Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 292 1300; Picture "31a-settings-history" 768
+    In-Settings 60 374 1300; Picture "31a-settings-history" 768
     In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
     In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
     Press 0x1B; Press 0x1B; Pump 500
     Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+    # and it's all there after a restart, such as for an update
+    & $Program --quit; $gone = $island.WaitForExit(5000)
+    $island = Start-Process $Program -PassThru; $null = $island.Handle; Pump 4000
+    $behind.Activate(); Pump 300
+    Open-Settings; $corner = [Win]::Corner()
+    In-Settings 60 374 1300; Picture "31d-settings-history-again" 768
+    # the red button to clear it is only there if there's something to clear
+    $seen = Look-At ($corner.X + 860) ($corner.Y + 66) 170 36; $red = 0
+    for ($i = 0; $i -lt $seen.Length; $i += 4) { if ($seen[$i + 2] -gt 160 -and $seen[$i + 1] -lt 80 -and $seen[$i] -lt 80) { $red++ } }
+    Check "the history shows right after a restart" ($gone -and $red -gt 500 -and (Get-Story) -match "Worked for you") "$red red pixels, left: $gone"
+    Press 0x1B; Pump 500
     $behind.Activate(); Pump 300; Move-To $middle 600 800
   }
 
