@@ -534,6 +534,8 @@ pub struct Facts {
     pub volume: Option<Volume>,
     /// How it's going with new versions, and what a click does about it.
     pub update: (String, &'static str),
+    /// Whether the island sees to them itself.
+    pub updates: bool,
 }
 
 impl Facts {
@@ -710,6 +712,7 @@ impl Lists {
             opened,
             words: 0.0,
             scroll,
+            store: !f.updates,
             room,
         }
     }
@@ -1585,18 +1588,20 @@ impl Frame<'_> {
                 row(&pen, Part::Check, &words, about, go);
                 let about = "Opens the page of this version";
                 row(&pen, Part::News, "What’s new", about, "Show");
-                let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
-                let names = ["Install", "Tell me", "Never look"];
-                choose(&pen, &all, &names, self.marks.updates.now());
-                label(&pen, "When there’s a new version", 200.0);
-                let about = match set.updates {
-                    Updates::Alone => "Installs it by itself while nothing is going on.",
-                    Updates::Tell => "A note says so, and a click on it installs it.",
-                    Updates::Off => "You can still look for one up here.",
-                };
-                pen.text(about, &texts.time, GREY, rect(start + 2.0, 268.0, end, 290.0));
                 let about = "It’s open source under the MIT licence";
                 row(&pen, Part::Licences, "Licences", about, "Open");
+                if f.updates {
+                    let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
+                    let names = ["Install", "Tell me", "Never look"];
+                    choose(&pen, &all, &names, self.marks.updates.now());
+                    label(&pen, "When there’s a new version", 200.0);
+                    let about = match set.updates {
+                        Updates::Alone => "Installs it by itself while nothing is going on.",
+                        Updates::Tell => "A note says so, and a click on it installs it.",
+                        Updates::Off => "You can still look for one up here.",
+                    };
+                    pen.text(about, &texts.time, GREY, rect(start + 2.0, 268.0, end, 290.0));
+                }
             }
         }
         let moves = (1.0 - self.marks.colours.now()).clamp(0.0, 1.0);
@@ -2222,6 +2227,8 @@ fn sample(palette: [Colour; 4], amount: Amount) -> Playing {
 
 #[cfg(test)]
 mod tests {
+    use island::update::{Able, Status};
+
     use super::*;
     use island::apps::Apps;
     use island::marks::Mark;
@@ -2326,6 +2333,7 @@ mod tests {
             playing: None,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
+            updates: true,
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
         }
     }
@@ -2384,8 +2392,11 @@ mod tests {
             s.scroll_by(by);
             show(&mut s, &f, name);
         }
-        (s.section, s.lists) = (Section::Apps, Lists::default());
         s.scroll_by(-1e6);
+        let update = Status::default().words(Able::Store);
+        s.section = Section::Updates;
+        show(&mut s, &Facts { update, updates: false, ..facts() }, "updates-store");
+        (s.section, s.lists) = (Section::Apps, Lists::default());
         let mut folded = facts();
         folded.settings.sidebar = false;
         s.hover = Some(Touch::Part(Part::Section(Section::Colours)));

@@ -112,7 +112,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Once a day the island asks github.com over HTTPS for the newest version, and \
                  gets it from there. GitHub sees your IP address, as any site does, and nothing \
                  about you or your PC. Its signature is checked before it’s installed. Choose \
-                 Never look under Updates, and it only asks when you click.",
+                 Never look under Updates, and it only asks when you click. The version from \
+                 the Microsoft Store doesn’t ask at all, as the Store updates it.",
             ),
             item(
                 Sign::Words,

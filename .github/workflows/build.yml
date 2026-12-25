@@ -44,6 +44,9 @@ jobs:
       - name: Try it on a real desktop
         if: ${{ !cancelled() }}
         run: tools/smoke.ps1
+      - name: Try the package for the Microsoft Store
+        if: ${{ !cancelled() }}
+        run: tools/store-check.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

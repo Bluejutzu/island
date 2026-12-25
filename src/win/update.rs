@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{HSTRING, Result, w};
 
 use super::others::Web;
+use super::package;
 use super::window::UPDATE_MESSAGE;
 
 const AFTER_START: Duration = Duration::from_secs(15);
@@ -50,13 +51,13 @@ pub fn is_installed() -> bool {
 }
 
 fn folder() -> PathBuf {
-    let base = env::var_os("LOCALAPPDATA").map_or_else(env::temp_dir, PathBuf::from);
-    base.join("Island").join("update")
+    super::store::aside().join("update")
 }
 
 impl Updater {
     pub fn new(window: HWND) -> Self {
         let able = match KEY {
+            _ if package::family().is_some() => Able::Store,
             None => Able::Source,
             Some(_) if is_installed() => Able::Installed,
             Some(_) => Able::Loose,
@@ -81,7 +82,7 @@ impl Updater {
     /// Whether it's time to look by itself.
     pub fn is_due(&self) -> bool {
         let busy = matches!(self.status, Status::Looking | Status::Loading(_));
-        self.able != Able::Source && !busy && Instant::now() >= self.next
+        !matches!(self.able, Able::Source | Able::Store) && !busy && Instant::now() >= self.next
     }
 
     fn spawn(&self, work: impl FnOnce() -> News + Send + 'static) {

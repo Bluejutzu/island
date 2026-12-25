@@ -7,6 +7,7 @@ mod ink;
 mod light;
 mod media;
 mod others;
+mod package;
 mod panel;
 mod pipe;
 mod screens;

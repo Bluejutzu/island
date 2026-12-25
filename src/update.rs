@@ -60,6 +60,8 @@ pub enum Able {
     Loose,
     /// Made without the key to check releases with.
     Source,
+    /// From the Microsoft Store, which sees to that.
+    Store,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -78,6 +80,9 @@ impl Status {
     pub fn words(self, able: Able) -> (String, &'static str) {
         if able == Able::Source {
             return ("Built from source, so it stays as it is".into(), "Releases");
+        }
+        if able == Able::Store {
+            return ("The Microsoft Store keeps it up to date".into(), "Open");
         }
         match self {
             Self::Unknown => ("It looks once a day".into(), "Check"),

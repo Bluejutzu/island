@@ -285,6 +285,17 @@ everything, builds, signs, and only then tags the version and publishes it, with
 [CHANGELOG.md](CHANGELOG.md) says is next as its text. A rehearsal
 does all but the last step.
 
+### The Microsoft Store
+
+`store` holds what a package for the Microsoft Store needs, `tools/store.ps1` makes one from
+a build, and `tools/store-check.ps1` installs it on a test machine and tries it. Each release
+leaves one behind as `microsoft-store`, at the bottom of the page of its run. The Store signs
+it and brings the updates.
+
+Its settings are in a folder that goes with the app, and start as a copy of what the other
+island had. As the Store wants no version that starts with 0, a package is always one ahead:
+0.3.0 is 1.3.0 there. [store/README.md](store/README.md) says how to hand one in.
+
 ## Licence
 
 [MIT](LICENSE). What it uses from others, and their licences, is in

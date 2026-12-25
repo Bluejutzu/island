@@ -462,7 +462,8 @@ fn seconds(ticks: i64) -> f64 {
     ticks as f64 / 1e7
 }
 
-fn wait<T: RuntimeType + 'static>(work: IAsyncOperation<T>) -> Result<T> {
+/// For what Windows does in its own time.
+pub fn wait<T: RuntimeType + 'static>(work: IAsyncOperation<T>) -> Result<T> {
     let (tell, done) = channel();
     work.SetCompleted(&AsyncOperationCompletedHandler::new(move |_, _| {
         let _ = tell.send(());

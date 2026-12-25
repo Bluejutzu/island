@@ -517,6 +517,8 @@ pub struct Counts {
     pub words: f32,
     /// How far the list was scrolled.
     pub scroll: f32,
+    /// The Microsoft Store sees to the updates.
+    pub store: bool,
     pub room: Room,
 }
 
@@ -765,9 +767,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Updates => {
             list.push((Part::Check, go(73.0)));
             list.push((Part::News, go(127.0)));
-            let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
-            list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, start)));
-            list.push((Part::Licences, go(317.0)));
+            if n.store {
+                list.push((Part::Licences, go(181.0)));
+            } else {
+                let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
+                list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, start)));
+                list.push((Part::Licences, go(317.0)));
+            }
         }
     }
     list
@@ -896,6 +902,7 @@ mod tests {
                             entries: cards,
                             opened,
                             words: 900.0,
+                            store: screens == 1,
                             scroll: 0.0,
                             room,
                         };

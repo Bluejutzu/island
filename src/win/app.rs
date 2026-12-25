@@ -59,6 +59,7 @@ use super::ink::{
 use super::light::Light;
 use super::media::{Ask, Media};
 use super::others::{self, Bmux};
+use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::pipe::{self, News, Whence};
 use super::screens::{self, Screen};
@@ -1947,6 +1948,10 @@ impl App {
             super::tell(&format!("Couldn't change that.\n\n{e}"));
         }
         self.starts = store::starts_with_windows();
+        if on && !self.starts && self.updater.able == Able::Store {
+            // it was switched off there, and only there it can be switched on again
+            others::open("ms-settings:startupapps");
+        }
     }
 
     fn stay_awake(&mut self, on: bool) {
@@ -2393,6 +2398,7 @@ impl App {
     fn get_update(&mut self) {
         let page = match (self.updater.able, self.updater.status) {
             (Able::Source, _) => format!("{}/latest", island::update::RELEASES),
+            (Able::Store, _) => package::page(),
             (Able::Loose, Status::Found(v)) => Newest::page(v),
             (Able::Installed, Status::Found(_)) => return self.updater.load(),
             (_, Status::Looking | Status::Loading(_)) => return,
@@ -2987,6 +2993,7 @@ impl App {
             playing: playing.map(|p| Playing { slides: [None; 3], ..p }),
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
+            updates: self.updater.able != Able::Store,
         }
     }
 
