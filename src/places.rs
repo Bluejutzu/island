@@ -5,7 +5,7 @@
 use std::cell::Cell;
 
 use crate::brain::{Asking, View};
-use crate::settings::{self, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
+use crate::settings::{self, Card, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
 use crate::stats::Kind;
 
 /// Every open page is this wide, so the tabs stay where they are.
@@ -37,6 +37,8 @@ pub const APART: f32 = 56.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
+    /// A bit of everything.
+    Home,
     #[default]
     Music,
     /// Everything that's going on.
@@ -53,8 +55,15 @@ thread_local! {
 }
 
 impl Tab {
-    const ALL: [Self; 6] =
-        [Self::Music, Self::Going, Self::Shelf, Self::Clock, Self::Controls, Self::Weather];
+    const ALL: [Self; 7] = [
+        Self::Home,
+        Self::Music,
+        Self::Going,
+        Self::Shelf,
+        Self::Clock,
+        Self::Controls,
+        Self::Weather,
+    ];
 
     /// Whether there's one for the weather, in everything this thread lays out.
     pub fn with_weather(on: bool) {
@@ -63,7 +72,7 @@ impl Tab {
 
     /// Those there are, from left to right.
     pub fn all() -> &'static [Self] {
-        if WEATHER.get() { &Self::ALL } else { &Self::ALL[..5] }
+        if WEATHER.get() { &Self::ALL } else { &Self::ALL[..6] }
     }
 
     /// How far its middle is from that of all of them, when they're `apart`.
@@ -121,6 +130,8 @@ pub enum Button {
     /// Mutes one app.
     App(usize),
     Tab(Tab),
+    /// A card of the overview.
+    Card(usize),
     /// The guide's footer: back or skip, and on or done.
     Back,
     Go,
@@ -658,6 +669,8 @@ pub fn number(i: usize) -> Area {
 /// What the open island can show, above its tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
+    /// The overview.
+    Home(Cards),
     Player(Layout),
     /// The music page while nothing plays.
     Nothing,
@@ -686,6 +699,64 @@ pub enum Page {
     Weather(Weather),
 }
 
+/// The cards of the overview that have something to show, from the first on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cards {
+    list: [Card; 4],
+    /// There's a song to pause.
+    pub plays: bool,
+}
+
+/// How high a card is, and how far apart they are.
+const CARD: f32 = 84.0;
+const BETWEEN: f32 = 8.0;
+
+impl Cards {
+    pub fn new(wanted: [Card; 4], weather: bool, plays: bool) -> Self {
+        let mut list = [Card::Nothing; 4];
+        let mut n = 0;
+        let mut put = |c: Card| {
+            if c != Card::Nothing && !list.contains(&c) && (c != Card::Weather || weather) {
+                list[n] = c;
+                n += 1;
+            }
+        };
+        wanted.into_iter().for_each(&mut put);
+        // without the weather, there's room for something else
+        if wanted.contains(&Card::Weather) && !weather {
+            put(Card::Song);
+        }
+        if list == [Card::Nothing; 4] {
+            list[0] = Card::Time;
+        }
+        Self { list, plays }
+    }
+
+    pub fn all(self) -> impl Iterator<Item = (usize, Card)> {
+        self.list.into_iter().enumerate().filter(|(_, c)| *c != Card::Nothing)
+    }
+
+    pub fn get(self, i: usize) -> Option<Card> {
+        self.list.get(i).copied().filter(|c| *c != Card::Nothing)
+    }
+
+    /// Two next to each other, and the last one alone if there's none beside it.
+    pub fn place(self, i: usize) -> Area {
+        let n = self.all().count();
+        let alone = i + 1 == n && i.is_multiple_of(2);
+        let left = if i.is_multiple_of(2) { 14.0 } else { WIDTH / 2.0 + BETWEEN / 2.0 };
+        let right =
+            if alone || !i.is_multiple_of(2) { WIDTH - 14.0 } else { WIDTH / 2.0 - BETWEEN / 2.0 };
+        let top = 14.0 + (CARD + BETWEEN) * (i / 2) as f32;
+        Area::new(left, top, right, top + CARD)
+    }
+
+    fn height(self) -> f32 {
+        let rows = self.all().count().div_ceil(2);
+        self.place(2 * (rows - 1)).bottom + 6.0
+    }
+}
+
 /// What's on the page with the weather.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Weather {
@@ -708,6 +779,7 @@ pub enum Knows {
 impl Page {
     pub fn tab(self) -> Tab {
         match self {
+            Self::Home(_) => Tab::Home,
             Self::Player(_) | Self::Nothing | Self::Stats(_) => Tab::Music,
             Self::Going(_) | Self::Chat(_) => Tab::Going,
             Self::Shelf(_) => Tab::Shelf,
@@ -724,6 +796,7 @@ impl Page {
                 let row = if l.length.is_some() { ROW } else { 0.0 };
                 150.0 + row + if l.foot() == Spot::Nothing { 0.0 } else { WORDS }
             }
+            Self::Home(c) => c.height(),
             Self::Nothing | Self::Going(0) => 78.0,
             Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
@@ -823,6 +896,16 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
         }
         Page::Nothing => {}
+        Page::Home(c) => {
+            for (i, card) in c.all() {
+                let a = c.place(i);
+                // this one lies on top of its card, so it comes first
+                if card == Card::Song && c.plays {
+                    list.push((Button::Toggle, Area::around(a.right - 28.0, a.middle().1, 17.0)));
+                }
+                list.push((Button::Card(i), a));
+            }
+        }
         Page::Stats(s) => {
             list.push((Button::Before, Area::new(10.0, 6.0, 42.0, 38.0)));
             list.push((Button::Leave, Area::new(394.0, 6.0, 426.0, 38.0)));
@@ -1091,6 +1174,9 @@ mod tests {
             list.push(View::Asks(Asking { lines, answers }));
         }
         list.push(View::Open(Page::Nothing));
+        list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], true, true))));
+        let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
+        list.push(View::Open(Page::Home(Cards::new(four, true, true))));
         list.extend((0..=GOING).map(|n| View::Open(Page::Going(n))));
         for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
             let (files, window) = (asked > 0, answer == 0);
@@ -1117,13 +1203,37 @@ mod tests {
     }
 
     #[test]
+    fn the_overview_only_has_cards_with_something_on_them() {
+        use Card::{Going, Nothing, Shelf, Song, Time, Weather};
+        let list = |wanted, weather| {
+            Cards::new(wanted, weather, false).all().map(|(_, c)| c).collect::<Vec<_>>()
+        };
+        let usual = settings::CARDS;
+        assert_eq!(list(usual, true), [Time, Weather]);
+        assert_eq!(list(usual, false), [Time, Song]);
+        assert_eq!(list([Weather, Song, Nothing, Nothing], false), [Song]);
+        assert_eq!(list([Nothing; 4], true), [Time]);
+        assert_eq!(list([Nothing, Shelf, Nothing, Shelf], true), [Shelf]);
+        // the odd one out has a line for itself
+        let three = Cards::new([Time, Song, Going, Nothing], true, true);
+        let [a, b, c] = [0, 1, 2].map(|i| three.place(i));
+        assert!(a.right < b.left && a.top == b.top && c.top > a.bottom);
+        assert_eq!((c.left, c.right), (a.left, b.right));
+        assert_eq!(three.get(3), None);
+        // the song can be paused from there
+        let view = View::Open(Page::Home(three));
+        assert_eq!(hit(view, b.right - 28.0, b.middle().1), Some(Hit::Button(Button::Toggle)));
+        assert_eq!(hit(view, b.left + 30.0, b.middle().1), Some(Hit::Button(Button::Card(1))));
+    }
+
+    #[test]
     fn the_weather_has_a_tab_for_those_who_want_it() {
         let view = View::Open(Page::Nothing);
         let x = |t| area(view, Button::Tab(t)).map(|a| a.middle().0);
-        assert_eq!((x(Tab::Shelf), x(Tab::Weather)), (Some(WIDTH / 2.0), None));
+        assert_eq!((x(Tab::Shelf), x(Tab::Weather)), (Some(WIDTH / 2.0 + APART / 2.0), None));
         assert_eq!(Tab::Controls.beside(1), None);
         Tab::with_weather(true);
-        assert_eq!(x(Tab::Weather), Some(360.0));
+        assert_eq!(x(Tab::Weather), Some(388.0));
         assert_eq!(Tab::Controls.beside(1), Some(Tab::Weather));
         everything_fits_on_its_page();
         Tab::with_weather(false);
@@ -1145,7 +1255,9 @@ mod tests {
                 assert!(inside && a.left < a.right && a.top < a.bottom, "{b:?} {view:?}");
                 for (other, o) in &list {
                     let cross = matches!((b, other), (Button::Remove(i), Button::Tile(j)) if i == j)
-                        || matches!((other, b), (Button::Remove(i), Button::Tile(j)) if i == j);
+                        || matches!((other, b), (Button::Remove(i), Button::Tile(j)) if i == j)
+                        || matches!((b, other), (Button::Toggle, Button::Card(_)))
+                        || matches!((other, b), (Button::Toggle, Button::Card(_)));
                     let apart = a.right <= o.left
                         || o.right <= a.left
                         || a.bottom <= o.top

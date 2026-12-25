@@ -225,6 +225,7 @@ deeds! {
         Stats = "stats", "Song page", "Streams, release, album and artist";
     }
     "Straight to a page" {
+        Home = "page overview", "Overview", "";
         Music = "page music", "Music", "";
         Going = "page going", "What’s going on", "";
         Shelf = "page shelf", "Shelf", "";

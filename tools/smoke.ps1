@@ -124,6 +124,8 @@ function Open-Settings { Move-To $middle 6; Click "right"; Start-Sleep -Millisec
 function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
 # folds out what there is to pick in the row at $y, and picks the $i-th
 function Pick-Setting($y, $i, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y + 48 + 34 * $i) $ms }
+# the same for one that has no room for its list below, with this many choices
+function Pick-Above($y, $i, $many, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y - 14 - 34 * ($many - $i)) $ms }
 function Say { & $Command @args | Out-Null; $LASTEXITCODE }
 function Trying($name) { -not $Part -or $Part -eq $name }
 
@@ -197,17 +199,34 @@ try {
     Start-Sleep -Milliseconds 1200; Picture "4-open"
     Check "opens on click" ([Win]::At($middle, 50) -eq "Island") ([Win]::At($middle, 50))
     Check "clicks pass beside it" ([Win]::At($middle - 230, 40) -eq "Behind") ([Win]::At($middle - 230, 40))
-    Check "clicks pass through its shadow" ([Win]::At($middle, 126) -eq "Behind") ([Win]::At($middle, 126))
+    Check "clicks pass through its shadow" ([Win]::At($middle, 150) -eq "Behind") ([Win]::At($middle, 150))
     Check "still hasn't taken the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-    Click-At -56 91 1100; Picture "4d-going-nothing"
-    Click-At 0 91 1100; Picture "4a-shelf-empty"
-    Click-At 56 115 1100; Picture "4b-clock"
-    Click-At 112 127 1100; Picture "4c-controls"
+    Click-At -28 115 1100; Picture "4d-going-nothing"
+    Click-At 28 91 1100; Picture "4a-shelf-empty"
+    Click-At 84 115 1100; Picture "4b-clock"
+    Click-At 140 127 1100; Picture "4c-controls"
     Shows "the controls open" 0 60
     Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
     Move-To $middle 600 1500; Picture "5-closed"
     Check "closes when you leave" ([Win]::At($middle, 50) -eq "Behind") ([Win]::At($middle, 50))
     Busy "sleeps while nothing moves" 100
+
+    # the overview, and what always stays beside the island
+    Click-At 0 6 1200; Click-At -100 50 1200; Picture "5a-overview-to-clock"
+    Shows "a card on the overview goes to its page" 0 100
+    Move-To $middle 600 1500
+    Set-Island "overview" "time, song, going, shelf"; Click-At 0 6 1200; Picture "5b-overview-four"
+    Shows "four cards make it taller" 0 180
+    Move-To $middle 600 1500; Set-Island "overview" "time, weather, nothing, nothing"
+    Set-Island "left" "time"; Set-Island "right" "day"; Move-To $middle 600 800; Picture "5c-always-beside"
+    Shows "the time can always be there" -125 20
+    Shows "and the day on the other side" 125 20
+    Shows "with the lip in between" 0 20 "Behind"
+    Set-Island "pair" "joined"; Picture "5d-always-joined"; Set-Island "pair" "apart"
+    Click-At -125 20 1300; Shows "a click there opens its page" 0 60; Move-To $middle 600 1500
+    Busy "still sleeps with them" 100
+    Set-Island "left" "nothing"; Set-Island "right" "nothing"
+    Shows "and they go again" -125 20 "Behind"
   }
 
   if (Trying "music") {
@@ -253,7 +272,7 @@ try {
     Click-At -116 152 400; Heard "shuffle on"
     Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
     Busy "stays light while the colours flow" 900
-    Click-At 56 197 1100
+    Click-At 84 197 1100
     Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
     Click-At 145 37 900
     Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
@@ -273,7 +292,7 @@ try {
     Move-To $middle 600 1000
     Shows "two fingers do the same" -120 20
     Shows "and it goes round" 209 20
-    Click-At 0 20 1200; Move-To $middle 196 900; Click-At -56 197 1100; Picture "11cd-going-on"
+    Click-At 0 20 1200; Move-To $middle 196 900; Click-At -28 197 1100; Picture "11cd-going-on"
     Shows "all of it has a page" 0 60
     Move-To $middle 600 1500
     Click-At 209 20 1200; Picture "11c-stopwatch"
@@ -503,7 +522,12 @@ try {
     In-Settings 60 442 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
-    In-Settings 60 74 1300; In-Settings 912 34 1300; Picture "26e-settings-hiding" 700
+    In-Settings 60 74 1300; In-Settings 816 34 1300; Picture "26i-settings-overview" 700
+    Pick-Setting 271 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
+    Pick-Setting 271 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
+    Pick-Above 508 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
+    Pick-Above 508 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
+    In-Settings 912 34 1300; Picture "26e-settings-hiding" 700
     In-Settings 500 502 900; Picture "26ea-settings-stays-over" 700
     Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"
     In-Settings 936 399 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
@@ -532,7 +556,7 @@ try {
 
   if (Trying "keys") {
     # typing one takes the keyboard, and gives it back
-    Click-At 0 6 1100; Click-At 56 91 1100; Click-At -60 37 500
+    Click-At 0 6 1100; Click-At 84 115 1100; Click-At -60 37 500
     Check "typing goes to the island" ([Win]::GetForegroundWindow() -ne $front) "window in front"
     foreach ($k in 0x54, 0x45, 0x41, 0x20, 0x35) { Press $k }
     Picture "15-typing"; Press 0x0D; Start-Sleep -Milliseconds 800; Picture "16-typed"
@@ -546,7 +570,7 @@ try {
     Chord 0x5B, 0x12, 0x49; Picture "16a-shortcut"
     Shows "the shortcut opens it" 0 60
     Check "with the keyboard on it" ([Win]::GetForegroundWindow() -ne $front) "window in front"
-    foreach ($i in 1..3) { Press 0x09 }; Start-Sleep -Milliseconds 900
+    foreach ($i in 1..4) { Press 0x09 }; Start-Sleep -Milliseconds 900
     Press 0x28; Press 0x27; Picture "16b-arrows"
     Press 0x35; Press 0x0D; Start-Sleep -Milliseconds 900; Picture "16c-typed-at-once"
     Press 0x1B; Pump 1500

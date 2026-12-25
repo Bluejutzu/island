@@ -28,13 +28,13 @@ use island::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, stepped, stepped_round,
 };
 use island::places::{
-    self, APPS, Button, GOING, Hit, Knows, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
+    self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
 };
 use island::power::Power;
 use island::roam::Roam;
 use island::settings::{
-    Accent, Adlibs, Censor, Colours, Extra, From, Hears, Look, Middle, Names, OVER, Settings,
-    Shape, Spot, Tabs, Thing, Turns, Wheel, same_app,
+    Accent, Adlibs, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Names, OVER,
+    Settings, Shape, Spot, Tabs, Thing, Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -72,8 +72,8 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    Icon, LinkFace, NAME, NAMED, Note, Playing, Scene, Second, ShelfFace, SkyFace, StatsFace, Turn,
-    Voices, WeatherFace,
+    HomeFace, Icon, LinkFace, NAME, NAMED, Note, Pinned, Playing, Scene, Second, ShelfFace,
+    SkyFace, StatsFace, Turn, Voices, WeatherFace,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -228,8 +228,8 @@ struct Pull {
     top: f32,
     /// It moved too far for a click.
     far: bool,
-    /// On the island beside it.
-    beside: bool,
+    /// On the island to the right of it, 0, or to the left.
+    beside: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -498,8 +498,8 @@ struct App {
     dots_until: f64,
     /// The pointer is on the island.
     over: bool,
-    /// What's on the island beside, also while that goes back in.
-    beside: Option<Second>,
+    /// What's on the islands to the right and left, also while they go back in.
+    beside: [Option<Second>; 2],
     /// The first thing in sight on the page with all of them.
     going_from: usize,
     /// The chat that's looked at more closely, how that looks, how many lines its
@@ -716,7 +716,11 @@ impl App {
             bmux: Bmux::find(),
             body: {
                 let small = brain.small;
-                Body::new(pose, art(View::Rest, pose, small), side(pose, View::Rest, None, small))
+                Body::new(
+                    pose,
+                    art(View::Rest, pose, small),
+                    [side(pose, View::Rest, None, small, false); 2],
+                )
             },
             brain,
             canvas: Canvas::new(screen.clone())?,
@@ -782,7 +786,7 @@ impl App {
             turned: 1.0,
             dots_until: 0.0,
             over: false,
-            beside: None,
+            beside: [None, None],
             going_from: 0,
             chat: None,
             chat_face: None,
@@ -957,13 +961,50 @@ impl App {
             apps: if self.settings.mixer { self.voices.len().min(APPS) } else { 0 },
             microphone: self.sound.as_ref().is_some_and(|s| s.microphone_muted().is_some()),
             gadgets: !self.gadgets.is_empty(),
-            idle: match (self.settings.clock, self.sky().is_some()) {
+            idle: match (self.ticks(), self.sky().is_some()) {
                 (true, true) => Some(IDLE + MORE),
                 (true, false) => Some(IDLE),
                 (false, true) => Some(SKY),
                 (false, false) => None,
             },
-            weather: self.weather(),
+            weather: self.weather(self.place),
+            cards: self.cards(),
+            home: self.settings.home,
+        }
+    }
+
+    /// The time is on the small island, and not beside it already.
+    fn ticks(&self) -> bool {
+        self.settings.clock && !self.pins(Lip::Time)
+    }
+
+    fn cards(&self) -> Cards {
+        let set = &self.settings;
+        Cards::new(set.cards, set.weather, self.listening.song(self.now()).is_some())
+    }
+
+    fn home_face(&self) -> HomeFace {
+        let cards = self.cards();
+        let shows = |c: Card| cards.all().any(|(_, o)| o == c);
+        let acts = if shows(Card::Going) { self.all() } else { Vec::new() };
+        let first = acts.first().and_then(|a| self.going(a));
+        let (title, about) = first.map_or_else(Default::default, |g| (g.title, g.about));
+        let own = self.power.map(|p| ("This PC".to_owned(), p.percent));
+        let others = self.gadgets.iter().map(|g| (g.name.clone(), g.percent));
+        HomeFace {
+            cards,
+            weather: shows(Card::Weather).then(|| self.weather_face(0)),
+            timer: self.timer.as_ref().filter(|_| shows(Card::Timer)).map(|t| t.face(self.now())),
+            going: (acts.len(), title, about),
+            files: (
+                self.shelf.len(),
+                self.shelf.in_sight().first().map(|p| shelf::name(p)).unwrap_or_default(),
+            ),
+            batteries: if shows(Card::Batteries) {
+                own.into_iter().chain(others).collect()
+            } else {
+                Vec::new()
+            },
         }
     }
 
@@ -1036,7 +1077,7 @@ impl App {
             }
             Second::Task(f, _) => (f.title.clone(), f.about.clone(), f.text.clone()),
             // these are never on the list
-            Second::Name(..) | Second::Restart => return None,
+            Second::Name(..) | Second::Restart | Second::Always(_) => return None,
         };
         Some(GoingFace { what, title, about, text })
     }
@@ -1192,8 +1233,8 @@ impl App {
         self.airs.iter().find(|a| a.place == *place && a.near == self.settings.near)
     }
 
-    fn weather(&self) -> places::Weather {
-        let knows = match self.air(self.place).and_then(|a| a.told.as_ref()) {
+    fn weather(&self, place: usize) -> places::Weather {
+        let knows = match self.air(place).and_then(|a| a.told.as_ref()) {
             // nobody said where to look
             _ if self.settings.places.is_empty() => Knows::Nowhere,
             None => Knows::Looks,
@@ -1213,20 +1254,23 @@ impl App {
 
     /// The weather for the small island, once it's known and wanted.
     fn sky(&self) -> Option<SkyFace> {
-        let set = &self.settings;
-        let air = self.air(0).filter(|_| set.weather && set.sky)?;
+        self.air_face().filter(|_| self.settings.sky && !self.pins(Lip::Weather))
+    }
+
+    fn air_face(&self) -> Option<SkyFace> {
+        let air = self.air(0).filter(|_| self.settings.weather)?;
         let Some(Told::Weather(f, _)) = &air.told else { return None };
         Some(SkyFace { code: f.code, day: f.day, warm: degrees(f.warm, self.fahrenheit()) })
     }
 
-    fn weather_face(&self) -> WeatherFace {
-        let size = self.weather();
-        let told = self.air(self.place).and_then(|a| a.told.as_ref());
+    fn weather_face(&self, place: usize) -> WeatherFace {
+        let size = self.weather(place);
+        let told = self.air(place).and_then(|a| a.told.as_ref());
         let (forecast, found) = match told {
             Some(Told::Weather(f, name)) => (Some(f.clone()), name.clone()),
             _ => (None, String::new()),
         };
-        let name = match self.settings.places.get(self.place) {
+        let name = match self.settings.places.get(place) {
             Some(Place::Set { name, .. }) => name.clone(),
             _ => found,
         };
@@ -1249,7 +1293,9 @@ impl App {
     fn wants_weather(&self) -> [Option<usize>; 2] {
         let set = &self.settings;
         let looks = self.brain.page_open() == Some(Tab::Weather);
-        [(set.sky || set.rain).then_some(0), looks.then_some(self.place)]
+        let home = self.brain.page_open() == Some(Tab::Home) && set.cards.contains(&Card::Weather);
+        let first = set.sky || set.rain || home || self.pins(Lip::Weather);
+        [first.then_some(0), looks.then_some(self.place)]
     }
 
     /// Seconds until one of them has to be asked for again.
@@ -1640,9 +1686,13 @@ impl App {
             pose = away(self.settings.look, pose);
         }
         self.see_name(view, playing);
-        let second = self.next_to_it().map(|s| (self.settings.pair, s.wide()));
         let small = self.brain.small;
-        self.body.aim(pose, art(view, pose, small), side(pose, view, second, small));
+        let sides = self.next_to_it().map(|s| {
+            let stays = matches!(s, Some(Second::Always(_)));
+            let wide = s.map(|s| (self.settings.pair, s.wide())).filter(|_| !self.away);
+            side(pose, view, wide, small, stays)
+        });
+        self.body.aim(pose, art(view, pose, small), sides);
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
             // the lip has nothing to show
             fade.show(slot == view.slot() && view != View::Rest);
@@ -1779,12 +1829,37 @@ impl App {
         Some(if self.motion { step(gone, 8.0) } else { 0.0 })
     }
 
-    /// What belongs on the island beside this one right now.
-    fn next_to_it(&self) -> Option<Second> {
+    /// What someone always wants to see beside the island.
+    fn pinned(&self, l: Lip) -> Option<Second> {
+        Some(Second::Always(match l {
+            Lip::Nothing => return None,
+            Lip::Time => Pinned::Time(now::now().time),
+            Lip::Day => Pinned::Day(now::now().day),
+            Lip::Weather => Pinned::Weather(self.air_face()?),
+            // that of a PC without one is no use, but headphones may have one
+            Lip::Battery => match (self.power, self.gadgets.first()) {
+                (Some(p), _) => Pinned::Battery(p.percent, p.plugged),
+                (None, Some(g)) => Pinned::Battery(g.percent, false),
+                (None, None) => return None,
+            },
+        }))
+    }
+
+    fn pins(&self, l: Lip) -> bool {
+        self.settings.left == l || self.settings.right == l
+    }
+
+    /// What belongs on the islands to the right and left of this one right now.
+    fn next_to_it(&self) -> [Option<Second>; 2] {
         let going = || self.second().and_then(|a| self.second_of(&a));
         let ready = matches!(self.updater.status, Status::Ready(_));
-        let restart = || (ready && self.guide.is_none()).then_some(Second::Restart);
-        self.name_beside().or_else(going).or_else(restart)
+        let restart = || ready.then_some(Second::Restart);
+        if self.guide.is_some() {
+            return [None, None];
+        }
+        let always = || self.pinned(self.settings.right);
+        let right = self.name_beside().or_else(going).or_else(restart).or_else(always);
+        [right, self.pinned(self.settings.left)]
     }
 
     fn name_beside(&self) -> Option<Second> {
@@ -1807,7 +1882,7 @@ impl App {
 
     fn dances(&self, view: View, playing: bool) -> bool {
         let there = matches!(view, View::Song | View::Open(places::Page::Player(_)))
-            || self.beside == Some(Second::Song) && self.body.side().out();
+            || self.beside[0] == Some(Second::Song) && self.body.sides()[0].out();
         let small = self.small().of(Thing::Bars).is_some();
         let large = self.settings.corner == Spot::Bars || self.settings.foot == Spot::Bars;
         let bars = there && self.settings.extras.has(Extra::Bars) && (small || large);
@@ -1919,13 +1994,14 @@ impl App {
             within(self.dots_until - now);
         }
         let page = view.tab() == Some(Tab::Going);
-        if page || matches!(view, View::Task(_)) || self.body.side().out() {
+        if page || matches!(view, View::Task(_)) || self.body.sides()[0].out() {
             within(self.tasks.changes_in(now).unwrap_or(f64::MAX));
         }
         if let Some(s) = self.weather_in() {
             within(s.max(1.0));
         }
-        if matches!(view, View::Idle(_) | View::Open(places::Page::Nothing)) {
+        let page = matches!(view, View::Open(places::Page::Nothing | places::Page::Home(_)));
+        if page || matches!(view, View::Idle(_)) || self.pins(Lip::Time) || self.pins(Lip::Day) {
             within(now::until_next().as_secs_f64());
         }
         if let Some((_, until)) = self.notice.filter(|(_, until)| now < *until) {
@@ -2125,6 +2201,7 @@ impl App {
             idle,
             stats,
             weather,
+            home,
         ] = seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
         let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
@@ -2133,7 +2210,10 @@ impl App {
             Some(h) => self.hover.filter(|o| *o == h),
             None => self.hover.map(still),
         };
-        let second = self.beside.clone().filter(|_| self.body.side().out());
+        let sides = self.body.sides();
+        let [second, left] = &self.beside;
+        let second = second.clone().filter(|_| sides[0].out());
+        let left = left.clone().filter(|_| sides[1].out());
         let timer = small || rang || running;
         let from = self.going_from;
         let rows: Vec<_> = if going {
@@ -2162,7 +2242,7 @@ impl App {
             own: self.own.filter(|_| level || player).and_then(|i| self.face(i)),
             pose: self.body.now(),
             art: self.body.art(),
-            side: self.body.side(),
+            sides,
             moving: self.body.moving(),
             view: self.view,
             seen,
@@ -2174,7 +2254,7 @@ impl App {
                 waves: set.waves,
             }),
             tint,
-            playing: self.playing(song || beside || row, player),
+            playing: self.playing(song || beside || row || home, player),
             timer: self
                 .timer
                 .as_ref()
@@ -2184,6 +2264,8 @@ impl App {
             task: self.task.clone().filter(|_| task),
             task_by: self.emblem(self.task.as_ref().and_then(|t| t.logo.as_ref())).filter(|_| task),
             second,
+            left,
+            home: home.then(|| self.home_face()),
             count: if going { self.all().len() } else { 0 },
             going: rows,
             chat: self
@@ -2199,7 +2281,7 @@ impl App {
                 icons: l.icons.clone(),
                 looks: l.sheet.is_none(),
             }),
-            weather: weather.then(|| self.weather_face()),
+            weather: weather.then(|| self.weather_face(self.place)),
             sky: self.sky().filter(|_| idle),
             pulled: self.glides.pulled.now(),
             turn: Turn { from: self.turned, left: 1.0 - self.glides.turn.now() },
@@ -2245,7 +2327,8 @@ impl App {
                 apps: (0..self.signals().apps).filter_map(|i| self.face(i)).collect(),
                 batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
             }),
-            now: (idle && set.clock || nothing).then(now::now),
+            now: (idle && self.ticks() || nothing || home).then(now::now),
+            ticks: self.ticks(),
             ring: self.ring(),
             guide: guide.then(|| Guide {
                 step: self.guide_step,
@@ -2326,10 +2409,10 @@ impl App {
 
     /// Remembers what's in the middle and beside it, for when that goes.
     fn see_beside(&mut self) {
-        if let Some(new) = self.next_to_it() {
-            self.beside = Some(new);
-        } else if !self.body.side().out() {
-            self.beside = None;
+        for (i, new) in self.next_to_it().into_iter().enumerate() {
+            if new.is_some() || !self.body.sides()[i].out() {
+                self.beside[i] = new;
+            }
         }
         if let Some(Going::Task(id)) = self.main()
             && let Some(t) = self.tasks.get(&id)
@@ -2362,9 +2445,10 @@ impl App {
         // measured to where the shape is going, so its own movement can't confuse it
         let target = self.body.target();
         let mut d = distance(target, middle, 0.0, x, y);
-        let side = self.body.side_target();
-        if side.out() {
-            d = d.min(distance(side.pose(target), middle + side.x, 0.0, x, y));
+        for (side, sign) in self.body.sides_target().into_iter().zip([1.0, -1.0]) {
+            if side.out() {
+                d = d.min(distance(side.pose(target), middle + sign * side.x, 0.0, x, y));
+            }
         }
         // the handle hangs below it, and leads nowhere else
         self.at_edge =
@@ -2604,8 +2688,10 @@ impl App {
     fn press(&mut self, x: i32, y: i32) {
         let view = self.view();
         let hit = self.find_pixel(x, y).filter(|_| self.handle != Reach::On);
-        let side = self.body.side_target();
-        let past = x as f32 / self.screen.scale - self.canvas.middle() - side.x;
+        let past = x as f32 / self.screen.scale - self.canvas.middle();
+        let mut sides = self.body.sides_target().into_iter().zip([1.0, -1.0]);
+        let beside =
+            sides.position(|(s, sign)| s.out() && (past - sign * s.x).abs() <= s.width / 2.0);
         self.held_at = screens::pointer().unwrap_or_default();
         self.hand = None;
         if self.can_throw(hit) {
@@ -2632,7 +2718,6 @@ impl App {
             }
             _ => {
                 let from = self.held_at.0;
-                let beside = side.out() && past.abs() <= side.width / 2.0;
                 let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
                 self.pull = Some(Pull { from, start: from, top, far: false, beside });
             }
@@ -2734,10 +2819,22 @@ impl App {
             let moved = screens::pointer().map_or(0, |(x, _)| x - p.from) as f32;
             let far = p.far || moved.abs() / self.screen.scale > DRAG;
             self.glides.pulled.aim(0.0);
-            let beside = self.beside.clone().filter(|_| p.beside);
-            match self.second().filter(|_| p.beside && self.named.0.is_none()) {
+            let beside = p.beside.and_then(|i| self.beside[i].clone());
+            let going = p.beside == Some(0) && self.named.0.is_none();
+            match self.second().filter(|_| going) {
                 _ if shoved || far && self.settings.swipe => {}
                 _ if beside == Some(Second::Restart) => self.get_update(),
+                _ if let Some(Second::Always(what)) = beside => {
+                    let tab = match what {
+                        Pinned::Time(_) | Pinned::Day(_) => Tab::Clock,
+                        Pinned::Weather(_) => Tab::Weather,
+                        Pinned::Battery(..) => Tab::Controls,
+                    };
+                    if tab == Tab::Weather {
+                        self.place = 0; // the one it shows
+                    }
+                    self.open(tab);
+                }
                 Some(second) => self.unfold(second),
                 None => match self.main() {
                     Some(main) => self.unfold(main),
@@ -2905,6 +3002,21 @@ impl App {
                 }
                 None => self.end_guide(),
             },
+            Button::Card(i) => {
+                let tab = match self.cards().get(i) {
+                    Some(Card::Song) => Tab::Music,
+                    Some(Card::Weather) => Tab::Weather,
+                    Some(Card::Going) => Tab::Going,
+                    Some(Card::Shelf) => Tab::Shelf,
+                    Some(Card::Batteries) => Tab::Controls,
+                    Some(Card::Time | Card::Timer) => Tab::Clock,
+                    Some(Card::Nothing) | None => return,
+                };
+                if tab == Tab::Weather {
+                    self.place = 0;
+                }
+                self.open(tab);
+            }
             Button::Answer(i) => self.answer(Reply::Answer(i)),
             Button::Going(i) => {
                 if let Some(a) = self.all().get(self.going_from + i).cloned() {
@@ -3116,6 +3228,7 @@ impl App {
     fn deed(&mut self, d: Deed) -> Result<()> {
         let page = match d {
             Deed::Open => return self.call_up(None),
+            Deed::Home => Some(Tab::Home),
             Deed::Music => Some(Tab::Music),
             Deed::Going => Some(Tab::Going),
             Deed::Shelf => Some(Tab::Shelf),
@@ -3203,7 +3316,7 @@ impl App {
             Deed::Brighter | Deed::Darker => {
                 self.brighter(if d == Deed::Brighter { 1.0 } else { -1.0 });
             }
-            Deed::Open | Deed::Music | Deed::Going | Deed::Shelf | Deed::Clock => {}
+            Deed::Open | Deed::Home | Deed::Music | Deed::Going | Deed::Shelf | Deed::Clock => {}
             Deed::Controls | Deed::Weather => {}
         }
         Ok(())
@@ -4927,8 +5040,7 @@ impl App {
             | Part::Here
             | Part::Usual(_)
             | Part::Leaves(_)
-            | Part::Stays(_)
-            | Part::UsualPick(_) => {}
+            | Part::Stays(_) => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
@@ -4972,7 +5084,8 @@ impl App {
                 }
                 others::open(&self.store.path.to_string_lossy());
             }
-            Part::Pick(p, i) => self.change(|s| p.set(s, i)),
+            Part::Pick(p, i) => self.change(|s| p.choose(s, i)),
+            Part::UsualPick(p) => self.change(|s| p.set(s, p.of(&Settings::default()))),
             Part::Section(_) | Part::Tab(_) => {}
         }
         Ok(())

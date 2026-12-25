@@ -98,11 +98,14 @@ around* in the settings does that again.
   pauses the music at the end instead of ringing. *Focus* goes from 25 minutes of work
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
-- **The time** and date are on the first page while nothing plays, and on the small island
-  too if you like.
+- **An overview** opens while nothing is going on, with up to four cards: the time, the
+  weather, your song, a timer, what's going on, the shelf or batteries. You choose which,
+  and a click on one goes to its page.
+- **Always there**: the time, the day, the weather or a battery can stay on small islands of
+  their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 29 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. 32 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
@@ -121,7 +124,7 @@ around* in the settings does that again.
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
   copy a colour or a link. Click a link's note to open it.
 
-Five dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
+Six dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
 dots can go as well, and then the tabs are out of sight until you move there.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
@@ -220,6 +223,9 @@ with a password in it is too.
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
 | `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
+| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries` or `nothing` | time, weather |
+| `opens`       | With the `overview`, or with the `song` if there is one  | song         |
+| `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery` or `nothing` | nothing |
 | `clock`       | `show` the time while nothing else is going on, or `hide` | hide        |
 | `shortcut`    | The keys that open it, such as `Ctrl + Alt + K`, or `off` | Win + Alt + I |
 | `song`        | `show`, or `hide` to keep it small while music plays     | show         |
@@ -333,7 +339,7 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
-- Straight to a page: `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`
+- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `microphone`, `awake`, `brighter`, `darker`
 

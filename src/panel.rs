@@ -6,9 +6,9 @@ use crate::history::Which;
 use crate::keys::Deed;
 use crate::places::{Area, Tab, Track};
 use crate::settings::{
-    Accent, Adlibs, BARS, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines,
-    Look, Middle, NOTES, Names, OVER, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings,
-    Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
+    Accent, Adlibs, BARS, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears,
+    Lines, Lip, Look, Middle, NOTES, Names, OVER, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS,
+    Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -191,6 +191,7 @@ impl Room {
 pub enum Section {
     #[default]
     Look,
+    Overview,
     Hiding,
     Player,
     Small,
@@ -211,8 +212,9 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Look,
+        Self::Overview,
         Self::Hiding,
         Self::Player,
         Self::Small,
@@ -242,7 +244,7 @@ impl Section {
     /// Whose name it's under.
     pub fn home(self) -> Self {
         match self {
-            Self::Hiding => Self::Look,
+            Self::Overview | Self::Hiding => Self::Look,
             Self::Small | Self::Songs | Self::Lyrics => Self::Player,
             Self::Colours | Self::Bars => Self::Player,
             Self::Mouse => Self::Keys,
@@ -253,7 +255,7 @@ impl Section {
     /// All pages under the same name, if there's more than this one.
     pub fn tabs(self) -> &'static [Self] {
         match self.home() {
-            Self::Look => &[Self::Look, Self::Hiding],
+            Self::Look => &[Self::Look, Self::Overview, Self::Hiding],
             Self::Player => {
                 &[Self::Player, Self::Small, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars]
             }
@@ -289,6 +291,7 @@ impl Section {
     pub fn name(self) -> &'static str {
         match self {
             Self::Look => "Look",
+            Self::Overview => "Overview",
             Self::Small => "Small island",
             Self::Songs => "Songs",
             Self::Lyrics => "Lyrics",
@@ -352,6 +355,8 @@ pub enum Toggle {
     Throws,
     /// The time shows while nothing else does.
     Clock,
+    /// The overview opens, whatever is going on.
+    Home,
     /// The words of a song on the small island, and in the player.
     Along,
     Within,
@@ -370,7 +375,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 25;
+    const EXTRAS: usize = 26;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -392,6 +397,7 @@ impl Toggle {
             Self::Comes => s.comes,
             Self::Throws => s.throws,
             Self::Clock => s.clock,
+            Self::Home => s.home,
             Self::Along => s.small.contains(&Thing::Words),
             Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Calls => s.calls,
@@ -430,6 +436,7 @@ impl Toggle {
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
             Self::Clock => &mut s.clock,
+            Self::Home => &mut s.home,
             Self::Along => return along(s),
             Self::Within => return within(s),
             Self::Extra(e) => return s.extras.flip(e),
@@ -464,6 +471,7 @@ impl Toggle {
             Self::Intro,
             Self::Gives,
             Self::Ahead,
+            Self::Home,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -495,6 +503,7 @@ impl Toggle {
             Self::Intro => 22,
             Self::Gives => 23,
             Self::Ahead => 24,
+            Self::Home => 25,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -552,6 +561,26 @@ fn spot(s: &mut Settings, foot: bool, to: Spot) {
     if to == Spot::Bars && !s.extras.has(Extra::Bars) {
         s.extras.flip(Extra::Bars);
     }
+}
+
+/// The same for the cards of the overview.
+fn deal(s: &mut Settings, i: usize, c: Card) {
+    if c != Card::Nothing
+        && let Some(from) = s.cards.iter().position(|o| *o == c)
+    {
+        s.cards[from] = s.cards[i];
+    }
+    s.cards[i] = c;
+}
+
+/// And for what's always beside the island.
+fn stay(s: &mut Settings, left: bool, l: Lip) {
+    let (here, there) =
+        if left { (&mut s.left, &mut s.right) } else { (&mut s.right, &mut s.left) };
+    if l != Lip::Nothing && *there == l {
+        *there = *here;
+    }
+    *here = l;
 }
 
 /// Yes or no, as two things to choose from.
@@ -626,6 +655,14 @@ pub enum Pick {
     /// How exactly it's told where the PC is, and in which degrees.
     Near,
     Degrees,
+    /// The cards of the overview, in the order one reads.
+    Card1,
+    Card2,
+    Card3,
+    Card4,
+    /// What's always beside the island.
+    Left,
+    Right,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -700,6 +737,36 @@ macro_rules! picked {
             Pick::Degrees => {
                 type $kind = Degrees;
                 let $at = $s.degrees;
+                $do
+            }
+            Pick::Card1 => {
+                type $kind = Card;
+                let $at = $s.cards[0];
+                $do
+            }
+            Pick::Card2 => {
+                type $kind = Card;
+                let $at = $s.cards[1];
+                $do
+            }
+            Pick::Card3 => {
+                type $kind = Card;
+                let $at = $s.cards[2];
+                $do
+            }
+            Pick::Card4 => {
+                type $kind = Card;
+                let $at = $s.cards[3];
+                $do
+            }
+            Pick::Left => {
+                type $kind = Lip;
+                let $at = $s.left;
+                $do
+            }
+            Pick::Right => {
+                type $kind = Lip;
+                let $at = $s.right;
                 $do
             }
             Pick::Sung => {
@@ -802,7 +869,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 39] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -836,6 +903,12 @@ impl Pick {
         Self::Censor,
         Self::Near,
         Self::Degrees,
+        Self::Card1,
+        Self::Card2,
+        Self::Card3,
+        Self::Card4,
+        Self::Left,
+        Self::Right,
     ];
 
     pub fn names(self) -> &'static [&'static str] {
@@ -846,6 +919,17 @@ impl Pick {
     /// Which one it is.
     pub fn of(self, s: &Settings) -> usize {
         picked!(self, s, K, at => K::ALL.iter().position(|o| *o == at).unwrap_or(0))
+    }
+
+    /// Someone wants this one. Who picks the weather for a place wants it on as well.
+    pub fn choose(self, s: &mut Settings, i: usize) {
+        let sky = match self {
+            Self::Card1 | Self::Card2 | Self::Card3 | Self::Card4 => Card::ALL[i] == Card::Weather,
+            Self::Left | Self::Right => Lip::ALL[i] == Lip::Weather,
+            _ => false,
+        };
+        s.weather |= sky;
+        self.set(s, i);
     }
 
     pub fn set(self, s: &mut Settings, i: usize) {
@@ -875,6 +959,12 @@ impl Pick {
             Self::Adlibs => s.adlibs = Adlibs::ALL[i],
             Self::Censor => s.censor = Censor::ALL[i],
             Self::Near => s.near = Near::ALL[i],
+            Self::Card1 => deal(s, 0, Card::ALL[i]),
+            Self::Card2 => deal(s, 1, Card::ALL[i]),
+            Self::Card3 => deal(s, 2, Card::ALL[i]),
+            Self::Card4 => deal(s, 3, Card::ALL[i]),
+            Self::Left => stay(s, true, Lip::ALL[i]),
+            Self::Right => stay(s, false, Lip::ALL[i]),
             Self::Degrees => s.degrees = Degrees::ALL[i],
             Self::Colours => s.colours = Colours::ALL[i],
             Self::Paused => s.paused = Paused::ALL[i],
@@ -1148,8 +1238,8 @@ pub struct Counts {
     pub opened: Opened,
     /// How high the words about privacy are.
     pub words: f32,
-    /// What has keys.
-    pub keyed: [bool; Deed::COUNT],
+    /// What has keys, a bit for each.
+    pub keyed: u64,
     /// How far the list was scrolled.
     pub scroll: f32,
     /// Places to have the weather of, whether one is where the PC is, and what
@@ -1258,6 +1348,17 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ]);
             list
         }
+        Section::Overview => vec![
+            Head("What it shows"),
+            pick(Pick::Card1, "First card", "A click on one goes to its page"),
+            pick(Pick::Card2, "Second card", "Beside the first"),
+            pick(Pick::Card3, "Third card", "Below them, if there is one"),
+            pick(Pick::Card4, "Fourth card", "Beside the third"),
+            toggle(Toggle::Home, "Always open with it", "Otherwise only while nothing is going on"),
+            Head("Always beside the island"),
+            pick(Pick::Left, "On the left", "On a small island of its own"),
+            pick(Pick::Right, "On the right", "Makes room when a second thing is going on"),
+        ],
         Section::Hiding => {
             let mut list = vec![
                 pick(Pick::Hides, "The island is", "Rest the pointer at the top edge to see it"),
@@ -1578,6 +1679,9 @@ impl Sample {
                 Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives | Toggle::Ahead)),
             ) => Small,
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
+            (_, _, Some(Part::Pick(Pick::Left | Pick::Right, _))) => Small,
+            (_, _, Some(Part::UsualPick(Pick::Left | Pick::Right))) => Small,
+            (Section::Overview, ..) => Page(Tab::Home),
             (Section::Look, ..)
             | (Section::Player, ..)
             | (Section::Songs, ..)
@@ -1977,7 +2081,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     in_sight(a, KEYS, &n)
                 };
                 list.extend(cell(252.0, 48.0).map(|a| (Part::Keys(*d), a)));
-                if n.keyed[*d as usize] {
+                if n.keyed >> *d as u32 & 1 == 1 {
                     list.extend(cell(42.0, 10.0).map(|a| (Part::NoKeys(*d), a)));
                 }
             }
@@ -2181,7 +2285,7 @@ mod tests {
                             here: timers > 4,
                             found: screens % 4,
                             store: screens == 1,
-                            keyed: [screens < 4; Deed::COUNT],
+                            keyed: if screens < 4 { u64::MAX } else { 0 },
                             open: None,
                             scroll: 0.0,
                             room,
@@ -2363,6 +2467,14 @@ mod tests {
         let clock = Some(Sample::Page(Tab::Clock));
         assert_eq!(of(Section::Shelf, None, Some(Part::More(0))), clock);
         assert_eq!(of(Section::Weather, None, None), Some(Sample::Page(Tab::Weather)));
+        assert_eq!(
+            of(Section::Overview, None, Some(Part::Pick(Pick::Card1, 1))),
+            Some(Sample::Page(Tab::Home))
+        );
+        assert_eq!(
+            of(Section::Overview, None, Some(Part::Pick(Pick::Left, 1))),
+            Some(Sample::Small)
+        );
         assert_eq!(of(Section::Privacy, None, None), None);
     }
 
@@ -2454,6 +2566,21 @@ mod tests {
             (1440, 1440, 1380),
         ] {
             assert_eq!((stepped(from, true), stepped(from, false)), (up, down), "{from}");
+        }
+    }
+
+    /// Even where the weather is what's there at first.
+    #[test]
+    fn who_picks_the_weather_gets_it() {
+        let sky = Card::ALL.iter().position(|c| *c == Card::Weather).unwrap();
+        for p in [Pick::Card1, Pick::Card2, Pick::Card3, Pick::Card4] {
+            let mut s = Settings { weather: false, ..Settings::default() };
+            p.set(&mut s, sky); // only reset
+            assert!(!s.weather);
+            p.choose(&mut s, 0);
+            assert!(!s.weather);
+            p.choose(&mut s, sky);
+            assert!(s.weather && p.of(&s) == sky);
         }
     }
 }
