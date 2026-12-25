@@ -310,8 +310,8 @@ struct App {
     /// The same for the settings window, which looks at it often.
     past: Rc<Vec<(Id, Entry)>>,
     links: [Link; 2],
-    /// It said which of those are from an older version.
-    told_links: bool,
+    /// It said about these that they're from an older version.
+    told_links: [bool; 2],
     /// The icons of apps by name or file, once they're there.
     icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
@@ -521,7 +521,7 @@ impl App {
             listeners: [None, None],
             past: Rc::default(),
             links: Agent::ALL.map(store::link),
-            told_links: false,
+            told_links: [false; 2],
             history: store.read_history(),
             hover: None,
             icons: HashMap::new(),
@@ -1460,14 +1460,18 @@ impl App {
     /// nobody would look for that in the settings.
     fn tell_of_old_links(&mut self) {
         let busy = self.notice.is_some() || self.guide.is_some() || self.now() < SETTLED;
-        if self.told_links || busy {
+        if busy {
             return;
         }
-        self.told_links = true;
         let set = &self.settings;
         let quiet = |a: &Agent| set.quiet.iter().any(|q| q.eq_ignore_ascii_case(a.app()));
-        let old = |a: &Agent| self.links[*a as usize] == Link::Old && !quiet(a);
+        let old = |a: &Agent| {
+            let i = *a as usize;
+            self.links[i] == Link::Old && !self.told_links[i] && !quiet(a)
+        };
+        // one note at a time, so the next one waits until this is gone
         if let Some(agent) = Agent::ALL.into_iter().find(old).filter(|_| set.commands) {
+            self.told_links[agent as usize] = true;
             let words = format!("{} can do more now, click to add it", agent.name());
             self.say_for(agent.logo(), words, Icon::Words, Tap::Renew(agent));
         }
