@@ -4,6 +4,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::OnceLock;
 use std::time::Instant;
 use std::{env, fs, panic};
 
@@ -19,6 +20,8 @@ pub const AGAIN: &str = "--again";
 const TOO_SOON: u64 = 60;
 /// The file starts anew above this many bytes.
 const LARGEST: u64 = 64 * 1024;
+
+static STARTED: OnceLock<Instant> = OnceLock::new();
 
 pub fn log() -> PathBuf {
     store::aside().join("island.log")
@@ -42,13 +45,19 @@ pub fn note(what: &str) {
 }
 
 pub fn watch() {
-    let started = Instant::now();
-    panic::set_hook(Box::new(move |p| {
-        note(&p.to_string().replace('\n', " "));
-        if started.elapsed().as_secs() < TOO_SOON {
-            super::tell(&format!("Island had to stop. What happened is in\n{}", log().display()));
-        } else if let Ok(me) = env::current_exe() {
-            let _ = Command::new(me).arg(AGAIN).spawn();
-        }
-    }));
+    let _ = STARTED.set(Instant::now());
+    panic::set_hook(Box::new(|p| stopped(&p.to_string().replace('\n', " "))));
+}
+
+/// Writes it down, and starts another one if that's worth trying.
+pub fn stopped(why: &str) {
+    note(why);
+    let lasted = STARTED.get().is_some_and(|s| s.elapsed().as_secs() >= TOO_SOON);
+    match env::current_exe() {
+        Ok(me) if lasted => _ = Command::new(me).arg(AGAIN).spawn(),
+        _ => super::tell(&format!(
+            "Island had to stop.\n\n{why}\n\nThis is also in {}",
+            log().display()
+        )),
+    }
 }

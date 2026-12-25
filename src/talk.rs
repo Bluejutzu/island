@@ -40,7 +40,10 @@ pub enum Said {
     /// Such as `tea 5`.
     Timer(String),
     /// Opens the settings.
-    Settings,
+    Settings {
+        /// The island was started once more, rather than asked for them.
+        again: bool,
+    },
     /// Makes room for another version.
     Quit,
 }
@@ -230,7 +233,7 @@ impl Said {
                 files.iter().for_each(|f| line("file", &f.to_string_lossy()));
             }
             Self::Timer(text) => line("timer", text),
-            Self::Settings => line("settings", ""),
+            Self::Settings { again } => line("settings", if *again { "again" } else { "" }),
             Self::Quit => line("quit", ""),
         }
         if let Some(l) = self.logo() {
@@ -298,7 +301,7 @@ impl Said {
                 Self::Shelf(files.filter(|f| f.is_absolute()).collect())
             }
             "timer" => Self::Timer(clean(value, TITLE)),
-            "settings" => Self::Settings,
+            "settings" => Self::Settings { again: value == "again" },
             "quit" => Self::Quit,
             _ => return None,
         })
@@ -363,7 +366,7 @@ pub fn command(words: &[String]) -> Result<Command, String> {
         "timer" => Ok(Command::Say(Said::Timer(rest.join(" ")))),
         "claude" => Ok(Command::Hook(Agent::Claude)),
         "codex" => Ok(Command::Hook(Agent::Codex)),
-        "settings" => Ok(Command::Say(Said::Settings)),
+        "settings" => Ok(Command::Say(Said::Settings { again: false })),
         "quit" => Ok(Command::Say(Said::Quit)),
         "help" | "--help" | "-h" => Ok(Command::Help),
         "--version" | "-V" => Ok(Command::Version),
@@ -508,7 +511,8 @@ mod tests {
             }),
             Said::Shelf(vec![file]),
             Said::Timer("tea 5".into()),
-            Said::Settings,
+            Said::Settings { again: false },
+            Said::Settings { again: true },
             Said::Quit,
         ] {
             let text = said.write();

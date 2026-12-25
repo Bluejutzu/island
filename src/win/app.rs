@@ -457,7 +457,8 @@ pub fn run(word: &str) -> Result<()> {
             if word.is_empty() {
                 // someone looks for it, and its settings are easier to see
                 let _ = AllowSetForegroundWindow(ASFW_ANY);
-                let _ = Call::new().and_then(|mut c| c.say(&Said::Settings, &Default::default()));
+                let _ = Call::new()
+                    .and_then(|mut c| c.say(&Said::Settings { again: true }, &Default::default()));
             }
             return Ok(());
         }
@@ -2406,10 +2407,11 @@ impl App {
                     self.leaving = true;
                     self.look_around()?;
                 }
-                News::Said(said, _, _, reply) if *said == Said::Settings => {
+                News::Said(said, _, _, reply) if matches!(*said, Said::Settings { .. }) => {
+                    let again = *said == Said::Settings { again: true };
                     let _ = reply.send(Reply::Ok);
                     // two that start with Windows aren't someone looking for it
-                    if self.now() > SETTLES {
+                    if !again || self.now() > SETTLES {
                         self.paused_until = None;
                         self.open_settings()?;
                     }
@@ -2545,7 +2547,7 @@ impl App {
                 (Kind::Did, what, clean(&names.join(", "), 300), history::DONE)
             }
             Said::Timer(text) => (Kind::Did, "Started a timer".into(), text.clone(), history::DONE),
-            Said::Drop(_) | Said::Settings | Said::Quit => {
+            Said::Drop(_) | Said::Settings { .. } | Said::Quit => {
                 (Kind::Told, String::new(), String::new(), history::OVER)
             }
         };
@@ -2680,7 +2682,7 @@ impl App {
                 Some(timer) => self.start_timer(timer),
                 None => return false,
             },
-            Said::Ask(_) | Said::Left(_) | Said::Settings | Said::Quit => return false,
+            Said::Ask(_) | Said::Left(_) | Said::Settings { .. } | Said::Quit => return false,
         }
         true
     }

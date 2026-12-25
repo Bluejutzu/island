@@ -899,8 +899,13 @@ impl SettingsWindow {
         self.before = self.easel.sheet.copy().ok().filter(|_| self.motion).map(|b| (b, from));
         self.sure = None;
         // what stays on the next page keeps the focus
-        let stays =
-            |t: &Touch| matches!(t, Touch::Part(Part::Section(_) | Part::Kind(_) | Part::Which(_)));
+        let section = self.section;
+        let stays = |t: &Touch| match t {
+            Touch::Part(Part::Section(_)) => true,
+            Touch::Part(Part::Kind(_)) => section == Section::Apps,
+            Touch::Part(Part::Which(_)) => section == Section::History,
+            _ => false,
+        };
         self.focus = self.focus.filter(stays);
         self.marks.scroll.aim(0.0);
         self.marks.scroll.jump();
@@ -1136,7 +1141,12 @@ impl SettingsWindow {
                     VK_TAB => self.go_on(held.shift),
                     VK_RETURN | VK_SPACE if self.focus.is_some() => {
                         return Ok(match self.focus {
-                            Some(Touch::Part(Part::Search)) if VIRTUAL_KEY(k) == VK_SPACE => None,
+                            Some(Touch::Part(Part::Search)) => {
+                                // the space goes into the words, and Enter opens the first
+                                let opens = VIRTUAL_KEY(k) == VK_RETURN;
+                                let found = opens && !self.lists.words.is_empty();
+                                if found { self.click(Part::Card(0)) } else { None }
+                            }
                             Some(Touch::Part(p)) => self.click(p),
                             _ => None,
                         });
@@ -2683,6 +2693,14 @@ mod tests {
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
         assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).1, Section::Look);
+        // what was chosen on a page isn't any more on the next
+        let to = [(VK_TAB, "ctrl"); Section::Apps as usize];
+        assert_eq!(act(&f, &to).1, Section::Apps);
+        let on = |f: &Option<Touch>| matches!(f, Some(Touch::Part(Part::Kind(_))));
+        assert!((0..20).any(|_| on(&act(&f, &[(VK_TAB, "")]).2)));
+        assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).2, None);
+        let to = [(VK_TAB, "ctrl"); Section::ALL.len() - 1 - Section::Apps as usize];
+        assert_eq!(act(&f, &to).1, Section::Look);
         // new keys: the first half of them is not enough
         let to = [(VK_TAB, "ctrl"); Section::Keys as usize];
         assert_eq!(act(&f, &to).1, Section::Keys);
@@ -2728,6 +2746,12 @@ mod tests {
         assert_eq!((lists.card, lists.words.as_str()), (None, "netf"));
         let (wish, lists, _) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((wish, lists), (None, Lists::default()));
+        // the same with the Tab key at the search
+        act(&[press(VK_TAB.0)]);
+        act(&"netf".chars().map(Event::Typed).collect::<Vec<_>>());
+        let (_, lists, _) = act(&[press(VK_RETURN.0)]);
+        assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
+        act(&[press(VK_ESCAPE.0), press(VK_ESCAPE.0)]);
         assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // what was opened further down leads back to there
         act(&click((60.0, 312.0)));
