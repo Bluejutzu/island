@@ -109,6 +109,8 @@ function Busy($what, $limit) {
 function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $y); Check $what ($at -eq $who) $at }
 function Click-At($x, $y, $ms = 900) { Move-To ($middle + $x) $y 250; Click; Start-Sleep -Milliseconds $ms }
 function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
+# other programs and windows take their time on some days
+function Until($there, $seconds = 20) { for ($i = 0; $i -lt $seconds * 5 -and -not (& $there); $i++) { Pump 200 } }
 $t = "`t"
 function Get-Story { Get-Content (Join-Path $env:APPDATA "Island\history.txt") -Raw }
 function Settings { Get-Content (Join-Path $env:APPDATA "Island\settings.txt") -Raw }
@@ -552,7 +554,7 @@ try {
     In-Settings 500 502 900; Picture "26ea-settings-stays-over" 700
     Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"
     In-Settings 936 399 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
-    In-Settings 896 403 2500; Picture "26eb-settings-browse" 768
+    In-Settings 896 403 900; Until { [Win]::Front() -like "Which app*" }; Pump 900; Picture "26eb-settings-browse" 768
     Check "Windows asks for the file" ([Win]::Front() -like "Which app*") ([Win]::Front())
     Press 0x1B; Pump 700
     In-Settings 60 408 1300; Picture "27-settings-updates" 700
@@ -755,8 +757,8 @@ try {
     Pump 4000
     $other = Start-Process mspaint -PassThru -ErrorAction SilentlyContinue
     if (-not $other) { $other = Start-Process notepad -PassThru }
-    # it takes its time on some days, and until then you still see the chat
-    for ($i = 0; $i -lt 40 -and [Win]::GetForegroundWindow() -eq $front; $i++) { Pump 500 }
+    # until then you still see the chat
+    Until { [Win]::GetForegroundWindow() -ne $front }
     Pump 1500; Write-Host "in front: $([Win]::Front())"
     Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan","model":"claude-opus-4-8"'
     Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
