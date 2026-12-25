@@ -7,8 +7,8 @@ use crate::keys::Deed;
 use crate::places::{Area, Tab, Track};
 use crate::settings::{
     Accent, Adlibs, BARS, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears,
-    Lines, Lip, Look, Middle, NOTES, Names, OVER, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS,
-    Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
+    Lines, Lip, Look, Middle, NOTES, Names, Next, OVER, PACE, Paint, Pair, Paused, ROUND, SIZES,
+    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -652,6 +652,8 @@ pub enum Pick {
     Adlibs,
     /// Stars for rude words.
     Censor,
+    /// When the song after this one shows.
+    Next,
     /// How exactly it's told where the PC is, and in which degrees.
     Near,
     Degrees,
@@ -727,6 +729,11 @@ macro_rules! picked {
             Pick::Censor => {
                 type $kind = Censor;
                 let $at = $s.censor;
+                $do
+            }
+            Pick::Next => {
+                type $kind = Next;
+                let $at = $s.next;
                 $do
             }
             Pick::Near => {
@@ -869,7 +876,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 39] = [
+    pub const ALL: [Self; 40] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -901,6 +908,7 @@ impl Pick {
         Self::Who,
         Self::Adlibs,
         Self::Censor,
+        Self::Next,
         Self::Near,
         Self::Degrees,
         Self::Card1,
@@ -958,6 +966,7 @@ impl Pick {
             Self::Who => s.apps.who = Who::ALL[i],
             Self::Adlibs => s.adlibs = Adlibs::ALL[i],
             Self::Censor => s.censor = Censor::ALL[i],
+            Self::Next => s.next = Next::ALL[i],
             Self::Near => s.near = Near::ALL[i],
             Self::Card1 => deal(s, 0, Card::ALL[i]),
             Self::Card2 => deal(s, 1, Card::ALL[i]),
@@ -1005,10 +1014,12 @@ pub enum Dial {
     Early,
     /// How many bars there are.
     Bars,
+    /// Seconds before the end of a song.
+    Soon,
 }
 
 impl Dial {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::Bounce,
         Self::Pace,
         Self::Strength,
@@ -1025,6 +1036,7 @@ impl Dial {
         Self::Wide,
         Self::Early,
         Self::Bars,
+        Self::Soon,
     ];
 
     /// How far along its bar it is when nobody touched it.
@@ -1041,6 +1053,7 @@ impl Dial {
             Self::After => format!("{:.1} s", s.after),
             Self::Notes => format!("{:.1} s", s.notes),
             Self::Every => format!("{:.0} s", s.titles.every),
+            Self::Soon => format!("{:.0} s", s.soon),
             Self::Size => percent(s.size),
             Self::Wide => format!("{:.0}", s.wide),
             Self::Bars => s.bars.count.to_string(),
@@ -1060,6 +1073,7 @@ impl Dial {
             Self::Notes => 0.5 / (NOTES.1 - NOTES.0),
             Self::Every => 5.0 / (OFTEN.1 - OFTEN.0),
             Self::Early => 0.1 / (2.0 * EARLY),
+            Self::Soon => 5.0 / (SOON.1 - SOON.0),
             Self::Bars => 1.0 / (BARS.1 - BARS.0) as f32,
             _ => 0.05,
         };
@@ -1086,6 +1100,7 @@ impl Dial {
             Self::Notes => along(s.notes, NOTES),
             Self::Wide => along(s.wide, WIDE),
             Self::Early => along(s.early, (-EARLY, EARLY)),
+            Self::Soon => along(s.soon, SOON),
             Self::Bars => along(s.bars.count as f32, (BARS.0 as f32, BARS.1 as f32)),
         };
         part.clamp(0.0, 1.0)
@@ -1115,6 +1130,7 @@ impl Dial {
             Self::Wide => s.wide = along(WIDE).round(),
             // in tenths, so 0 is easy to find again
             Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
+            Self::Soon => s.soon = along(SOON).round(),
             Self::Bars => s.bars.count = along((BARS.0 as f32, BARS.1 as f32)).round() as u8,
         }
     }
@@ -1206,6 +1222,11 @@ pub enum Part {
     Here,
     /// Where Windows is told who may know that.
     Location,
+    /// Connects Spotify or lets go of it, where it wants to know of the island, and
+    /// what to tell it there.
+    Spotify,
+    Dashboard,
+    Address,
     /// Who knows the weather, and where the names of towns are from.
     Forecasts,
     Towns,
@@ -1452,6 +1473,20 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Titles, "What they do", "What doesn’t fit ends in dots"),
             dial(Dial::Glide, "Speed"),
             Count(Dial::Every, "They rest for", "Before they glide by again"),
+            Head("Next up"),
+            pick(
+                Pick::Next,
+                "Show the next song",
+                "Beside the island, with its own colours. Click it to go there",
+            ),
+            Count(Dial::Soon, "This long before the end", ""),
+            Head("Where the next one is from"),
+            Do(Part::Spotify),
+            Do(Part::Dashboard),
+            Do(Part::Address),
+            Note(
+                "Without that it’s only there while you play an album in order, thanks to Deezer.",
+            ),
         ],
         Section::Lyrics => vec![
             toggle(Toggle::Along, "On the small island", "Where the title was"),
@@ -1679,7 +1714,7 @@ impl Sample {
                 Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives | Toggle::Ahead)),
             ) => Small,
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
-            (_, _, Some(Part::Pick(Pick::Left | Pick::Right, _))) => Small,
+            (_, _, Some(Part::Pick(Pick::Left | Pick::Right | Pick::Next, _))) => Small,
             (_, _, Some(Part::UsualPick(Pick::Left | Pick::Right))) => Small,
             (Section::Overview, ..) => Page(Tab::Home),
             (Section::Look, ..)
@@ -1774,6 +1809,8 @@ pub fn matters(row: Line, s: &Settings) -> bool {
         Line::Dial(Dial::Speed, _) => s.colours == Colours::Flow,
         Line::Count(Dial::After, ..) => s.hides,
         Line::Dial(Dial::Glide, _) => s.titles.when != When::Never,
+        Line::Count(Dial::Soon, ..) => s.next == Next::End,
+        Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => s.next != Next::Never,
         Line::Count(Dial::Every, ..) => s.titles.when == When::Every,
         Line::Pick(Pick::Pair, ..) => Toggle::Second.of(s),
         Line::Toggle(Toggle::Said, ..)

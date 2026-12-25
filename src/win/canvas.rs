@@ -632,6 +632,7 @@ mod tests {
                 shuffle: Some(true),
                 repeat: Some(Repeat::Off),
                 app: "Player.exe".into(),
+                spot: Default::default(),
             },
             position: 74.0,
             part: 74.0 / 214.0,
@@ -732,7 +733,7 @@ mod tests {
     }
 
     fn coloured(scene: Scene, palette: [island::song::Colour; 4]) -> Scene {
-        let flow = Flow { colours: palette, time: 20.0, strength: 0.85, waves: 0.6 };
+        let flow = Flow { colours: palette, time: 20.0, strength: 0.85, waves: 0.6, then: None };
         Scene { flow: Some(flow), tint: 1.0, ..scene }
     }
 
@@ -1314,6 +1315,24 @@ mod tests {
         };
         let warm = || SkyFace { code: 2, day: true, warm: "12°".into() };
         let hour = || Pinned::Time("14:05".into());
+        let next = |look, title: &str, own: bool| {
+            // a picture with other colours
+            let side = 60;
+            let pixel = |i: usize| match (i % side, i / side) {
+                (x, y) if (x as f32 - 40.0).hypot(y as f32 - 20.0) < 14.0 => [90, 220, 250, 255],
+                (_, y) if y > 38 => [150, 40, 190, 255],
+                (x, _) => [210, 60 + x as u8, 40, 255],
+            };
+            let pixels: Vec<_> = (0..side * side).map(pixel).collect();
+            let print = Cover::new(side, side, &pixels, false).map(Arc::new).filter(|_| own);
+            let palette = print.as_ref().map_or(shades([0.4, 0.6, 1.0]), |c| c.palette());
+            let artist = "Night Bus".into();
+            let c = crate::win::next::Coming { title: title.into(), artist, cover: print, palette };
+            let wide = canvas(1.0).measure_song(title, "")[0];
+            let second = Some(Second::Next(c, wide));
+            let s = Scene { playing: Some(song.clone()), second, ..empty(LIP) };
+            coloured(settle(look, None, None, s), cover().palette())
+        };
         // every sign there is
         let mut signs = weather(Knows::Weather, None);
         if let Some(f) = signs.weather.as_mut().and_then(|w| w.forecast.as_mut()) {
@@ -1344,6 +1363,11 @@ mod tests {
             ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
+            ("next", next(edge, "Paper Planes", true)),
+            ("next-float", next(float, "Go", true)),
+            ("next-long", next(edge, "A Title That Goes On and On and On", false)),
+            ("next-joined", joined(next(edge, "Paper Planes", true), edge)),
+            ("next-joined-float", joined(next(float, "Paper Planes", true), float)),
             ("home", home(CARDS, None, over(Button::Card(1)))),
             ("home-one", home([Card::Song; 4], None, None)),
             (

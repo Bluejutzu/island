@@ -82,6 +82,10 @@ around* in the settings does that again.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
   rude words can turn into stars.
+- **Next up**: the next song on a small island of its own with its cover and colours, always
+  or shortly before the end. Joined to the first, the colours of both songs run into each
+  other. Click it to go there. It needs [Spotify connected](#the-next-song), or an album you
+  play in order.
 - **Weather**, once you turn it on under *Settings › Weather*: now, by the hour and for the
   next days. Add places by typing a town, name them and drag them into order. *Where you are*
   comes from Windows. The island finds the town on your PC and tells
@@ -262,6 +266,9 @@ with a password in it is too.
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
 | `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
 | `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |
+| `next`        | The song after this one beside the island: `hide`, at the `end` or `always` | hide |
+| `soon`        | How many seconds before the end that is, from 5 to 60    | 20           |
+| `spotify`     | The Client ID of [your own app at Spotify](#the-next-song) | none       |
 | `accent`      | Of switches and marks. The file lists what there is      | peach        |
 | `drawn`       | The bars as `bars`, `dots` or a `line`                   | bars         |
 | `paint`       | Their colour: like the `song`, `white` or your `accent`  | song         |
@@ -321,6 +328,25 @@ comes back afterwards, and doesn't animate if animation effects are turned off i
 If it ever has to stop, it starts again by itself and writes down why, in `island.log` in
 `%LOCALAPPDATA%\Island`. *Something's wrong?* under *Updates* opens a page to tell us.
 
+### The next song
+
+Windows doesn't tell apps what plays next, but Spotify does if you connect it. Spotify only
+lets a new app in for its owner and a few people they add, so you make one of your own. That
+takes Spotify Premium and about two minutes:
+
+1. Turn on *Show the next song* under *Settings › Player › Songs*.
+2. *Your app at Spotify › Open* takes you to Spotify's dashboard. Make an app there with any
+   name, choose *Web API*, and use the address from *Its redirect address › Copy*, which is
+   `http://127.0.0.1:8898/island`.
+3. Copy the *Client ID* of that app, click *Connect* in the settings, and say yes in your
+   browser.
+
+The island may only see what plays and what's next. The key to that stays on your PC,
+encrypted for your account, and *Disconnect* deletes it.
+
+For every other player, and without all this, it finds the next song only while you play an
+album in order: it asks Deezer for the songs on that album.
+
 ### Shortcuts
 
 *Settings › Shortcuts* lists everything that can have keys. Click one and press them. Escape
@@ -360,8 +386,11 @@ The weather is from [Open-Meteo](https://open-meteo.com), under
 list by [GeoNames](https://www.geonames.org), under the same licence, which is part of the
 program. So nobody hears which towns you look for.
 
+The next song is from [Spotify's Web API](https://developer.spotify.com/documentation/web-api),
+if you [connect it](#the-next-song), or from the list of songs on the album at Deezer.
+
 Lyrics come from [lrclib.net](https://lrclib.net) and
-[Lastwave Lyrics](https://clashgram.org). The island isn't connected to any of them, nor to
+[Lastwave Lyrics](https://clashgram.org). The island isn't affiliated with any of them, nor with
 Spotify or Genius. You find the same links in the settings under *Player* and *Weather*.
 
 ## The island command

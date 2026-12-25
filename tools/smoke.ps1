@@ -365,6 +365,16 @@ try {
     Click-At -194 22 1200; Picture "12d-stats-back"
     Move-To $middle 600 1500
     $known.Kill(); Start-Sleep -Seconds 3
+    # two songs of an album in a row, so the third can be guessed
+    Set-Island "next" "always"
+    $album = Start-Process $Player "`"One More Time`"","`"Daft Punk`"","Discovery","1" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 3; $album.Kill()
+    $album = Start-Process $Player "Aerodynamic","`"Daft Punk`"","Discovery","2" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 7; Picture "12e-next"; Set-Island "pair" "joined"; Picture "12f-next-joined"
+    Shows "the next song waits beside it" 200 20
+    Set-Island "pair" "apart"; Set-Island "next" "end"
+    Shows "or only near the end" 200 20 "Behind"
+    $album.Kill(); Start-Sleep -Seconds 3
     Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
     Check "the history knows whose songs showed" ((Get-Story) -match "played${t}1${t}Fake_player") "history file"
   }
@@ -419,11 +429,11 @@ try {
     Press 0x1B; Check "Escape only folds it in again" ([Win]::Front() -eq "Island settings") ([Win]::Front())
     Pick-Setting 363 2; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
     Pick-Setting 363 1; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
-    [Win]::Wheel(-3); Pump 700; Picture "23e-settings-titles" 700
-    Pick-Setting 491 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+    [Win]::Wheel(-1); Pump 700; Picture "23e-settings-titles" 700
+    Pick-Setting 423 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
     Picture "23f-settings-titles-gliding" 700
-    Pick-Setting 491 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
-    Pick-Setting 491 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+    Pick-Setting 423 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
+    Pick-Setting 423 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
     In-Settings 816 34 1300; Picture "23a-settings-colours" 700
     In-Settings 756 359; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
     In-Settings 912 34 1300; Picture "23b-settings-bars" 700

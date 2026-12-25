@@ -141,7 +141,7 @@ fn see_icons(window: isize, wanted: Receiver<(Goal, Vec<String>)>, tell: Sender<
     }
 }
 
-fn read(data: &[u8]) -> Result<Picture> {
+pub fn read(data: &[u8]) -> Result<Picture> {
     unsafe {
         let images: IWICImagingFactory =
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;

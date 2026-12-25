@@ -8,6 +8,7 @@ mod ink;
 mod light;
 mod lyrics;
 mod media;
+mod next;
 mod now;
 mod others;
 mod over;

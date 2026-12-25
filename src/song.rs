@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use crate::next::Spot;
 use crate::settings::Paused;
 
 pub type Colour = [f32; 3];
@@ -229,9 +230,31 @@ pub struct Song {
     pub repeat: Option<Repeat>,
     /// Windows' name for the app that plays it.
     pub app: String,
+    /// Where it is on its album, if the player says.
+    pub spot: Spot,
 }
 
 impl Song {
+    /// Without a name or anything else.
+    pub fn nothing() -> Self {
+        Self {
+            title: String::new(),
+            artist: String::new(),
+            playing: false,
+            previous: false,
+            toggle: false,
+            next: false,
+            timeline: None,
+            cover: None,
+            accent: PEACH,
+            palette: shades(PEACH),
+            shuffle: None,
+            repeat: None,
+            app: String::new(),
+            spot: Spot::default(),
+        }
+    }
+
     pub fn is(&self, other: &Song) -> bool {
         (&self.title, &self.artist) == (&other.title, &other.artist)
     }
@@ -453,6 +476,7 @@ mod tests {
             shuffle: Some(false),
             repeat: Some(Repeat::Off),
             app: String::new(),
+            spot: Spot::default(),
         }
     }
 

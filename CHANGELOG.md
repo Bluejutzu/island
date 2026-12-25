@@ -13,12 +13,15 @@ its text from here.
   place closing and opening again.
 - **See updates come in.** While a new version downloads, the island fills up in green from
   left to right. Then a small restart button waits beside it until you're ready.
-
 - **An overview.** While nothing is going on, the island opens with the time and the weather
   side by side, and a click on either goes to its page. Under *Look › Overview* you choose up
   to four cards, so it can just as well be the time and your song, a timer or your batteries.
 - **Always there.** The time, the day, the weather or a battery can stay to the left and right
   of the island, on small islands of their own.
+- **Next up.** The next song can wait on its own small island, with its cover and its colours,
+  either all the time or shortly before the end. If the two islands are connected, the colours
+  of both songs run into each other. Turn it on under *Player › Songs*. To know your queue it
+  needs Spotify connected; without that it works while you play an album in order.
 
 ## 0.3.2
 

@@ -24,6 +24,7 @@ use island::live::User;
 use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
+use island::next::{Order, is_client};
 use island::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, stepped, stepped_round,
 };
@@ -32,6 +33,7 @@ use island::places::{
 };
 use island::power::Power;
 use island::roam::Roam;
+use island::settings::Next as Upcoming;
 use island::settings::{
     Accent, Adlibs, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Names, OVER,
     Settings, Shape, Spot, Tabs, Thing, Turns, Wheel, same_app,
@@ -78,6 +80,7 @@ use super::ink::{
 use super::light::Light;
 use super::lyrics::Lookup;
 use super::media::{Ask, Media};
+use super::next::{self, Coming, Scout};
 use super::now;
 use super::others::{self, Bmux};
 use super::over::{self, Picker};
@@ -162,6 +165,8 @@ const QUESTIONS: usize = 8;
 /// A question that just came up takes no clicks for this long. They were meant
 /// for what was there before.
 const TOO_SOON: Duration = Duration::from_millis(600);
+/// The next song is asked for this many seconds before it shows.
+const AHEAD: f32 = 6.0;
 /// Where the colours stand when they don't flow.
 const STILL: f32 = 20.0;
 /// To show them before any song has played.
@@ -520,6 +525,13 @@ struct App {
     place: usize,
     rained: Option<f64>,
     finder: Finder,
+    /// Finds the song after this one, which came for the one with this title and
+    /// artist, and how wide its title is.
+    scout: Scout,
+    coming: Option<(String, String, Coming, f32)>,
+    order: Order,
+    /// How often it was asked for since the song started, and with shuffle or not.
+    sought: (u8, Option<bool>),
     /// How wide each task is, and the window it runs in.
     widths: HashMap<String, f32>,
     homes: HashMap<String, Home>,
@@ -800,6 +812,10 @@ impl App {
             place: 0,
             rained: None,
             finder: Finder::new(window),
+            scout: Scout::new(window, store.path.with_file_name("spotify.key")),
+            coming: None,
+            order: Order::default(),
+            sought: (0, None),
             widths: HashMap::new(),
             homes: HashMap::new(),
             drift: 0.0,
@@ -1077,7 +1093,9 @@ impl App {
             }
             Second::Task(f, _) => (f.title.clone(), f.about.clone(), f.text.clone()),
             // these are never on the list
-            Second::Name(..) | Second::Restart | Second::Always(_) => return None,
+            Second::Name(..) | Second::Restart | Second::Always(_) | Second::Next(..) => {
+                return None;
+            }
         };
         Some(GoingFace { what, title, about, text })
     }
@@ -1858,8 +1876,104 @@ impl App {
             return [None, None];
         }
         let always = || self.pinned(self.settings.right);
-        let right = self.name_beside().or_else(going).or_else(restart).or_else(always);
+        let next = self.next_beside();
+        // near the end it only takes that place for a moment
+        let (first, last) = match self.settings.next {
+            Upcoming::End => (next, None),
+            _ => (None, next),
+        };
+        let right = self.name_beside().or(first).or_else(going).or_else(restart);
+        let right = right.or(last).or_else(always);
         [right, self.pinned(self.settings.left)]
+    }
+
+    /// The song after this one, while it's time for that.
+    fn next_beside(&self) -> Option<Second> {
+        let (title, artist, next, wide) = self.coming.as_ref()?;
+        let s = self.listening.song(self.now())?;
+        let shows = match self.settings.next {
+            Upcoming::Never => false,
+            Upcoming::End => self.left_of(s).is_some_and(|l| l <= self.settings.soon),
+            Upcoming::Always => true,
+        };
+        // whoever waits for an answer goes first
+        let waits = self.tasks.all().iter().any(|t| t.state == State::Waiting);
+        let shows = shows && !waits && (title, artist) == (&s.title, &s.artist);
+        if !shows || self.main() != Some(Going::Song) {
+            return None;
+        }
+        let palette = match self.settings.from {
+            From::Cover => next.palette,
+            From::Accent => shades(self.accent()),
+        };
+        Some(Second::Next(Coming { palette, ..next.clone() }, *wide))
+    }
+
+    /// Seconds until a song ends.
+    fn left_of(&self, s: &Song) -> Option<f32> {
+        let t = s.timeline.filter(|t| t.length > 0.0)?;
+        Some(t.length - s.position(self.now()))
+    }
+
+    /// Asks for the song after this one once that's needed, and again near its end, as
+    /// the queue may have changed since.
+    fn see_next(&mut self) {
+        let set = &self.settings;
+        let Some(s) = self.listening.song(self.now()).filter(|s| s.playing) else { return };
+        if self.sought.1 != s.shuffle {
+            self.sought = (0, s.shuffle);
+        }
+        let near = self.left_of(s).is_some_and(|l| l < set.soon + AHEAD);
+        let wanted = match set.next {
+            _ if s.repeat == Some(Repeat::One) => 0,
+            Upcoming::Never => 0,
+            _ if near => 2,
+            Upcoming::End => 0,
+            Upcoming::Always => 1,
+        };
+        if wanted > self.sought.0 {
+            self.sought.0 = wanted;
+            self.scout.after(s, self.order.goes_on(s));
+        }
+    }
+
+    fn hear_next(&mut self) {
+        for news in self.scout.news.try_iter().collect::<Vec<_>>() {
+            match news {
+                next::News::Link(link) => {
+                    self.scout.link = link;
+                    if link == next::Link::On {
+                        self.sought.0 = 0;
+                    }
+                }
+                next::News::Next(title, artist, next) => {
+                    let s = self.listening.last();
+                    if s.is_some_and(|s| (&s.title, &s.artist) == (&title, &artist)) {
+                        self.coming = next.map(|n| {
+                            let wide = self.canvas.measure_song(&n.title, "")[0];
+                            (title, artist, n, wide)
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// Connects Spotify with the number that was copied or used before, or lets go of it.
+    fn link_spotify(&mut self) {
+        if matches!(self.scout.link, next::Link::On | next::Link::Waits) {
+            return self.scout.unlink();
+        }
+        let copied = others::pasted(self.windows.island).map(|c| c.trim().to_owned());
+        if let Some(id) = copied.filter(|c| is_client(c) && *c != self.settings.client) {
+            self.change(|s| s.client = id);
+        }
+        if self.settings.client.is_empty() {
+            let why = "Copy the Client ID of your app first: 32 letters and digits";
+            self.scout.link = next::Link::No(why);
+        } else {
+            self.scout.link(&self.settings.client);
+        }
     }
 
     fn name_beside(&self) -> Option<Second> {
@@ -2009,6 +2123,16 @@ impl App {
         }
         if let Some(s) = self.listening.changes_in(now) {
             within(s);
+        }
+        if let Some(l) =
+            self.listening.song(now).filter(|s| s.playing).and_then(|s| self.left_of(s))
+            && self.settings.next != Upcoming::Never
+        {
+            for at in [self.settings.soon + AHEAD, self.settings.soon] {
+                if l > at {
+                    within((l - at) as f64 + 0.02);
+                }
+            }
         }
         if let Some(from) = self.named.0 {
             // it glides, or just stays for a while
@@ -2252,6 +2376,7 @@ impl App {
                 time: if set.colours == Colours::Flow && self.motion { self.flowed } else { STILL },
                 strength: set.strength,
                 waves: set.waves,
+                then: None,
             }),
             tint,
             playing: self.playing(song || beside || row || home, player),
@@ -2824,6 +2949,7 @@ impl App {
             match self.second().filter(|_| going) {
                 _ if shoved || far && self.settings.swipe => {}
                 _ if beside == Some(Second::Restart) => self.get_update(),
+                _ if matches!(beside, Some(Second::Next(..))) => self.click(Button::Next),
                 _ if let Some(Second::Always(what)) = beside => {
                     let tab = match what {
                         Pinned::Time(_) | Pinned::Day(_) => Tab::Clock,
@@ -4284,6 +4410,7 @@ impl App {
         self.tell_of_old_links();
         self.see_tasks();
         self.forget_lines();
+        self.see_next();
         self.see_update();
         self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
         self.follow_screen()?;
@@ -4523,6 +4650,7 @@ impl App {
                 }
             }
             Event::Stats => self.hear_stats(),
+            Event::Next => self.hear_next(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
                 for file in self.picker.picked.try_iter().collect::<Vec<_>>() {
@@ -4554,6 +4682,10 @@ impl App {
                         self.fades.fresh.again();
                         self.song_since = now;
                         self.named = (None, false);
+                        self.sought.0 = 0;
+                        if let Some(s) = self.listening.last() {
+                            self.order.hear(&s.spot);
+                        }
                         self.measure_names();
                         let plays = self.listening.last().is_some_and(|s| s.playing);
                         if plays && self.settings.peek && !self.settings.show_song {
@@ -4752,6 +4884,7 @@ impl App {
             updates: self.updater.able != Able::Store,
             over,
             running,
+            spotify: self.scout.link,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
                 Some(Told::Nowhere) => Some(String::new()),
@@ -5006,6 +5139,9 @@ impl App {
                 }
             }
             Part::Location => others::open(LOCATION),
+            Part::Spotify => self.link_spotify(),
+            Part::Dashboard => others::open(island::next::DASHBOARD),
+            Part::Address => others::copy_words(self.windows.island, island::next::BACK),
             Part::Forecasts => others::open(SITE),
             Part::Towns => others::open(island::weather::LIST),
             Part::Files => {
@@ -5061,6 +5197,7 @@ impl App {
                 self.find_screen()?;
                 self.see_history();
                 self.links = Agent::ALL.map(store::let_go);
+                self.scout.unlink();
                 self.store.forget();
             }
             Part::Guide => {

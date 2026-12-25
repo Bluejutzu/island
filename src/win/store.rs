@@ -115,7 +115,7 @@ impl Store {
 impl Store {
     /// Deletes everything the island ever wrote for itself.
     pub fn forget(&mut self) {
-        for name in ["settings.txt", "shelf.txt", "history.txt", "licences.txt"] {
+        for name in ["settings.txt", "shelf.txt", "history.txt", "licences.txt", "spotify.key"] {
             let _ = fs::remove_file(self.path.with_file_name(name));
         }
         let _ = fs::remove_file(aside().join("island.log"));

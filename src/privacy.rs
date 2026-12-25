@@ -144,6 +144,18 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  from.",
             ),
             item(
+                Sign::Words,
+                "The next song",
+                "Only if you turn it on, and at most a few times for each song. Once you connect \
+                 Spotify, the island asks api.spotify.com what’s next, and its cover comes from \
+                 scdn.co, which is Spotify’s. You allow that in your browser, at \
+                 accounts.spotify.com, for an app of your own there. It only lets the island see \
+                 what plays. The key for it stays on this PC, encrypted for your Windows account, \
+                 and Disconnect deletes it. Without Spotify, while an album plays in order, the \
+                 name of that album and of its artist go to api.deezer.com, but not which song \
+                 plays. All of that uses HTTPS, and they see your IP address, as any site does.",
+            ),
+            item(
                 Sign::Globe,
                 "Weather",
                 "Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, \
@@ -203,14 +215,18 @@ mod tests {
     fn what_goes_out_is_in_there() {
         let all = page();
         // every site the program itself talks to
+        let next = ["api.spotify.com", "accounts.spotify.com", "scdn.co"];
         let stats = ["api.deezer.com", "dzcdn.net", "kworb.net", "en.wikipedia.org"];
         let others =
             ["api.open-meteo.com", "github.com", "genius.com", "lrclib.net", "clashgram.org"];
-        for site in others.into_iter().chain(stats) {
+        for site in others.into_iter().chain(stats).chain(next) {
             assert!(all.contains(site), "{site}");
         }
         for site in [crate::lyrics::LRCLIB, crate::lyrics::LASTWAVE] {
             assert!(site.starts_with("https://") && all.contains(&site[8..]));
+        }
+        for site in [crate::next::TOKENS, crate::next::QUEUE] {
+            assert!(site.starts_with("https://"));
         }
         assert!(crate::update::RELEASES.starts_with("https://"));
         assert!(crate::genius::search("a", "b").starts_with("https://genius.com/"));
