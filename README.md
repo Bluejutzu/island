@@ -108,13 +108,49 @@ there's something on the shelf.
 
 ## Screenshots
 
-| A song and a timer | Everything going on | Claude asks first |
-| --- | --- | --- |
-| ![A song, with a timer beside it](docs/song-and-timer.webp) | ![A song, two chats and a timer in a list](docs/going-on.webp) | ![Allow, deny, or answer in the terminal](docs/question.webp) |
-| **What it's doing** | **The shelf** | **Timers** |
-| ![Time, steps, files and lines of a chat](docs/turn.webp) | ![Five files waiting on the shelf](docs/shelf.webp) | ![Type a timer or pick one](docs/clock.webp) |
-| **Controls** | **The first start** | **Apps** |
-| ![Volume, brightness, microphone and batteries](docs/controls.webp) | ![Connecting apps](docs/first-start.webp) | ![The directory of apps in the settings](docs/settings-apps.webp) |
+### A song and a timer
+
+<img src="docs/song-and-timer.webp" width="720" alt="A song, with a timer beside it" />
+
+### Everything going on
+
+<img src="docs/going-on.webp" width="720" alt="A song, two chats and a timer in a list" />
+
+### Claude asks first
+
+<img src="docs/question.webp" width="720" alt="Allow, deny, or answer in the terminal" />
+
+### What it's doing
+
+<img src="docs/turn.webp" width="720" alt="Time, steps, files and lines of a chat" />
+
+### The shelf
+
+<img src="docs/shelf.webp" width="720" alt="Five files waiting on the shelf" />
+
+### Timers
+
+<img src="docs/clock.webp" width="720" alt="Type a timer or pick one" />
+
+### Controls
+
+<img src="docs/controls.webp" width="720" alt="Volume, brightness, microphone and batteries" />
+
+### The first start
+
+<img src="docs/first-start.webp" width="720" alt="Connecting apps" />
+
+### Apps
+
+<img src="docs/settings-apps.webp" width="720" alt="The directory of apps in the settings" />
+
+### Colours that follow the song
+
+<img src="docs/settings-colours.webp" width="720" alt="The page for the colours behind a song" />
+
+### Hiding until you need it
+
+<img src="docs/settings-hiding.webp" width="720" alt="The page for hiding the island" />
 
 ## Settings
 
@@ -139,10 +175,6 @@ also says who used the microphone and the camera, and for how long. It holds the
 300 things, never leaves your PC (`history.txt`, next to the settings), and can be cleared
 there or turned off under *General*. Commands are in it the way they were asked, so one
 with a password in it is too.
-
-| Colours that follow the song | Hiding until you need it |
-| --- | --- |
-| ![The page for the colours behind a song](docs/settings-colours.webp) | ![The page for hiding the island](docs/settings-hiding.webp) |
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
