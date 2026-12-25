@@ -729,6 +729,7 @@ impl App {
     fn new(updated: bool) -> Result<Self> {
         let mut store = Store::new();
         let settings = store.read_if_changed().unwrap_or_default();
+        let history = store.read_history();
         let screen = find_screen(&settings, None).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
         let window = windows.island;
@@ -799,10 +800,11 @@ impl App {
             held_tasks: Vec::new(),
             task_lines: Vec::new(),
             listeners: [None, None],
-            past: Rc::default(),
+            // there from the start, and not only once something new happens
+            past: Rc::new(history.listed()),
             links: Agent::ALL.map(store::link),
             told_links: [false; 2],
-            history: store.read_history(),
+            history,
             hover: None,
             icons: HashMap::new(),
             last_dance: None,
@@ -4178,7 +4180,7 @@ impl App {
     }
 
     fn see_history(&mut self) {
-        self.past = Rc::new(self.history.entries().map(|(id, e)| (id, e.clone())).collect());
+        self.past = Rc::new(self.history.listed());
         self.store.write_history(&self.history);
     }
 

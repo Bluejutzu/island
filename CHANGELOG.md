@@ -13,6 +13,8 @@ its text from here.
 - **Controls that explain themselves.** Switches say On or Off, sliders say what their ends
   mean, shapes and styles come with pictures, and whatever does nothing right now says why.
   What resets or deletes everything is red.
+- **Your history is there after an update.** It was only out of sight: the page stayed empty
+  after every start until something new happened. Nothing in it was lost.
 - **Lyrics go line by line again.** On the small island the next line no longer waits behind
   the one that's sung, as that made fast songs look choppy. The extra width and the room for
   adlibs stay.

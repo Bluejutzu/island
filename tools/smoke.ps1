@@ -805,6 +805,17 @@ try {
     In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
     Press 0x1B; Press 0x1B; Pump 500
     Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+    # and it's all there after a restart, such as for an update
+    & $Program --quit; $gone = $island.WaitForExit(5000)
+    $island = Start-Process $Program -PassThru; $null = $island.Handle; Pump 4000
+    $behind.Activate(); Pump 300
+    Open-Settings; $corner = [Win]::Corner()
+    In-Settings 60 374 1300; Picture "31d-settings-history-again" 768
+    # the red button to clear it is only there if there's something to clear
+    $seen = Look-At ($corner.X + 860) ($corner.Y + 66) 170 36; $red = 0
+    for ($i = 0; $i -lt $seen.Length; $i += 4) { if ($seen[$i + 2] -gt 160 -and $seen[$i + 1] -lt 80 -and $seen[$i] -lt 80) { $red++ } }
+    Check "the history shows right after a restart" ($gone -and $red -gt 500 -and (Get-Story) -match "Worked for you") "$red red pixels, left: $gone"
+    Press 0x1B; Pump 500
     $behind.Activate(); Pump 300; Move-To $middle 600 800
   }
 
