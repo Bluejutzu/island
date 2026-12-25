@@ -4,6 +4,7 @@
 
 use serde_json::Value;
 
+use crate::adlibs::Echo;
 use crate::genius;
 use crate::settings::{Lines, Sung};
 
@@ -23,7 +24,7 @@ const NEAR: f64 = 3.0;
 /// Seconds the next line takes to roll in, unless it's a fast song.
 const ROLL: f64 = 0.26;
 /// Everything is this much early. The eye needs a moment.
-const EARLY: f64 = 0.05;
+pub const EARLY: f64 = 0.05;
 /// After a line, this many seconds without the next one are only music.
 const PAUSE: f64 = 6.0;
 
@@ -50,6 +51,8 @@ pub struct Line {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lyrics {
     pub lines: Vec<Line>,
+    /// What others sing behind them at the same time.
+    pub echoes: Vec<Echo>,
 }
 
 /// How far the song is in its words.
@@ -88,7 +91,7 @@ impl Lyrics {
                 all.push(Line { at: end + 0.5, ..Line::default() });
             }
         }
-        all.iter().any(|l| !l.words.is_empty()).then_some(Self { lines: all })
+        all.iter().any(|l| !l.words.is_empty()).then_some(Self { lines: all, echoes: Vec::new() })
     }
 
     /// Reads `[01:23.45] words`, with one or more times in front.
@@ -128,10 +131,10 @@ impl Lyrics {
         let lines = vec![
             line(0.3, "Lights on the water and the night is young"),
             line(3.0, "Quick little words running off of my tongue"),
-            line(5.7, "Every one lands right when it’s sung"),
-            line(8.1, "Then we go around"),
+            line(5.7, "Every one lands right (yeah) when it’s sung (that’s right)"),
+            line(9.4, "Then we go around"),
         ];
-        Self { lines }
+        Self { lines, echoes: Vec::new() }
     }
 
     /// Whether anyone took the time to say when each word is sung.
@@ -340,8 +343,13 @@ fn lrclib(v: &Value) -> Option<Lyrics> {
 
 fn lastwave(v: &Value) -> Option<Lyrics> {
     let time = |v: &Value| v.as_f64().map(|t| t / 1000.0);
+    let all = v["lines"].as_array()?.iter();
     // who sings in the background would only push the others away
-    let all = v["lines"].as_array()?.iter().filter(|l| l["isBg"] != true);
+    let (mut behind, mut all): (Vec<_>, Vec<_>) = all.partition(|l| l["isBg"] == true);
+    // unless there's nobody else
+    if all.iter().all(|l| l["text"].as_str().is_none_or(|t| t.trim().is_empty())) {
+        std::mem::swap(&mut behind, &mut all);
+    }
     let line = |l: &Value| {
         let (words, end) = (tidy(l["text"].as_str()?), time(&l["end"]));
         let none = Vec::new();
@@ -352,7 +360,22 @@ fn lastwave(v: &Value) -> Option<Lyrics> {
         let beats = beats(&words, &all.unwrap_or_default(), end);
         Some((Line { at: time(&l["start"])?, words, beats }, end))
     };
-    Lyrics::new(all.filter_map(line).collect())
+    let echo = |l: &Value| {
+        let (mut line, end) = line(l)?;
+        // they come in brackets or without
+        let plain = |c: char| matches!(c, '(' | ')' | ' ');
+        if line.words.starts_with('(') && line.words.ends_with(')') {
+            let words = line.words.trim_matches(plain).to_owned();
+            for b in &mut line.beats {
+                (b.from, b.to) = (b.from.saturating_sub(1), (b.to - 1).min(words.chars().count()));
+            }
+            line.words = words;
+        }
+        let end = line.beats.last().map(|b| b.end).or(end).unwrap_or(line.at + 2.0);
+        (!line.words.is_empty()).then_some(Echo { line, end })
+    };
+    let echoes = behind.into_iter().filter_map(echo).collect();
+    Some(Lyrics { echoes, ..Lyrics::new(all.into_iter().filter_map(line).collect())? })
 }
 
 /// The format of lrclib.net: YAML, always written the same way.
@@ -523,7 +546,7 @@ mod tests {
             words: "Fever dream".into(),
             beats: beats("Fever dream", &all, Some(2.0)),
         };
-        let l = Lyrics { lines: vec![l] };
+        let l = Lyrics { lines: vec![l], echoes: Vec::new() };
         assert_eq!(
             l.moment(1.3 - EARLY).word.map(|(a, b, t)| (a, b, t > 0.29)),
             Some((0, 5, true))
@@ -619,5 +642,11 @@ mod tests {
         assert_eq!(ends, [(0, 5, 1.2), (6, 9, 2.0)]);
         assert!(l.lines[1].beats.is_empty());
         assert_eq!(w.read(Page::Lastwave, page(91_000).as_bytes()), None);
+        assert_eq!(l.echoes.len(), 1);
+        // with nobody in front, those behind are the song
+        let only = page(200_000).replace("\"isBg\":false", "\"isBg\":true");
+        let only = only.replace("\"no words\"", "\"\"");
+        let l = w.read(Page::Lastwave, only.as_bytes()).unwrap();
+        assert_eq!((l.lines[0].words.as_str(), l.echoes.len()), ("Would you", 0));
     }
 }

@@ -1,12 +1,14 @@
 //! Everything about the island that doesn't need Windows: how it moves, what
 //! shape it is and when it opens. Kept apart so it can be tested anywhere.
 
+pub mod adlibs;
 pub mod agents;
 pub mod apps;
 pub mod badge;
 pub mod brain;
 #[cfg(windows)]
 pub mod call;
+pub mod censor;
 pub mod clip;
 pub mod ease;
 pub mod flow;

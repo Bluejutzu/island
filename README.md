@@ -74,7 +74,8 @@ around* in the settings does that again.
   them on the small island or in the player, under *Settings › Player › Lyrics*. They come
   from [lrclib.net](https://lrclib.net) and [Lastwave Lyrics](https://clashgram.org).
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
-  as a whole.
+  as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
+  rude words can turn into stars.
 - **Your own layout**: cover, title, lyrics, bars and time go where you want them on the
   small island, and the player lets you choose what's in its corner and at the bottom.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
@@ -223,6 +224,9 @@ with a password in it is too.
 | `cover`       | `rounded`, `round`, or a `record` that turns             | rounded      |
 | `names`       | On the small island the `title`, or `both` with who sings it | title    |
 | `sung`        | Lyrics light up by `word`, by `line`, or show `one` word at a time | word |
+| `adlibs`      | On the small island in their `line`, where the `bars` are, or `hide` | line |
+| `calls`       | `hide` leaves them out of the open player                | show         |
+| `censor`      | Stars for rude words: `off`, `full`, `partial` (f\*\*\*) or `lean` (f\*\*k) | off |
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
 | `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
 | `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |

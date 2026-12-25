@@ -446,6 +446,12 @@ try {
     Picture "24f-settings-lyrics-one" 700
     Pick-Setting 363 0; In-Settings 300 231
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
+    [Win]::Wheel(-1); Pump 700
+    Pick-Setting 385 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
+    Pick-Setting 489 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-1); Pump 700
+    Pick-Setting 385 0; Pick-Setting 489 0; [Win]::Wheel(9); Pump 700
+    Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 231; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
     In-Settings 60 176 1300; Picture "25-settings-shelf" 700

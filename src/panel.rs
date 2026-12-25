@@ -6,9 +6,9 @@ use crate::history::Which;
 use crate::keys::Deed;
 use crate::places::{Area, Track};
 use crate::settings::{
-    Accent, BARS, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines, Look, Middle,
-    NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape, Spot, Sung,
-    Tabs, Thing, Turns, WIDE, Wheel,
+    Accent, Adlibs, BARS, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines,
+    Look, Middle, NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape,
+    Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::title::When;
 use crate::tuck::AFTER;
@@ -350,11 +350,13 @@ pub enum Toggle {
     /// The words of a song on the small island, and in the player.
     Along,
     Within,
+    /// What's called out in a song, in the player.
+    Calls,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 18;
+    const EXTRAS: usize = 19;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -378,6 +380,7 @@ impl Toggle {
             Self::Clock => s.clock,
             Self::Along => s.small.contains(&Thing::Words),
             Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
+            Self::Calls => s.calls,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -396,6 +399,7 @@ impl Toggle {
             Self::Chats => &mut s.chats,
             Self::Second => &mut s.second,
             Self::Swipe => &mut s.swipe,
+            Self::Calls => &mut s.calls,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -427,6 +431,7 @@ impl Toggle {
             Self::Clock,
             Self::Along,
             Self::Within,
+            Self::Calls,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -451,6 +456,7 @@ impl Toggle {
             Self::Throws => 14,
             Self::Along => 16,
             Self::Within => 17,
+            Self::Calls => 18,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -575,6 +581,10 @@ pub enum Pick {
     Updates,
     /// Which apps may show their songs.
     Who,
+    /// What's called out in a song, on the small island.
+    Adlibs,
+    /// Stars for rude words.
+    Censor,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -629,6 +639,16 @@ macro_rules! picked {
             Pick::Hand => {
                 type $kind = Hand;
                 let $at = $s.hand;
+                $do
+            }
+            Pick::Adlibs => {
+                type $kind = Adlibs;
+                let $at = $s.adlibs;
+                $do
+            }
+            Pick::Censor => {
+                type $kind = Censor;
+                let $at = $s.censor;
                 $do
             }
             Pick::Sung => {
@@ -731,7 +751,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 31] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -761,6 +781,8 @@ impl Pick {
         Self::Below,
         Self::Updates,
         Self::Who,
+        Self::Adlibs,
+        Self::Censor,
     ];
 
     pub fn names(self) -> &'static [&'static str] {
@@ -797,6 +819,8 @@ impl Pick {
             // the island has to go there as well
             Self::Screen => {}
             Self::Who => s.apps.who = Who::ALL[i],
+            Self::Adlibs => s.adlibs = Adlibs::ALL[i],
+            Self::Censor => s.censor = Censor::ALL[i],
             Self::Colours => s.colours = Colours::ALL[i],
             Self::Paused => s.paused = Paused::ALL[i],
             Self::Turns => s.turns = Turns::ALL[i],
@@ -1179,6 +1203,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             toggle(Toggle::Within, "In the open player", "Below its buttons"),
             pick(Pick::Sung, "They light up", "Without a time for each word, it’s line by line"),
             Count(Dial::Early, "Timing", "If they don’t fit the sound, as with some headphones"),
+            pick(Pick::Censor, "Stars for rude words", ""),
+            Head("Adlibs, such as (yeah)"),
+            pick(
+                Pick::Adlibs,
+                "On the small island",
+                "By the bars they’re there before they’re sung",
+            ),
+            toggle(Toggle::Calls, "In the open player", "In their line, in brackets"),
             Head("Where they come from"),
             pick(Pick::Lines, "Ask", "Only while they’re on the island"),
             Do(Part::Site(0)),
@@ -1357,7 +1389,11 @@ pub fn matters(row: Line, s: &Settings) -> bool {
         Line::Toggle(Toggle::Said, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => Toggle::Chats.of(s),
-        Line::Pick(Pick::Sung | Pick::Lines, ..) | Line::Count(Dial::Early, ..) => words,
+        Line::Pick(Pick::Adlibs, ..) => Toggle::Along.of(s),
+        Line::Toggle(Toggle::Calls, ..) => Toggle::Within.of(s),
+        Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
+            words
+        }
         _ => true,
     }
 }
