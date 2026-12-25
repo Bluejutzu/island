@@ -182,7 +182,7 @@ if (-not (Trying "first")) {
 # where Windows keeps who has the microphone, which a new machine may not have yet
 $listens = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
 if (-not (Test-Path $listens)) { New-Item $listens -Force | Out-Null }
-$island = Start-Process $Program -PassThru
+$island = Start-Process $Program -PassThru; $null = $island.Handle
 $as = @{ Check = "{0}"; Shows = "{0}"; Busy = "{0}"; "Kept-Pictures" = "{0}"; Heard = "the player hears '{0}'" }
 Start-Checks "Real desktop$(if ($Part) { ", $Part" })" $as $Part
 try {
@@ -1076,7 +1076,7 @@ try {
   $island.Refresh()
   Note ("memory: {0:N1} MB" -f ($island.PrivateMemorySize64 / 1MB))
   $island.Refresh(); & $Program --quit; $gone = $island.WaitForExit(5000)
-  Check "it leaves when asked to" $gone "quit"
+  Check "it leaves when asked to" $gone "quit, exit code $($island.ExitCode)"
   $wrong = Join-Path $env:LOCALAPPDATA "Island\island.log"
   Check "nothing went wrong on the way" (-not (Test-Path $wrong)) "$(Get-Content $wrong -Tail 5 -ErrorAction SilentlyContinue)"
 } finally {
