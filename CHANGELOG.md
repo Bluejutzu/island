@@ -29,6 +29,8 @@ its text from here.
   the right. Adlibs sit below their line in the colour of the song. Click a line to start
   from there, or scroll to read ahead. It stays open until you close it. How it opens and how
   large the lyrics are is up to you, under *Player › Open*, and it can have a shortcut.
+- **Colours from above.** Under *Player › Colours* you can turn the colours of the song
+  around, so that the black is at the bottom.
 
 ## 0.3.2
 

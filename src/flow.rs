@@ -1,6 +1,6 @@
 //! The song's colours, flowing slowly behind it. Worked out at a small size and
-//! stretched, which also keeps it soft. At the top it fades into the island's
-//! black along a line that moves like water.
+//! stretched, which also keeps it soft. At the top, or at the bottom, it fades into
+//! the island's black along a line that moves like water.
 
 use crate::song::Colour;
 
@@ -18,8 +18,10 @@ pub struct Flow {
     pub time: f32,
     /// From 0, black, to 1.
     pub strength: f32,
-    /// How high the waves at the top are, from 0 to 1.
+    /// How high the waves are where it gets black, from 0 to 1.
     pub waves: f32,
+    /// Whether that's at the top, 0, or at the bottom, 1.
+    pub turned: f32,
     /// Those of another song on its right, if there is one.
     pub then: Option<Meeting>,
 }
@@ -78,7 +80,8 @@ impl Flow {
             let (i, home) = (i as f32, [(0.1, 0.8), (0.42, 0.45), (0.7, 0.9), (0.95, 0.4)][i]);
             let x = home.0 + 0.2 * (t * (0.23 + 0.05 * i) + 1.9 * i).sin();
             let y = home.1 + 0.3 * (t * (0.31 - 0.04 * i) + 2.6 * i).cos();
-            (x, y)
+            // they float where it isn't black
+            (x, y + (1.0 - 2.0 * y) * self.turned)
         });
         let mut out = Vec::with_capacity(across * down);
         let edges: Vec<f32> = (0..across)
@@ -113,7 +116,8 @@ impl Flow {
                     let theirs = there(others, ((u - m.at) / (1.0 - m.at)).max(0.0));
                     own = mix(mine, theirs, part);
                 }
-                let seen = seen * smooth(edge - 0.2, edge + 0.4, v);
+                let from = |far: f32| smooth(edge - 0.2, edge + 0.4, far);
+                let seen = seen * (from(v) + (from(1.0 - v) - from(v)) * self.turned);
                 let c: Colour = std::array::from_fn(|i| BLACK[i] + (own[i] - BLACK[i]) * seen);
                 let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
                 out.push([byte(c[2]), byte(c[1]), byte(c[0]), 255]);
@@ -132,7 +136,7 @@ mod tests {
     use super::*;
 
     fn flow(colours: [Colour; 4], time: f32) -> Flow {
-        Flow { colours, time, strength: 1.0, waves: 1.0, then: None }
+        Flow { colours, time, strength: 1.0, waves: 1.0, turned: 0.0, then: None }
     }
 
     const LOUD: [Colour; 4] = [[1.0; 3], [1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.5, 0.5]];
@@ -159,6 +163,26 @@ mod tests {
                 assert!(all[..across].iter().all(|p| p[..3].iter().all(|v| *v < 60)));
                 // and there is something to see further down
                 assert!(all[all.len() - across..].iter().any(|p| p[1] > 80));
+            }
+        }
+    }
+
+    #[test]
+    fn or_the_bottom_does() {
+        for time in 0..200 {
+            let f = |turned| Flow { turned, ..flow(LOUD, time as f32 * 1.3) };
+            for (w, h) in [(440.0, 222.0), (270.0, 40.0), (760.0, 392.0)] {
+                let (across, down) = Flow::size(w, h);
+                // it's the same upside down
+                let (top, bottom) = (f(0.0).pixels(w, h, 1.0), f(1.0).pixels(w, h, 1.0));
+                for y in 0..down {
+                    let row =
+                        |all: &[[u8; 4]], y: usize| all[across * y..across * (y + 1)].to_vec();
+                    let (a, b) = (row(&top, y), row(&bottom, down - 1 - y));
+                    assert!(
+                        a.iter().flatten().zip(b.iter().flatten()).all(|(a, b)| a.abs_diff(*b) < 2)
+                    );
+                }
             }
         }
     }

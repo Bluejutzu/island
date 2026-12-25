@@ -36,8 +36,8 @@ use island::power::Power;
 use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Adlibs, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Names, OVER,
-    Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
+    Accent, Adlibs, Black, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Names,
+    OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -337,6 +337,8 @@ struct Glides {
     handle: [Glide; 2],
     /// How much of a new version is here, and whether that shows.
     load: [Glide; 2],
+    /// Where the song's colours are black: at the top, or at the bottom.
+    black: Glide,
     /// The first line of a chat's answer.
     line: Glide,
     /// How far down the page of a song is scrolled.
@@ -391,12 +393,13 @@ impl Glides {
             act,
             handle,
             load,
+            black,
             line,
             page,
             look,
             browse,
         } = self;
-        [tab, strip, step, colours, pulled, turn, act, line, page, look, browse]
+        [tab, strip, step, colours, pulled, turn, act, black, line, page, look, browse]
             .into_iter()
             .chain(switches)
             .chain(links)
@@ -774,6 +777,7 @@ impl App {
             glides: Glides {
                 handle: [resting(0.0); 2],
                 load: [resting(0.0); 2],
+                black: resting((settings.black == Black::Bottom) as u8 as f32),
                 tab: resting(0.0),
                 strip: resting(0.0),
                 step: resting(0.0),
@@ -1909,6 +1913,7 @@ impl App {
         }
         self.glides.step.aim(self.guide_step as usize as f32);
         self.glides.colours.aim(units_of(s.colours));
+        self.glides.black.aim((s.black == Black::Bottom) as u8 as f32);
         let switches = [s.show_song, s.screenshots, s.copied, self.starts];
         for (g, on) in self.glides.switches.iter_mut().zip(switches) {
             g.aim(on as u8 as f32);
@@ -2534,6 +2539,7 @@ impl App {
                 time: if set.colours == Colours::Flow && self.motion { self.flowed } else { STILL },
                 strength: set.strength,
                 waves: set.waves,
+                turned: self.glides.black.now(),
                 then: None,
             }),
             tint,

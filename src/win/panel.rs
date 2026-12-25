@@ -18,7 +18,7 @@ use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
 use island::settings::Next as Upcoming;
-use island::settings::{Accent, Censor, Colours, From, Lines, Look, Settings};
+use island::settings::{Accent, Black, Censor, Colours, From, Lines, Look, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -1779,6 +1779,7 @@ impl Frame<'_> {
                 time,
                 strength: set.strength,
                 waves: set.waves,
+                turned: (set.black == Black::Bottom) as u8 as f32,
                 then: None,
             };
             Some(ink.flow_brush(t, flow, 0, (wide, high), (area.left, area.top), on)?)

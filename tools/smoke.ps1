@@ -444,6 +444,9 @@ try {
     Pick-Setting 423 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
     In-Settings 816 34 1300; Picture "23a-settings-colours" 700
     In-Settings 756 359; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+    Pick-Setting 537 1 900; Picture "23aa-settings-colours-turned" 700
+    Check "the colours can come from above" ((Settings) -match "black = bottom") "settings file"
+    Pick-Setting 537 0; Check "or from below" ((Settings) -match "black = top") "settings file"
     In-Settings 912 34 1300; Picture "23b-settings-bars" 700
     In-Settings 932 231; In-Settings 932 231; Pick-Setting 429 1; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
