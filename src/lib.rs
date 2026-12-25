@@ -33,6 +33,7 @@ pub mod slime;
 pub mod song;
 pub mod spectrum;
 pub mod stage;
+pub mod stats;
 pub mod talk;
 pub mod tasks;
 pub mod timer;

@@ -134,6 +134,16 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  one of them under Player, Lyrics. The words are never saved.",
             ),
             item(
+                Sign::Words,
+                "Pages of songs, albums and artists",
+                "Only when you open one: the title and who sings it go to api.deezer.com over \
+                 HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to \
+                 en.wikipedia.org for a description. From kworb.net the island gets lists of \
+                 streams on Spotify, which shows it whose songs you look at. All three see your \
+                 IP address, as any site does. Nothing is saved, and each page links to where it’s \
+                 from.",
+            ),
+            item(
                 Sign::Globe,
                 "Links",
                 "A link you copied opens in your browser when you click its note, just as it is. \
@@ -144,7 +154,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shield,
                 "Nothing else",
-                "Covers come from the player and icons from your apps. The island command reaches \
+                "The covers of what plays come from the player and icons from your apps. The island command reaches \
                  the island inside this PC, without any network, and other PCs can’t.",
             ),
         ],
@@ -183,7 +193,9 @@ mod tests {
     fn what_goes_out_is_in_there() {
         let all = page();
         // every site the program itself talks to
-        for site in ["github.com", "genius.com", "lrclib.net", "clashgram.org"] {
+        let stats = ["api.deezer.com", "dzcdn.net", "kworb.net", "en.wikipedia.org"];
+        let others = ["github.com", "genius.com", "lrclib.net", "clashgram.org"];
+        for site in others.into_iter().chain(stats) {
             assert!(all.contains(site), "{site}");
         }
         for site in [crate::lyrics::LRCLIB, crate::lyrics::LASTWAVE] {

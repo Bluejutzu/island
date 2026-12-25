@@ -4,6 +4,7 @@
 
 use crate::brain::{Asking, View};
 use crate::settings::{self, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
+use crate::stats::Kind;
 
 /// Every open page is this wide, so the tabs stay where they are.
 pub const WIDTH: f32 = 440.0;
@@ -66,6 +67,15 @@ pub enum Button {
     Repeat,
     /// The song's page on Genius.
     Genius,
+    /// What's known about the song.
+    Stats,
+    /// From there back to the page before, or right to the player.
+    Before,
+    Leave,
+    /// Whoever it's by, a line that leads on, and where something is from.
+    By,
+    Entry(usize),
+    Source(usize),
     /// The cover, which brings up the app that plays.
     Cover,
     /// The speaker.
@@ -484,6 +494,122 @@ impl Chat {
     }
 }
 
+/// What there is on the page of a song, an album or an artist, which is longer
+/// than the island is high.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stats {
+    pub kind: Kind,
+    /// Otherwise there are only a few words in the middle.
+    pub found: bool,
+    pub by: bool,
+    pub streams: bool,
+    pub facts: usize,
+    /// How long each list is.
+    pub lists: [usize; 3],
+    /// Lines of its description.
+    pub words: usize,
+    pub sources: usize,
+    /// How far down it's scrolled.
+    pub from: f32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Streams,
+    Facts,
+    List(usize),
+    Words,
+    Sources,
+}
+
+/// How high the page and the strip with the way back are.
+pub const PAGE: f32 = 318.0;
+pub const STRIP: f32 = 42.0;
+/// The picture across the page of an artist, and the head of the others.
+pub const BANNER: f32 = 168.0;
+const FRONT: f32 = 136.0;
+/// Above each list, one of its lines, and one that says where something's from.
+pub const ABOVE: f32 = 30.0;
+pub const ENTRY: f32 = 32.0;
+pub const ORIGIN: f32 = 44.0;
+
+impl Stats {
+    fn high(self, p: Part) -> f32 {
+        match p {
+            Part::Streams => 58.0,
+            Part::Facts => 58.0,
+            Part::List(i) => ABOVE + ENTRY * self.lists[i] as f32 + 10.0,
+            Part::Words => ABOVE + LINE * self.words as f32 + 14.0,
+            Part::Sources => ABOVE + ORIGIN * self.sources as f32 + 6.0,
+        }
+    }
+
+    /// From top to bottom, and where each one starts when nothing is scrolled.
+    pub fn parts(self) -> Vec<(Part, f32)> {
+        let mut y = if self.kind == Kind::Artist { BANNER } else { FRONT } + 8.0;
+        [
+            (Part::Streams, self.streams),
+            (Part::Facts, self.facts > 0),
+            (Part::List(0), self.lists[0] > 0),
+            (Part::List(1), self.lists[1] > 0),
+            (Part::List(2), self.lists[2] > 0),
+            (Part::Words, self.words > 0),
+            (Part::Sources, self.sources > 0),
+        ]
+        .into_iter()
+        .filter(|(_, there)| *there && self.found)
+        .map(|(p, _)| {
+            let top = y;
+            y += self.high(p);
+            (p, top)
+        })
+        .collect()
+    }
+
+    /// All of it.
+    pub fn long(self) -> f32 {
+        self.parts().last().map_or(PAGE, |(p, y)| y + self.high(*p)).max(PAGE)
+    }
+
+    /// How far down it can be scrolled.
+    pub fn most(self) -> f32 {
+        self.long() - PAGE
+    }
+
+    /// Everything that leads somewhere, and where it is on the island right now.
+    pub fn links(self) -> Vec<(Button, Area)> {
+        if !self.found {
+            return Vec::new();
+        }
+        let mut list = Vec::new();
+        if self.by {
+            list.push((Button::By, Area::new(106.0, 87.0, 420.0, 111.0)));
+        }
+        let mut entry = 0;
+        for (p, y) in self.parts() {
+            let top = y + ABOVE;
+            match p {
+                Part::List(i) => {
+                    list.extend((0..self.lists[i]).map(|i| {
+                        let y = top + ENTRY * i as f32;
+                        (Button::Entry(entry + i), Area::new(12.0, y, 424.0, y + ENTRY))
+                    }));
+                    entry += self.lists[i];
+                }
+                Part::Sources => list.extend((0..self.sources).map(|i| {
+                    let y = top + ORIGIN * i as f32;
+                    (Button::Source(i), Area::new(12.0, y, 424.0, y + ORIGIN - 4.0))
+                })),
+                _ => {}
+            }
+        }
+        for (_, a) in &mut list {
+            (a.top, a.bottom) = (a.top - self.from, a.bottom - self.from);
+        }
+        list
+    }
+}
+
 /// One of the four numbers.
 pub fn number(i: usize) -> Area {
     let left = 16.0 + 103.0 * i as f32;
@@ -496,6 +622,8 @@ pub enum Page {
     Player(Layout),
     /// The music page while nothing plays.
     Nothing,
+    /// What's known about a song, an album or an artist.
+    Stats(Stats),
     /// How many of the things going on are in sight.
     Going(usize),
     /// One of them, if that's a chat.
@@ -521,7 +649,7 @@ pub enum Page {
 impl Page {
     pub fn tab(self) -> Tab {
         match self {
-            Self::Player(_) | Self::Nothing => Tab::Music,
+            Self::Player(_) | Self::Nothing | Self::Stats(_) => Tab::Music,
             Self::Going(_) | Self::Chat(_) => Tab::Going,
             Self::Shelf(_) => Tab::Shelf,
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
@@ -539,6 +667,7 @@ impl Page {
             Self::Nothing | Self::Going(0) => 78.0,
             Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
+            Self::Stats(_) => PAGE,
             Self::Shelf(0) => 102.0,
             Self::Shelf(_) => 142.0,
             Self::Running { .. } => 88.0,
@@ -621,12 +750,26 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             if l.extras.has(Extra::Genius) {
                 list.push((Button::Genius, Area::around(411.0, y, 18.0)));
             }
+            if l.extras.has(Extra::Stats) {
+                // where the other one would be without it
+                let x = if l.extras.has(Extra::Genius) { 376.0 } else { 411.0 };
+                list.push((Button::Stats, Area::around(x, y, 17.0)));
+            }
             if l.volume {
                 let ((_, y), x) = (l.right(), l.aside());
                 list.push((Button::Mute, Area::new(306.0 + x, y - 11.0, 328.0 + x, y + 11.0)));
             }
         }
         Page::Nothing => {}
+        Page::Stats(s) => {
+            list.push((Button::Before, Area::new(10.0, 6.0, 42.0, 38.0)));
+            list.push((Button::Leave, Area::new(394.0, 6.0, 426.0, 38.0)));
+            // only what's in sight
+            list.extend(s.links().into_iter().filter_map(|(b, a)| {
+                let a = Area { top: a.top.max(STRIP), bottom: a.bottom.min(PAGE), ..a };
+                (a.bottom - a.top > 8.0).then_some((b, a))
+            }));
+        }
         Page::Going(n) => {
             for i in 0..n {
                 let top = 10.0 + ROW_HIGH * i as f32;

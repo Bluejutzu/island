@@ -38,6 +38,7 @@ use island::slime::{Hand, Slime, near_handle, on_handle};
 use island::song::{Colour, Listening, PEACH, Repeat, Song, lifted, shades};
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
+use island::stats::{Goal, Sheet};
 use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::Timer;
@@ -67,7 +68,7 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn, Voices,
+    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, StatsFace, Turn, Voices,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -79,6 +80,7 @@ use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::pipe::{self, News, Whence};
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
+use super::stats::{Finder, Found};
 use super::store::{self, Link, Store};
 use super::tray::Tray;
 use super::update::{self, Updater};
@@ -114,6 +116,8 @@ const RINGS: f64 = 30.0;
 const SKIPS: Duration = Duration::from_millis(450);
 /// What one notch of the wheel does to the volume and the brightness.
 const NOTCH: f32 = 0.04;
+/// How far a page scrolls with each of them.
+const SCROLLS: f32 = 84.0;
 /// By then everything on a page that arrives one by one has.
 const ARRIVED: f32 = 1.2;
 /// The pointer has to go this far, in units, before a file comes along.
@@ -126,6 +130,7 @@ const DOTS_SHOW: f64 = 1.4;
 const SHOWS: f64 = 9.0;
 /// The view with it.
 const CHAT: usize = 16;
+const STATS: usize = 18;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
 /// Seconds after its start before it tells you of something.
@@ -296,18 +301,70 @@ struct Glides {
     handle: [Glide; 2],
     /// The first line of a chat's answer.
     line: Glide,
+    /// How far down the page of a song is scrolled.
+    page: Glide,
+}
+
+impl Looked {
+    fn size(&self) -> places::Stats {
+        let Some(Some(s)) = &self.sheet else { return places::Stats::default() };
+        let mut lists = [0; 3];
+        for (n, (_, l)) in lists.iter_mut().zip(&s.lists) {
+            *n = l.len();
+        }
+        places::Stats {
+            kind: s.kind,
+            found: true,
+            by: s.by.is_some(),
+            // its place is kept until nobody knows
+            streams: s.streams.is_some() || s.waits,
+            facts: s.facts.len(),
+            lists,
+            words: self.words,
+            sources: s.sources.len(),
+            from: 0.0,
+        }
+    }
+
+    fn is_whole(&self) -> bool {
+        self.sheet.iter().flatten().any(|s| !s.waits)
+    }
 }
 
 impl Glides {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
-        let Self { tab, strip, step, colours, switches, links, pulled, turn, act, handle, line } =
-            self;
-        [tab, strip, step, colours, pulled, turn, act, line]
+        let Self {
+            tab,
+            strip,
+            step,
+            colours,
+            switches,
+            links,
+            pulled,
+            turn,
+            act,
+            handle,
+            line,
+            page,
+        } = self;
+        [tab, strip, step, colours, pulled, turn, act, line, page]
             .into_iter()
             .chain(switches)
             .chain(links)
             .chain(handle)
     }
+}
+
+/// The page of a song, an album or an artist.
+struct Looked {
+    goal: Goal,
+    /// `None` until something is known, and `Some(None)` when there's nothing.
+    sheet: Option<Option<Arc<Sheet>>>,
+    picture: Option<Arc<Picture>>,
+    /// How many lines its description takes.
+    words: usize,
+    /// How far down it's scrolled.
+    from: f32,
 }
 
 /// How far the pointer is from the handle to throw it by.
@@ -416,6 +473,9 @@ struct App {
     chat: Option<String>,
     chat_face: Option<ChatFace>,
     chat_from: usize,
+    /// The pages of songs, albums and artists, each opened from the one before.
+    looked: Vec<Looked>,
+    finder: Finder,
     /// How wide each task is, and the window it runs in.
     widths: HashMap<String, f32>,
     homes: HashMap<String, Home>,
@@ -562,7 +622,10 @@ fn step(v: f32, of: f32) -> f32 {
 /// Whether the view's things arrive one by one.
 fn arrives(view: View) -> bool {
     let tab = view.tab();
-    matches!(view, View::Guide(_)) || tab.is_some_and(|t| t != Tab::Music)
+    let page = View::Open(places::Page::Stats(places::Stats::default()));
+    matches!(view, View::Guide(_))
+        || view.slot() == page.slot()
+        || tab.is_some_and(|t| t != Tab::Music)
 }
 
 fn units_of(colours: Colours) -> f32 {
@@ -629,6 +692,7 @@ impl App {
                 pulled: resting(0.0),
                 turn: resting(1.0),
                 act: resting(0.0),
+                page: Glide::resting(0.0),
                 line: resting(0.0),
             },
             guide: (!settings.guided).then_some(Step::Welcome),
@@ -671,6 +735,8 @@ impl App {
             chat: None,
             chat_face: None,
             chat_from: 0,
+            looked: Vec::new(),
+            finder: Finder::new(window),
             widths: HashMap::new(),
             homes: HashMap::new(),
             drift: 0.0,
@@ -815,6 +881,7 @@ impl App {
                 _ => 0,
             },
             chat: self.chat_face.as_ref().map(|c| c.size),
+            stats: self.looks(),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
             rang: self.timer.as_ref().is_some_and(Timer::rang),
             notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
@@ -992,6 +1059,74 @@ impl App {
         }
         self.chat = chat;
         self.see_chat();
+    }
+
+    /// What's on the page of a song right now, if one is open.
+    fn looks(&self) -> Option<places::Stats> {
+        let page = self.looked.last()?;
+        Some(places::Stats { from: self.glides.page.now(), ..page.size() })
+    }
+
+    /// Goes on to the page of a song, an album or an artist.
+    fn look_up(&mut self, goal: Goal) {
+        if self.looked.last().is_some_and(|l| l.goal == goal) {
+            return;
+        }
+        if let Some(l) = self.looked.last_mut() {
+            l.from = self.glides.page.now();
+        }
+        self.finder.ask(goal.clone());
+        self.looked.push(Looked { goal, sheet: None, picture: None, words: 0, from: 0.0 });
+        self.turn_page();
+    }
+
+    /// Shows the last page where it was left.
+    fn turn_page(&mut self) {
+        self.glides.page = Glide::resting(self.looked.last().map_or(0.0, |l| l.from));
+        self.view_since = Instant::now();
+        if let Some(k) = &mut self.keys {
+            k.at = None;
+        }
+    }
+
+    /// Back to the page before, or to the player.
+    fn look_back(&mut self) {
+        self.looked.pop();
+        self.turn_page();
+        // it may have been left before all of it was there
+        if let Some(l) = self.looked.last().filter(|l| !l.is_whole()) {
+            self.finder.ask(l.goal.clone());
+        }
+    }
+
+    /// While the island closes the page stays as it was.
+    fn forget_pages(&mut self) {
+        let open = self.brain.page_open();
+        let gone = self.fades.views[STATS].now() <= 0.0;
+        if gone && open != Some(Tab::Music) {
+            self.looked.clear();
+        }
+    }
+
+    fn hear_stats(&mut self) {
+        for (goal, found) in self.finder.found.try_iter().collect::<Vec<_>>() {
+            let words = match &found {
+                Found::Sheet(s) if !s.words.is_empty() => self.canvas.measure_words(&s.words),
+                _ => 0,
+            };
+            let first = self.looked.last().is_some_and(|l| l.goal == goal && l.sheet.is_none());
+            if first {
+                self.view_since = Instant::now();
+            }
+            for l in self.looked.iter_mut().filter(|l| l.goal == goal) {
+                match &found {
+                    Found::Sheet(s) => (l.sheet, l.words) = (Some(Some(s.clone())), words),
+                    Found::Picture(p) => l.picture = Some(p.clone()),
+                    Found::Nothing if l.sheet.is_none() => l.sheet = Some(None),
+                    Found::Nothing => {}
+                }
+            }
+        }
     }
 
     /// How the chat that's looked at is getting on.
@@ -1247,6 +1382,7 @@ impl App {
         }
         self.glides.line.aim(self.chat_from as f32);
         self.hear_words();
+        self.forget_pages();
         self.brain.small = self.small();
         self.brain.hint = self.settings.tabs;
         let mut pose = self.brain.pose(self.settings.look, view);
@@ -1645,6 +1781,7 @@ impl App {
             asks,
             chat,
             idle,
+            stats,
         ] = seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
         let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
@@ -1710,6 +1847,12 @@ impl App {
                 .clone()
                 .filter(|_| chat)
                 .map(|c| ChatFace { scrolled: self.glides.line.now(), ..c }),
+            stats: self.looked.last().filter(|_| stats).map(|l| StatsFace {
+                size: places::Stats { from: self.glides.page.now(), ..l.size() },
+                sheet: l.sheet.clone().flatten(),
+                picture: l.picture.clone(),
+                looks: l.sheet.is_none(),
+            }),
             pulled: self.glides.pulled.now(),
             turn: Turn { from: self.turned, left: 1.0 - self.glides.turn.now() },
             acts: {
@@ -2271,6 +2414,36 @@ impl App {
                     others::show_on_genius(&s.title, &s.artist);
                 }
             }
+            Button::Stats => {
+                if let Some(s) = self.listening.last() {
+                    let length = s.timeline.map_or(0.0, |t| t.length as f64);
+                    let (title, artist) = (s.title.clone(), s.artist.clone());
+                    self.look_up(Goal::Playing { title, artist, length });
+                }
+            }
+            Button::Before => self.look_back(),
+            Button::Leave => {
+                self.looked.clear();
+                self.turn_page();
+            }
+            Button::By | Button::Entry(_) | Button::Source(_) => {
+                let Some(sheet) = self.looked.last().and_then(|l| l.sheet.clone().flatten()) else {
+                    return;
+                };
+                let entry = match b {
+                    Button::By => sheet.by.as_ref(),
+                    Button::Entry(i) => sheet.entries().nth(i),
+                    _ => None,
+                };
+                if let Some(e) = entry {
+                    self.look_up(e.to.clone());
+                } else if let Button::Source(i) = b
+                    && let Some((s, at)) = sheet.sources.get(i)
+                    && s.owns(at)
+                {
+                    others::open(at);
+                }
+            }
             Button::Cover => {
                 if let Some(s) = self.listening.last() {
                     others::show_player(&s.app);
@@ -2338,6 +2511,12 @@ impl App {
                 }
             }
             Button::Awake => self.stay_awake(!self.awake),
+            // its page is one of the player's
+            Button::Tab(Tab::Music) if self.looked.last().is_some() => {
+                self.looked.clear();
+                self.turn_page();
+                self.open(Tab::Music);
+            }
             Button::Tab(tab) => {
                 self.look_at(None);
                 self.open(tab);
@@ -2625,6 +2804,10 @@ impl App {
             }
             Deed::Player => self.click(Button::Cover),
             Deed::Genius => self.click(Button::Genius),
+            Deed::Stats => {
+                self.open(Tab::Music);
+                self.click(Button::Stats);
+            }
             Deed::Focus => self.click(Button::Focus),
             Deed::Stopwatch => self.click(Button::Stopwatch),
             Deed::Hold => self.click(Button::Hold),
@@ -2748,6 +2931,9 @@ impl App {
             VK_ESCAPE if self.chat.is_some() && view.tab() == Some(Tab::Going) => {
                 return self.look_at(None);
             }
+            VK_ESCAPE if matches!(view, View::Open(places::Page::Stats(_))) => {
+                return self.look_back();
+            }
             VK_ESCAPE => {
                 self.brain.close();
                 return self.let_keys_go();
@@ -2797,7 +2983,26 @@ impl App {
                     _ => Way::Down,
                 };
                 match all.iter().find(|(h, _)| Some(*h) == at) {
-                    Some((h, a)) => Some(towards(&all, *a, way).unwrap_or(*h)),
+                    Some((h, a)) => {
+                        let next = towards(&all, *a, way);
+                        // there may be more of the page
+                        if let (View::Open(places::Page::Stats(s)), Way::Up | Way::Down) =
+                            (view, way)
+                        {
+                            let y = next.and_then(|n| all.iter().find(|(h, _)| *h == n));
+                            let y = y.map(|(_, a)| a.middle().1);
+                            let low = way == Way::Down
+                                && y.is_none_or(|y| y > places::PAGE - 40.0)
+                                && s.from < s.most();
+                            let high = way == Way::Up
+                                && y.is_none_or(|y| y < places::STRIP + 20.0)
+                                && s.from > 0.0;
+                            if low || high {
+                                self.wheel(if low { -120 } else { 120 });
+                            }
+                        }
+                        Some(next.unwrap_or(*h))
+                    }
                     // the button most people want first
                     None => {
                         let play = Hit::Button(Button::Toggle);
@@ -3445,6 +3650,10 @@ impl App {
             let most = c.long - c.size.answer;
             let to = self.chat_from.saturating_add_signed(-by.signum() as isize);
             self.chat_from = to.min(most);
+        } else if let View::Open(places::Page::Stats(s)) = view {
+            // from where it's going, so quick turns add up
+            let to = self.glides.page.to() - notches * SCROLLS;
+            self.glides.page.aim(to.clamp(0.0, s.most()));
         } else if view.tab() == Some(Tab::Going) {
             let most = self.all().len().saturating_sub(GOING);
             self.going_from =
@@ -3796,6 +4005,7 @@ impl App {
                     }
                 }
             }
+            Event::Stats => self.hear_stats(),
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
                 self.hearing.device_changed();
@@ -4128,6 +4338,7 @@ impl App {
             }
             Part::Fold => self.change(|s| s.sidebar = !s.sidebar),
             Part::Site(i) => others::open([LRCLIB, LASTWAVE][i]),
+            Part::Origin(s) => others::open(s.home()),
             Part::Files => {
                 if !self.store.path.exists() {
                     self.save();

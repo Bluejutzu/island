@@ -275,6 +275,10 @@ impl Canvas {
         self.ink.measure_chat(turn)
     }
 
+    pub fn measure_words(&self, words: &str) -> usize {
+        self.ink.measure_words(words)
+    }
+
     pub fn measure_lines(&self, words: &str) -> usize {
         self.ink.measure_lines(words)
     }
@@ -537,6 +541,7 @@ mod tests {
     use island::settings::{Adlibs, Censor, Extras, Look, Settings, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
+    use island::stats::{Kind as Sort, Sheet as Known};
     use island::talk::Question;
     use island::tasks::{News, State, Tasks};
     use island::timer::Timer;
@@ -671,6 +676,7 @@ mod tests {
             },
             going: scene.going.len(),
             chat: scene.chat.as_ref().map(|c| c.size),
+            stats: scene.stats.as_ref().map(|s| s.size),
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
             notice,
@@ -1171,7 +1177,63 @@ mod tests {
         let (cover_, title, words) = (Thing::Cover, Thing::Title, Thing::Words);
         let (bars_, time) = (Thing::Bars, Thing::Time);
         let ringed = |s: Scene, b: Button| Scene { ring: place(s.view, b), hover: over(b), ..s };
+        let page = |sheet: Known, from: f32, hover: Option<Button>| {
+            let mut lists = [0; 3];
+            lists.iter_mut().zip(&sheet.lists).for_each(|(n, (_, l))| *n = l.len());
+            let size = places::Stats {
+                kind: sheet.kind,
+                found: true,
+                by: sheet.by.is_some(),
+                streams: true,
+                facts: sheet.facts.len(),
+                lists,
+                words: ink.measure_words(&sheet.words),
+                sources: sheet.sources.len(),
+                from,
+            };
+            let size = places::Stats { from: from.min(size.most()), ..size };
+            let c = cover();
+            let (_, pixels) = c.shrunk(c.side);
+            let side = c.side as u32;
+            let picture =
+                Arc::new(Picture { path: Default::default(), width: side, height: side, pixels });
+            let looks = false;
+            let face =
+                StatsFace { size, sheet: Some(Arc::new(sheet)), picture: Some(picture), looks };
+            let hover = hover.map(Hit::Button);
+            Scene { stats: Some(face), hover, ..empty(LIP) }
+        };
+        let stats = |look, sheet: Known, from: f32, hover| {
+            settle(look, Some(Tab::Music), None, page(sheet, from, hover))
+        };
+        let looks = |looks| {
+            let size = places::Stats::default();
+            let face = StatsFace { size, sheet: None, picture: None, looks };
+            settle(edge, Some(Tab::Music), None, Scene { stats: Some(face), ..empty(LIP) })
+        };
+        let by_stats =
+            Scene { hover: over(Button::Stats), ..player(edge, song.clone(), volume(62, false)) };
         let views = [
+            ("player-stats", by_stats),
+            ("stats-looks", looks(true)),
+            ("stats-nothing", looks(false)),
+            ("stats-song", stats(edge, Known::sample(Sort::Song), 0.0, None)),
+            (
+                "stats-song-over",
+                stats(edge, Known::sample(Sort::Song), 70.0, Some(Button::Entry(1))),
+            ),
+            (
+                "stats-song-end",
+                stats(edge, Known::sample(Sort::Song), 9e3, Some(Button::Source(1))),
+            ),
+            ("stats-album", stats(edge, Known::sample(Sort::Album), 0.0, Some(Button::By))),
+            (
+                "stats-album-on",
+                stats(edge, Known::sample(Sort::Album), 220.0, Some(Button::Before)),
+            ),
+            ("stats-artist", stats(edge, Known::sample(Sort::Artist), 0.0, None)),
+            ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
+            ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
             ("idle-float", settle(float, None, None, Scene { now: now(), ..empty(LIP) })),
             ("ring", ringed(player(edge, song.clone(), volume(62, false)), Button::Next)),

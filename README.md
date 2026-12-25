@@ -70,6 +70,11 @@ around* in the settings does that again.
   icon of the app sits on its corner. Click the cover to get to the app,
   or the Genius mark for the song's page there. Middle-click the island to pause at any size.
   A long title glides by once, or as often as you like, and you choose which apps count.
+- **Pages for songs, albums and artists.** Click the bars beside the Genius mark and see how
+  often a song was streamed, when it came out, who's on it and what it's about. From there go
+  on to its album, the songs on that, or an artist with their most popular songs. The arrow
+  takes you back, the cross to the player. Each page links to
+  [where it's from](#where-the-numbers-come-from).
 - **Lyrics** that light up word by word, line by line, or show one big word at a time. Put
   them on the small island or in the player, under *Settings › Player › Lyrics*. They come
   from [lrclib.net](https://lrclib.net) and [Lastwave Lyrics](https://clashgram.org).
@@ -216,7 +221,7 @@ with a password in it is too.
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
 | `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
-| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon` | all |
+| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, and `stats` or `no stats` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 460                        | 270          |
 | `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
@@ -260,7 +265,8 @@ with a password in it is too.
 | `tabs`        | `hover` for dots that turn into tabs at the bottom edge, `hidden` for tabs without the dots, or `always` | hover |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
-Genius only hears of a song when you click its mark, and the two sites for lyrics only while
+Genius only hears of a song when you click its mark, the sites for stats only when you open
+the page of one, and the two sites for lyrics only while
 you have those on the island. The bars listen to the app that plays, never to the microphone,
 and only while they show. Before version 2004 of Windows 10 they hear the whole PC. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press its shortcuts. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
@@ -296,10 +302,26 @@ with a shortcut, so nobody allows something by accident.
 In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `rest`, `turn`, `chat`, `settings`
-- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`
+- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
 - Straight to a page: `page music`, `page going`, `page shelf`, `page clock`, `page controls`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `microphone`, `awake`, `brighter`, `darker`
+
+## Where the numbers come from
+
+Spotify doesn't tell other apps how often a song was streamed. So the pages for songs, albums
+and artists are put together from three places, and each page links to the exact ones it used:
+
+- [kworb.net](https://kworb.net/spotify/) has the streams and monthly listeners on Spotify,
+  counted once a day, for the few thousand artists people listen to most. For others the
+  island shows no number rather than a guess.
+- [Deezer](https://www.deezer.com) has the songs, albums, artists, dates and pictures.
+- [Wikipedia](https://en.wikipedia.org) has the descriptions, by its authors, under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Lyrics come from [lrclib.net](https://lrclib.net) and
+[Lastwave Lyrics](https://clashgram.org). The island isn't connected to any of them, nor to
+Spotify or Genius. You find the same links in the settings under *Player*.
 
 ## The island command
 

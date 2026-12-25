@@ -2079,6 +2079,7 @@ impl Frame<'_> {
                 let own = "Gets the same. Knows when each word is sung more often";
                 ("Lastwave Lyrics", site(Lines::Lastwave, own), "Visit")
             }
+            Part::Origin(s) => (s.name(), s.about(), "Visit"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (

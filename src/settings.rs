@@ -835,11 +835,20 @@ pub enum Extra {
     Genius,
     /// The icon of the app that plays.
     Icon,
+    /// What's known about the song.
+    Stats,
 }
 
 impl Extra {
-    pub const ALL: [Self; 6] =
-        [Self::Bars, Self::Volume, Self::Progress, Self::Modes, Self::Genius, Self::Icon];
+    pub const ALL: [Self; 7] = [
+        Self::Bars,
+        Self::Volume,
+        Self::Progress,
+        Self::Modes,
+        Self::Genius,
+        Self::Icon,
+        Self::Stats,
+    ];
 
     fn word(self) -> &'static str {
         match self {
@@ -849,22 +858,23 @@ impl Extra {
             Self::Modes => "shuffle",
             Self::Genius => "genius",
             Self::Icon => "icon",
+            Self::Stats => "stats",
         }
     }
 }
 
 /// Which of them show, by their place in `Extra::ALL`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Extras([bool; 6]);
+pub struct Extras([bool; 7]);
 
 impl Default for Extras {
     fn default() -> Self {
-        Self([true; 6])
+        Self([true; 7])
     }
 }
 
 impl Extras {
-    pub const NONE: Self = Self([false; 6]);
+    pub const NONE: Self = Self([false; 7]);
 
     pub fn has(self, e: Extra) -> bool {
         self.0[e as usize]
@@ -876,18 +886,29 @@ impl Extras {
 
     fn parse(text: &str) -> Self {
         let words: Vec<_> = text.split(',').map(str::trim).collect();
-        Self(Extra::ALL.map(|e| words.contains(&e.word())))
+        // files from before it was there don't mention it
+        let new = |e| e == Extra::Stats && !text.trim().is_empty() && !words.contains(&"no stats");
+        Self(Extra::ALL.map(|e| words.contains(&e.word()) || new(e)))
     }
 
     fn write(self) -> String {
         let shown = Extra::ALL.into_iter().filter(|e| self.has(*e));
-        shown.map(Extra::word).collect::<Vec<_>>().join(", ")
+        let gone = (!self.has(Extra::Stats)).then_some("no stats");
+        shown.map(Extra::word).chain(gone).collect::<Vec<_>>().join(", ")
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Nobody chose to do without what wasn't there yet.
+    #[test]
+    fn older_files_have_the_stats_button() {
+        let has = |text| Extras::parse(text).has(Extra::Stats);
+        assert!(has("bars, genius") && has("bars, stats") && !has("bars, no stats"));
+        assert_eq!(Extras::parse(&Extras::NONE.write()), Extras::NONE);
+    }
 
     #[test]
     fn comes_back_the_same() {
@@ -938,7 +959,7 @@ mod tests {
             copied: false,
             tabs: Tabs::Hidden,
             guided: true,
-            extras: Extras([true, false, true, false, false, true]),
+            extras: Extras([true, false, true, false, false, true, false]),
             follows: false,
             size: 1.25,
             place: 0.0,
@@ -1007,7 +1028,7 @@ mod tests {
         assert_eq!(Settings::parse("timers = 0, 4, x, 9999, 7").timers, [4, 7]);
         assert_eq!(Settings::parse("player =").extras, Extras::NONE);
         let some = Settings::parse("player = volume,icon, sparkles").extras;
-        assert_eq!(some.write(), "volume, icon");
+        assert_eq!(some.write(), "volume, icon, stats");
         assert_eq!(Settings::parse("timers = none").timers, [1, 5, 10, 25]);
     }
 }

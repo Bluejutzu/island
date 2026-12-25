@@ -182,6 +182,8 @@ if STORE:
 banner()
 scene("song-and-timer", "song-timer")
 scene("going-on", "going")
+scene("song-page", "stats-song")
+scene("artist-page", "stats-artist")
 scene("question", "asks-claude")
 scene("turn", "turn-busy")
 scene("shelf", "shelf")

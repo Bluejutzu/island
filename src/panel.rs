@@ -10,6 +10,7 @@ use crate::settings::{
     Look, Middle, NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape,
     Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
+use crate::stats::Source;
 use crate::title::When;
 use crate::tuck::AFTER;
 use crate::update::Updates;
@@ -1001,6 +1002,8 @@ pub enum Part {
     NoKeys(Deed),
     /// Where the words of songs come from.
     Site(usize),
+    /// One of those the stats are from.
+    Origin(Source),
     /// Tells whoever makes it that something is wrong.
     Report,
     /// Looks for a new version, or installs the one that was found.
@@ -1164,7 +1167,16 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 ),
                 extra(Extra::Modes, "Shuffle and repeat", "If the player can"),
                 extra(Extra::Genius, "Genius button", "Opens the page of the song"),
+                extra(
+                    Extra::Stats,
+                    "Stats button",
+                    "Streams, release, album and artist of the song",
+                ),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
+                Head("Where stats come from"),
+                Do(Part::Origin(Source::Kworb)),
+                Do(Part::Origin(Source::Deezer)),
+                Do(Part::Origin(Source::Wikipedia)),
             ]
         }
         Section::Small => vec![

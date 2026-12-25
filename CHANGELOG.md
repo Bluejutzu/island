@@ -16,6 +16,11 @@ its text from here.
   Or leave them out, on the small island and in the player.
 - **Stars for rude words** in lyrics, if you like: the whole word, all but its first letter,
   or only its middle.
+- **Pages for songs, albums and artists.** A new button in the player opens the page of the
+  song: its streams on Spotify, release date, guests and album, and a description. Go on to
+  the album and its songs, or to an artist with a banner and their most popular songs. One
+  arrow takes you back, and every page links to where its numbers are from.
+- **The tabs show below a chat too.** They were missing on that page.
 
 ## 0.3.1
 
