@@ -54,7 +54,7 @@ public static class Win {
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $middle = [int]($screen.Width / 2)
-$failed = 0
+. "$PSScriptRoot\checks.ps1"
 
 function Picture($name, $high = 340) {
   $b = New-Object System.Drawing.Bitmap $screen.Width, $high
@@ -72,10 +72,6 @@ function Look-At($x, $y, $w, $h) {
   [System.Runtime.InteropServices.Marshal]::Copy($d.Scan0, $bytes, 0, $bytes.Length)
   $b.UnlockBits($d); $b.Dispose()
   , $bytes
-}
-function Check($what, $ok, $saw) {
-  if (-not $ok) { $script:failed++ }
-  Write-Host ("{0}  {1}  ({2})" -f $(if ($ok) { "ok    " } else { "FAILED" }), $what, $saw)
 }
 function Click($button = "left") {
   $down, $up = @{ left = 2, 4; right = 8, 16; middle = 32, 64 }[$button]
@@ -110,7 +106,7 @@ function Busy($what, $limit) {
     Start-Sleep -Seconds 5; $island.Refresh()
     $used = $island.TotalProcessorTime.TotalMilliseconds - $before
     if ($used -lt $limit) { break }
-    Write-Host "        $what`: $used ms, once more"
+    Note "$used ms, once more"
   }
   Check $what ($used -lt $limit) "$used ms of processor time in 5 s"
 }
@@ -160,7 +156,7 @@ $codex = Join-Path $env:CODEX_HOME "hooks.json"
 $front = [Win]::GetForegroundWindow()
 # test machines have animation effects off, until the end of this it's on
 $animated = [Win]::Animated(); [Win]::Animate($true)
-Write-Host "animations were $(if ($animated) { 'on' } else { 'off' }), now $(if ([Win]::Animated()) { 'on' } else { 'off' })"
+Note "animations were $(if ($animated) { 'on' } else { 'off' }), now $(if ([Win]::Animated()) { 'on' } else { 'off' })"
 if (-not (Trying "first")) {
   New-Item -ItemType Directory (Join-Path $scratch "Island") | Out-Null
   [IO.File]::WriteAllText((Join-Path $scratch "Island\settings.txt"), "guide = seen`n")
@@ -181,6 +177,8 @@ if (-not (Trying "first")) {
 $listens = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
 if (-not (Test-Path $listens)) { New-Item $listens -Force | Out-Null }
 $island = Start-Process $Program -PassThru
+$as = @{ Check = "{0}"; Shows = "{0}"; Busy = "{0}"; Heard = "the player hears '{0}'" }
+Start-Checks "Real desktop$(if ($Part) { ", $Part" })" $as $Part
 try {
   if (Trying "first") {
     Move-To $middle 600 350; Picture "01-guide-arriving"; Start-Sleep -Milliseconds 2000
@@ -769,7 +767,7 @@ try {
     $new = -not (Test-Path $shots)
     if ($new) { New-Item -ItemType Directory $shots | Out-Null; Pump 1000 }
     $shot = Join-Path $shots "Island check.png"
-    Write-Host "screenshots: $shots, new: $new, $((Settings) -match 'screenshots = keep')"
+    Note "screenshots: $shots, new: $new, $((Settings) -match 'screenshots = keep')"
     Copy-Item $file $shot; (Get-Item $shot).CreationTime = Get-Date; Pump 1500; Picture "20-screenshot"
     Shows "a new screenshot shows" 0 30
     Click-At 0 20 1300; Picture "21-screenshot-shelf"
@@ -830,7 +828,7 @@ try {
     if (-not $other) { $other = Start-Process notepad -PassThru }
     # until then you still see the chat
     Until { [Win]::GetForegroundWindow() -ne $front }
-    Pump 1500; Write-Host "in front: $([Win]::Front())"
+    Pump 1500; Note "in front: $([Win]::Front())"
     Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan","model":"claude-opus-4-8"'
     Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
     Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 1500; Picture "31g-turn"
@@ -863,7 +861,7 @@ try {
     Check "and who was turned away" ($history -match "Not now${t}.*${t}Turned away") "history file"
     Check "and one line for each turn" (([regex]::Matches($history, "Worked for you")).Count -eq 3) "history file"
     Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
-    Write-Host $history
+    Note $history
     Open-Settings; $corner = [Win]::Corner()
     In-Settings 60 391 1300; Picture "31a-settings-history" 768
     In-Settings 340 128 900; Picture "31b-settings-history-asked" 768
@@ -1070,12 +1068,13 @@ try {
 
   Busy "still sleeps after all that" 100
   $island.Refresh()
-  Write-Host ("memory: {0:N1} MB" -f ($island.PrivateMemorySize64 / 1MB))
+  Note ("memory: {0:N1} MB" -f ($island.PrivateMemorySize64 / 1MB))
   $island.Refresh(); & $Program --quit; $gone = $island.WaitForExit(5000)
   Check "it leaves when asked to" $gone "quit"
   $wrong = Join-Path $env:LOCALAPPDATA "Island\island.log"
   Check "nothing went wrong on the way" (-not (Test-Path $wrong)) "$(Get-Content $wrong -Tail 5 -ErrorAction SilentlyContinue)"
 } finally {
+  $failed = Stop-Checks
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()

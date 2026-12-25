@@ -561,6 +561,8 @@ the pictures. `cargo build --profile checks` is what it tries there: nearly a re
 built much faster.
 `tools/install-check.ps1` does the same for the installer and the updates. A release tries
 the very files it's about to publish.
+They all say which check is on its way, how many are left and how long each one took, with a
+bar while they run on your own PC, and end with what failed and what took longest.
 
 After a library changed, `python tools/notices.py` writes [THIRD-PARTY.txt](THIRD-PARTY.txt)
 again. `tools/pictures.py` puts the pictures up here together, and `tools/icon.py` the icon.
