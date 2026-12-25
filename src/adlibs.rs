@@ -151,13 +151,20 @@ fn smooth(t: f64) -> f32 {
 pub struct Heard {
     pub player: Shown,
     pub small: Shown,
+    /// And for the big player.
+    pub large: Shown,
 }
 
 impl Heard {
     pub fn new(l: &Lyrics, s: &Settings) -> Self {
-        let (player, small) = Self::ways(s);
+        let (player, small, large) = Self::ways(s);
         let shown = |how| Shown::new(l, how, s.censor);
-        Self { player: shown(player), small: shown(small) }
+        let mut large = shown(large);
+        // a song of nothing but adlibs has no line they could be below
+        if !large.echoes.is_empty() && large.words.lines.iter().all(|l| l.words.is_empty()) {
+            large = shown(Adlibs::Within);
+        }
+        Self { player: shown(player), small: shown(small), large }
     }
 
     /// What's called out on the small island, in step with its words. Nothing if
@@ -167,7 +174,7 @@ impl Heard {
     }
 
     /// Where each of them has what's called out.
-    pub fn ways(s: &Settings) -> (Adlibs, Adlibs) {
+    pub fn ways(s: &Settings) -> (Adlibs, Adlibs, Adlibs) {
         let player = if s.calls { Adlibs::Within } else { Adlibs::Hidden };
         let room = s.extras.has(Extra::Bars) && s.small.contains(&Thing::Bars);
         let small = match s.adlibs {
@@ -175,7 +182,8 @@ impl Heard {
             Adlibs::Apart if !room => Adlibs::Within,
             how => how,
         };
-        (player, small)
+        let large = if s.calls && s.aside { Adlibs::Apart } else { player };
+        (player, small, large)
     }
 }
 
@@ -251,6 +259,19 @@ mod tests {
 
     fn song(lines: Vec<Line>) -> Lyrics {
         Lyrics { lines, echoes: Vec::new() }
+    }
+
+    #[test]
+    fn a_song_of_nothing_but_adlibs_is_there_on_the_big_player() {
+        let set = Settings::default();
+        let heard = |all: &[&str]| {
+            let lines = all.iter().enumerate().map(|(i, w)| line(10.0 * i as f64, w)).collect();
+            Heard::new(&song(lines), &set).large
+        };
+        let only = heard(&["(oh yeah)", "(what)"]);
+        assert_eq!((only.words.lines[1].words.as_str(), only.echoes.len()), ("(what)", 0));
+        let both = heard(&["(oh yeah)", "One (what)"]);
+        assert_eq!((both.words.lines.len(), both.echoes.len()), (1, 2));
     }
 
     #[test]
@@ -356,7 +377,11 @@ mod tests {
         assert_eq!(h.player.words.lines[2].words, "Every one lands right when it’s sung");
         // with no bars they go back into their line
         s.small[2] = Thing::Time;
-        assert_eq!(Heard::ways(&s), (Adlibs::Hidden, Adlibs::Within));
+        assert_eq!(Heard::ways(&s), (Adlibs::Hidden, Adlibs::Within, Adlibs::Hidden));
+        s.calls = true;
+        assert_eq!(Heard::ways(&s).2, Adlibs::Apart);
+        s.aside = false;
+        assert_eq!(Heard::ways(&s).2, Adlibs::Within);
         s.adlibs = Adlibs::Hidden;
         assert_eq!(Heard::ways(&s).1, Adlibs::Hidden);
     }

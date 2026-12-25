@@ -1,6 +1,7 @@
 //! Decides which pose the island wants, from where the pointer is and what was
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
+use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
     self, BARE, Cards, Chat, HINT, Layout, Page, Slider, Small, Stats, Step, TABS, Tab, Weather,
@@ -53,7 +54,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 21;
+    pub const COUNT: usize = 22;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -79,6 +80,7 @@ impl View {
             Self::Open(Page::Stats(_)) => 18,
             Self::Open(Page::Weather(_)) => 19,
             Self::Open(Page::Home(_)) => 20,
+            Self::Open(Page::Large(_)) => 21,
         }
     }
 
@@ -117,6 +119,8 @@ pub enum Main {
 pub struct Signals {
     /// There is a song to control.
     pub player: Option<Layout>,
+    /// On its page, someone wants the big one.
+    pub large: bool,
     pub main: Option<Main>,
     /// How many of the things going on are in sight on their page.
     pub going: usize,
@@ -155,6 +159,7 @@ impl Signals {
     fn page(self, tab: Tab) -> Page {
         match tab {
             Tab::Music if let Some(s) = self.stats => Page::Stats(s),
+            Tab::Music if self.large => self.player.map_or(Page::Nothing, Page::Large),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Home => Page::Home(self.cards),
             Tab::Going => self.chat.map_or(Page::Going(self.going), Page::Chat),
@@ -371,13 +376,14 @@ impl Brain {
             View::Note(width) | View::Task(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
             View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
+            View::Open(page @ Page::Large(_)) => (page.width(), page.height(), 40.0, 24.0),
             View::Open(page) => {
                 let strip = match self.hint {
                     _ if self.tabs => TABS,
                     Tabs::Hidden => BARE,
                     _ => HINT,
                 };
-                (places::WIDTH, page.height() + strip, 36.0, 22.0)
+                (page.width(), page.height() + strip, 36.0, 22.0)
             }
             View::Guide(step) => (places::WIDTH, step.height(), 36.0, 22.0),
         };
@@ -443,6 +449,10 @@ pub fn side(
 /// The cover travels between its small and its large place.
 pub fn art(view: View, pose: Pose, small: Small) -> Art {
     match view {
+        View::Open(Page::Large(_)) => {
+            let c = large::COVER;
+            Art { x: c.left, y: c.top, side: c.right - c.left }
+        }
         View::Open(Page::Player(l)) => Art { x: l.cover(), y: 20.0, side: 72.0 },
         View::Song => {
             let off = (pose.width - small.wide) / 2.0;
@@ -764,6 +774,7 @@ mod tests {
         all.push(View::Open(Page::Stats(Stats::default())));
         all.push(View::Open(Page::Weather(Weather::default())));
         all.push(View::Open(Page::Home(Cards::default())));
+        all.push(View::Open(Page::Large(l)));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

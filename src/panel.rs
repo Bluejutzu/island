@@ -7,8 +7,8 @@ use crate::keys::Deed;
 use crate::places::{Area, Tab, Track};
 use crate::settings::{
     Accent, Adlibs, BARS, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears,
-    Lines, Lip, Look, Middle, NOTES, Names, Next, OVER, PACE, Paint, Pair, Paused, ROUND, SIZES,
-    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
+    LETTERS, Lines, Lip, Look, Middle, NOTES, Names, Next, OVER, PACE, Paint, Pair, Paused, ROUND,
+    SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -367,6 +367,10 @@ pub enum Toggle {
     Ahead,
     /// A song that's sung right away has its name beside it.
     Intro,
+    /// About the big player.
+    Big,
+    Keeps,
+    Aside,
     /// The weather has a page, is on the small island, and warns of rain.
     Weather,
     Sky,
@@ -375,7 +379,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 26;
+    const EXTRAS: usize = 29;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -405,6 +409,9 @@ impl Toggle {
             Self::Ahead => s.ahead,
             Self::Weather => s.weather,
             Self::Intro => s.intro,
+            Self::Big => s.big,
+            Self::Keeps => s.keeps,
+            Self::Aside => s.aside,
             Self::Sky => s.sky,
             Self::Rain => s.rain,
             Self::Extra(e) => s.extras.has(e),
@@ -430,6 +437,9 @@ impl Toggle {
             Self::Ahead => &mut s.ahead,
             Self::Weather => &mut s.weather,
             Self::Intro => &mut s.intro,
+            Self::Big => &mut s.big,
+            Self::Keeps => &mut s.keeps,
+            Self::Aside => &mut s.aside,
             Self::Sky => &mut s.sky,
             Self::Rain => &mut s.rain,
             Self::Said => &mut s.said,
@@ -472,6 +482,9 @@ impl Toggle {
             Self::Gives,
             Self::Ahead,
             Self::Home,
+            Self::Big,
+            Self::Keeps,
+            Self::Aside,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -504,6 +517,9 @@ impl Toggle {
             Self::Gives => 23,
             Self::Ahead => 24,
             Self::Home => 25,
+            Self::Big => 26,
+            Self::Keeps => 27,
+            Self::Aside => 28,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1016,10 +1032,11 @@ pub enum Dial {
     Bars,
     /// Seconds before the end of a song.
     Soon,
+    Letters,
 }
 
 impl Dial {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Bounce,
         Self::Pace,
         Self::Strength,
@@ -1037,6 +1054,7 @@ impl Dial {
         Self::Early,
         Self::Bars,
         Self::Soon,
+        Self::Letters,
     ];
 
     /// How far along its bar it is when nobody touched it.
@@ -1054,6 +1072,7 @@ impl Dial {
             Self::Notes => format!("{:.1} s", s.notes),
             Self::Every => format!("{:.0} s", s.titles.every),
             Self::Soon => format!("{:.0} s", s.soon),
+            Self::Letters => format!("{:.0}%", s.letters * 100.0),
             Self::Size => percent(s.size),
             Self::Wide => format!("{:.0}", s.wide),
             Self::Bars => s.bars.count.to_string(),
@@ -1074,6 +1093,7 @@ impl Dial {
             Self::Every => 5.0 / (OFTEN.1 - OFTEN.0),
             Self::Early => 0.1 / (2.0 * EARLY),
             Self::Soon => 5.0 / (SOON.1 - SOON.0),
+            Self::Letters => 0.05 / (LETTERS.1 - LETTERS.0),
             Self::Bars => 1.0 / (BARS.1 - BARS.0) as f32,
             _ => 0.05,
         };
@@ -1101,6 +1121,7 @@ impl Dial {
             Self::Wide => along(s.wide, WIDE),
             Self::Early => along(s.early, (-EARLY, EARLY)),
             Self::Soon => along(s.soon, SOON),
+            Self::Letters => along(s.letters, LETTERS),
             Self::Bars => along(s.bars.count as f32, (BARS.0 as f32, BARS.1 as f32)),
         };
         part.clamp(0.0, 1.0)
@@ -1131,6 +1152,7 @@ impl Dial {
             // in tenths, so 0 is easy to find again
             Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
             Self::Soon => s.soon = along(SOON).round(),
+            Self::Letters => s.letters = (along(LETTERS) * 20.0).round() / 20.0,
             Self::Bars => s.bars.count = along((BARS.0 as f32, BARS.1 as f32)).round() as u8,
         }
     }
@@ -1437,6 +1459,16 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Streams, release, album and artist of the song",
                 ),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
+                Head("The big player"),
+                extra(
+                    Extra::Large,
+                    "Button for it",
+                    "Down on the left. A large cover, and all of the lyrics",
+                ),
+                toggle(Toggle::Big, "Always open it", "Instead of the small one"),
+                toggle(Toggle::Keeps, "Stay open", "Also when the pointer goes elsewhere"),
+                toggle(Toggle::Aside, "Adlibs on their own", "Below the line they belong to"),
+                dial(Dial::Letters, "Size of the lyrics"),
                 Head("Where stats come from"),
                 Do(Part::Origin(Source::Kworb)),
                 Do(Part::Origin(Source::Deezer)),
@@ -1697,6 +1729,8 @@ pub enum Sample {
     Page(Tab),
     /// The small island.
     Small,
+    /// The big player.
+    Large,
 }
 
 impl Sample {
@@ -1707,6 +1741,8 @@ impl Sample {
             // a note shows how it moves, and another screen is a sample itself
             (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
             (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides | Pick::Pair, _))) => return None,
+            (_, Some(Dial::Letters), _) => Self::Large,
+            (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Keeps | Toggle::Aside))) => Self::Large,
             (_, Some(Dial::Bars), _) | (Section::Small, ..) => Small,
             (
                 _,

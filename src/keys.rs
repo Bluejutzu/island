@@ -223,6 +223,7 @@ deeds! {
         Player = "player", "Open the player", "The app the song comes from";
         Genius = "genius", "Look the song up", "On Genius, in your browser";
         Stats = "stats", "Song page", "Streams, release, album and artist";
+        Large = "big", "Big player", "With all of the lyrics, and again to close it";
     }
     "Straight to a page" {
         Home = "page overview", "Overview", "";
@@ -477,7 +478,9 @@ mod tests {
             crate::places::Stats { found: true, by: true, lists: [2, 1, 0], ..Default::default() };
         let more =
             [Page::Stats(stats), Page::Shelf(5), Page::Going(4), Page::Running { stopwatch: true }];
-        for page in pages.into_iter().chain(more) {
+        let large = |e| Page::Large(Layout::new(Some(200.0), true, e));
+        let large = [large(Extras::default()), large(Extras::NONE)];
+        for page in pages.into_iter().chain(more).chain(large) {
             let all = stops(View::Open(page));
             for (start, _) in &all {
                 let mut seen = vec![*start];

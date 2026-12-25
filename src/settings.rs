@@ -334,6 +334,7 @@ impl Paused {
 
 /// Seconds before the end of a song, at least and at most.
 pub const SOON: (f32, f32) = (5.0, 60.0);
+pub const LETTERS: (f32, f32) = (0.7, 1.4);
 
 /// Seconds between two rounds of a title, and units in a second, at least and
 /// at most.
@@ -404,6 +405,13 @@ pub struct Settings {
     pub over: Vec<String>,
     /// The name of a song gets a place of its own when it's sung right away.
     pub intro: bool,
+    /// The player opens as the big one, which stays when the pointer leaves, and
+    /// has what's called out on lines of their own.
+    pub big: bool,
+    pub keeps: bool,
+    pub aside: bool,
+    /// How large the words are there.
+    pub letters: f32,
     /// Keep a list of the apps that used the island, and what for.
     pub history: bool,
     /// The names of the pages show in the settings, not only their icons.
@@ -542,6 +550,10 @@ impl Default for Settings {
             right: Lip::Nothing,
             weather: false,
             intro: true,
+            big: false,
+            keeps: true,
+            aside: true,
+            letters: 1.0,
             places: vec![Place::Here],
             near: Near::default(),
             degrees: Degrees::default(),
@@ -731,6 +743,10 @@ impl Settings {
                 }
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
+                "big" => s.big = value == "always",
+                "keeps" => s.keeps = value != "off",
+                "aside" => s.aside = value != "off",
+                "letters" => s.letters = number(LETTERS.0, LETTERS.1).unwrap_or(s.letters),
                 "intro" => s.intro = value != "hide",
                 "weather" => s.weather = value == "show",
                 "places" => s.places = Place::list(value),
@@ -816,6 +832,9 @@ impl Settings {
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
         let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
         let intro = shows(self.intro);
+        let big = if self.big { "always" } else { "button" };
+        let [keeps, aside] = [self.keeps, self.aside].map(|on| if on { "on" } else { "off" });
+        let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let opens = if self.home { "overview" } else { "song" };
         let (left, right) = (self.left.word(), self.right.word());
@@ -835,6 +854,10 @@ impl Settings {
              # left, right: a small island that's always there: time, day, weather, battery\n\
              # or nothing\nleft = {left}\nright = {right}\n\n\
              # intro: show the name of a song on its own when it's sung right away, or hide\nintro = {intro}\n\n\
+             # big: the big player opens with its button, or always\nbig = {big}\n\n\
+             # keeps: it stays open when the pointer leaves, on or off\nkeeps = {keeps}\n\n\
+             # aside: adlibs have lines of their own there, on or off\naside = {aside}\n\n\
+             # letters: how large its lyrics are, 0.7 to 1.4\nletters = {letters:.2}\n\n\
              # weather: show a page with it, or hide\nweather = {weather}\n\n\
              # places: here, or two numbers and a name, with ; between them\nplaces = {places}\n\n\
              # near: what is told of where you are: only the town, or exact\nnear = {near}\n\n\
@@ -988,10 +1011,12 @@ pub enum Extra {
     Icon,
     /// What's known about the song.
     Stats,
+    /// The way to the big player.
+    Large,
 }
 
 impl Extra {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Bars,
         Self::Volume,
         Self::Progress,
@@ -999,6 +1024,7 @@ impl Extra {
         Self::Genius,
         Self::Icon,
         Self::Stats,
+        Self::Large,
     ];
 
     fn word(self) -> &'static str {
@@ -1010,22 +1036,25 @@ impl Extra {
             Self::Genius => "genius",
             Self::Icon => "icon",
             Self::Stats => "stats",
+            Self::Large => "big",
         }
     }
 }
 
 /// Which of them show, by their place in `Extra::ALL`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Extras([bool; 7]);
+pub struct Extras([bool; 8]);
 
 impl Default for Extras {
     fn default() -> Self {
-        Self([true; 7])
+        Self([true; 8])
     }
 }
 
 impl Extras {
-    pub const NONE: Self = Self([false; 7]);
+    /// Those that came later, and the word for being without one.
+    const LATER: [(Extra, &str); 2] = [(Extra::Stats, "no stats"), (Extra::Large, "no big")];
+    pub const NONE: Self = Self([false; 8]);
 
     pub fn has(self, e: Extra) -> bool {
         self.0[e as usize]
@@ -1037,14 +1066,17 @@ impl Extras {
 
     fn parse(text: &str) -> Self {
         let words: Vec<_> = text.split(',').map(str::trim).collect();
-        // files from before it was there don't mention it
-        let new = |e| e == Extra::Stats && !text.trim().is_empty() && !words.contains(&"no stats");
+        // files from before they were there don't mention them
+        let new = |e| {
+            let off = Self::LATER.iter().find(|(l, _)| *l == e).map(|(_, off)| *off);
+            off.is_some_and(|off| !text.trim().is_empty() && !words.contains(&off))
+        };
         Self(Extra::ALL.map(|e| words.contains(&e.word()) || new(e)))
     }
 
     fn write(self) -> String {
         let shown = Extra::ALL.into_iter().filter(|e| self.has(*e));
-        let gone = (!self.has(Extra::Stats)).then_some("no stats");
+        let gone = Self::LATER.iter().filter(|(e, _)| !self.has(*e)).map(|(_, off)| *off);
         shown.map(Extra::word).chain(gone).collect::<Vec<_>>().join(", ")
     }
 }
@@ -1060,6 +1092,8 @@ mod tests {
         let has = |text| Extras::parse(text).has(Extra::Stats);
         assert!(has("bars, genius") && has("bars, stats") && !has("bars, no stats"));
         assert_eq!(Extras::parse(&Extras::NONE.write()), Extras::NONE);
+        let has = |text| Extras::parse(text).has(Extra::Large);
+        assert!(has("bars, no stats") && !has("bars, no big"));
     }
 
     #[test]
@@ -1112,7 +1146,7 @@ mod tests {
             copied: false,
             tabs: Tabs::Hidden,
             guided: true,
-            extras: Extras([true, false, true, false, false, true, false]),
+            extras: Extras([true, false, true, false, false, true, false, false]),
             follows: false,
             size: 1.25,
             place: 0.0,
@@ -1123,6 +1157,10 @@ mod tests {
             right: Lip::Battery,
             weather: true,
             intro: false,
+            big: true,
+            keeps: false,
+            aside: false,
+            letters: 1.3,
             places: vec![
                 Place::Set { at: At { lat: 48.14, lon: 11.58 }, name: "At home".into() },
                 Place::Here,
@@ -1200,7 +1238,7 @@ mod tests {
         assert_eq!(Settings::parse("timers = 0, 4, x, 9999, 7").timers, [4, 7]);
         assert_eq!(Settings::parse("player =").extras, Extras::NONE);
         let some = Settings::parse("player = volume,icon, sparkles").extras;
-        assert_eq!(some.write(), "volume, icon, stats");
+        assert_eq!(some.write(), "volume, icon, stats, big");
         assert_eq!(Settings::parse("timers = none").timers, [1, 5, 10, 25]);
     }
 }

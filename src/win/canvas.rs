@@ -1,6 +1,8 @@
 //! Draws the outline with Direct2D into memory, then hands it to a layered window.
 
+use island::adlibs::Shown;
 use island::brain::solid;
+use island::large::Verses;
 use island::motion::{Pose, Side};
 use island::outline::{Neck, Outline, Segment, grown, neck, outline};
 use island::settings::Pair;
@@ -23,7 +25,7 @@ use super::screens::Screen;
 use super::window::Windows;
 
 /// Room for the open island, its bounce and its shadow, in units of 1/96 inch.
-const ROOM: (f32, f32) = (1240.0, 400.0);
+const ROOM: (f32, f32) = (1240.0, 452.0);
 /// How far to each side it may spread.
 pub const SPREAD: f32 = 480.0;
 
@@ -227,6 +229,10 @@ impl Canvas {
     /// How wide a note's words are, in units.
     pub fn measure(&self, words: &str) -> f32 {
         self.ink.measure(words)
+    }
+
+    pub fn verses(&self, s: &Shown, size: f32) -> Verses {
+        self.ink.verses(s, size)
     }
 
     pub fn measure_song(&self, title: &str, artist: &str) -> [f32; 3] {
@@ -548,7 +554,7 @@ mod tests {
     use island::adlibs::Heard;
     use island::brain::{Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
     use island::flow::Flow;
-    use island::lyrics::Lyrics;
+    use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::places::{
         self, Area, Button, Cards, Chat, Hit, Knows, Layout, Slider, Small, Step, Tab,
@@ -685,6 +691,7 @@ mod tests {
         let volume = scene.volume.is_some();
         let view = brain.view(Signals {
             player: p.map(|p| scene.layout(p)),
+            large: scene.large.is_some(),
             main: if p.is_some() {
                 Some(Main::Song)
             } else if scene.timer.is_some() {
@@ -1315,6 +1322,56 @@ mod tests {
         };
         let warm = || SkyFace { code: 2, day: true, warm: "12°".into() };
         let hour = || Pinned::Time("14:05".into());
+        // the big player at some time of a song
+        let large = |look, time: f64, size: f32, how: fn(&mut LargeFace)| {
+            let line = |at: f64, words: &str| {
+                let words = words.to_owned();
+                let long = words.chars().count();
+                let mut beats = Vec::new();
+                let mut from = 0;
+                for w in words.split(' ') {
+                    let to = from + w.chars().count();
+                    let start = at + 3.0 * from as f64 / long as f64;
+                    let end = at + 3.0 * to as f64 / long as f64;
+                    beats.push(Beat { from, to, start, end });
+                    from = to + 1;
+                }
+                Line { at, words, beats }
+            };
+            let lines = vec![
+                line(0.5, "The harbour lights go on one by one"),
+                line(4.0, "Nobody’s counting them but me (me)"),
+                line(8.0, "Salt on the window, a radio playing somebody else’s summer"),
+                line(12.5, "And the tide comes in (low tide) and the tide goes out (oh)"),
+                line(16.5, "Slow as a letter"),
+                Line { at: 20.0, ..Line::default() },
+                line(24.0, "I kept your number in a coat I never wear"),
+                line(28.0, "One of these days it’s going to rain"),
+            ];
+            let set = Settings::default();
+            let heard = Heard::new(&Lyrics { lines, echoes: Vec::new() }, &set);
+            let verses = canvas(1.0).verses(&heard.large, size);
+            let m = heard.large.words.moment(time);
+            let calls = m.line().map(|i| (i, verses.called(i, time)));
+            let mut face = LargeFace {
+                layout: Layout::of(Some(214.0), true, &set, true),
+                verses: Some(Arc::new(verses)),
+                why: "Nobody wrote down the lyrics of this one",
+                at: m.at,
+                now: m.line(),
+                sung: m.sung,
+                calls: calls.into_iter().collect(),
+                looks: 0.0,
+                browses: false,
+                over: None,
+                then: None,
+            };
+            how(&mut face);
+            let playing = Some(song.clone());
+            let volume = Some(Volume { percent: 60, muted: false });
+            let s = Scene { playing, volume, large: Some(face), ..empty(LIP) };
+            coloured(settle(look, Some(Tab::Music), None, s), cover().palette())
+        };
         let next = |look, title: &str, own: bool| {
             // a picture with other colours
             let side = 60;
@@ -1363,6 +1420,11 @@ mod tests {
             ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
+            ("large", large(edge, 14.6, 1.0, |f| f.then = Some("Paper Planes".into()))),
+            ("large-float", large(float, 9.3, 1.3, |f| f.over = Some(4))),
+            ("large-small-words", large(edge, 14.6, 0.75, |_| {})),
+            ("large-music", large(edge, 21.0, 1.0, |_| {})),
+            ("large-none", large(edge, 0.0, 1.0, |f| f.verses = None)),
             ("next", next(edge, "Paper Planes", true)),
             ("next-float", next(float, "Go", true)),
             ("next-long", next(edge, "A Title That Goes On and On and On", false)),
