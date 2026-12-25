@@ -12,9 +12,22 @@ const LOOKS: [&str; 49] = [
     "next", "soon", "cover", "drawn", "paint", "pair", "notes", "second",
 ];
 /// What a profile can change besides that: when it's there at all.
-const RULES: [&str; 12] = [
-    "shows", "after", "comes", "throws", "song", "peek", "paused", "chats", "turns", "caps",
-    "copied", "censor",
+const RULES: [&str; 15] = [
+    "shows",
+    "after",
+    "comes",
+    "throws",
+    "song",
+    "peek",
+    "paused",
+    "chats",
+    "turns",
+    "caps",
+    "copied",
+    "censor",
+    "in call",
+    "ahead",
+    "downloads",
 ];
 
 /// As many as there can be, and the apps of one.

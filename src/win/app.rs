@@ -38,8 +38,8 @@ use island::profiles::{self, Profile, Steps, Uses, code, decode};
 use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Adlibs, Black, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Motion,
-    Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
+    Accent, Adlibs, After, Black, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle,
+    Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -99,6 +99,10 @@ use super::update::{self, Updater};
 use super::watch::{Privacy, Screenshots};
 use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
+
+mod more;
+
+use more::More;
 
 const LOOK_AROUND: Duration = Duration::from_millis(500);
 const POINTER_CLOSE: Duration = Duration::from_millis(15);
@@ -201,6 +205,9 @@ enum Tap {
     Log,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
+    /// The list with downloads, and hiding the browser that has this one.
+    Loads,
+    Behind(String),
 }
 
 /// The weather somewhere, as far as it's known.
@@ -437,6 +444,8 @@ enum Reach {
 }
 
 struct App {
+    /// Notes, downloads, calls, meetings and more of that kind.
+    more: More,
     /// Those that could play a song lately.
     apps: Vec<String>,
     /// The question on show, also while it fades out, and since when.
@@ -780,6 +789,7 @@ impl App {
             let _ = store::start_from_here();
         }
         Ok(Self {
+            more: More::new(window, &store),
             apps: Vec::new(),
             asked: None,
             asked_at: started,
@@ -956,6 +966,7 @@ impl App {
 
     fn run(mut self) -> Result<()> {
         self.listen();
+        self.follow_more();
         let mut look_around = Instant::now();
         loop {
             let mut m = MSG::default();
@@ -1032,7 +1043,16 @@ impl App {
             main: self.main().map(|a| match a {
                 Going::Song => Main::Song,
                 Going::Timer => Main::Timer,
-                Going::Task(id) => Main::Task(self.widths.get(&id).copied().unwrap_or(180.0)),
+                Going::Task(id) => {
+                    let wide = self.widths.get(&id).copied().unwrap_or(180.0);
+                    match self.has_button(&id) {
+                        Some(joins) => {
+                            let more = if joins { places::JOIN } else { places::MUTE };
+                            Main::Call(wide + more, joins)
+                        }
+                        None => Main::Task(wide),
+                    }
+                }
             }),
             going: match self.brain.page_open() {
                 Some(Tab::Going) => self.all().len().min(GOING),
@@ -1046,6 +1066,10 @@ impl App {
             guide: self.guide,
             asks: self.asks(),
             shelf: self.shelf.in_sight().len(),
+            board: self.board(),
+            panes: self.panes(),
+            week: self.week_board(),
+            meetings: self.meetings_board(),
             dropping: self.dropping,
             presets: self.settings.timers.len().min(PRESETS),
             light: self.light.percent().is_some(),
@@ -1072,7 +1096,14 @@ impl App {
 
     fn cards(&self) -> Cards {
         let set = &self.settings;
-        Cards::new(set.cards, set.weather, self.listening.song(self.now()).is_some())
+        let lacks = |c: Card| match c {
+            Card::Weather => !set.weather,
+            Card::Meeting => !self.has_calendars(),
+            Card::Notes => !set.notebook,
+            Card::Week => !set.listening,
+            _ => false,
+        };
+        Cards::new(set.cards, lacks, self.listening.song(self.now()).is_some())
     }
 
     fn home_face(&self) -> HomeFace {
@@ -1086,6 +1117,7 @@ impl App {
         HomeFace {
             cards,
             weather: shows(Card::Weather).then(|| self.weather_face(0)),
+            more: self.home_more(),
             timer: self.timer.as_ref().filter(|_| shows(Card::Timer)).map(|t| t.face(self.now())),
             going: (acts.len(), title, about),
             files: (
@@ -1178,7 +1210,7 @@ impl App {
 
     /// On to the next thing going on, or back.
     fn turn(&mut self, by: isize) -> bool {
-        if !matches!(self.view(), View::Song | View::Timer | View::Task(_)) {
+        if !matches!(self.view(), View::Song | View::Timer | View::Task(_) | View::Call(..)) {
             return false;
         }
         let acts = self.acts();
@@ -1225,6 +1257,7 @@ impl App {
                 self.open(Tab::Going);
                 self.look_at(Some(id.clone()));
             }
+            Going::Task(id) if self.go_to_own(id, true) => {}
             Going::Task(id) => {
                 if !self.bring_window(id) {
                     self.open(Tab::Going);
@@ -1249,6 +1282,7 @@ impl App {
         match a {
             Going::Song => self.open(Tab::Music),
             Going::Timer => self.open(Tab::Clock),
+            Going::Task(id) if self.go_to_own(&id, false) => {}
             Going::Task(id) => {
                 self.open(Tab::Going);
                 self.look_at(Some(id).filter(|id| self.tasks.get(id).is_some_and(|t| t.chat)));
@@ -1410,7 +1444,11 @@ impl App {
     /// Asks for what's missing or old.
     fn see_weather(&mut self) {
         let set = &self.settings;
-        Tab::with_weather(set.weather);
+        Tab::with(set.weather, self.has_calendars());
+        if self.brain.page_open() == Some(Tab::Calendar) && !self.has_calendars() {
+            self.brain.close();
+        }
+        let set = &self.settings;
         let places = set.places.len();
         self.place = self.place.min(places.saturating_sub(1));
         if !set.weather {
@@ -1560,7 +1598,12 @@ impl App {
         let alone = self.brain.shows_until().is_some()
             || matches!(
                 self.view(),
-                View::Rest | View::Song | View::Timer | View::Task(_) | View::Note(_)
+                View::Rest
+                    | View::Song
+                    | View::Timer
+                    | View::Task(_)
+                    | View::Call(..)
+                    | View::Note(_)
             );
         let wants = self.settings.turns;
         if news.chat && wants == Turns::Quiet {
@@ -1857,7 +1900,7 @@ impl App {
             }
         }
         if let Some(tab) = view.tab() {
-            self.glides.tab.aim(tab as usize as f32);
+            self.glides.tab.aim(tab.at() as f32);
             if self.view.tab().is_none() {
                 self.glides.tab.jump();
                 self.glides.strip.jump();
@@ -1867,7 +1910,9 @@ impl App {
             self.guide_step = step;
         }
         self.view = view;
-        if self.typing.is_some() && !matches!(view, View::Open(places::Page::Clock(_))) {
+        self.turn_board(view);
+        let types = matches!(view, View::Open(places::Page::Clock(_))) || self.is_writing();
+        if self.typing.is_some() && !types {
             self.stop_typing();
         }
     }
@@ -1908,13 +1953,16 @@ impl App {
         self.fades.badge.show(true);
         self.fades.hue.show(true);
         self.fades.dancing.show(playing);
-        let small =
-            !self.away && matches!(view, View::Rest | View::Song | View::Timer | View::Task(_));
+        let small = !self.away
+            && matches!(
+                view,
+                View::Rest | View::Song | View::Timer | View::Task(_) | View::Call(..)
+            );
         let live = self.privacy.live();
         let [listening, watching, shelf] = &mut self.fades.dots;
         listening.show(small && live.microphone.is_some());
         watching.show(small && live.camera.is_some());
-        let busy = matches!(view, View::Song | View::Task(_));
+        let busy = matches!(view, View::Song | View::Task(_) | View::Call(..));
         shelf.show(small && !busy && !self.shelf.is_empty());
         let s = &self.settings;
         if view.tab().is_some() {
@@ -1946,7 +1994,7 @@ impl App {
             self.glides.act.aim(i as f32);
         }
         let shows = self.over || self.pull.is_some() || self.now() < self.dots_until;
-        let pill = matches!(view, View::Song | View::Timer | View::Task(_));
+        let pill = matches!(view, View::Song | View::Timer | View::Task(_) | View::Call(..));
         self.fades.acts.show(shows && pill && !self.away && acts.len() > 1);
         let links = self.links_on();
         for (g, on) in self.glides.links.iter_mut().zip(links) {
@@ -2306,7 +2354,7 @@ impl App {
             within(self.dots_until - now);
         }
         let page = view.tab() == Some(Tab::Going);
-        if page || matches!(view, View::Task(_)) || self.body.sides()[0].out() {
+        if page || matches!(view, View::Task(_) | View::Call(..)) || self.body.sides()[0].out() {
             within(self.tasks.changes_in(now).unwrap_or(f64::MAX));
         }
         if let Some(s) = self.weather_in() {
@@ -2425,11 +2473,12 @@ impl App {
         let shelf = self.fades.views[8].now() > 0.0;
         let note = self.saying.as_ref().and_then(|s| s.file.clone());
         let note = note.filter(|_| self.fades.views[4].now() > 0.0);
-        if !shelf && note.is_none() {
+        let more = self.wants_thumbs();
+        if !shelf && note.is_none() && more.is_empty() {
             return;
         }
-        let want: Vec<PathBuf> =
-            self.shelf.in_sight().iter().filter(|_| shelf).cloned().chain(note).collect();
+        let files = self.shelf.in_sight().iter().filter(|_| shelf).cloned();
+        let want: Vec<PathBuf> = files.chain(note).chain(more).collect();
         let size = (64.0 * self.screen.scale).ceil() as i32;
         for path in &want {
             if !self.thumbs.contains_key(path) {
@@ -2529,6 +2578,8 @@ impl App {
             weather,
             home,
             large,
+            board,
+            call,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2597,6 +2648,8 @@ impl App {
             second,
             left,
             home: home.then(|| self.home_face()),
+            board: board.then(|| self.board_face()),
+            call: call.then(|| self.call_face()).flatten(),
             count: if going { self.all().len() } else { 0 },
             going: rows,
             chat: self
@@ -2636,6 +2689,7 @@ impl App {
                 note
             }),
             shelf: shelf.then(|| ShelfFace {
+                panes: self.panes(),
                 files: self
                     .shelf
                     .in_sight()
@@ -2746,6 +2800,7 @@ impl App {
             }
         }
         if let Some(Going::Task(id)) = self.main()
+            && !self.see_call_face(&id)
             && let Some(t) = self.tasks.get(&id)
         {
             self.task = Some(t.face(self.now()));
@@ -2839,7 +2894,7 @@ impl App {
                     self.slide(slider, part);
                 }
             }
-            Some(Hit::Button(b @ (Button::Tile(_) | Button::All))) => {
+            Some(Hit::Button(b @ (Button::Tile(_) | Button::All | Button::Row(_)))) => {
                 let far = units(px - self.held_at.0).hypot(units(py - self.held_at.1));
                 if far > DRAG {
                     self.drag(b);
@@ -2883,7 +2938,12 @@ impl App {
         let free = matches!(hit, None | Some(Hit::Button(Button::Tab(_))));
         let view = match self.view() {
             View::Open(_) => free,
-            View::Song | View::Timer | View::Task(_) | View::Rest | View::Idle(_) => true,
+            View::Song
+            | View::Timer
+            | View::Task(_)
+            | View::Call(..)
+            | View::Rest
+            | View::Idle(_) => true,
             _ => false,
         };
         view && self.settings.throws && !self.slime.is_off()
@@ -2980,6 +3040,14 @@ impl App {
 
     /// Takes files off the shelf and to wherever they're dropped.
     fn drag(&mut self, what: Button) {
+        if let Button::Row(i) = what {
+            // these stay in their folder, so it's always a copy or a link
+            if let Some(file) = self.file_in(i) {
+                self.held = None;
+                carry::give(self.windows.island, &[file]);
+            }
+            return;
+        }
         self.held = None;
         let files = match what {
             Button::Tile(i) => self.shelf.get(i).cloned().into_iter().collect(),
@@ -3041,13 +3109,16 @@ impl App {
         match view {
             // a click that just misses a button shouldn't close anything
             View::Open(_) | View::Rang | View::Guide(_) => self.held = hit,
-            View::Level(_) if hit.is_some() => self.held = hit,
+            View::Level(_) | View::Call(..) if hit.is_some() => self.held = hit,
             View::Asks(_) if self.asked_at.elapsed() > TOO_SOON => self.held = hit,
             View::Asks(_) => {}
             View::Note(_) => {
                 self.notice = None;
                 match self.saying.as_ref().map(|s| s.tap.clone()) {
+                    Some(Tap::Open(Tab::Shelf)) => self.open_pane(places::Pane::Files),
                     Some(Tap::Open(tab)) => self.open(tab),
+                    Some(Tap::Loads) => self.open_pane(places::Pane::Loads),
+                    Some(Tap::Behind(part)) => self.hide_browser(&part),
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::Update) => self.get_update(),
                     Some(Tap::Renew(agent)) => self.connect(agent, true),
@@ -3199,6 +3270,9 @@ impl App {
     }
 
     fn click(&mut self, b: Button) {
+        if self.click_more(b) {
+            return;
+        }
         let now = self.now();
         match b {
             Button::Previous => self.media.ask(Ask::Previous),
@@ -3325,7 +3399,14 @@ impl App {
                     self.store.write_shelf(&self.shelf);
                 }
             }
-            Button::All => {}
+            // these are only there together with what knows them
+            Button::All
+            | Button::Pane(_)
+            | Button::Row(_)
+            | Button::RowEnd(_)
+            | Button::Write
+            | Button::Folder
+            | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
                 self.store.write_shelf(&self.shelf);
@@ -3365,7 +3446,10 @@ impl App {
                     Some(Card::Song) => Tab::Music,
                     Some(Card::Weather) => Tab::Weather,
                     Some(Card::Going) => Tab::Going,
-                    Some(Card::Shelf) => Tab::Shelf,
+                    Some(Card::Shelf) => return self.open_pane(places::Pane::Files),
+                    Some(Card::Notes) => return self.open_pane(places::Pane::Notes),
+                    Some(Card::Week) => return self.open_week(),
+                    Some(Card::Meeting) => Tab::Calendar,
                     Some(Card::Batteries) => Tab::Controls,
                     Some(Card::Time | Card::Timer) => Tab::Clock,
                     Some(Card::Nothing) | None => return,
@@ -3400,6 +3484,7 @@ impl App {
                 Some(Going::Song) => self.toggle(),
                 Some(Going::Timer) => self.end_timer(),
                 Some(Going::Task(id)) => {
+                    self.take_off(&id);
                     self.tasks.dismiss(&id);
                     self.see_tasks();
                 }
@@ -3450,6 +3535,7 @@ impl App {
                 self.tasks.all().iter().filter(|t| t.chat).map(|t| t.id.clone()).collect();
             chats.iter().for_each(|id| _ = self.tasks.end(id));
         }
+        self.follow_more();
         self.see_tasks();
         if self.counted != self.settings.apps {
             self.counted = self.settings.apps.clone();
@@ -3604,7 +3690,9 @@ impl App {
     }
 
     fn key(&mut self, key: char) {
-        let clock = matches!(self.view(), View::Open(places::Page::Clock(_)));
+        let notes = self.is_writing();
+        let clock = matches!(self.view(), View::Open(places::Page::Clock(_))) || notes;
+        let longest = self.longest();
         if self.keys.is_some() && self.typing.is_none() && clock && key.is_alphanumeric() {
             self.start_typing();
         }
@@ -3613,6 +3701,7 @@ impl App {
             '\u{1b}' => self.stop_typing(),
             // the key that brought it here
             '\r' | ' ' if t.text.is_empty() => {}
+            '\r' if notes => self.write_note(),
             '\r' => match Timer::read(
                 &t.text,
                 self.settings.focus,
@@ -3628,7 +3717,7 @@ impl App {
                 t.text.pop();
                 t.wrong = false;
             }
-            c if !c.is_control() && t.text.chars().count() < LONGEST_NAME => {
+            c if !c.is_control() && t.text.chars().count() < longest => {
                 t.text.push(c);
                 t.wrong = false;
             }
@@ -3686,6 +3775,16 @@ impl App {
             Deed::Weather if self.settings.weather => Some(Tab::Weather),
             // that's where to turn it on
             Deed::Weather => return self.show_settings(Section::Weather),
+            Deed::Calendar | Deed::Join if !self.has_calendars() => {
+                return self.show_settings(Section::Calendar);
+            }
+            Deed::Calendar => Some(Tab::Calendar),
+            Deed::Notes => return self.call_pane(places::Pane::Notes),
+            Deed::Copied => return self.call_pane(places::Pane::Copied),
+            Deed::Loads => return self.call_pane(places::Pane::Loads),
+            Deed::Week if !self.settings.listening => {
+                return self.show_settings(Section::Songs);
+            }
             _ => None,
         };
         if page.is_some() {
@@ -3777,7 +3876,13 @@ impl App {
                 self.brighter(if d == Deed::Brighter { 1.0 } else { -1.0 });
             }
             Deed::Open | Deed::Home | Deed::Music | Deed::Going | Deed::Shelf | Deed::Clock => {}
-            Deed::Controls | Deed::Weather => {}
+            Deed::Week => {
+                self.call_up(Some(Tab::Music))?;
+                self.open_week();
+            }
+            Deed::Join => _ = self.click_more(Button::Join),
+            Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Notes => {}
+            Deed::Copied | Deed::Loads => {}
         }
         Ok(())
     }
@@ -3880,6 +3985,7 @@ impl App {
             VK_ESCAPE if self.chat.is_some() && view.tab() == Some(Tab::Going) => {
                 return self.look_at(None);
             }
+            VK_ESCAPE if view.tab() == Some(Tab::Music) && self.leave_week() => return,
             VK_ESCAPE if matches!(view, View::Open(places::Page::Stats(_))) => {
                 return self.look_back();
             }
@@ -3895,7 +4001,7 @@ impl App {
                     let count = Tab::all().len();
                     let by = if shift { count - 1 } else { 1 };
                     self.look_at(None);
-                    self.open(Tab::all()[(tab as usize + by) % count]);
+                    self.open(Tab::all()[(tab.at() + by) % count]);
                     None
                 } else {
                     let all = self.stops();
@@ -3917,6 +4023,13 @@ impl App {
             VK_DELETE => {
                 if let Some(Hit::Button(Button::Tile(i))) = at {
                     self.click(Button::Remove(i));
+                } else if let (
+                    Some(Hit::Button(Button::Row(i))),
+                    View::Open(places::Page::Board(b)),
+                ) = (at, view)
+                    && b.pane == places::Pane::Copied
+                {
+                    self.click(Button::RowEnd(i));
                 }
                 return;
             }
@@ -4616,6 +4729,8 @@ impl App {
         let by_notches = |v: &sound::Voice| v.change(notches * NOTCH);
         if let Some(Hit::Bar(Slider::App(i), _) | Hit::Button(Button::App(i))) = self.hover {
             self.set_voice(Some(i), by_notches);
+        } else if matches!(view, View::Open(places::Page::Board(_))) {
+            self.scroll_board(-by.signum() as isize);
         } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
         } else if let (View::Open(places::Page::Chat(_)), Some(c)) = (view, &self.chat_face) {
@@ -4737,12 +4852,16 @@ impl App {
         }
         self.power = power;
         if let Some(before) = self.privacy.look() {
-            if let Some(new) = self.privacy.live().news(&before) {
+            let news = self.privacy.live().news(&before);
+            // a call has its own place
+            let calls = self.settings.in_call && self.privacy.live().call != before.call;
+            if let Some(new) = news.filter(|n| n.camera || !calls) {
                 let icon = if new.camera { Icon::Camera } else { Icon::Microphone };
                 self.say_for(Some(Logo::App(new.app)), new.words, icon, Tap::Open(Tab::Controls));
             }
             self.note_listeners();
         }
+        self.look_at_more();
         self.watch_screenshots();
         let shots = self.screenshots.as_mut().map(Screenshots::look).unwrap_or_default();
         if let Some(newest) = shots.first().cloned() {
@@ -4941,10 +5060,11 @@ impl App {
             Event::DragOver(over) => self.dropping = over,
             Event::Dropped(files) => {
                 self.put_on_shelf(files);
+                self.more.pane = places::Pane::Files;
                 self.brain.open(Tab::Shelf);
             }
             Event::Copied => {
-                if self.settings.copied {
+                if self.remember_copied() && self.settings.copied {
                     self.see_copied();
                 }
             }
@@ -5004,6 +5124,8 @@ impl App {
             }
             Event::Stats => self.hear_stats(),
             Event::Next => self.hear_next(),
+            Event::Loads => self.hear_loads(),
+            Event::Calendar => self.hear_calendars(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
                 for (what, file) in self.picker.picked.try_iter().collect::<Vec<_>>() {
@@ -5056,6 +5178,7 @@ impl App {
                     if self.listening.update(song, now) {
                         self.fades.fresh.again();
                         self.song_since = now;
+                        self.starts_song();
                         self.named = (None, false);
                         self.sought.0 = 0;
                         if let Some(s) = self.listening.last() {
@@ -5275,6 +5398,7 @@ impl App {
             running,
             bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
             profile: self.profile,
+            calendars: self.calendar_facts(),
             spotify: self.scout.link,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
@@ -5390,6 +5514,13 @@ impl App {
         self.named_change = name_of(dial, part).map(|n| self.names_change(n));
         let section = self.settings_window.as_ref().map(|s| s.page_of(dial, part));
         self.fulfil(wish)?;
+        self.more.pane = match part {
+            Some(Part::Toggle(Toggle::Notebook)) => places::Pane::Notes,
+            Some(Part::Toggle(Toggle::Clipboard)) => places::Pane::Copied,
+            Some(Part::Toggle(Toggle::Loads)) => places::Pane::Loads,
+            Some(Part::Toggle(Toggle::Screenshots | Toggle::KeepsLoads)) => places::Pane::Files,
+            _ => self.more.pane,
+        };
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
         }
@@ -5424,6 +5555,7 @@ impl App {
             Tab::Music => self.listening.song(now).is_some(),
             Tab::Going => !self.all().is_empty(),
             Tab::Weather => self.settings.weather,
+            Tab::Calendar => self.has_calendars(),
             _ => true,
         };
         if !there {
@@ -5614,6 +5746,13 @@ impl App {
                     self.picker.ask(For::Over, s.window);
                 }
             }
+            Part::Calendar => self.add_calendar(),
+            Part::Uncalendar(i) => self.remove_calendar(i),
+            Part::Week => self.open_week(),
+            Part::Unweek => {
+                self.forget_week();
+                self.tell_of_change("What was counted is gone".into(), None);
+            }
             Part::Location => others::open(LOCATION),
             Part::Spotify => self.link_spotify(),
             Part::Dashboard => others::open(island::next::DASHBOARD),
@@ -5675,6 +5814,7 @@ impl App {
             Part::Delete => {
                 self.history.clear();
                 self.shelf.clear();
+                self.forget_more();
                 self.base = Settings { guided: true, ..Settings::default() };
                 self.undo.clear();
                 self.changed = None;

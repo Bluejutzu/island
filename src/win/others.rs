@@ -409,6 +409,12 @@ pub fn copy_words(window: HWND, words: &str) {
 
 /// What pasting would give, unless it's a secret.
 pub fn pasted(window: HWND) -> Option<String> {
+    // nothing longer than a link is worth reading
+    held(window, 2100)
+}
+
+/// The same, as long as it's no longer than this.
+pub fn held(window: HWND, most: usize) -> Option<String> {
     unsafe {
         let there =
             |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
@@ -439,8 +445,7 @@ pub fn pasted(window: HWND) -> Option<String> {
             GetClipboardData(CF_UNICODETEXT.0 as u32).ok().filter(|_| !secret).and_then(|d| {
                 let data = HGLOBAL(d.0);
                 let at = GlobalLock(data) as *const u16;
-                // nothing longer than a link is worth reading
-                let len = (GlobalSize(data) / 2).min(2100);
+                let len = (GlobalSize(data) / 2).min(most);
                 let text =
                     (!at.is_null()).then(|| super::from_wide(std::slice::from_raw_parts(at, len)));
                 let _ = GlobalUnlock(data);

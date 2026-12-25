@@ -7,7 +7,7 @@ param(
   [string]$Player = "target\release\examples\fake_player.exe",
   [string]$Pictures = "pictures",
   # only this one; the build tries all of them at once, each on a machine of its own
-  [ValidateSet("", "first", "music", "settings", "keys", "chats")][string]$Part = ""
+  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more")][string]$Part = ""
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -440,7 +440,7 @@ try {
     Check "what you change then is kept in it" ((Settings) -match "(?m)^profile Music = .*look=floating" -and (Settings) -match "(?m)^look = edge") "settings file"
     In-Settings 953 34 900; Pick-Setting 102 0 1200
     Check "and everything is as it was without it" ((Settings) -match "(?m)^profile = none" -and (Settings) -match "(?m)^look = edge") "settings file"
-    In-Settings 60 190 1300; In-Settings 575 34 1300; Picture "23-settings-songs" 700
+    In-Settings 60 183 1300; In-Settings 575 34 1300; Picture "23-settings-songs" 700
     In-Settings 300 276; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
     In-Settings 300 276; Check "and back" ((Settings) -match "song = show") "settings file"
     In-Settings 828 396 500; Picture "23l-settings-choices" 700
@@ -461,7 +461,7 @@ try {
     In-Settings 932 492; In-Settings 932 492; Pick-Setting 552 1; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
     In-Settings 788 492; In-Settings 788 492; Pick-Setting 552 0
-    In-Settings 60 340 1300; Picture "23d-settings-apps" 700
+    In-Settings 60 358 1300; Picture "23d-settings-apps" 700
     Pick-Setting 84 1; Check "browsers can stay away" ((Settings) -match "apps = no browsers") "settings file"
     Pick-Setting 84 0; Check "and come back" ((Settings) -match "apps = all") "settings file"
     In-Settings 552 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
@@ -490,7 +490,7 @@ try {
     }
     $less = Pull-Edge -120; Picture "23m-settings-smaller" 768; $more = Pull-Edge 120
     Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
-    In-Settings 60 190 1300; Picture "24-settings-player" 700
+    In-Settings 60 183 1300; Picture "24-settings-player" 700
     [Win]::Wheel(-5); Pump 700
     In-Settings 300 500; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
     In-Settings 300 500; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
@@ -502,11 +502,11 @@ try {
     Picture "24b-settings-player-moved" 700
     Pick-Setting 366 0; Pick-Setting 426 2
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
-    In-Settings 60 122 1300; In-Settings 623 34 1300; Picture "24c-settings-small" 700
+    In-Settings 60 117 1300; In-Settings 623 34 1300; Picture "24c-settings-small" 700
     Pick-Setting 396 0; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
     Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
-    In-Settings 60 190 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
+    In-Settings 60 183 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
     Pick-Setting 440 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
     Pick-Setting 440 0; In-Settings 300 276
@@ -521,20 +521,20 @@ try {
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 276; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
-    In-Settings 60 292 1300; Picture "25-settings-shelf" 700
+    In-Settings 60 315 1300; Picture "25-settings-shelf" 700
     # what's changed shows itself for a while, and has a way back
     $before = (Settings) -match "timers = 1, 5"
-    In-Settings 324 348 900; Picture "25a-settings-shows-timers" 700
+    In-Settings 953 34 1300; In-Settings 324 184 900; Picture "25a-settings-shows-timers" 700
     Shows "a change shows what it's about" 0 24
     Check "one more minute" ($before -and (Settings) -notmatch "timers = 1, 5") "settings file"
     Pump 4500; Shows "and it goes again after that" 0 24 "Behind"
-    In-Settings 944 262; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5") "settings file"
+    In-Settings 944 98; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5") "settings file"
     Pump 4800
-    In-Settings 60 422 1300; Picture "26-settings-general" 700
-    In-Settings 60 224 1300; Picture "26a-settings-chats" 700
+    In-Settings 60 434 1300; Picture "26-settings-general" 700
+    In-Settings 60 216 1300; Picture "26a-settings-chats" 700
     In-Settings 300 146; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 146; Check "and come back" ((Settings) -match "chats = show") "settings file"
-    In-Settings 60 258 1300; In-Settings 300 146; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
+    In-Settings 60 249 1300; In-Settings 300 146; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
     # Windows itself asks whether it may know, which takes the keyboard
     Pump 2500; Picture "26fa-windows-asks" 768
     if ([Win]::Front() -notlike "*Island*") { Press 0x1B; Pump 900 }
@@ -548,10 +548,10 @@ try {
     Picture "26g-settings-weather-dragged" 768; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 500
     Check "and dragged to the front" ((Settings) -match "places = -33\.8\d 151\.2\d Sydney; here") "settings file"
     Pump 3000; Picture "26h-settings-weather" 768
-    In-Settings 60 524 1300; Picture "26b-settings-privacy" 768
+    In-Settings 60 533 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
-    In-Settings 60 122 1300; In-Settings 843 34 1300; Picture "26i-settings-overview" 700
+    In-Settings 60 117 1300; In-Settings 843 34 1300; Picture "26i-settings-overview" 700
     Pick-Setting 266 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
     Pick-Setting 266 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
     In-Settings 733 34 1300; Picture "26j-settings-side-islands" 700
@@ -564,19 +564,19 @@ try {
     In-Settings 406 261 900; Check "and to change back" ((Settings) -match "(?m)^pair = apart") "settings file"
     Press 0x0D; Pump 900; In-Settings 770 277 900; Check "Enter goes to its page" ((Settings) -match "(?m)^pair = joined") "settings file"
     In-Settings 406 277 900
-    In-Settings 60 156 1300; Picture "26e-settings-hiding" 700
+    In-Settings 60 150 1300; Picture "26e-settings-hiding" 700
     In-Settings 500 530 900; Picture "26ea-settings-stays-over" 700
     Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"
     In-Settings 938 426 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
     In-Settings 896 430 900; Until { [Win]::Front() -like "Which app*" }; Pump 900; Picture "26eb-settings-browse" 768
     Check "Windows asks for the file" ([Win]::Front() -like "Which app*") ([Win]::Front())
     Press 0x1B; Pump 700
-    In-Settings 60 490 1300; Picture "27-settings-updates" 700
+    In-Settings 60 500 1300; Picture "27-settings-updates" 700
     Pick-Setting 222 2; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
     Pick-Setting 222 1; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
     # nothing's left of it but what you wanted
     $saved = Join-Path $env:APPDATA "Island"; $kept = Get-Content $saved\settings.txt -Raw
-    In-Settings 60 524 1300; In-Settings 899 197; Picture "27a-settings-sure" 700
+    In-Settings 60 533 1300; In-Settings 899 197; Picture "27a-settings-sure" 700
     Check "deleting asks once more" (Test-Path $saved\settings.txt) "settings file"
     In-Settings 899 197; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\shelf.txt)) "$(Get-ChildItem $saved | ForEach-Object Name)"
     Set-Content $saved\settings.txt $kept -NoNewline; Pump 1500
@@ -649,7 +649,7 @@ try {
 
     # other keys, and back to how it came
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 456 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
+    In-Settings 60 467 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
     Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
     In-Settings 810 213; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
     Chord 0x11, 0x12, 0x4B; Picture "27d-settings-keys-taken" 700
@@ -659,7 +659,7 @@ try {
     Pump 500; Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "a shortcut throws it away" 0 4 "Behind"
     Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "and gets it back" 0 4
     Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-    In-Settings 60 422 1300; [Win]::Wheel(-9); Pump 700; In-Settings 897 614; Picture "27c-settings-sure" 700
+    In-Settings 60 434 1300; [Win]::Wheel(-9); Pump 700; In-Settings 897 614; Picture "27c-settings-sure" 700
     Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
     In-Settings 897 614; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
@@ -808,7 +808,7 @@ try {
     Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
     Write-Host $history
     Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 374 1300; Picture "31a-settings-history" 768
+    In-Settings 60 391 1300; Picture "31a-settings-history" 768
     In-Settings 340 128 900; Picture "31b-settings-history-asked" 768
     In-Settings 500 242 1200; Picture "31c-settings-history-one" 768
     Press 0x1B; Press 0x1B; Pump 500
@@ -818,13 +818,85 @@ try {
     $island = Start-Process $Program -PassThru; $null = $island.Handle; Pump 4000
     $behind.Activate(); Pump 300
     Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 374 1300; Picture "31d-settings-history-again" 768
+    In-Settings 60 391 1300; Picture "31d-settings-history-again" 768
     # the red button to clear it is only there if there's something to clear
     $seen = Look-At ($corner.X + 860) ($corner.Y + 66) 170 36; $red = 0
     for ($i = 0; $i -lt $seen.Length; $i += 4) { if ($seen[$i + 2] -gt 160 -and $seen[$i + 1] -lt 80 -and $seen[$i] -lt 80) { $red++ } }
     Check "the history shows right after a restart" ($gone -and $red -gt 500 -and (Get-Story) -match "Worked for you") "$red red pixels, left: $gone"
     Press 0x1B; Pump 500
     $behind.Activate(); Pump 300; Move-To $middle 600 800
+  }
+
+  if (Trying "more") {
+    if ($Part) { Move-To $middle 600 2500 }
+    # a line to remember, typed right away
+    Set-Island "keys notes" "Ctrl + Alt + N"
+    Chord 0x11, 0x12, 0x4E; Pump 1200
+    foreach ($k in 0x42, 0x55, 0x59, 0x20, 0x4D, 0x49, 0x4C, 0x4B) { Press $k }
+    Picture "35-notes-typing"; Press 0x0D
+    $notes = Join-Path $env:APPDATA "Island\notes.txt"
+    Check "a note is kept" ((Get-Content $notes -ErrorAction SilentlyContinue) -eq "buy milk") (Get-Content $notes -ErrorAction SilentlyContinue)
+    Click-At -190 95 700; Picture "35a-notes-ticked"
+    Check "until it's ticked off" (-not (Test-Path $notes)) "notes file"
+    Press 0x1B; Move-To $middle 600 1500
+
+    # what was copied, off until someone wants it
+    [System.Windows.Forms.Clipboard]::SetText("before"); Pump 800
+    Set-Island "clipboard" "keep"; Set-Island "keys copied" "Ctrl + Alt + V"
+    [System.Windows.Forms.Clipboard]::SetText("the first words"); Pump 800
+    [System.Windows.Forms.Clipboard]::SetText("some others"); Pump 800
+    Chord 0x11, 0x12, 0x56; Pump 1200; Picture "35b-copied"
+    Click-At -60 110 900
+    Check "a click copies it again" ([System.Windows.Forms.Clipboard]::GetText() -eq "the first words") ([System.Windows.Forms.Clipboard]::GetText())
+    Move-To $middle 600 2500; Set-Island "clipboard" "off"
+
+    # a real browser with a slow download, which goes on out of sight
+    $slow = [powershell]::Create().AddScript({
+      $l = New-Object System.Net.HttpListener; $l.Prefixes.Add("http://localhost:8753/"); $l.Start()
+      while ($l.IsListening) {
+        $c = $l.GetContext(); $r = $c.Response
+        if ($c.Request.Url.AbsolutePath -ne "/film") { $r.StatusCode = 404; $r.Close(); continue }
+        $r.ContentType = "video/mp4"; $r.ContentLength64 = 200 * 65536
+        $r.AddHeader("Content-Disposition", 'attachment; filename="island check.mp4"')
+        $some = New-Object byte[] 65536
+        try { foreach ($i in 1..200) { $r.OutputStream.Write($some, 0, $some.Length); $r.OutputStream.Flush(); Start-Sleep -Milliseconds 200 }; $r.Close() } catch {}
+      }
+    })
+    $serves = $slow.BeginInvoke()
+    $film = Join-Path (Join-Path $env:USERPROFILE "Downloads") "island check.mp4"
+    $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+    function Browsers { @(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }).Count }
+    Check "no browser is open yet" ((Browsers) -eq 0) "$(Browsers) windows"
+    $edges = Join-Path $scratch "edge"
+    Start-Process $edge "--user-data-dir=`"$edges`" --no-first-run --no-default-browser-check --window-size=900,600 --window-position=60,300 http://localhost:8753/film"
+    Until { (Get-ChildItem (Split-Path $film) -Filter *.crdownload -ErrorAction SilentlyContinue).Count -gt 0 }
+    Pump 3500; Picture "36-download"; Shows "a download shows on the island" -70 20
+    Pump 2500; Picture "36a-download-offer"
+    $open = Browsers
+    Set-Island "keys downloads" "Ctrl + Alt + D" 800; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36b-downloads"
+    Click-At 146 63 1500; Picture "36c-download-hidden" 700
+    Check "its browser can go out of sight" ($open -gt 0 -and (Browsers) -eq 0) "$open windows, then $(Browsers)"
+    $size = { (Get-ChildItem (Split-Path $film) -Filter *.crdownload | Measure-Object Length -Sum).Sum }
+    $had = & $size; Pump 3000; $has = & $size
+    Check "and goes on downloading" ($has -gt $had) "$had, then $has bytes"
+    Press 0x1B; Move-To $middle 600 1200; Picture "36d-download-goes-on"
+    Until { Test-Path $film } 60; Pump 1500; Picture "36e-download-done"
+    Check "until all of it is there" ((Get-Item $film -ErrorAction SilentlyContinue).Length -eq 200 * 65536) "$((Get-Item $film -ErrorAction SilentlyContinue).Length) bytes"
+    Until { @(Get-Process msedge -ErrorAction SilentlyContinue).Count -eq 0 }
+    Check "then the browser closes" (@(Get-Process msedge -ErrorAction SilentlyContinue).Count -eq 0) "$(@(Get-Process msedge -ErrorAction SilentlyContinue).Count) processes"
+    Pump 3000; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36f-downloads-recent"
+    Press 0x1B; Move-To $middle 600 800
+    $slow.Stop(); Remove-Item $film -ErrorAction SilentlyContinue
+
+    # and the pages in the settings that are about all that
+    Open-Settings; $corner = [Win]::Corner()
+    In-Settings 60 249 1300; Picture "37-settings-calendar" 700
+    [System.Windows.Forms.Clipboard]::SetText("not a link"); In-Settings 945 146 900
+    Check "only the link of a calendar is one" (-not (Test-Path (Join-Path $env:APPDATA "Island\calendars.key"))) "calendars file"
+    In-Settings 60 315 1300; In-Settings 843 34 1300; Picture "37a-settings-downloads" 700
+    In-Settings 300 146; Check "downloads can stay away" ((Settings) -match "(?m)^downloads = hide") "settings file"
+    In-Settings 300 146; Check "and show again" ((Settings) -match "(?m)^downloads = show") "settings file"
+    Press 0x1B; Pump 500; $behind.Activate(); Pump 300; Move-To $middle 600 800
   }
 
   if (Trying "first") {

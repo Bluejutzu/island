@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [first, music, settings, keys, chats]
+        part: [first, music, settings, keys, chats, more]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

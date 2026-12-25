@@ -1,0 +1,971 @@
+//! Notes, what was copied, downloads, calls, meetings and what was listened to:
+//! each has a list on one of the pages, and some of them the small island.
+
+use island::calendar::{self, Meeting, until};
+use island::clips::{self, Clips};
+use island::loads::{self, Loads, News as LoadNews};
+use island::notes::{LONGEST, Notes};
+use island::places::{Board, End, Pane, Panes};
+use island::week::{self, Top, Week};
+
+use super::super::calendars::{self, Calendars, stamp, wall};
+use super::super::ink::{BoardFace, CallFace, RowFace, RowIcon};
+use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
+use super::*;
+
+/// Tasks of the island itself.
+const CALL: &str = "own:call";
+const MEET: &str = "own:meet";
+const LOAD: &str = "own:load:";
+
+const NOTES: &str = "notes.txt";
+const WEEK: &str = "week.txt";
+/// The view with a list.
+const BOARD: usize = 22;
+
+/// Seconds until a download shows, and until it's offered to hide its browser.
+const LOADS: f64 = 1.5;
+const OFFERS: f64 = 4.0;
+/// A meeting counts as about to start for this many seconds after it did.
+const LATE: i64 = 5 * 60;
+/// How often what was listened to is written down.
+const WRITES: Duration = Duration::from_secs(60);
+/// Shorter calls aren't worth a word afterwards.
+const CALLED: f64 = 60.0;
+const DAY: i64 = 86_400;
+
+/// Someone who might get what a calendar's site said.
+struct Answer {
+    address: String,
+    /// `None` if it never worked, with the reason.
+    meetings: Option<Vec<Meeting>>,
+    about: String,
+}
+
+pub(super) struct More {
+    notes: Notes,
+    clips: Clips,
+    /// The next thing that's copied comes from here.
+    own_copy: bool,
+    folder: Option<Folder>,
+    loads: Loads,
+    recent: Vec<Recent>,
+    /// Which browser has which file.
+    whose: Vec<(String, String)>,
+    behind: Option<Behind>,
+    /// Downloads that were spoken of, and those someone was asked about.
+    shown: Vec<u32>,
+    offered: Vec<u32>,
+    calendars: Calendars,
+    answers: Vec<Answer>,
+    /// Those of the next days, the first one first.
+    coming: Vec<Meeting>,
+    /// The one that's about to start, and the last that was announced.
+    next: Option<Meeting>,
+    told: Option<(String, i64)>,
+    week: Week,
+    week_path: PathBuf,
+    /// Since when it's not written down yet.
+    unsaved: Option<Instant>,
+    heard_at: Option<Instant>,
+    /// The songs and artists of the last seven days, and all of it in seconds.
+    tops: [Vec<Top>; 2],
+    total: f32,
+    /// What was listened to is on the page with the player.
+    looks_back: Option<Pane>,
+    /// The list on the shelf, the one that showed last, and its first line.
+    pub(super) pane: Pane,
+    seen: Pane,
+    from: usize,
+    call: Option<(User, f64)>,
+    /// What someone took off the island, though it goes on.
+    away: Vec<String>,
+    /// What was last on the small island with a button.
+    face: Option<CallFace>,
+}
+
+impl More {
+    pub(super) fn new(window: HWND, store: &Store) -> Self {
+        // an island that had to stop may have left a browser out of sight
+        bring_back(&hidden());
+        let week = Week::parse(&store.read(WEEK));
+        Self {
+            notes: Notes::parse(&store.read(NOTES)),
+            clips: Clips::default(),
+            own_copy: false,
+            folder: None,
+            loads: Loads::default(),
+            recent: Vec::new(),
+            whose: Vec::new(),
+            behind: None,
+            shown: Vec::new(),
+            offered: Vec::new(),
+            calendars: Calendars::new(window, store.path.with_file_name("calendars.key")),
+            answers: Vec::new(),
+            coming: Vec::new(),
+            next: None,
+            told: None,
+            week,
+            week_path: store.path.with_file_name(WEEK),
+            unsaved: None,
+            heard_at: None,
+            tops: Default::default(),
+            total: 0.0,
+            looks_back: None,
+            pane: Pane::Files,
+            seen: Pane::Files,
+            from: 0,
+            call: None,
+            away: Vec::new(),
+            face: None,
+        }
+    }
+
+    fn write_week(&mut self) {
+        self.unsaved = None;
+        store::keep(&self.week_path, &self.week.write());
+    }
+
+    fn see_week(&mut self) {
+        let today = today();
+        self.tops = [false, true].map(|artists| self.week.top(today, 7, artists));
+        self.total = self.week.total(today, 7);
+    }
+
+    fn browser_of(&self, part: &str) -> Option<&String> {
+        self.whose.iter().find(|(p, _)| p == part).map(|(_, b)| b)
+    }
+}
+
+impl Drop for More {
+    fn drop(&mut self) {
+        if self.unsaved.is_some() {
+            self.write_week();
+        }
+    }
+}
+
+fn utc() -> i64 {
+    unix() as i64
+}
+
+fn today() -> i64 {
+    wall(utc()).div_euclid(DAY)
+}
+
+/// `Today`, `Tomorrow` or `Mon 28`.
+fn day_of(m: &Meeting) -> String {
+    let start = wall(m.start);
+    match start.div_euclid(DAY) - today() {
+        // it goes on since before
+        ..=0 => "Today".into(),
+        1 => "Tomorrow".into(),
+        _ => now::day(&stamp(start)),
+    }
+}
+
+fn meeting_about(m: &Meeting) -> String {
+    let left = m.start - utc();
+    let when = match until(left) {
+        _ if m.all_day => String::new(),
+        Some(_) if left <= 0 => format!("until {}", now::clock(&stamp(wall(m.end)))),
+        Some(when) => when,
+        None => format!("until {}", now::clock(&stamp(wall(m.end)))),
+    };
+    let place = if m.place.contains("://") { "" } else { m.place.as_str() };
+    match (when.is_empty(), place.is_empty()) {
+        (false, false) => format!("{when}, {place}"),
+        (true, _) => place.into(),
+        (_, true) => when,
+    }
+}
+
+impl App {
+    /// The lists on the shelf.
+    pub(super) fn panes(&self) -> Panes {
+        let set = &self.settings;
+        Panes::default()
+            .with(Pane::Files, true)
+            .with(Pane::Notes, set.notebook)
+            .with(Pane::Copied, set.clipboard)
+            .with(Pane::Loads, set.loads && self.more.folder.is_some())
+    }
+
+    /// How many lines a list has.
+    fn long(&self, pane: Pane) -> usize {
+        let m = &self.more;
+        match pane {
+            Pane::Files => self.shelf.len(),
+            Pane::Notes => m.notes.all().len(),
+            Pane::Copied => m.clips.all().len(),
+            Pane::Loads => m.loads.list.len() + m.recent.len(),
+            Pane::Songs => m.tops[0].len(),
+            Pane::Artists => m.tops[1].len(),
+            Pane::Meetings => m.coming.len(),
+        }
+    }
+
+    fn end_of(&self, pane: Pane, i: usize) -> End {
+        let m = &self.more;
+        match pane {
+            Pane::Copied => End::Sign,
+            Pane::Loads => match m.loads.list.get(i) {
+                Some(l) if m.behind.is_some() || m.browser_of(&l.part).is_some() => End::Word,
+                Some(_) => End::Nothing,
+                None => End::Sign,
+            },
+            Pane::Meetings if m.coming.get(i).is_some_and(|m| m.link.is_some()) => End::Word,
+            _ => End::Nothing,
+        }
+    }
+
+    fn board_of(&self, pane: Pane) -> Board {
+        let (_, most) = pane.row();
+        let from = self.first_line(pane);
+        let rows = (self.long(pane) - from).min(most);
+        let mut ends = [End::Nothing; 5];
+        for (i, end) in ends.iter_mut().enumerate().take(rows) {
+            *end = self.end_of(pane, from + i);
+        }
+        let panes = match pane {
+            Pane::Songs | Pane::Artists => {
+                Pane::WEEK.iter().fold(Panes::default(), |all, p| all.with(*p, true))
+            }
+            Pane::Meetings => Panes::default(),
+            _ => self.panes(),
+        };
+        Board { pane, panes, rows, ends }
+    }
+
+    /// A list can have become shorter meanwhile.
+    fn first_line(&self, pane: Pane) -> usize {
+        let from = if pane == self.more.seen { self.more.from } else { 0 };
+        from.min(self.long(pane).saturating_sub(pane.row().1))
+    }
+
+    /// The list that's on the shelf, unless that's the files.
+    pub(super) fn board(&self) -> Option<Board> {
+        let pane = self.more.pane;
+        (pane != Pane::Files && self.panes().has(pane)).then(|| self.board_of(pane))
+    }
+
+    pub(super) fn week_board(&self) -> Option<Board> {
+        self.more.looks_back.map(|p| self.board_of(p))
+    }
+
+    pub(super) fn meetings_board(&self) -> Board {
+        self.board_of(Pane::Meetings)
+    }
+
+    pub(super) fn has_calendars(&self) -> bool {
+        !self.more.calendars.list.is_empty()
+    }
+
+    /// Everything on the list that's open, or closes.
+    pub(super) fn board_face(&self) -> BoardFace {
+        let pane = self.more.seen;
+        let board = self.board_of(pane);
+        let from = self.first_line(pane);
+        let typed = self.typing.as_ref().filter(|_| pane == Pane::Notes);
+        let (head, empty) = self.board_words(pane);
+        BoardFace {
+            board,
+            rows: (from..from + board.rows).map(|i| self.row_face(pane, i)).collect(),
+            typed: typed.map(|t| t.text.clone()),
+            head,
+            empty,
+        }
+    }
+
+    /// What's beside its headings, and in it as long as it's empty.
+    fn board_words(&self, pane: Pane) -> (String, [&'static str; 2]) {
+        match pane {
+            Pane::Notes => {
+                (String::new(), ["No notes", "Type a line above, and tick it off once it’s done"])
+            }
+            Pane::Copied => (
+                String::new(),
+                ["Nothing copied yet", "What you copy shows up here until the island quits"],
+            ),
+            Pane::Loads => {
+                (String::new(), ["No downloads", "What your browser downloads shows up here"])
+            }
+            Pane::Songs | Pane::Artists => (
+                format!("{} in 7 days", week::lasted(self.more.total)),
+                ["Nothing counted yet", "A song counts once it played for half a minute"],
+            ),
+            Pane::Meetings => {
+                let known = self.more.answers.iter().any(|a| a.meetings.is_some());
+                let empty = match self.more.answers.is_empty() {
+                    true => ["Getting your calendar …", "That only takes a moment"],
+                    false if known => ["Nothing coming up", "The next days are free"],
+                    false => ["Your calendar isn’t there", "The settings say more about it"],
+                };
+                (now::now().date, empty)
+            }
+            Pane::Files => (String::new(), [""; 2]),
+        }
+    }
+
+    fn row_face(&self, pane: Pane, i: usize) -> RowFace {
+        let m = &self.more;
+        let row = |icon, title: String, about: String| RowFace {
+            icon,
+            title,
+            about,
+            ..RowFace::default()
+        };
+        let face = match pane {
+            Pane::Files => None,
+            Pane::Notes => m.notes.all().get(i).map(|l| RowFace {
+                done: l.done,
+                ..row(RowIcon::Tick(l.done), l.text.clone(), String::new())
+            }),
+            Pane::Copied => m.clips.all().get(i).map(|text| {
+                let (short, about) = clips::says(text);
+                let icon = match island::clip::read(text) {
+                    Some(Clip::Colour(c)) => RowIcon::Swatch(c),
+                    Some(Clip::Link(..)) => RowIcon::Link,
+                    None => RowIcon::Words,
+                };
+                row(icon, short, about)
+            }),
+            Pane::Loads => match m.loads.list.get(i) {
+                Some(l) => {
+                    let part = ((self.now() - l.began) / 60.0).fract() as f32;
+                    let end = if m.behind.is_some() { "Show" } else { "Background" };
+                    let icon = RowIcon::Ring((part * 60.0).floor() / 60.0);
+                    Some(RowFace { end, ..row(icon, l.title().into(), l.about()) })
+                }
+                None => m.recent.get(i - m.loads.list.len()).map(|r| {
+                    let gone = r.when.elapsed().map_or(0, |d| d.as_secs());
+                    let mut about = format!("{}, {}", loads::sized(r.size), loads::ago(gone));
+                    if let Some(site) = &r.from {
+                        about = format!("{about}, {site}");
+                    }
+                    let done = self.shelf.all().contains(&r.path);
+                    let icon = RowIcon::Photo(self.thumb(&r.path));
+                    let end = if done { "done" } else { "add" };
+                    RowFace { end, ..row(icon, shelf::name(&r.path), about) }
+                }),
+            },
+            Pane::Songs | Pane::Artists => {
+                m.tops[(pane == Pane::Artists) as usize].get(i).map(|t| {
+                    let often = week::often(t.times);
+                    let about = if t.by.is_empty() { often } else { format!("{}, {often}", t.by) };
+                    RowFace {
+                        text: week::lasted(t.seconds),
+                        ..row(RowIcon::Rank(i + 1), t.name.clone(), about)
+                    }
+                })
+            }
+            Pane::Meetings => m.coming.get(i).map(|m| {
+                let time =
+                    if m.all_day { "All day".into() } else { now::clock(&stamp(wall(m.start))) };
+                let soon = !m.all_day && m.start - utc() < 15 * 60;
+                let icon = RowIcon::Time(time, day_of(m), soon);
+                RowFace { end: "Join", ..row(icon, m.title.clone(), meeting_about(m)) }
+            }),
+        };
+        face.unwrap_or_default()
+    }
+
+    /// The files whose pictures are about to be seen.
+    pub(super) fn wants_thumbs(&self) -> Vec<PathBuf> {
+        let pane = Pane::Loads;
+        if self.more.seen != pane || self.fades.views[BOARD].now() <= 0.0 {
+            return Vec::new();
+        }
+        let first = self.first_line(pane).saturating_sub(self.more.loads.list.len());
+        self.more.recent.iter().skip(first).take(pane.row().1).map(|r| r.path.clone()).collect()
+    }
+
+    /// Another list may be on show, and what was ticked off goes with its page.
+    pub(super) fn turn_board(&mut self, view: View) {
+        let pane = match view {
+            View::Open(places::Page::Board(b)) => b.pane,
+            _ => Pane::Files,
+        };
+        if pane != Pane::Notes && self.more.notes.sweep() {
+            self.keep_notes();
+        }
+        if pane != Pane::Files && pane != self.more.seen {
+            (self.more.seen, self.more.from) = (pane, 0);
+            self.fades.views[BOARD].again();
+        }
+        if self.more.looks_back.is_some() && self.brain.page_open() != Some(Tab::Music) {
+            self.more.looks_back = None;
+        }
+    }
+
+    pub(super) fn is_writing(&self) -> bool {
+        matches!(self.view(), View::Open(places::Page::Board(b)) if b.pane == Pane::Notes)
+    }
+
+    /// How many letters fit into what's typed right now.
+    pub(super) fn longest(&self) -> usize {
+        if self.is_writing() { LONGEST } else { LONGEST_NAME }
+    }
+
+    fn keep_notes(&self) {
+        self.store.keep(NOTES, &self.more.notes.write());
+    }
+
+    /// Enter was pressed there. The next one can follow right away.
+    pub(super) fn write_note(&mut self) {
+        let Some(t) = &mut self.typing else { return };
+        if self.more.notes.add(&t.text) {
+            t.text.clear();
+            self.more.from = 0;
+            self.keep_notes();
+        } else {
+            t.wrong = true;
+        }
+    }
+
+    pub(super) fn scroll_board(&mut self, by: isize) {
+        let View::Open(places::Page::Board(b)) = self.view() else { return };
+        let most = self.long(b.pane) - b.rows;
+        self.more.from = self.first_line(b.pane).saturating_add_signed(by).min(most);
+    }
+
+    pub(super) fn open_week(&mut self) {
+        self.more.see_week();
+        self.looked.clear();
+        self.open(Tab::Music);
+        self.more.looks_back = Some(Pane::Songs);
+    }
+
+    pub(super) fn open_pane(&mut self, pane: Pane) {
+        self.more.pane = pane;
+        self.open(Tab::Shelf);
+    }
+
+    /// The same by some keys, and again to close it.
+    pub(super) fn call_pane(&mut self, pane: Pane) -> Result<()> {
+        if !self.panes().has(pane) {
+            // that's where to turn it on
+            let to = if pane == Pane::Loads { Section::Loads } else { Section::Shelf };
+            return self.show_settings(to);
+        }
+        let other = std::mem::replace(&mut self.more.pane, pane) != pane;
+        if other && self.view().tab() == Some(Tab::Shelf) {
+            return Ok(());
+        }
+        self.call_up(Some(Tab::Shelf))
+    }
+
+    /// Back from what was listened to, if that's open.
+    pub(super) fn leave_week(&mut self) -> bool {
+        self.more.looks_back.take().is_some()
+    }
+
+    /// A click on something only this knows of.
+    pub(super) fn click_more(&mut self, b: Button) -> bool {
+        let board = match self.view() {
+            View::Open(places::Page::Board(b)) => Some(b.pane),
+            _ => None,
+        };
+        match (b, board) {
+            (Button::Pane(p), _) => {
+                self.stop_typing();
+                if p.tab() == Tab::Music {
+                    self.more.looks_back = Some(p);
+                } else {
+                    self.more.pane = p;
+                }
+            }
+            (Button::Leave | Button::Tab(Tab::Music), Some(Pane::Songs | Pane::Artists)) => {
+                self.leave_week();
+            }
+            (Button::Clear, Some(Pane::Copied)) => self.more.clips.clear(),
+            (Button::Folder, _) => {
+                if let Some(f) = &self.more.folder {
+                    others::open(&f.path.to_string_lossy());
+                }
+            }
+            (Button::Write, _) => self.start_typing(),
+            (Button::Join, _) => {
+                if let Some(link) = self.more.next.as_ref().and_then(|m| m.link.clone()) {
+                    others::open(&link);
+                }
+            }
+            (Button::Row(i), Some(pane)) => self.pick_row(pane, self.first_line(pane) + i),
+            (Button::RowEnd(i), Some(pane)) => self.end_row(pane, self.first_line(pane) + i),
+            _ => return false,
+        }
+        true
+    }
+
+    fn pick_row(&mut self, pane: Pane, i: usize) {
+        match pane {
+            Pane::Notes => {
+                self.more.notes.tick(i);
+                self.keep_notes();
+            }
+            Pane::Copied => {
+                if let Some(text) = self.more.clips.all().get(i).cloned() {
+                    self.more.own_copy = true;
+                    others::copy_words(self.windows.island, &text);
+                    self.more.clips.add(&text);
+                    self.brain.close();
+                    self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+                }
+            }
+            Pane::Loads => {
+                let Some(r) = self.recent(i) else { return };
+                // a click that's only a look shouldn't start a program
+                if loads::runs(&shelf::name(&r.path)) {
+                    others::show_in_folder(&r.path);
+                } else {
+                    others::open(&r.path.to_string_lossy());
+                }
+            }
+            Pane::Meetings => self.end_row(pane, i),
+            _ => {}
+        }
+    }
+
+    fn end_row(&mut self, pane: Pane, i: usize) {
+        match pane {
+            Pane::Copied => self.more.clips.remove(i),
+            Pane::Loads => match self.more.loads.list.get(i).map(|l| l.part.clone()) {
+                Some(part) => self.hide_browser(&part),
+                None => {
+                    if let Some(r) = self.recent(i) {
+                        self.put_on_shelf(vec![r.path]);
+                    }
+                }
+            },
+            Pane::Meetings => {
+                if let Some(link) = self.more.coming.get(i).and_then(|m| m.link.clone()) {
+                    others::open(&link);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn recent(&self, i: usize) -> Option<Recent> {
+        self.more.recent.get(i.checked_sub(self.more.loads.list.len())?).cloned()
+    }
+
+    /// The file of a line that can be dragged off its list.
+    pub(super) fn file_in(&self, row: usize) -> Option<PathBuf> {
+        let View::Open(places::Page::Board(b)) = self.view() else { return None };
+        let i = self.first_line(b.pane) + row;
+        self.recent(i).filter(|_| b.pane == Pane::Loads).map(|r| r.path)
+    }
+
+    /// Puts the browser of a download out of sight, or brings it back.
+    pub(super) fn hide_browser(&mut self, part: &str) {
+        if self.more.behind.take().is_some() {
+            return;
+        }
+        let Some(file) = self.more.browser_of(part).cloned() else { return };
+        self.more.behind = Behind::hide(&file, hidden());
+        let words = match &self.more.behind {
+            Some(b) => format!("{} goes on out of sight", b.name),
+            None => "There’s no window to hide".into(),
+        };
+        self.say_for(Some(Logo::App(file)), words, Icon::Words, Tap::Loads);
+    }
+
+    /// Something else is in the folder with downloads.
+    pub(super) fn hear_loads(&mut self) {
+        let Some(f) = &self.more.folder else { return };
+        let looks: Vec<_> = f.looks.try_iter().collect();
+        for look in looks {
+            let news = self.more.loads.look(&look.files, self.now());
+            (self.more.recent, self.more.whose) = (look.recent, look.whose);
+            for n in news {
+                let (id, name) = match n {
+                    LoadNews::Began(_) => continue,
+                    LoadNews::Done(id, name) => (id, Some(name)),
+                    LoadNews::Gone(id) => (id, None),
+                };
+                self.end_load(id, name);
+            }
+        }
+        self.see_loads();
+    }
+
+    fn end_load(&mut self, id: u32, name: Option<String>) {
+        self.tasks.end(&format!("{LOAD}{id}"));
+        self.more.offered.retain(|o| *o != id);
+        let shown = self.more.shown.extract_if(.., |s| *s == id).count() > 0;
+        if self.more.loads.list.is_empty()
+            && let Some(b) = self.more.behind.take()
+            && name.is_some()
+            && self.settings.behind == After::Close
+        {
+            // otherwise it's back by now
+            b.close();
+        }
+        let Some(name) = name else { return };
+        let Some(file) = self.more.folder.as_ref().map(|f| f.path.join(&name)) else { return };
+        if self.settings.keeps_loads {
+            self.put_on_shelf(vec![file.clone()]);
+        }
+        if shown {
+            let words = format!("{name} is here");
+            self.say(words, Icon::Photo(None), Tap::Loads, Some(file));
+        }
+    }
+
+    /// Those that take longer than a moment have a place on the small island.
+    fn see_loads(&mut self) {
+        let now = self.now();
+        let mut offer = None;
+        for l in &self.more.loads.list {
+            let id = format!("{LOAD}{}", l.id);
+            if now - l.began < LOADS || self.more.away.contains(&id) {
+                continue;
+            }
+            if !self.more.shown.contains(&l.id) {
+                self.more.shown.push(l.id);
+            }
+            let browser = self.more.browser_of(&l.part);
+            let news = tasks::News {
+                id,
+                title: l.title().into(),
+                about: l.about(),
+                count: Some(loads::sized(l.size)),
+                held: true,
+                logo: browser.map(|b| Logo::App(b.clone())),
+                ..tasks::News::default()
+            };
+            self.tasks.hear(news, now);
+            if let Some(b) = browser
+                && now - l.began > OFFERS
+                && self.more.behind.is_none()
+                && !self.more.offered.contains(&l.id)
+            {
+                offer = Some((l.id, l.part.clone(), b.clone()));
+            }
+        }
+        if let Some((id, part, browser)) = offer.filter(|_| self.notice.is_none()) {
+            self.more.offered.push(id);
+            let words = format!("Click to hide {} until it’s done", others::name_of(&browser));
+            self.say_for(Some(Logo::App(browser)), words, Icon::Words, Tap::Behind(part));
+        }
+        self.see_tasks();
+    }
+
+    /// Whoever uses the microphone for a call.
+    fn see_call(&mut self) {
+        let user = self.privacy.live().call.clone().filter(|_| self.settings.in_call);
+        let now = self.now();
+        if self.more.call.as_ref().map(|(u, _)| u) == user.as_ref() {
+            return;
+        }
+        if let Some((u, since)) = self.more.call.take() {
+            self.tasks.end(CALL);
+            if now - since > CALLED && self.settings.in_call {
+                let long = island::song::clock((now - since) as f32);
+                let words = format!("{long} in {}", u.name);
+                self.say_for(Some(Logo::App(u.app)), words, Icon::Words, Tap::Nothing);
+            }
+        }
+        if let Some(u) = user {
+            let news = tasks::News {
+                id: CALL.into(),
+                title: u.name.clone(),
+                about: "In a call".into(),
+                held: true,
+                logo: Some(Logo::App(u.app.clone())),
+                ..tasks::News::default()
+            };
+            self.tasks.hear(news, now);
+            self.stage.pick(Going::Task(CALL.into()));
+            self.more.call = Some((u, now));
+        }
+    }
+
+    /// What calendars said that were asked.
+    pub(super) fn hear_calendars(&mut self) {
+        for (address, said) in self.more.calendars.said.try_iter().collect::<Vec<_>>() {
+            if !self.more.calendars.list.iter().any(|a| a.address == address) {
+                continue; // it was taken off meanwhile
+            }
+            let at = self.more.answers.iter().position(|a| a.address == address);
+            let before = at.map(|i| self.more.answers.swap_remove(i));
+            let answer = match said {
+                calendars::Said::Meetings(name, meetings) => {
+                    self.more.calendars.name(&address, name);
+                    let about = match meetings.len() {
+                        1 => "1 meeting in the next days".into(),
+                        n => format!("{n} meetings in the next days"),
+                    };
+                    Answer { address, meetings: Some(meetings), about }
+                }
+                calendars::Said::NoCalendar => {
+                    let about = "There’s no calendar behind this link".into();
+                    Answer { address, meetings: None, about }
+                }
+                // without internet the old ones are better than none
+                calendars::Said::Nothing => {
+                    let about = "No answer. It tries again soon".into();
+                    Answer { address, meetings: before.and_then(|b| b.meetings), about }
+                }
+            };
+            self.more.answers.push(answer);
+        }
+        self.see_meetings();
+    }
+
+    fn see_meetings(&mut self) {
+        let now = utc();
+        let known = self.more.answers.iter().flat_map(|a| a.meetings.iter().flatten());
+        let mut all: Vec<_> = known.filter(|m| m.end.max(m.start + LATE) > now).cloned().collect();
+        all.sort_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));
+        // the same one can be in two calendars
+        all.dedup_by(|a, b| a.start == b.start && (a.id == b.id || a.title == b.title));
+        self.more.coming = all;
+        let ahead = (self.settings.ahead * 60.0) as i64;
+        let key = |m: &Meeting| format!("{MEET}{}{}", m.start, m.id);
+        let next = self.more.coming.iter().find(|m| {
+            let left = m.start - now;
+            ahead > 0
+                && !m.all_day
+                && (-LATE..=ahead).contains(&left)
+                && !self.more.away.contains(&key(m))
+        });
+        self.more.next = next.cloned();
+        let Some(m) = self.more.next.clone() else {
+            self.tasks.end(MEET);
+            return;
+        };
+        let left = m.start - now;
+        let count = match until(left) {
+            Some(w) => w.trim_start_matches("in ").to_owned(),
+            None => String::new(),
+        };
+        let place = m.link.as_deref().map(calendar::room_name).unwrap_or(&m.place);
+        let news = tasks::News {
+            id: MEET.into(),
+            title: m.title.clone(),
+            about: if place.is_empty() { "Next meeting".into() } else { place.into() },
+            count: Some(count),
+            part: Some((left as f32 / ahead as f32).clamp(0.0, 1.0)),
+            held: true,
+            ..tasks::News::default()
+        };
+        self.tasks.hear(news, self.now());
+        let this = (m.id.clone(), m.start);
+        if left <= 0 && self.more.told.as_ref() != Some(&this) {
+            self.more.told = Some(this);
+            // one that began before the island did is no news
+            if left > -60 {
+                self.calls_until = self.now() + self.settings.notes as f64;
+                let (words, tap) = match m.link {
+                    Some(l) => (format!("Click to join {}", m.title), Tap::Link(l)),
+                    None => (format!("{} starts now", m.title), Tap::Open(Tab::Calendar)),
+                };
+                self.say(words, Icon::Clock, tap, None);
+            }
+        }
+    }
+
+    /// Adds the calendar whose link was copied.
+    pub(super) fn add_calendar(&mut self) {
+        let link = others::pasted(self.windows.island).and_then(|t| calendar::address(&t));
+        let words = match link {
+            Some(_) if self.more.calendars.list.len() >= calendar::CALENDARS => {
+                "There’s no room for another one"
+            }
+            Some(link) => {
+                self.more.calendars.add(link);
+                "Getting your calendar"
+            }
+            None => "Copy the link of a calendar first",
+        };
+        self.tell_of_change(words.into(), None);
+    }
+
+    pub(super) fn remove_calendar(&mut self, i: usize) {
+        if let Some(gone) = self.more.calendars.remove(i) {
+            self.more.answers.retain(|a| a.address != gone.address);
+            self.see_meetings();
+            let words = format!("{} is gone from here", gone.title());
+            self.tell_of_change(words, None);
+        }
+    }
+
+    /// For the settings: what each is called, and how it's going.
+    pub(super) fn calendar_facts(&self) -> Vec<(String, String)> {
+        let about = |address: &str| {
+            let answer = self.more.answers.iter().find(|a| a.address == address);
+            answer.map_or("Asking for it …".into(), |a| a.about.clone())
+        };
+        let list = self.more.calendars.list.iter();
+        list.map(|a| (a.title().to_owned(), about(&a.address))).collect()
+    }
+
+    /// Counts what plays, if that's wanted.
+    fn hear_week(&mut self) {
+        let now = Instant::now();
+        let gone = self.more.heard_at.replace(now).map_or(0.0, |t| (now - t).as_secs_f32());
+        let song = self.listening.last().filter(|s| s.playing && !s.title.is_empty());
+        if let Some(s) = song.filter(|_| self.settings.listening) {
+            self.more.week.hear(today(), &s.title, &s.artist, gone);
+            self.more.unsaved.get_or_insert(now);
+        }
+        if self.more.unsaved.is_some_and(|t| t.elapsed() > WRITES) {
+            self.more.write_week();
+            self.more.see_week();
+        }
+    }
+
+    pub(super) fn starts_song(&mut self) {
+        self.more.week.starts();
+    }
+
+    pub(super) fn forget_week(&mut self) {
+        self.more.week = Week::default();
+        self.more.write_week();
+        self.more.see_week();
+    }
+
+    /// Everything someone wrote, copied or added.
+    pub(super) fn forget_more(&mut self) {
+        self.forget_week();
+        self.more.notes = Notes::default();
+        self.more.clips.clear();
+        while !self.more.calendars.list.is_empty() {
+            self.more.calendars.remove(0);
+        }
+        self.more.answers.clear();
+        self.see_meetings();
+    }
+
+    /// Every half a second.
+    pub(super) fn look_at_more(&mut self) {
+        self.hear_week();
+        self.see_call();
+        self.see_meetings();
+        if self.more.behind.as_ref().is_some_and(Behind::is_back) {
+            // someone opened it, so the rest of it comes back as well
+            self.more.behind = None;
+        }
+    }
+
+    /// What the settings want of all this.
+    pub(super) fn follow_more(&mut self) {
+        let set = &self.settings;
+        if !set.clipboard {
+            self.more.clips.clear();
+        }
+        if set.loads && self.more.folder.is_none() {
+            self.more.folder = Folder::new(self.windows.island);
+        } else if !set.loads && self.more.folder.is_some() {
+            self.more.folder = None;
+            self.more.behind = None;
+            self.more.shown.clear();
+            for l in std::mem::take(&mut self.more.loads).list {
+                self.tasks.end(&format!("{LOAD}{}", l.id));
+            }
+        }
+        self.see_call();
+        self.see_meetings();
+        if self.more.week.is_empty() != self.more.tops[0].is_empty() {
+            self.more.see_week();
+        }
+    }
+
+    pub(super) fn remember_copied(&mut self) -> bool {
+        if std::mem::take(&mut self.more.own_copy) {
+            return false;
+        }
+        if self.settings.clipboard
+            && let Some(text) = others::held(self.windows.island, 100_000)
+        {
+            self.more.clips.add(&text);
+        }
+        true
+    }
+
+    /// Goes where this belongs, if it's one of the island's own. `far` is for more
+    /// than a look at it.
+    pub(super) fn go_to_own(&mut self, id: &str, far: bool) -> bool {
+        if id == MEET {
+            self.open(Tab::Calendar);
+        } else if id.starts_with(LOAD) {
+            self.open_pane(Pane::Loads);
+        } else if let Some((u, _)) = self.more.call.as_ref().filter(|_| id == CALL && far) {
+            let file = u.app.rsplit('\\').next().unwrap_or(&u.app);
+            others::show_player(file);
+            self.brain.close();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// It goes on, but nobody wants to see it.
+    pub(super) fn take_off(&mut self, id: &str) {
+        if let Some(m) = self.more.next.as_ref().filter(|_| id == MEET) {
+            self.more.away.push(format!("{MEET}{}{}", m.start, m.id));
+        } else if id.starts_with(LOAD) {
+            self.more.away.push(id.into());
+        }
+        let many = self.more.away.len().saturating_sub(50);
+        self.more.away.drain(..many);
+    }
+
+    /// Those with a button on the small island: true to join something, false for
+    /// the microphone.
+    pub(super) fn has_button(&self, id: &str) -> Option<bool> {
+        if id == MEET && self.more.next.as_ref()?.link.is_some() {
+            return Some(true);
+        }
+        let hears = || self.sound.as_ref().and_then(Sound::microphone_muted).is_some();
+        (id == CALL && hears()).then_some(false)
+    }
+
+    /// Remembers it for when it goes.
+    pub(super) fn see_call_face(&mut self, id: &str) -> bool {
+        let (Some(joins), Some(t)) = (self.has_button(id), self.tasks.get(id)) else {
+            return false;
+        };
+        let task = t.face(self.now());
+        let by = self.emblem(task.logo.as_ref());
+        let muted = self.sound.as_ref().and_then(Sound::microphone_muted).filter(|_| !joins);
+        self.more.face = Some(CallFace { task, by, muted });
+        true
+    }
+
+    pub(super) fn call_face(&self) -> Option<CallFace> {
+        self.more.face.clone()
+    }
+
+    /// For the overview: the next meeting, the notes, and what was listened to.
+    pub(super) fn home_more(&self) -> [(String, String); 3] {
+        let m = &self.more;
+        let meeting = match m.coming.iter().find(|m| !m.all_day).or(m.coming.first()) {
+            Some(next) => {
+                let when = match until(next.start - utc()) {
+                    _ if next.all_day => day_of(next),
+                    Some(w) => w,
+                    None => {
+                        let time = now::clock(&stamp(wall(next.start)));
+                        format!("{}, {time}", day_of(next))
+                    }
+                };
+                (next.title.clone(), when)
+            }
+            None => ("No meetings".into(), "The next days are free".into()),
+        };
+        let mut open = m.notes.open();
+        let notes = match (open.next(), open.count()) {
+            (Some(first), 0) => (first.to_owned(), "1 note".into()),
+            (Some(first), n) => (first.to_owned(), format!("{} notes", n + 1)),
+            (None, _) => ("No notes".into(), "Write one".into()),
+        };
+        let week = match m.tops[1].first().or(m.tops[0].first()) {
+            Some(t) => (t.name.clone(), format!("{} this week", week::lasted(m.total))),
+            None => ("Your week".into(), "Nothing counted yet".into()),
+        };
+        [meeting, notes, week]
+    }
+}

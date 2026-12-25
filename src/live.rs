@@ -20,6 +20,36 @@ impl User {
 pub struct Live {
     pub microphone: Option<User>,
     pub camera: Option<User>,
+    /// Whoever has the microphone and is there to call others.
+    pub call: Option<User>,
+}
+
+/// The programs people call each other with, by a part of their file or id, and
+/// what they're called.
+const CALLS: [(&str, &str); 12] = [
+    ("discord", "Discord"),
+    ("teams", "Teams"),
+    ("zoom", "Zoom"),
+    ("slack", "Slack"),
+    ("whatsapp", "WhatsApp"),
+    ("webex", "Webex"),
+    ("ciscocollabhost", "Webex"),
+    ("skype", "Skype"),
+    ("telegram", "Telegram"),
+    ("signal", "Signal"),
+    ("viber", "Viber"),
+    ("facetime", "FaceTime"),
+];
+
+impl User {
+    /// The same by the usual name of that program, if it's there for calls.
+    pub fn calls(&self) -> Option<Self> {
+        let file = self.app.rsplit('\\').next()?.to_lowercase();
+        // the maker of an app from the Store isn't what it does
+        let file = file.split('_').next()?;
+        let (_, name) = CALLS.iter().find(|(part, _)| file.contains(part))?;
+        Some(Self { name: (*name).into(), app: self.app.clone() })
+    }
 }
 
 /// What to say when an app started to listen or watch.
@@ -82,10 +112,21 @@ mod tests {
     }
 
     #[test]
+    fn knows_who_calls() {
+        let name = |key: &str| User::new(key).calls().map(|u| u.name);
+        assert_eq!(name("C:#Users#me#Discord#app-1.0#Discord.exe").as_deref(), Some("Discord"));
+        assert_eq!(name("MSTeams_8wekyb3d8bbwe").as_deref(), Some("Teams"));
+        assert_eq!(name("5319275A.WhatsAppDesktop_cv1g1gvanyjgm").as_deref(), Some("WhatsApp"));
+        assert_eq!(name("C:#Zoom#obs64.exe"), None);
+        assert_eq!(name("Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe"), None);
+    }
+
+    #[test]
     fn says_what_started() {
         let live = |m: Option<&str>, c: Option<&str>| Live {
             microphone: m.map(User::new),
             camera: c.map(User::new),
+            call: None,
         };
         let says = |now: &Live, before: &Live| now.news(before).map(|s| (s.camera, s.words, s.app));
         let (zoom, none) = (Some("C:#Zoom.exe"), Live::default());

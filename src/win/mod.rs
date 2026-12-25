@@ -1,4 +1,5 @@
 pub mod app;
+mod calendars;
 mod canvas;
 mod carry;
 pub mod crash;
@@ -6,6 +7,7 @@ mod gadgets;
 mod hear;
 mod ink;
 mod light;
+mod loads;
 mod lyrics;
 mod media;
 mod next;

@@ -52,6 +52,7 @@ pub fn watch() {
 /// Writes it down, and starts another one if that's worth trying.
 pub fn stopped(why: &str) {
     note(why);
+    super::loads::bring_back(&super::loads::hidden());
     let lasted = STARTED.get().is_some_and(|s| s.elapsed().as_secs() >= TOO_SOON);
     match env::current_exe() {
         Ok(me) if lasted => _ = Command::new(me).arg(AGAIN).spawn(),

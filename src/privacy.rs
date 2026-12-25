@@ -70,6 +70,13 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  chat, and forgotten when it leaves the island.",
             ),
             item(
+                Sign::Folder,
+                "Downloads",
+                "The names and sizes of the files in your downloads folder, to show the ones on \
+                 their way and the last few, with the site Windows noted for each. It never looks \
+                 into them, nor into your browser. You can switch that off under Shelf and timers.",
+            ),
+            item(
                 Sign::Pc,
                 "Your PC",
                 "The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, \
@@ -96,6 +103,15 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "What you choose here, with the apps in your profiles, and where the files on the \
                  shelf are. The files \
                  themselves stay where they were.",
+            ),
+            item(
+                Sign::Shelf,
+                "Notes, calendars and your listening",
+                "Your quick notes, until you tick them off. The links of your calendars, \
+                 encrypted for your Windows account, but not what’s in them. And only if you \
+                 switch it on, which songs played on which day and for how long, for a month. \
+                 What you copied is only kept while the island runs, and only if you switch that \
+                 on. What a password manager marks as secret is skipped.",
             ),
             item(
                 Sign::Folder,
@@ -166,6 +182,14 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  With Precise it’s where you are to about a kilometre. The island never saves \
                  where that was. Open-Meteo sees your IP address, as any site does. Towns you \
                  look for are found in a list on your PC.",
+            ),
+            item(
+                Sign::Globe,
+                "Calendars",
+                "Only if you add one: the island asks the site its link leads to for it every 15 \
+                 minutes, over HTTPS. That site sees your IP address, and that someone reads this \
+                 calendar. Nothing about your meetings goes anywhere else. Join opens the link \
+                 of the meeting in your browser, or in the app for it.",
             ),
             item(
                 Sign::Globe,

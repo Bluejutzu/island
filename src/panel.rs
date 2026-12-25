@@ -2,15 +2,16 @@
 //! sits and what a click lands on, in units from the top left corner.
 
 use crate::apps::{Kind, Who};
+use crate::calendar::CALENDARS;
 use crate::history::Which;
 use crate::keys::Deed;
 use crate::places::{Area, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
-    Accent, Adlibs, BARS, Black, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand,
-    Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next, OVER, PACE, Paint,
-    Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE,
-    Wheel,
+    AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra,
+    From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next, OVER,
+    PACE, Paint, Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing,
+    Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -229,7 +230,10 @@ pub enum Section {
     Bars,
     Chats,
     Weather,
+    Calendar,
     Shelf,
+    Loads,
+    Timers,
     Apps,
     History,
     General,
@@ -240,7 +244,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 25] = [
         Self::Find,
         Self::Look,
         Self::Small,
@@ -255,7 +259,10 @@ impl Section {
         Self::Bars,
         Self::Chats,
         Self::Weather,
+        Self::Calendar,
         Self::Shelf,
+        Self::Loads,
+        Self::Timers,
         Self::Apps,
         Self::History,
         Self::General,
@@ -268,7 +275,15 @@ impl Section {
     /// they're for.
     pub const SIDE: [&[Self]; 4] = [
         &[Self::Find],
-        &[Self::Look, Self::Hiding, Self::Player, Self::Chats, Self::Weather, Self::Shelf],
+        &[
+            Self::Look,
+            Self::Hiding,
+            Self::Player,
+            Self::Chats,
+            Self::Weather,
+            Self::Calendar,
+            Self::Shelf,
+        ],
         &[Self::Apps, Self::History],
         &[Self::General, Self::Keys, Self::Updates, Self::Privacy],
     ];
@@ -279,6 +294,7 @@ impl Section {
             Self::Small | Self::Beside | Self::Overview | Self::Profiles => Self::Look,
             Self::Songs | Self::Lyrics | Self::Colours | Self::Bars => Self::Player,
             Self::Mouse => Self::Keys,
+            Self::Loads | Self::Timers => Self::Shelf,
             other => other,
         }
     }
@@ -289,6 +305,7 @@ impl Section {
             Self::Look => &[Self::Look, Self::Small, Self::Beside, Self::Overview, Self::Profiles],
             Self::Player => &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars],
             Self::Keys => &[Self::Keys, Self::Mouse],
+            Self::Shelf => &[Self::Shelf, Self::Loads, Self::Timers],
             _ => &[],
         }
     }
@@ -301,9 +318,9 @@ impl Section {
                 if *s == self.home() {
                     return top;
                 }
-                top += 34.0;
+                top += 33.0;
             }
-            top += 14.0;
+            top += 10.0;
         }
         top
     }
@@ -323,8 +340,9 @@ impl Section {
             Self::Look => "Look",
             Self::Hiding => "Hiding",
             Self::Player => "Music",
-            Self::Chats => "Chats",
+            Self::Chats => "Chats and calls",
             Self::Weather => "Weather",
+            Self::Calendar => "Calendar",
             Self::Shelf => "Shelf and timers",
             Self::Apps => "Apps",
             Self::History => "History",
@@ -350,6 +368,9 @@ impl Section {
             Self::Bars => "Bars",
             Self::Keys => "Everywhere",
             Self::Mouse => "On the island",
+            Self::Shelf => "Shelf",
+            Self::Loads => "Downloads",
+            Self::Timers => "Timers",
             other => other.name(),
         }
     }
@@ -377,9 +398,12 @@ impl Section {
             Self::Lyrics => "Where they show, how they light up, adlibs and rude words",
             Self::Colours => "The colours of the song behind it",
             Self::Bars => "How the moving bars look, and what they listen to",
-            Self::Chats => "Claude Code and Codex: whose turn it is",
+            Self::Chats => "Claude Code, Codex, and how long you’re in a call",
             Self::Weather => "Your places, rain, and degrees",
-            Self::Shelf => "Screenshots, copied links, timers and focus",
+            Self::Calendar => "Your next meetings, with a button to join them",
+            Self::Shelf => "Files, screenshots, quick notes and what you copied",
+            Self::Loads => "What your browser downloads, also in the background",
+            Self::Timers => "Minutes to choose from, and rounds of focus",
             Self::Apps => "Which apps may show something, and connecting Claude or Codex",
             Self::History => "What apps did on the island",
             Self::General => "Start with Windows, short notes, and resetting everything",
@@ -396,7 +420,10 @@ impl Section {
             Self::Beside => "two second lip connected merged",
             Self::Hiding => "hide fullscreen",
             Self::Profiles => "share export import code theme preset gaming switch friend",
-            Self::Chats => "ai agents",
+            Self::Chats => "ai agents discord teams zoom voice",
+            Self::Calendar => "meeting event appointment google outlook ics teams zoom join",
+            Self::Loads => "browser file chrome edge firefox save",
+            Self::Timers => "clock pomodoro countdown",
             Self::Apps => "programs block allow browser spotify chatgpt permissions",
             Self::History => "log who accessed permissions",
             Self::Keys => {
@@ -462,11 +489,20 @@ pub enum Toggle {
     Rain,
     /// As large as Windows makes text.
     Texts,
+    /// What's on the shelf besides files: notes, and what was copied.
+    Notebook,
+    Clipboard,
+    /// Downloads show, and land on the shelf.
+    Loads,
+    KeepsLoads,
+    InCall,
+    /// Count which songs play.
+    Listening,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 29;
+    const EXTRAS: usize = 35;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -501,6 +537,12 @@ impl Toggle {
             Self::Sky => s.sky,
             Self::Rain => s.rain,
             Self::Texts => s.texts,
+            Self::Notebook => s.notebook,
+            Self::Clipboard => s.clipboard,
+            Self::Loads => s.loads,
+            Self::KeepsLoads => s.keeps_loads,
+            Self::InCall => s.in_call,
+            Self::Listening => s.listening,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -529,6 +571,12 @@ impl Toggle {
             Self::Sky => &mut s.sky,
             Self::Rain => &mut s.rain,
             Self::Texts => &mut s.texts,
+            Self::Notebook => &mut s.notebook,
+            Self::Clipboard => &mut s.clipboard,
+            Self::Loads => &mut s.loads,
+            Self::KeepsLoads => &mut s.keeps_loads,
+            Self::InCall => &mut s.in_call,
+            Self::Listening => &mut s.listening,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -572,6 +620,12 @@ impl Toggle {
             Self::Keeps,
             Self::Aside,
             Self::Texts,
+            Self::Notebook,
+            Self::Clipboard,
+            Self::Loads,
+            Self::KeepsLoads,
+            Self::InCall,
+            Self::Listening,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -607,6 +661,12 @@ impl Toggle {
             Self::Keeps => 26,
             Self::Aside => 27,
             Self::Texts => 28,
+            Self::Notebook => 29,
+            Self::Clipboard => 30,
+            Self::Loads => 31,
+            Self::KeepsLoads => 32,
+            Self::InCall => 33,
+            Self::Listening => 34,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -783,6 +843,8 @@ pub enum Pick {
     Profile,
     Motion,
     Kept,
+    /// What a hidden browser does after its download.
+    Behind,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -999,6 +1061,11 @@ macro_rules! picked {
                 let $at = $s.motion;
                 $do
             }
+            Pick::Behind => {
+                type $kind = After;
+                let $at = $s.behind;
+                $do
+            }
             Pick::Kept => {
                 type $kind = Kept;
                 let $at = $s.kept;
@@ -1014,7 +1081,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 45] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1059,6 +1126,7 @@ impl Pick {
         Self::Profile,
         Self::Motion,
         Self::Kept,
+        Self::Behind,
     ];
 
     pub fn names(self) -> &'static [&'static str] {
@@ -1078,14 +1146,18 @@ impl Pick {
         picked!(self, s, K, at => K::ALL.iter().position(|o| *o == at).unwrap_or(0))
     }
 
-    /// Someone wants this one. Who picks the weather for a place wants it on as well.
+    /// Someone wants this one, and what it shows has to be on for that.
     pub fn choose(self, s: &mut Settings, i: usize) {
-        let sky = match self {
-            Self::Card1 | Self::Card2 | Self::Card3 | Self::Card4 => Card::ALL[i] == Card::Weather,
-            Self::Left | Self::Right => Lip::ALL[i] == Lip::Weather,
-            _ => false,
-        };
-        s.weather |= sky;
+        match self {
+            Self::Card1 | Self::Card2 | Self::Card3 | Self::Card4 => match Card::ALL[i] {
+                Card::Weather => s.weather = true,
+                Card::Notes => s.notebook = true,
+                Card::Week => s.listening = true,
+                _ => {}
+            },
+            Self::Left | Self::Right => s.weather |= Lip::ALL[i] == Lip::Weather,
+            _ => {}
+        }
         self.set(s, i);
     }
 
@@ -1142,6 +1214,7 @@ impl Pick {
             }
             Self::Motion => s.motion = Motion::ALL[i],
             Self::Kept => s.kept = Kept::ALL[i],
+            Self::Behind => s.behind = After::ALL[i],
         }
     }
 }
@@ -1176,10 +1249,12 @@ pub enum Dial {
     /// Seconds before the end of a song.
     Soon,
     Letters,
+    /// Minutes before a meeting.
+    Ahead,
 }
 
 impl Dial {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Bounce,
         Self::Pace,
         Self::Strength,
@@ -1198,6 +1273,7 @@ impl Dial {
         Self::Bars,
         Self::Soon,
         Self::Letters,
+        Self::Ahead,
     ];
 
     /// How far along its bar it is when nobody touched it.
@@ -1216,6 +1292,8 @@ impl Dial {
             Self::Every => format!("{:.0} s", s.titles.every),
             Self::Soon => format!("{:.0} s", s.soon),
             Self::Letters => format!("{:.0}%", s.letters * 100.0),
+            Self::Ahead if s.ahead == 0.0 => "Not at all".into(),
+            Self::Ahead => format!("{:.0} min", s.ahead),
             Self::Size => percent(s.size),
             Self::Wide => format!("{:.0}", s.wide),
             Self::Bars => s.bars.count.to_string(),
@@ -1251,6 +1329,7 @@ impl Dial {
             Self::Early => 0.1 / (2.0 * EARLY),
             Self::Soon => 5.0 / (SOON.1 - SOON.0),
             Self::Letters => 0.05 / (LETTERS.1 - LETTERS.0),
+            Self::Ahead => 5.0 / AHEAD,
             Self::Bars => 1.0 / (BARS.1 - BARS.0) as f32,
             _ => 0.05,
         };
@@ -1279,6 +1358,7 @@ impl Dial {
             Self::Early => along(s.early, (-EARLY, EARLY)),
             Self::Soon => along(s.soon, SOON),
             Self::Letters => along(s.letters, LETTERS),
+            Self::Ahead => s.ahead / AHEAD,
             Self::Bars => along(s.bars.count as f32, (BARS.0 as f32, BARS.1 as f32)),
         };
         part.clamp(0.0, 1.0)
@@ -1310,6 +1390,7 @@ impl Dial {
             Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
             Self::Soon => s.soon = along(SOON).round(),
             Self::Letters => s.letters = (along(LETTERS) * 20.0).round() / 20.0,
+            Self::Ahead => s.ahead = (part * AHEAD).round(),
             Self::Bars => s.bars.count = along((BARS.0 as f32, BARS.1 as f32)).round() as u8,
         }
     }
@@ -1425,6 +1506,12 @@ pub enum Part {
     PasteLook,
     SaveLook,
     OpenLook,
+    /// Adds the calendar whose link was copied, and takes one off.
+    Calendar,
+    Uncalendar(usize),
+    /// Shows what was listened to, and forgets that.
+    Week,
+    Unweek,
     /// Who knows the weather, and where the names of towns are from.
     Forecasts,
     Towns,
@@ -1466,6 +1553,7 @@ pub struct Counts {
     pub places: usize,
     pub here: bool,
     pub found: usize,
+    pub calendars: usize,
     /// What isn't as it came: a bit for each number and each pick, and the timers
     /// and rounds.
     pub changed: (u32, u64, [bool; 2]),
@@ -1525,6 +1613,8 @@ pub enum Line {
     Profile(usize),
     With(usize),
     RunsFor(usize),
+    /// One to have the meetings of.
+    Calendar(usize),
 }
 
 impl Line {
@@ -1539,7 +1629,7 @@ impl Line {
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
             Self::Profile(_) => ROW,
-            Self::Place(_) | Self::Over(_) | Self::Runs(_) => 52.0,
+            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
             Self::With(_) | Self::RunsFor(_) => 46.0,
             Self::Find | Self::Found(_) => 46.0,
         }
@@ -1577,6 +1667,9 @@ impl Line {
             Self::Do(Part::Site(_)) => ("Where lyrics come from", ""),
             Self::Do(Part::Location) => ("Location in Windows", ""),
             Self::Do(Part::Forecasts | Part::Towns) => ("Where the weather comes from", ""),
+            Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
+            Self::Do(Part::Week) => ("Your week", "Songs and artists"),
+            Self::Do(Part::Unweek) => ("Delete what was counted", ""),
             Self::Do(Part::Guide) => ("Show me around", "The introduction"),
             Self::Do(Part::File) => ("Settings file", ""),
             Self::Do(Part::Reset) => ("Reset all settings", ""),
@@ -1658,6 +1751,18 @@ impl Line {
             }
             Self::Pick(Pick::Motion, ..) => "animation reduce accessibility",
             Self::Toggle(Toggle::Texts, ..) => "accessibility font bigger letters zoom",
+            Self::Toggle(Toggle::Notebook, ..) => "todo to-do reminder list remember write",
+            Self::Toggle(Toggle::Clipboard, ..) => "clipboard history paste copied",
+            Self::Toggle(Toggle::Loads | Toggle::KeepsLoads, ..) => "download browser progress",
+            Self::Pick(Pick::Behind, ..) => "download browser hidden invisible close",
+            Self::Toggle(Toggle::InCall, ..) => {
+                "discord teams zoom slack whatsapp call mute microphone voice"
+            }
+            Self::Toggle(Toggle::Listening, ..) | Self::Do(Part::Week | Part::Unweek) => {
+                "stats statistics wrapped top songs artists week listening"
+            }
+            Self::Do(Part::Calendar) => "meeting ics ical google outlook apple events link",
+            Self::Count(Dial::Ahead, ..) => "meeting countdown reminder event calendar",
             Self::Pick(Pick::Kept, ..) => "delete old days log",
             Self::Do(Part::Report) => "bug feedback issue github help",
             _ => "",
@@ -2023,6 +2128,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Next song"),
             pick(Pick::Next, "Show the next song", "Beside the island. Click it to go there"),
             Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
+            Head("What you listen to"),
+            toggle(
+                Toggle::Listening,
+                "Count your songs",
+                "For a list of the week. It never leaves this PC",
+            ),
+            Do(Part::Week),
+            Do(Part::Unweek),
             Head("Connect Spotify to know what’s next"),
             Do(Part::Spotify),
             Do(Part::Dashboard),
@@ -2099,27 +2212,89 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             pick(Pick::Turns, "When it’s your turn", "What the island does"),
             Count(Dial::Stays, "Keep finished chats for", "Then they leave the island"),
-            Head("More about them"),
+            Head("Calls"),
+            toggle(
+                Toggle::InCall,
+                "Show calls",
+                "How long you’re in one, and a button for your microphone",
+            ),
+            Note("In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram and Signal."),
+            Head("More about chats"),
             Go(Section::Apps, "Connect Claude Code or Codex", "Under Apps, once for each"),
             Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),
         ],
         Section::Shelf => vec![
-            Head("Shelf"),
+            Head("What’s on the shelf"),
             toggle(
                 Toggle::Screenshots,
                 "Keep new screenshots on the shelf",
                 "They stay in their folder as well",
             ),
             toggle(
+                Toggle::Notebook,
+                "Quick notes",
+                "Type a line, and it stays until you tick it off",
+            ),
+            toggle(
+                Toggle::Clipboard,
+                "Keep what you copied",
+                "The last 12 texts, until the island quits. It skips passwords from password managers",
+            ),
+            Head("When you copy something"),
+            toggle(
                 Toggle::Copied,
                 "Show copied colours and links",
                 "Click a link’s note to open it",
             ),
+        ],
+        Section::Loads => vec![
+            Head("While your browser downloads something"),
+            toggle(
+                Toggle::Loads,
+                "Show downloads",
+                "How much is there and how fast, and the last ones on the shelf",
+            ),
+            toggle(
+                Toggle::KeepsLoads,
+                "Put finished downloads with your files",
+                "They stay in their folder as well",
+            ),
+            Head("Downloads in the background"),
+            pick(
+                Pick::Behind,
+                "A hidden browser, when it’s done",
+                "Click the note of a download to hide its browser",
+            ),
+            Note("A browser that’s closed stops downloading. This one is only out of sight."),
+            Note("It comes back if a download stops, and when the island quits."),
+        ],
+        Section::Timers => vec![
             Head("Timers to choose from"),
             Line::Timers,
             Head("A round of focus"),
             Line::Rounds,
         ],
+        Section::Calendar => {
+            let mut list = vec![Head("Your calendars")];
+            list.extend((0..n.calendars).map(Line::Calendar));
+            if n.calendars < CALENDARS {
+                list.push(Do(Part::Calendar));
+            }
+            list.extend([
+                Head("Where to find the link"),
+                Note("Google: Settings, your calendar, then its secret address in iCal format."),
+                Note("Outlook: Settings, Shared calendars, publish one, and copy its ICS link."),
+                Note("Apple: share a calendar publicly, and copy that link."),
+                Note("Whoever has such a link sees your calendar. It’s kept locked on this PC."),
+                Head("Before a meeting"),
+                Count(
+                    Dial::Ahead,
+                    "Count down to it for",
+                    "Then there’s a button to join, for Teams, Zoom, Meet and others",
+                ),
+            ]);
+            list
+        }
         Section::Weather => {
             let mut list = vec![
                 Head("Weather"),
@@ -2287,8 +2462,9 @@ impl Sample {
             | (Section::Colours, ..)
             | (Section::Bars, ..) => Page(Tab::Music),
             (Section::Chats, ..) => Page(Tab::Going),
-            (Section::Shelf, _, Some(Part::Toggle(_))) => Page(Tab::Shelf),
-            (Section::Shelf, ..) => Page(Tab::Clock),
+            (Section::Shelf | Section::Loads, ..) => Page(Tab::Shelf),
+            (Section::Timers, ..) => Page(Tab::Clock),
+            (Section::Calendar, ..) => Page(Tab::Calendar),
             (Section::Weather, ..) => Page(Tab::Weather),
             (Section::General, _, Some(Part::Toggle(Toggle::Mixer))) => Page(Tab::Controls),
             _ => return None,
@@ -2422,6 +2598,10 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
             (s.next != Next::Never, "Only if the next song shows")
         }
+        Line::Toggle(Toggle::KeepsLoads, ..) | Line::Pick(Pick::Behind, ..) => {
+            (s.loads, "Needs downloads to show")
+        }
+        Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
         Line::Pick(Pick::Kept, ..) => (s.history, "Needs the history to be on"),
         Line::Show(Pick::Pair, ..) => (sides, "Needs something beside the island"),
         Line::Pick(Pick::Own, ..) => {
@@ -2702,6 +2882,9 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 Line::RunsFor(i) => put(Part::With(i), a),
                 Line::With(i) => put(Part::Without(i), Area { left: a.right - 44.0, ..a }),
                 Line::Runs(i) => put(Part::Stays(i), a),
+                Line::Calendar(i) => {
+                    put(Part::Uncalendar(i), Area { left: a.right - 44.0, ..a });
+                }
                 Line::Over(i) => put(Part::Leaves(i), Area { left: a.right - 44.0, ..a }),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}
             }
@@ -2989,6 +3172,7 @@ mod tests {
                             places: timers.min(PLACES),
                             here: timers > 4,
                             found: screens % 4,
+                            calendars: timers.min(CALENDARS),
                             store: screens == 1,
                             keyed: if screens < 4 { u64::MAX } else { 0 },
                             hits: Hits::of(
@@ -3205,7 +3389,7 @@ mod tests {
         let along = Some(Part::Toggle(Toggle::Along));
         assert_eq!(of(Section::Lyrics, None, along), Some(Sample::Small));
         let clock = Some(Sample::Page(Tab::Clock));
-        assert_eq!(of(Section::Shelf, None, Some(Part::More(0))), clock);
+        assert_eq!(of(Section::Timers, None, Some(Part::More(0))), clock);
         assert_eq!(of(Section::Weather, None, None), Some(Sample::Page(Tab::Weather)));
         assert_eq!(
             of(Section::Overview, None, Some(Part::Pick(Pick::Card1, 1))),
@@ -3366,7 +3550,7 @@ mod tests {
             assert!(s.tabs().is_empty() || s.tabs().contains(&s) && s.tabs()[0] == s.home());
         }
         let tops: Vec<_> = side.iter().map(|s| s.top()).collect();
-        assert!(tops.windows(2).all(|w| w[1] - w[0] >= 34.0));
+        assert!(tops.windows(2).all(|w| w[1] - w[0] >= 33.0));
     }
 
     #[test]

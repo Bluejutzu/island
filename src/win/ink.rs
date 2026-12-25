@@ -17,9 +17,9 @@ use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, ABOVE, APART, ASKED, Area, BANNER, BARS_WIDE, Button, Cards, Chat, DETAIL, Hit, Knows,
-    LINE, LINKS, Layout, PAGE, Page, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track,
-    VERSE, WIDTH, area, track,
+    self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Board, Button, Cards, Chat, DETAIL, End, Hit,
+    JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, SMALL, STEP, STRIP, Slider,
+    Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{
@@ -147,6 +147,9 @@ mod sign {
     pub const PLAN: char = '\u{E9D5}';
     pub const STEP: char = '\u{E945}';
     pub const CLOUD: char = '\u{E753}';
+    pub const CALENDAR: char = '\u{E787}';
+    pub const PLUS: char = '\u{E710}';
+    pub const TICK: char = '\u{E73E}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -217,6 +220,10 @@ pub struct Scene {
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
     pub home: Option<HomeFace>,
+    /// A list on the shelf or another page.
+    pub board: Option<BoardFace>,
+    /// A call or a meeting on the small island.
+    pub call: Option<CallFace>,
     pub large: Option<LargeFace>,
     /// The time, while it shows, and whether it does on the small island.
     pub ticks: bool,
@@ -268,6 +275,8 @@ impl Scene {
             second: None,
             left: None,
             home: None,
+            board: None,
+            call: None,
             large: None,
             ticks: false,
             going: Vec::new(),
@@ -312,7 +321,7 @@ impl Scene {
 
     /// How far aside the small view in this slot is.
     fn along(&self, slot: usize) -> f32 {
-        if !matches!(slot, 1 | 2 | 14) {
+        if !matches!(slot, 1 | 2 | 14 | 23) {
             return 0.0;
         }
         let Turn { from, left } = self.turn;
@@ -385,6 +394,71 @@ pub struct HomeFace {
     pub going: (usize, String, String),
     pub files: (usize, String),
     pub batteries: Vec<(String, u8)>,
+    /// The next meeting, the notes, and what was listened to.
+    pub more: [(String, String); 3],
+}
+
+/// A page that's a list.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BoardFace {
+    pub board: Board,
+    pub rows: Vec<RowFace>,
+    /// What's being written.
+    pub typed: Option<String>,
+    /// In its upper corner.
+    pub head: String,
+    /// What it says without any rows.
+    pub empty: [&'static str; 2],
+}
+
+/// One of its lines.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RowFace {
+    pub icon: RowIcon,
+    pub title: String,
+    pub about: String,
+    /// At its right end.
+    pub text: String,
+    pub done: bool,
+    /// On the button there, or what kind of sign that is.
+    pub end: &'static str,
+}
+
+#[derive(Clone, Debug, Default)]
+pub enum RowIcon {
+    #[default]
+    Words,
+    Link,
+    Swatch([u8; 3]),
+    Tick(bool),
+    Photo(Option<Arc<Picture>>),
+    Ring(f32),
+    Rank(usize),
+    /// When it starts and on which day, and whether that's soon.
+    Time(String, String, bool),
+}
+
+impl PartialEq for RowIcon {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Photo(a), Self::Photo(b)) => a.is_some() == b.is_some(),
+            (Self::Swatch(a), Self::Swatch(b)) => a == b,
+            (Self::Tick(a), Self::Tick(b)) => a == b,
+            (Self::Ring(a), Self::Ring(b)) => a == b,
+            (Self::Rank(a), Self::Rank(b)) => a == b,
+            (Self::Time(a, b, c), Self::Time(d, e, f)) => (a, b, c) == (d, e, f),
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+}
+
+/// A call, or a meeting that can be joined.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CallFace {
+    pub task: TaskFace,
+    pub by: Option<Emblem>,
+    /// Whether the microphone is off, for a call.
+    pub muted: Option<bool>,
 }
 
 /// What a small island always shows.
@@ -764,6 +838,7 @@ impl PartialEq for File {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShelfFace {
+    pub panes: Panes,
     pub files: Vec<File>,
     pub count: usize,
     /// Files are held over the island right now.
@@ -1437,7 +1512,8 @@ impl Ink {
         let apps = scene.controls.iter().flat_map(|c| &c.apps).chain(&scene.own);
         let apps = apps.filter_map(|a| a.picture.as_ref());
         let by = [scene.note.as_ref().and_then(|n| n.by.as_ref()), scene.task_by.as_ref()];
-        let by = by.into_iter().chain([scene.asked_by.as_ref()]).flatten();
+        let call = scene.call.as_ref().and_then(|c| c.by.as_ref());
+        let by = by.into_iter().chain([scene.asked_by.as_ref(), call]).flatten();
         let more = scene.going.iter().map(|g| &g.what).chain(&scene.second).chain(&scene.left);
         let more = more.filter_map(|s| match s {
             Second::Task(_, by) => by.as_ref(),
@@ -1449,7 +1525,11 @@ impl Ink {
             .stats
             .iter()
             .flat_map(|s| s.picture.iter().chain(&s.soft).chain(s.icons.iter().map(|(_, p)| p)));
-        let files = files.chain(page);
+        let rows = scene.board.iter().flat_map(|b| &b.rows).filter_map(|r| match &r.icon {
+            RowIcon::Photo(p) => p.as_ref(),
+            _ => None,
+        });
+        let files = files.chain(page).chain(rows);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -1767,6 +1847,24 @@ impl<'a> Pen<'a> {
                         self.small_task(task, scene.task_by.as_ref(), wide)?;
                     }
                 }
+                22 => {
+                    if let Some(b) = &scene.board {
+                        at(self, WIDTH, b.board.height());
+                        self.board(b, scene)?;
+                    }
+                }
+                23 => {
+                    if let Some(c) = &scene.call {
+                        let wide = self.ink.measure_task(&c.task);
+                        let joins = c.muted.is_none();
+                        let all = wide + if joins { JOIN } else { MUTE };
+                        at(self, all, 40.0);
+                        let words = rect(before(&c.task), 0.0, wide - 14.0 - COUNTER, 40.0);
+                        self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
+                        self.small_task(&c.task, c.by.as_ref(), wide)?;
+                        self.call_button(c.muted, View::Call(all, joins), scene);
+                    }
+                }
                 15 => {
                     if let Some(a) = &scene.asked {
                         at(self, WIDTH, places::asks_height(a.size()));
@@ -1780,7 +1878,8 @@ impl<'a> Pen<'a> {
         let pages = scene.seen[6..13]
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
-            .chain(&scene.seen[19..21]);
+            .chain(&scene.seen[19..21])
+            .chain([&scene.seen[22]]);
         let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
@@ -2446,6 +2545,16 @@ impl<'a> Pen<'a> {
                         if *count == 0 { "Drop files on the island" } else { name.as_str() };
                     lines(self, r.left + 60.0, end, &title, about);
                 }
+                Card::Meeting | Card::Notes | Card::Week => {
+                    let (i, sign) = match card {
+                        Card::Meeting => (0, sign::CALENDAR),
+                        Card::Notes => (1, sign::PEN),
+                        _ => (2, sign::MUSIC),
+                    };
+                    let (title, about) = &h.more[i];
+                    self.sign(sign, true, self.tint(), x, y);
+                    lines(self, r.left + 60.0, end, title, about);
+                }
                 Card::Batteries => {
                     if h.batteries.is_empty() {
                         self.sign(sign::HEADPHONES, true, GREY, x, y);
@@ -2464,6 +2573,197 @@ impl<'a> Pen<'a> {
             }
         }
         self.settle();
+        Ok(())
+    }
+
+    /// The microphone of a call, or the way into one.
+    fn call_button(&self, muted: Option<bool>, view: View, scene: &Scene) {
+        let Some(muted) = muted else {
+            return self.button(Button::Join, "Join", GREEN, full(BLACK), view, scene);
+        };
+        let Some(a) = area(view, Button::Microphone) else { return };
+        let over = scene.over(Button::Microphone);
+        let back = if muted { thin(RED, 0.25) } else { thin(TILE, 0.8) };
+        self.back(Button::Microphone, a, back, scene);
+        let c = if muted {
+            RED
+        } else if over {
+            WHITE
+        } else {
+            thin(WHITE, 0.8)
+        };
+        self.microphone(a.middle(), muted, c);
+    }
+
+    /// With a line through it while it's off.
+    fn microphone(&self, (x, y): (f32, f32), muted: bool, c: Paint) {
+        self.sign(sign::MICROPHONE, false, c, x, y);
+        if muted {
+            self.line((x - 7.0, y - 7.0), (x + 7.0, y + 7.0), 1.6, c);
+        }
+    }
+
+    /// The names of the lists that share a page, with this one marked.
+    fn heads(&self, panes: Panes, pane: Pane, scene: &Scene) {
+        for (p, a) in panes.heads(pane.tab()) {
+            let (now, over) = (p == pane, scene.over(Button::Pane(p)));
+            let back = if now { GROOVE } else { thin(TILE, if over { 1.0 } else { 0.0 }) };
+            self.pill(back, of(a));
+            let c = if now || over { WHITE } else { GREY };
+            self.text(p.name(), &self.ink.texts.hint, c, of(a));
+        }
+    }
+
+    /// One of the lists: notes, what was copied, downloads, meetings and so on.
+    fn board(&mut self, b: &BoardFace, scene: &Scene) -> Result<()> {
+        let (board, view) = (b.board, View::Open(Page::Board(b.board)));
+        self.heads(board.panes, board.pane, scene);
+        let texts = &self.ink.texts;
+        if board.pane == Pane::Meetings {
+            self.text("Coming up", &texts.small_title, WHITE, rect(20.0, 11.0, 200.0, 35.0));
+        }
+        let leaves = area(view, Button::Leave);
+        let right = leaves.map_or(420.0, |a| a.left - 8.0);
+        self.text(&b.head, &texts.time_right, GREY, rect(170.0, 11.0, right, 35.0));
+        if let Some(a) = leaves {
+            let over = scene.over(Button::Leave);
+            self.back(Button::Leave, a, thin(TILE, 0.0), scene);
+            self.cross(a.middle(), if over { WHITE } else { GREY });
+        }
+        self.button(Button::Clear, "Clear", TILE, GREY, view, scene);
+        self.button(Button::Folder, "Folder", TILE, GREY, view, scene);
+        if let Some(a) = area(view, Button::Write) {
+            self.arrive(0);
+            let r = of(a);
+            let edge = if b.typed.is_some() { self.tint() } else { GROOVE };
+            self.rounded(TILE, r, 12.0);
+            self.line_box(r, 12.0, 1.4, edge);
+            self.field(b.typed.as_deref(), "Write something down", r);
+        }
+        if b.rows.is_empty() {
+            let top = board.height() - 54.0;
+            let texts = &self.ink.texts;
+            self.text(b.empty[0], &texts.note, WHITE, rect(20.0, top, 420.0, top + 24.0));
+            self.text(b.empty[1], &texts.hint, GREY, rect(20.0, top + 24.0, 420.0, top + 44.0));
+        }
+        for (i, row) in b.rows.iter().enumerate() {
+            let Some(a) = area(view, Button::Row(i)) else { continue };
+            self.arrive(i + 1);
+            self.row(i, row, a, view, scene)?;
+        }
+        self.settle();
+        Ok(())
+    }
+
+    /// What's typed, with its end in sight, or a hint.
+    fn field(&self, typed: Option<&str>, hint: &str, r: D2D_RECT_F) {
+        let texts = &self.ink.texts;
+        let inside = rect(r.left + 14.0, r.top, r.right - 14.0, r.bottom);
+        let room = inside.right - inside.left;
+        let Some(all) = typed else {
+            return self.text(hint, &texts.artist, GREY, inside);
+        };
+        let mut words = all;
+        while self.ink.measure(words) > room {
+            let mut chars = words.chars();
+            chars.next();
+            words = chars.as_str();
+        }
+        if words.is_empty() {
+            self.text(hint, &texts.artist, FAINT, inside);
+        } else {
+            self.text(words, &texts.small_title, WHITE, inside);
+        }
+        let x = (inside.left + self.ink.measure(words) + 1.5).min(r.right - 10.0);
+        self.line((x, r.top + 10.0), (x, r.bottom - 10.0), 1.4, self.tint());
+    }
+
+    fn cross(&self, (x, y): (f32, f32), c: Paint) {
+        self.line((x - 4.0, y - 4.0), (x + 4.0, y + 4.0), 1.6, c);
+        self.line((x - 4.0, y + 4.0), (x + 4.0, y - 4.0), 1.6, c);
+    }
+
+    fn row(&self, i: usize, row: &RowFace, a: Area, view: View, scene: &Scene) -> Result<()> {
+        let over = scene.over(Button::Row(i));
+        if over {
+            self.back(Button::Row(i), a, thin(TILE, 0.4), scene);
+        }
+        let texts = &self.ink.texts;
+        let (x, y) = (a.left + 24.0, a.middle().1);
+        let mut left = a.left + 48.0;
+        match &row.icon {
+            RowIcon::Words => self.sign(sign::PAGE, true, GREY, x, y),
+            RowIcon::Link => self.sign(sign::LINK, true, GREY, x, y),
+            RowIcon::Swatch(c) => {
+                let c = c.map(|v| v as f32 / 255.0);
+                let r = rect(x - 11.0, y - 11.0, x + 11.0, y + 11.0);
+                self.rounded(full(c), r, 6.0);
+                self.line_box(r, 6.0, 1.0, GROOVE);
+            }
+            RowIcon::Tick(done) => {
+                let r = rect(x - 8.5, y - 8.5, x + 8.5, y + 8.5);
+                if *done {
+                    self.rounded(self.tint(), r, 8.5);
+                    let dark = full(BLACK);
+                    self.line((x - 3.8, y + 0.2), (x - 1.0, y + 3.0), 1.8, dark);
+                    self.line((x - 1.0, y + 3.0), (x + 4.0, y - 3.0), 1.8, dark);
+                } else {
+                    self.line_box(r, 8.5, 1.5, if over { WHITE } else { GREY });
+                }
+            }
+            RowIcon::Photo(Some(p)) => {
+                self.picture(p, rect(x - 16.0, y - 16.0, x + 16.0, y + 16.0), 4.0)?;
+            }
+            RowIcon::Photo(None) => self.sign(sign::PAGE, true, GREY, x, y),
+            RowIcon::Ring(part) => {
+                self.ring(*part, self.tint(), x, y, 10.0)?;
+            }
+            RowIcon::Rank(n) => {
+                let c = if *n <= 3 { self.tint() } else { GREY };
+                let r = rect(x - 20.0, a.top, x + 20.0, a.bottom);
+                self.text(&n.to_string(), &texts.label, c, r);
+            }
+            RowIcon::Time(time, day, soon) => {
+                let c = if *soon { self.tint() } else { WHITE };
+                left = a.left + 82.0;
+                let r = rect(a.left + 8.0, y - 20.0, left - 6.0, y + 1.0);
+                self.text(time, &texts.small_title, c, r);
+                let r = rect(a.left + 8.0, y - 1.0, left - 6.0, y + 19.0);
+                self.text(day, &texts.time, GREY, r);
+            }
+        }
+        let right = if row.text.is_empty() { a.right - 8.0 } else { a.right - 92.0 };
+        let c = if row.done { FAINT } else { WHITE };
+        if row.about.is_empty() {
+            self.text(&row.title, &texts.small_title, c, rect(left, a.top, right, a.bottom));
+            if row.done {
+                let wide = self.ink.measure(&row.title).min(right - left);
+                self.line((left, y + 1.0), (left + wide, y + 1.0), 1.2, GREY);
+            }
+        } else {
+            self.text(&row.title, &texts.small_title, c, rect(left, y - 20.0, right, y + 1.0));
+            self.text(&row.about, &texts.time, GREY, rect(left, y - 1.0, right, y + 19.0));
+        }
+        let r = rect(a.right - 90.0, a.top, a.right - 10.0, a.bottom);
+        self.text(&row.text, &texts.number, GREY, r);
+        let end = Button::RowEnd(i);
+        let Some(b) = area(view, end) else { return Ok(()) };
+        let over = scene.over(end);
+        let kind = if let View::Open(Page::Board(b)) = view { b.ends[i] } else { End::Nothing };
+        if kind == End::Word {
+            let joins = row.end == "Join";
+            let (back, c) = if joins { (GREEN, full(BLACK)) } else { (GROOVE, WHITE) };
+            self.button(end, row.end, back, c, view, scene);
+            return Ok(());
+        }
+        self.back(end, b, thin(TILE, 0.0), scene);
+        let c = if over { WHITE } else { GREY };
+        let (x, y) = b.middle();
+        match row.end {
+            "add" => self.sign(sign::PLUS, false, c, x, y),
+            "done" => self.sign(sign::TICK, false, self.tint(), x, y),
+            _ => self.cross((x, y), c),
+        }
         Ok(())
     }
 
@@ -3214,10 +3514,14 @@ impl<'a> Pen<'a> {
     }
 
     fn shelf(&mut self, s: &ShelfFace, scene: &Scene) -> Result<()> {
-        let view = View::Open(Page::Shelf(s.files.len()));
+        let view = View::Open(Page::Shelf(s.files.len(), s.panes));
         let texts = &self.ink.texts;
+        let shares = !s.panes.heads(Tab::Shelf).is_empty();
+        self.heads(s.panes, Pane::Files, scene);
         if s.files.is_empty() {
             self.arrive(0);
+            let down = if shares { 26.0 } else { 0.0 };
+            let rect = |l: f32, t: f32, r: f32, b: f32| rect(l, t + down, r, b + down);
             let r = rect(20.0, 16.0, 420.0, 92.0);
             self.rounded(if s.dropping { GROOVE } else { TILE }, r, 16.0);
             let (words, hint) = if s.dropping {
@@ -3236,7 +3540,13 @@ impl<'a> Pen<'a> {
             n if n > s.files.len() => format!("{n} files, scroll for more"),
             n => format!("{n} files"),
         };
-        if let Some(a) = area(view, Button::All) {
+        if shares {
+            let count = if s.dropping { "Let go" } else { count.split(',').next().unwrap_or("") };
+            let r = rect(300.0, 11.0, 354.0, 35.0);
+            if s.panes.heads(Tab::Shelf).last().is_some_and(|(_, a)| a.right < 300.0) {
+                self.text(count, &texts.time_right, GREY, r);
+            }
+        } else if let Some(a) = area(view, Button::All) {
             if scene.over(Button::All) {
                 self.pill(TILE, of(a));
             }
@@ -3372,7 +3682,7 @@ impl<'a> Pen<'a> {
         let out = scene.strip;
         let between = |small: f32, large: f32| small + (large - small) * out;
         let y = between(30.0, 15.0);
-        let x = |i: f32| WIDTH / 2.0 + Tab::along(i, between(13.0, APART));
+        let x = |i: f32| WIDTH / 2.0 + Tab::along(i, between(13.0, Tab::apart()));
         let (wide, high) = (between(14.0, 48.0) / 2.0, between(4.0, 28.0) / 2.0);
         let hint = if scene.bare { out } else { 1.0 };
         let mark = thin(WHITE, between(0.7, GROOVE[3]) * hint);
@@ -3387,6 +3697,7 @@ impl<'a> Pen<'a> {
                 Tab::Clock => sign::CLOCK,
                 Tab::Controls => sign::CONTROLS,
                 Tab::Weather => sign::CLOUD,
+                Tab::Calendar => sign::CALENDAR,
             };
             // the marked one is longer, so the others make room for it
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);

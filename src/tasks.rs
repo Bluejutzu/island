@@ -60,6 +60,8 @@ pub struct Task {
     pub chat: bool,
     /// How far it is, from 0 to 1.
     pub part: Option<f32>,
+    /// What's beside it instead of that or the time.
+    pub count: Option<String>,
     /// Whoever said it is still there, and says so when it's over.
     pub held: bool,
     pub logo: Option<Logo>,
@@ -85,6 +87,7 @@ pub struct News {
     /// To say for a moment.
     pub words: String,
     pub part: Option<f32>,
+    pub count: Option<String>,
     pub held: bool,
     pub logo: Option<Logo>,
     /// More about a chat.
@@ -116,6 +119,7 @@ impl Task {
             (State::Busy, Some(p)) => (format!("{:.0}%", p * 100.0), p),
             (State::Busy, None) => (clock(gone as f32), (gone % 60.0 / 60.0) as f32),
         };
+        let text = self.count.clone().filter(|_| busy).unwrap_or(text);
         let title = self.title.clone();
         let words = match self.state {
             State::Busy => title.clone(),
@@ -195,7 +199,8 @@ impl Tasks {
 
     /// False when it's about something that isn't there.
     pub fn hear(&mut self, news: News, now: f64) -> bool {
-        let News { id, title, about, state, chat, known, part, held, logo, detail, .. } = news;
+        let News { id, title, about, state, chat, known, part, count, held, logo, detail, .. } =
+            news;
         let Some(t) = self.list.iter_mut().find(|t| t.id == id) else {
             if known && self.left.iter().any(|(l, until)| *l == id && now < *until) {
                 return false;
@@ -212,7 +217,7 @@ impl Tasks {
             let mut doings = Turn::default();
             doings.hear(&about, detail, now);
             #[rustfmt::skip]
-            let t = Task { id, title, about, state, chat, part, held, logo, doings, began, since, heard };
+            let t = Task { id, title, about, state, chat, part, count, held, logo, doings, began, since, heard };
             self.list.insert(0, t);
             self.list.truncate(MOST);
             return true;
@@ -239,7 +244,7 @@ impl Tasks {
         if !about.is_empty() {
             t.about = about;
         }
-        (t.part, t.held) = (part, held);
+        (t.part, t.count, t.held) = (part, count, held);
         // whoever speaks of it again needn't repeat whose it is
         t.logo = logo.or(t.logo.take());
         true
@@ -324,6 +329,16 @@ mod tests {
 
     fn ids(t: &Tasks) -> Vec<&str> {
         t.list.iter().map(|t| t.id.as_str()).collect()
+    }
+
+    #[test]
+    fn one_can_count_something_else() {
+        let mut t = Tasks::staying(0.0);
+        let load = |count: &str| News { count: Some(count.into()), ..news("l", "a.zip", None) };
+        t.hear(load("3 MB"), 0.0);
+        t.hear(load("9 MB"), 30.0);
+        let face = t.all()[0].face(30.0);
+        assert_eq!((face.text.as_str(), face.part), ("9 MB", 0.5));
     }
 
     #[test]

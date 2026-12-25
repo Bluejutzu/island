@@ -47,7 +47,12 @@ pub fn weekday([year, month, day]: [u16; 3]) -> String {
     date(&t, ENUM_DATE_FORMATS_FLAGS(0), w!("ddd"))
 }
 
-fn clock(t: &SYSTEMTIME) -> String {
+/// The day a few letters wide, and in full without the year.
+pub fn day(t: &SYSTEMTIME) -> String {
+    date(t, ENUM_DATE_FORMATS_FLAGS(0), w!("ddd d"))
+}
+
+pub fn clock(t: &SYSTEMTIME) -> String {
     let mut out = [0; 40];
     let none = PCWSTR::null();
     unsafe { GetTimeFormatEx(none, TIME_NOSECONDS, Some(t), none, Some(&mut out)) };

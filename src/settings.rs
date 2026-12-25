@@ -83,6 +83,16 @@ choice! {
         Going = "going", "Going on";
         Shelf = "shelf", "Shelf";
         Batteries = "batteries", "Batteries";
+        Meeting = "calendar", "Next meeting";
+        Notes = "notes", "Notes";
+        Week = "week", "Your listening";
+    }
+}
+choice! {
+    /// What happens to a hidden browser once its download is there.
+    After {
+        Close = "close", "Close it";
+        Show = "show", "Bring it back";
     }
 }
 choice! {
@@ -404,6 +414,21 @@ pub struct Settings {
     pub tabs: Tabs,
     /// Say so when a colour or link is copied.
     pub copied: bool,
+    /// A page to write lines down on.
+    pub notebook: bool,
+    /// The last few things that were copied are on the shelf.
+    pub clipboard: bool,
+    /// What browsers download shows, lands on the shelf, and what happens to one
+    /// that was hidden for it.
+    pub loads: bool,
+    pub keeps_loads: bool,
+    pub behind: After,
+    /// How long a call takes, with a button for the microphone.
+    pub in_call: bool,
+    /// Which songs play is counted for a list of the week.
+    pub listening: bool,
+    /// Minutes before a meeting the island counts down to it, or 0.
+    pub ahead: f32,
     pub updates: Updates,
     /// The `island` command may show and ask things.
     pub commands: bool,
@@ -553,6 +578,14 @@ impl Default for Settings {
             black: Black::Top,
             screenshots: true,
             copied: true,
+            notebook: true,
+            clipboard: false,
+            loads: true,
+            keeps_loads: false,
+            behind: After::default(),
+            in_call: true,
+            listening: false,
+            ahead: 10.0,
             tabs: Tabs::default(),
             updates: Updates::default(),
             commands: true,
@@ -728,6 +761,14 @@ impl Settings {
                 "tabs" => s.tabs = Tabs::read(value).unwrap_or(s.tabs),
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
+                "notebook" => s.notebook = value != "hide",
+                "clipboard" => s.clipboard = value == "keep",
+                "downloads" => s.loads = value != "hide",
+                "downloaded" => s.keeps_loads = value == "shelf",
+                "browser" => s.behind = After::read(value).unwrap_or(s.behind),
+                "in call" => s.in_call = value != "hide",
+                "listening" => s.listening = value == "count",
+                "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
                 "player" => s.extras = Extras::parse(value),
                 "guide" => s.guided = value == "seen",
                 "timers" => {
@@ -888,6 +929,11 @@ impl Settings {
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
         let tabs = self.tabs.word();
         let copied = shows(self.copied);
+        let (notebook, loads) = (shows(self.notebook), shows(self.loads));
+        let clipboard = if self.clipboard { "keep" } else { "off" };
+        let downloaded = if self.keeps_loads { "shelf" } else { "folder" };
+        let (behind, in_call) = (self.behind.word(), shows(self.in_call));
+        let (listening, ahead) = (if self.listening { "count" } else { "off" }, self.ahead);
         let player = self.extras.write();
         let guide = if self.guided { "seen" } else { "new" };
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
@@ -922,7 +968,7 @@ impl Settings {
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
              # overview: its four cards, out of time, weather, song, timer, going, shelf,\n\
-             # batteries and nothing\noverview = {cards}\n\n\
+             # batteries, calendar, notes, week and nothing\noverview = {cards}\n\n\
              # opens: with the song or what's going on, or always with the overview\nopens = {opens}\n\n\
              # left, right: a small island that's always there: time, day, weather, battery\n\
              # or nothing\nleft = {left}\nright = {right}\n\n\
@@ -967,6 +1013,14 @@ impl Settings {
              # tabs: hover for dots that turn into them at the bottom edge, hidden for\n\
              # nothing until then, or always\ntabs = {tabs}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
+             # notebook: show a page for quick notes on the shelf, or hide\nnotebook = {notebook}\n\n\
+             # clipboard: keep the last few copied things there while it runs, or off\nclipboard = {clipboard}\n\n\
+             # downloads: show what browsers download, or hide\ndownloads = {loads}\n\n\
+             # downloaded: only in its folder, or on the shelf as well\ndownloaded = {downloaded}\n\n\
+             # browser: one that was hidden for a download: close it then, or show it\nbrowser = {behind}\n\n\
+             # in call: show how long a call takes, or hide\nin call = {in_call}\n\n\
+             # listening: count which songs play, only on this PC, or off\nlistening = {listening}\n\n\
+             # ahead: minutes before a meeting it counts down, 0 to 30\nahead = {ahead:.0}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
              # chats: show whose turn it is in Claude Code and Codex, or hide\nchats = {chats}\n\n\
@@ -1061,6 +1115,9 @@ impl Settings {
         )
     }
 }
+
+/// The most minutes before a meeting.
+pub const AHEAD: f32 = 30.0;
 
 /// How many programs it can stay over.
 pub const OVER: usize = 12;
@@ -1223,6 +1280,14 @@ mod tests {
             black: Black::Bottom,
             screenshots: false,
             copied: false,
+            notebook: false,
+            clipboard: true,
+            loads: false,
+            keeps_loads: true,
+            behind: After::Show,
+            in_call: false,
+            listening: true,
+            ahead: 5.0,
             tabs: Tabs::Hidden,
             guided: true,
             extras: Extras([true, false, true, false, false, true, false, false]),
