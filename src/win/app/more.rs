@@ -4,17 +4,21 @@
 use island::calendar::{self, Meeting, until};
 use island::calls::Calls;
 use island::clips::{self, Clips};
+use island::ease::{DECEL, ease};
 use island::loads::{self, Loads, News as LoadNews};
 use island::notes::{LONGEST, Line, Notes};
 use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
 use island::song::shades;
+use island::stats::Likeness;
 use island::week::{self, Top, Week};
 use island::wraps::{Play, Plays, Sheet, Span, Wrap, starts_over};
 
 use super::super::calendars::{self, Calendars, stamp, wall};
 use super::super::calls::Listeners;
-use super::super::ink::{BoardFace, CallFace, RowFace, RowIcon, WrapFace, WrapWords};
+use super::super::faces::{Face, Faces};
+use super::super::images;
+use super::super::ink::{BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFace, WrapWords};
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::*;
 
@@ -95,6 +99,11 @@ pub(super) struct More {
     /// How far the song was a moment ago, in seconds.
     was_at: f32,
     wraps: [Option<Arc<Wrap>>; 2],
+    /// The pictures in them, and when each came.
+    faces: Faces,
+    faced: Vec<(Likeness, Face, Instant)>,
+    /// Whether they're wanted, as of the last look at the settings.
+    pictured: bool,
     /// The one that's looked at, and which of its pages.
     wrapped: Option<(Span, Sheet)>,
     /// The same before the last turn.
@@ -154,6 +163,9 @@ impl More {
             tidied: 0,
             was_at: 0.0,
             wraps: [None, None],
+            faces: Faces::new(window),
+            faced: Vec::new(),
+            pictured: false,
             wrapped: None,
             turned: None,
             tops: Default::default(),
@@ -651,6 +663,29 @@ impl App {
         self.more.wrapped = Some((span.unwrap_or(first), Sheet::default()));
         self.more.turned = None;
         self.view_since = Instant::now();
+        self.ask_faces();
+    }
+
+    /// The pictures of the look back that's open, as far as they aren't there yet.
+    fn ask_faces(&mut self) {
+        let all = |w: &Arc<Wrap>| w.likenesses().concat();
+        let known: Vec<_> = self.more.wraps.iter().flatten().flat_map(all).collect();
+        self.more.faced.retain(|(l, ..)| known.contains(l));
+        let mut wanted = self.wrap().map(all).unwrap_or_default();
+        wanted.retain(|l| self.more.faced.iter().all(|(have, ..)| have != l));
+        if !self.settings.wrap_pictures {
+            wanted.clear();
+        }
+        self.more.faces.ask(wanted);
+    }
+
+    pub(super) fn hear_faces(&mut self) {
+        let more = &mut self.more;
+        for (l, face) in more.faces.found.try_iter() {
+            if more.faced.iter().all(|(have, ..)| *have != l) {
+                more.faced.push((l, face, Instant::now()));
+            }
+        }
     }
 
     fn wrap(&self) -> Option<&Arc<Wrap>> {
@@ -666,7 +701,12 @@ impl App {
     /// The colours behind the page of it that shows.
     pub(super) fn wrap_colours(&self) -> [Colour; 4] {
         let sheet = self.more.wrapped.map_or(Sheet::default(), |(_, s)| s);
-        self.wrap().map_or(shades([0.55, 0.36, 0.96]), |w| w.palette(sheet))
+        let Some(w) = self.wrap() else { return shades([0.55, 0.36, 0.96]) };
+        let all = if self.settings.wrap_pictures { w.likenesses() } else { Default::default() };
+        w.palette(sheet, |singer, i| {
+            let l = all[singer as usize].get(i)?;
+            self.more.faced.iter().find(|(have, ..)| have == l)?.1.palette
+        })
     }
 
     pub(super) fn wrap_face(&self) -> Option<WrapFace> {
@@ -697,7 +737,15 @@ impl App {
         let old = self.more.turned.filter(|t| t.0 == span && t.1 != sheet).map(|t| t.1);
         let on = old.is_none_or(|o| (o as usize) < sheet as usize);
         let time = if self.flowing(self.view()) { self.flowed } else { STILL };
-        Some(WrapFace { size: self.wrap_size()?, sheet, wrap, words, old, on, time })
+        let shown = |l: &Likeness| {
+            let (_, face, since) = self.more.faced.iter().find(|(have, ..)| have == l)?;
+            let age = since.elapsed().as_secs_f32();
+            let seen = if self.motion { ease(DECEL, (age / 0.6).min(1.0)) } else { 1.0 };
+            Some(Portrait { face: face.clone(), seen })
+        };
+        let faces = wrap.as_ref().filter(|_| self.settings.wrap_pictures).map(|w| w.likenesses());
+        let faces = faces.unwrap_or_default().map(|all| all.iter().map(shown).collect());
+        Some(WrapFace { size: self.wrap_size()?, sheet, wrap, words, faces, old, on, time })
     }
 
     /// To the page before or after. True if it's one of these.
@@ -1147,10 +1195,12 @@ impl App {
         if let Some(s) = song.filter(|_| self.settings.wraps) {
             // one without a colour gets another once it's looked back at
             let c = if s.accent == PEACH { [0.5; 3] } else { s.accent };
+            let whole = |c: Colour| c.map(|v| (v * 255.0).round() as u8);
             let play = Play {
                 at: wall(utc()),
                 seconds: 0.0,
-                colour: c.map(|v| (v * 255.0).round() as u8),
+                colour: whole(c),
+                flow: s.cover.as_ref().map(|_| s.palette.map(whole)),
                 app: s.app.clone(),
                 title: s.title.clone(),
                 artist: s.artist.clone(),
@@ -1207,6 +1257,7 @@ impl App {
         self.more.plays = Plays::default();
         self.more.write_plays();
         self.more.wraps = [None, None];
+        self.more.faced.clear();
         self.more.write_week();
         self.more.see_week();
     }
@@ -1233,6 +1284,7 @@ impl App {
         self.see_bar();
         self.see_call();
         self.see_meetings();
+        images::tidy();
         if self.more.behind.as_mut().is_some_and(Behind::is_back) {
             // someone opened it, so the rest of it comes back as well
             self.more.behind = None;
@@ -1256,6 +1308,12 @@ impl App {
             }
         }
         self.lookup.keeps(self.settings.keeps_words);
+        images::keep(self.settings.keeps_pictures);
+        let pictured = self.settings.wrap_pictures;
+        if std::mem::replace(&mut self.more.pictured, pictured) != pictured {
+            // one that's open gets them right away, or no more of them
+            self.ask_faces();
+        }
         self.see_call();
         self.see_meetings();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {

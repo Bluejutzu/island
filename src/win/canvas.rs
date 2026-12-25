@@ -553,6 +553,7 @@ mod tests {
     use super::*;
 
     use crate::win::carry::Picture;
+    use crate::win::faces::Face;
     use crate::win::ink::*;
     use crate::win::sound::Volume;
     use island::adlibs::Heard;
@@ -1654,13 +1655,13 @@ mod tests {
         };
         let played = |many: i64| {
             let songs = [
-                ("Low Tide", "Marlow", "e8794a"),
-                ("Paper Moons over the Harbour", "Ines Vale", "4a6fe8"),
-                ("Glasshouse", "Marlow", "e8794a"),
-                ("Night Bus", "The Kites", "9a4ae8"),
-                ("Saltwater", "Oda", "2fb09a"),
+                ("Low Tide", "Marlow", "e8794ae8794a7a3b52f2c48d3a2a4a"),
+                ("Paper Moons over the Harbour", "Ines Vale", "4a6fe84a6fe8c9d4f01d2b6b8a5ad0"),
+                ("Glasshouse", "Marlow", "e8794a2f8f6be8794a1c4a4af0d9a0"),
+                ("Night Bus", "The Kites", "9a4ae89a4ae8ff9a6b1f6f80431c7a"),
+                ("Saltwater", "Oda", "2fb09a2fb09a1b5c8cd8e8c01a3f3f"),
                 ("Halfway There", "Ines Vale", "e84a7a"),
-                ("Cinder", "Juno Park", "e8c34a"),
+                ("Cinder", "Juno Park", "e8c34ae8c34ab5452a3d1f1a8a8f6a"),
             ];
             // one after the other, more of them in the evening
             let lines = (0..many * 14).map(|i| {
@@ -1690,9 +1691,12 @@ mod tests {
             };
             let sheets = if wrap.is_some() { Leaf::ALL.len() } else { 0 };
             let size = places::Back { at: sheet as usize, sheets, month };
-            let palette = wrap.as_ref().map_or([[0.4, 0.2, 0.6]; 4], |w| w.palette(sheet));
+            let palette =
+                wrap.as_ref().map_or([[0.4, 0.2, 0.6]; 4], |w| w.palette(sheet, |_, _| None));
             let wrap = wrap.map(Arc::new);
-            let face = WrapFace { size, sheet, wrap, words, old: None, on: true, time: 3.0 };
+            let faces = Default::default();
+            let old = None;
+            let face = WrapFace { size, sheet, wrap, words, faces, old, on: true, time: 3.0 };
             let s = Scene { wrap: Some(face), hover, ..empty(LIP) };
             let s = coloured(settle(edge, Some(Tab::Music), None, s), palette);
             Scene { flow: s.flow.map(|f| Flow { strength: 1.0, ..f }), ..s }
@@ -1706,6 +1710,34 @@ mod tests {
                 f.on = !back;
             }
             Scene { age, ..s }
+        };
+        // the same with covers and artists, in other colours each; one is missing
+        let pictured = |mut s: Scene, seen: f32| {
+            let c = cover();
+            let (_, pixels) = c.shrunk(c.side);
+            let (width, height) = (c.side as u32, c.side as u32);
+            let turned = |i: usize| {
+                let mix = |p: &[u8; 4]| [p[i % 3], p[(i + 1 + i / 3) % 3], p[(i + 2) % 3], p[3]];
+                let pixels = pixels.iter().map(mix).collect();
+                Arc::new(Picture { path: Default::default(), width, height, pixels })
+            };
+            let faces = [0, 1].map(|singer| {
+                let of = |i: usize| {
+                    let small = turned(i + 2 * singer);
+                    let large = if singer == 1 { Arc::new(small.faded()) } else { small.clone() };
+                    let soft = (singer == 1).then(|| Arc::new(small.soft()));
+                    let large = (i == 0).then_some(large);
+                    (i != 3).then_some(Portrait {
+                        face: Face { small, large, soft, palette: None },
+                        seen,
+                    })
+                };
+                (0..5).map(of).collect()
+            });
+            if let Some(f) = &mut s.wrap {
+                f.faces = faces;
+            }
+            s
         };
         let keep = (ItemIcon::Note, "Keep it as a note", "", "Ctrl + Enter");
         let only = [(ItemIcon::Note, "Keep it as a note", "", "Enter")];
@@ -1763,6 +1795,16 @@ mod tests {
             ("wrap-colours", wrapped(Leaf::Colours, false, None)),
             ("wrap-kind", wrapped(Leaf::Kind, false, None)),
             ("wrap-month", wrapped(Leaf::Colours, true, None)),
+            ("wrap-faces-opening", pictured(wrapped(Leaf::Opening, false, None), 1.0)),
+            ("wrap-faces-song", pictured(wrapped(Leaf::Song, false, None), 1.0)),
+            ("wrap-faces-song-half", pictured(wrapped(Leaf::Song, false, None), 0.5)),
+            ("wrap-faces-song-out", pictured(flips(Leaf::Song, 0.75, false), 1.0)),
+            ("wrap-faces-songs", pictured(wrapped(Leaf::Songs, false, None), 1.0)),
+            ("wrap-faces-artists", pictured(wrapped(Leaf::Artists, false, None), 1.0)),
+            ("wrap-faces-race", pictured(flips(Leaf::Artists, 1.5, false), 1.0)),
+            ("wrap-faces-sum", pictured(wrapped(Leaf::Sum, false, None), 1.0)),
+            ("wrap-faces-big", pictured(enlarged(wrapped(Leaf::Artists, false, None)), 1.0)),
+            ("wrap-faces-big-song", pictured(enlarged(wrapped(Leaf::Song, false, None)), 1.0)),
             ("wrap-month-total", wrapped(Leaf::Total, true, None)),
             ("quick-sum", quick("12*8", true, &[(ItemIcon::Sum, "96", "12*8", "Copy"), keep], 0)),
             (

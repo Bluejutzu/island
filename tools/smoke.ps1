@@ -396,6 +396,10 @@ try {
     Click-At -60 99 6000; Picture "12b-stats-artist"
     [Win]::Wheel(-3); Start-Sleep -Milliseconds 900; Picture "12c-stats-artist-on"
     Click-At -194 22 1200; Picture "12d-stats-back"
+    # its pictures stay for a day, if Deezer had any just now
+    $kept = Join-Path $env:LOCALAPPDATA "Island\pictures"; $many = @(Get-ChildItem $kept -File -ErrorAction SilentlyContinue).Count
+    $there = try { (Invoke-WebRequest "https://api.deezer.com/infos" -UseBasicParsing -TimeoutSec 10).StatusCode -eq 200 } catch { $false }
+    Check "pictures from the internet are kept" ($many -gt 0 -or -not $there) "$many files, Deezer answers: $there"
     Move-To $middle 600 1500
     Set-Island "roomy" "120"; Set-Island "small" "cover, lyrics, bars" 5000; Picture "12da-lyrics-roomy"
     Set-Island "small" "cover, title, bars"; Set-Island "roomy" "0"
