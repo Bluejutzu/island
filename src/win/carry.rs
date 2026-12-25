@@ -170,6 +170,45 @@ pub struct Picture {
     pub pixels: Vec<[u8; 4]>,
 }
 
+impl Picture {
+    /// The same small and blurred, to be shown as large as the other.
+    pub fn soft(&self) -> Self {
+        let (wide, high) = (self.width as usize, self.height as usize);
+        let width = wide.clamp(1, 88);
+        let height = (high * width / wide.max(1)).max(1);
+        let mut now = vec![[0.0f32; 4]; width * height];
+        for (i, to) in now.iter_mut().enumerate() {
+            let span = |i: usize, small: usize, large: usize| {
+                let from = i * large / small;
+                from..((i + 1) * large / small).clamp(from + 1, large.max(from + 1))
+            };
+            let mut count = 0.0;
+            for y in span(i / width, height, high) {
+                for x in span(i % width, width, wide) {
+                    let Some(p) = self.pixels.get(y * wide + x) else { continue };
+                    (0..4).for_each(|c| to[c] += p[c] as f32);
+                    count += 1.0;
+                }
+            }
+            to.iter_mut().for_each(|c| *c /= f32::max(count, 1.0));
+        }
+        // three plain ones are close to a real one
+        const FAR: isize = 3;
+        for (step, long) in [(1, width), (width, height)].repeat(3) {
+            let before = now.clone();
+            for (i, to) in now.iter_mut().enumerate() {
+                let at = (i / step % long) as isize;
+                let near = (-FAR..=FAR).map(|d| (at + d).clamp(0, long as isize - 1) - at);
+                let all = near.map(|d| before[(i as isize + d * step as isize) as usize]);
+                let sum = all.fold([0.0; 4], |a, p| std::array::from_fn(|c| a[c] + p[c]));
+                *to = sum.map(|c| c / (2 * FAR + 1) as f32);
+            }
+        }
+        let pixels = now.into_iter().map(|p| p.map(|c| c.round() as u8)).collect();
+        Self { path: PathBuf::new(), width: width as u32, height: height as u32, pixels }
+    }
+}
+
 /// What to make a picture of, and how large.
 enum Wish {
     File(PathBuf, i32),

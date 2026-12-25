@@ -361,6 +361,9 @@ struct Looked {
     /// `None` until something is known, and `Some(None)` when there's nothing.
     sheet: Option<Option<Arc<Sheet>>>,
     picture: Option<Arc<Picture>>,
+    soft: Option<Arc<Picture>>,
+    /// The small ones beside its lines, by where they're from.
+    icons: Vec<(String, Arc<Picture>)>,
     /// How many lines its description takes.
     words: usize,
     /// How far down it's scrolled.
@@ -1076,7 +1079,15 @@ impl App {
             l.from = self.glides.page.now();
         }
         self.finder.ask(goal.clone());
-        self.looked.push(Looked { goal, sheet: None, picture: None, words: 0, from: 0.0 });
+        self.looked.push(Looked {
+            goal,
+            sheet: None,
+            picture: None,
+            soft: None,
+            icons: Vec::new(),
+            words: 0,
+            from: 0.0,
+        });
         self.turn_page();
     }
 
@@ -1121,7 +1132,13 @@ impl App {
             for l in self.looked.iter_mut().filter(|l| l.goal == goal) {
                 match &found {
                     Found::Sheet(s) => (l.sheet, l.words) = (Some(Some(s.clone())), words),
-                    Found::Picture(p) => l.picture = Some(p.clone()),
+                    Found::Picture(p, soft) => {
+                        (l.picture, l.soft) = (Some(p.clone()), Some(soft.clone()));
+                    }
+                    Found::Icon(at, p) if l.icons.iter().all(|(a, _)| a != at) => {
+                        l.icons.push((at.clone(), p.clone()));
+                    }
+                    Found::Icon(..) => {}
                     Found::Nothing if l.sheet.is_none() => l.sheet = Some(None),
                     Found::Nothing => {}
                 }
@@ -1851,6 +1868,8 @@ impl App {
                 size: places::Stats { from: self.glides.page.now(), ..l.size() },
                 sheet: l.sheet.clone().flatten(),
                 picture: l.picture.clone(),
+                soft: l.soft.clone(),
+                icons: l.icons.clone(),
                 looks: l.sheet.is_none(),
             }),
             pulled: self.glides.pulled.now(),

@@ -25,12 +25,17 @@ const MOST: usize = 8 << 20;
 const REST: Duration = Duration::from_secs(3 * 60);
 /// No picture is kept larger than this.
 const SIDE: u32 = 1000;
+/// So many small ones are kept for the next page.
+const KEPT: usize = 120;
 
 /// What was found, bit by bit.
 #[derive(Clone, Debug)]
 pub enum Found {
     Sheet(Arc<Sheet>),
-    Picture(Arc<Picture>),
+    /// Also blurred.
+    Picture(Arc<Picture>, Arc<Picture>),
+    /// The small one from this address.
+    Icon(String, Arc<Picture>),
     /// There's no such thing, or no internet.
     Nothing,
 }
@@ -46,12 +51,14 @@ impl Finder {
         let (ask, asked) = channel::<Goal>();
         let (tell, found) = channel();
         let window = window.0 as isize;
+        let (icons, wanted) = channel();
+        let to = tell.clone();
+        std::thread::spawn(move || see_icons(window, wanted, to));
         std::thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
             let say = |goal: &Goal, what: Found| {
                 let _ = tell.send((goal.clone(), what));
-                let window = HWND(window as *mut _);
-                let _ = unsafe { PostMessageW(Some(window), STATS_MESSAGE, WPARAM(0), LPARAM(0)) };
+                wake(window);
             };
             let mut library = Library::default();
             let mut rests: HashMap<Source, Instant> = HashMap::new();
@@ -73,12 +80,17 @@ impl Finder {
                 let mut pictured = false;
                 let sheet = goal.find(&mut library, &mut ask, &mut |s| {
                     say(&goal, Found::Sheet(Arc::new(s.clone())));
-                    if !std::mem::replace(&mut pictured, true)
-                        && !s.picture.is_empty()
+                    if std::mem::replace(&mut pictured, true) {
+                        return;
+                    }
+                    let small = s.entries().map(|e| e.picture.clone());
+                    let _ = icons.send((goal.clone(), small.filter(|a| !a.is_empty()).collect()));
+                    if !s.picture.is_empty()
                         && let Ok(data) = get(&s.picture, MOST)
                         && let Ok(p) = read(&data)
                     {
-                        say(&goal, Found::Picture(Arc::new(p)));
+                        let soft = p.soft();
+                        say(&goal, Found::Picture(Arc::new(p), Arc::new(soft)));
                     }
                 });
                 say(&goal, sheet.map_or(Found::Nothing, |s| Found::Sheet(Arc::new(s))));
@@ -89,6 +101,43 @@ impl Finder {
 
     pub fn ask(&self, goal: Goal) {
         let _ = self.ask.send(goal);
+    }
+}
+
+fn wake(window: isize) {
+    let window = HWND(window as *mut _);
+    let _ = unsafe { PostMessageW(Some(window), STATS_MESSAGE, WPARAM(0), LPARAM(0)) };
+}
+
+/// Gets the small pictures on a page, which nothing else has to wait for.
+fn see_icons(window: isize, wanted: Receiver<(Goal, Vec<String>)>, tell: Sender<(Goal, Found)>) {
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let mut kept: Vec<(String, Arc<Picture>)> = Vec::new();
+    let mut next = None;
+    while let Some((goal, all)) = next.take().or_else(|| wanted.recv().ok()) {
+        for address in all {
+            // whoever went on doesn't need the rest
+            if let Ok(newer) = wanted.try_recv() {
+                next = Some(newer);
+                break;
+            }
+            let have = kept.iter().find(|(a, _)| *a == address).map(|(_, p)| p.clone());
+            let new = || {
+                let p = Arc::new(read(&get(&address, MOST).ok()?).ok()?);
+                Some((p, true))
+            };
+            let Some((p, new)) = have.map(|p| (p, false)).or_else(new) else { continue };
+            if new {
+                if kept.len() == KEPT {
+                    kept.remove(0);
+                }
+                kept.push((address.clone(), p.clone()));
+            }
+            if tell.send((goal.clone(), Found::Icon(address, p))).is_err() {
+                return;
+            }
+            wake(window);
+        }
     }
 }
 
@@ -129,6 +178,25 @@ fn read(data: &[u8]) -> Result<Picture> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blurs_a_picture() {
+        let (width, height) = (400, 300);
+        let dark = |i| if i % 400 < 200 { [0, 0, 0, 255] } else { [200, 100, 50, 255] };
+        let p = Picture {
+            path: PathBuf::new(),
+            width,
+            height,
+            pixels: (0..120_000).map(dark).collect(),
+        };
+        let soft = p.soft();
+        assert_eq!((soft.width, soft.height, soft.pixels.len()), (88, 66, 88 * 66));
+        let row = &soft.pixels[88 * 30..88 * 31];
+        assert_eq!((row[0], row[87]), ([0, 0, 0, 255], [200, 100, 50, 255]));
+        assert!((80..120).contains(&row[44][0]), "{:?}", row[44]);
+        let tiny = Picture { path: PathBuf::new(), width: 1, height: 1, pixels: vec![[9; 4]] };
+        assert_eq!(tiny.soft().pixels, [[9; 4]]);
+    }
 
     /// A picture of two pixels in the simplest format there is.
     #[test]

@@ -98,7 +98,18 @@ pub struct Entry {
     pub about: String,
     /// At its end.
     pub text: String,
+    /// Where its small picture is.
+    pub picture: String,
+    /// Whose song it is, when it isn't by whoever the page is about.
+    pub of: String,
     pub to: Goal,
+}
+
+impl Entry {
+    fn new(name: String, to: Goal) -> Self {
+        let none = String::new;
+        Self { name, about: none(), text: none(), picture: none(), of: none(), to }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -235,12 +246,8 @@ fn playing(title: &str, artist: &str, length: f64, get: Get) -> Option<u64> {
 }
 
 fn person(v: &Value) -> Option<Entry> {
-    Some(Entry {
-        name: text(&v["name"]),
-        about: String::new(),
-        text: String::new(),
-        to: Goal::Artist(v["id"].as_u64()?),
-    })
+    let who = Entry::new(text(&v["name"]), Goal::Artist(v["id"].as_u64()?));
+    Some(Entry { picture: picture(&v["picture_small"]), ..who })
 }
 
 /// Everyone but the first.
@@ -268,8 +275,9 @@ fn song(id: u64, get: Get) -> Option<Sheet> {
     sheet.list("Featuring", guests(&v));
     if let Some(id) = of["id"].as_u64() {
         let (name, text) = (text(&of["title"]), day(&text(&of["release_date"])));
-        let to = Goal::Album(id);
-        sheet.list("Album", vec![Entry { name, about: String::new(), text, to }]);
+        let picture = picture(&of["cover_small"]);
+        let to = Entry::new(name, Goal::Album(id));
+        sheet.list("Album", vec![Entry { text, picture, ..to }]);
     }
     Some(sheet)
 }
@@ -291,8 +299,8 @@ fn album(id: u64, get: Get) -> Option<Sheet> {
         .enumerate()
         .filter_map(|(i, t)| {
             let (name, about) = (text(&t["title"]), format!("{}", i + 1));
-            let to = Goal::Song(t["id"].as_u64()?);
-            Some(Entry { name, about, text: long(t["duration"].as_u64().unwrap_or(0)), to })
+            let to = Entry::new(name, Goal::Song(t["id"].as_u64()?));
+            Some(Entry { about, text: long(t["duration"].as_u64().unwrap_or(0)), ..to })
         })
         .collect();
     sheet.fact(songs.len().to_string(), if songs.len() == 1 { "Song" } else { "Songs" });
@@ -313,7 +321,12 @@ fn artist(id: u64, get: Get) -> Option<Sheet> {
     let top = json(get, Source::Deezer, &format!("{DEEZER}/artist/{id}/top?limit={POPULAR}"));
     let songs = top.iter().flat_map(list).enumerate().filter_map(|(i, t)| {
         let (name, about) = (text(&t["title"]), format!("{}", i + 1));
-        Some(Entry { name, about, text: String::new(), to: Goal::Song(t["id"].as_u64()?) })
+        let picture = picture(&t["album"]["cover_small"]);
+        let by = &t["artist"];
+        let guest = by["id"].as_u64().is_some_and(|by| by != id);
+        let of = if guest { text(&by["name"]) } else { String::new() };
+        let to = Entry::new(name, Goal::Song(t["id"].as_u64()?));
+        Some(Entry { about, picture, of, ..to })
     });
     sheet.list("Popular", songs.collect());
     let all = json(get, Source::Deezer, &format!("{DEEZER}/artist/{id}/albums?limit=100"));
@@ -328,8 +341,8 @@ fn artist(id: u64, get: Get) -> Option<Sheet> {
         let new = !seen.contains(&same);
         seen.push(same);
         let year = text(&a["release_date"]).get(..4).unwrap_or_default().to_owned();
-        let to = Goal::Album(a["id"].as_u64()?);
-        new.then_some(Entry { name, about: String::new(), text: year, to })
+        let to = Entry::new(name, Goal::Album(a["id"].as_u64()?));
+        new.then_some(Entry { text: year, picture: picture(&a["cover_small"]), ..to })
     });
     sheet.list("Albums", albums.take(ALBUMS).collect());
     Some(sheet)
@@ -352,7 +365,10 @@ impl Sheet {
     pub fn sample(kind: Kind) -> Self {
         let entry = |i: usize, name: &str, text: &str| {
             let about = if i > 0 { i.to_string() } else { String::new() };
-            Entry { name: name.into(), about, text: text.into(), to: Goal::Song(i as u64) }
+            let to = Entry::new(name.into(), Goal::Song(i as u64));
+            // they only have to be there, since nobody asks for them
+            let picture = if kind == Kind::Album { String::new() } else { name.into() };
+            Entry { about, text: text.into(), picture, ..to }
         };
         let songs = |all: &[(&str, &str)]| {
             all.iter().enumerate().map(|(i, (n, t))| entry(i + 1, n, t)).collect::<Vec<_>>()
@@ -390,9 +406,11 @@ impl Sheet {
             }
             Kind::Artist => {
                 s.listeners = Some(50_120_334);
-                let all = [("Low Tide", "1.73B"), ("Driftwood", "210M"), ("Anchor", "88.2M")];
+                let all = [("Low Tide", "1.73B"), ("Paper Moon", "902M"), ("Anchor", "88.2M")];
+                let mut all = songs(&all);
+                all[1].of = "Paper Boats".into();
                 let albums = vec![entry(0, "Slow Water", "2026"), entry(0, "First Light", "2023")];
-                s.lists = vec![("Popular", songs(&all)), ("Albums", albums)];
+                s.lists = vec![("Popular", all), ("Albums", albums)];
                 ("Harbour Lights", 27_171_882_961, 9_880_760)
             }
         };
@@ -696,7 +714,10 @@ mod tests {
                 r#"{"id":9,"name":"Playboi Carti","link":"https://www.deezer.com/x","picture_xl":"https://evil.example/dzcdn.net/p.jpg"}"#
             }
             (Source::Deezer, a) if a.contains("/artist/9/top") => {
-                r#"{"data":[{"id":6,"title":"FE!N (feat. Playboi Carti)"},{"id":3,"title":"Sky"}]}"#
+                r#"{"data":[{"id":6,"title":"FE!N (feat. Playboi Carti)",
+                "artist":{"id":4,"name":"Travis Scott"},
+                "album":{"cover_small":"https://cdn-images.dzcdn.net/u.jpg"}},
+                {"id":3,"title":"Sky","artist":{"id":9,"name":"Playboi Carti"}}]}"#
             }
             (Source::Deezer, a) if a.contains("/artist/9/albums") => {
                 r#"{"data":[
@@ -793,6 +814,10 @@ mod tests {
         let all: Vec<_> = s.entries().map(|e| (e.name.as_str(), e.text.as_str())).collect();
         let songs = [("FE!N (feat. Playboi Carti)", "1.73B"), ("Sky", "900M")];
         assert_eq!(all, [&songs[..], &[("Whole Lotta Red", "2020"), ("Die Lit", "2018")]].concat());
+        // the first one is somebody else's song
+        let of = |i: usize| (&*s.lists[0].1[i].of, &*s.lists[0].1[i].picture);
+        assert_eq!(of(0), ("Travis Scott", "https://cdn-images.dzcdn.net/u.jpg"));
+        assert_eq!(of(1), ("", ""));
     }
 
     #[test]

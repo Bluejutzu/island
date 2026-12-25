@@ -1197,9 +1197,11 @@ mod tests {
             let side = c.side as u32;
             let picture =
                 Arc::new(Picture { path: Default::default(), width: side, height: side, pixels });
-            let looks = false;
-            let face =
-                StatsFace { size, sheet: Some(Arc::new(sheet)), picture: Some(picture), looks };
+            let (looks, soft) = (false, Some(Arc::new(picture.soft())));
+            let icons = sheet.entries().map(|e| (e.picture.clone(), picture.clone()));
+            let icons = icons.filter(|(at, _)| !at.is_empty()).collect();
+            let sheet = Some(Arc::new(sheet));
+            let face = StatsFace { size, sheet, picture: Some(picture), soft, icons, looks };
             let hover = hover.map(Hit::Button);
             Scene { stats: Some(face), hover, ..empty(LIP) }
         };
@@ -1208,7 +1210,8 @@ mod tests {
         };
         let looks = |looks| {
             let size = places::Stats::default();
-            let face = StatsFace { size, sheet: None, picture: None, looks };
+            let face =
+                StatsFace { size, sheet: None, picture: None, soft: None, icons: vec![], looks };
             settle(edge, Some(Tab::Music), None, Scene { stats: Some(face), ..empty(LIP) })
         };
         let by_stats =
@@ -1232,6 +1235,7 @@ mod tests {
                 stats(edge, Known::sample(Sort::Album), 220.0, Some(Button::Before)),
             ),
             ("stats-artist", stats(edge, Known::sample(Sort::Artist), 0.0, None)),
+            ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
