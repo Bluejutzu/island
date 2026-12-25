@@ -133,6 +133,12 @@ function Pick-Setting($y, $i, $ms = 600) { In-Settings 828 $y 400; In-Settings 8
 # the same for one that has no room for its list below, with this many choices
 function Pick-Above($y, $i, $many, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y - 14 - 34 * ($many - $i)) $ms }
 function Say { & $Command @args | Out-Null; $LASTEXITCODE }
+# whether so many pictures stay for a day, if Deezer has any just now
+function Kept-Pictures($what, $least) {
+  $many = @(Get-ChildItem (Join-Path $env:LOCALAPPDATA "Island\pictures") -File -ErrorAction SilentlyContinue).Count
+  $there = try { (Invoke-WebRequest "https://api.deezer.com/infos" -UseBasicParsing -TimeoutSec 10).StatusCode -eq 200 } catch { $false }
+  Check $what ($many -ge $least -or -not $there) "$many files, Deezer answers: $there"
+}
 function Trying($name) { -not $Part -or $Part -eq $name }
 
 # a light window behind it, so the shape and its shadow can be seen
@@ -165,7 +171,7 @@ if (-not (Trying "first")) {
     [IO.File]::AppendAllText((Join-Path $scratch "Island\settings.txt"), "wraps = on`nkeys wrap = Ctrl + Alt + W`n")
     $day = [DateTime]::Now.Date; while ($day.DayOfWeek -ne "Monday") { $day = $day.AddDays(-1) }
     $from = [long]($day.AddDays(-7) - [DateTime]"1970-01-01").TotalSeconds
-    $some = @("8a4bff`tNight Bus`tThe Kites", "ff7a45`tGlasshouse`tMarlow", "26b79c`tCinder`tJuno Park", "4a78ff`tPaper Moons`tInes Vale")
+    $some = @("8a4bff`tMagnolia`tPlayboi Carti", "ff7a45ff7a45b0322a2a1a3cf2c48d`tBlinding Lights`tThe Weeknd", "26b79c`tbad guy`tBillie Eilish", "4a78ff`tSo Close to Nobody`tNobody You Know At All")
     $plays = foreach ($i in 0..39) {
       $c, $title, $artist = $some[($i * $i + $i % 3) % 4] -split "`t"
       "$($from + 86400 * ($i % 7) + 3600 * (9 + $i % 13))`t$(150 + 7 * $i)`t$c`tSpotify.exe`t$title`t$artist`t$title"
@@ -177,7 +183,7 @@ if (-not (Trying "first")) {
 $listens = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
 if (-not (Test-Path $listens)) { New-Item $listens -Force | Out-Null }
 $island = Start-Process $Program -PassThru
-$as = @{ Check = "{0}"; Shows = "{0}"; Busy = "{0}"; Heard = "the player hears '{0}'" }
+$as = @{ Check = "{0}"; Shows = "{0}"; Busy = "{0}"; "Kept-Pictures" = "{0}"; Heard = "the player hears '{0}'" }
 Start-Checks "Real desktop$(if ($Part) { ", $Part" })" $as $Part
 try {
   if (Trying "first") {
@@ -394,10 +400,7 @@ try {
     Click-At -60 99 6000; Picture "12b-stats-artist"
     [Win]::Wheel(-3); Start-Sleep -Milliseconds 900; Picture "12c-stats-artist-on"
     Click-At -194 22 1200; Picture "12d-stats-back"
-    # its pictures stay for a day, if Deezer had any just now
-    $kept = Join-Path $env:LOCALAPPDATA "Island\pictures"; $many = @(Get-ChildItem $kept -File -ErrorAction SilentlyContinue).Count
-    $there = try { (Invoke-WebRequest "https://api.deezer.com/infos" -UseBasicParsing -TimeoutSec 10).StatusCode -eq 200 } catch { $false }
-    Check "pictures from the internet are kept" ($many -gt 0 -or -not $there) "$many files, Deezer answers: $there"
+    Kept-Pictures "pictures from the internet are kept" 1
     Move-To $middle 600 1500
     Set-Island "roomy" "120"; Set-Island "small" "cover, lyrics, bars" 5000; Picture "12da-lyrics-roomy"
     Set-Island "small" "cover, title, bars"; Set-Island "roomy" "0"
@@ -892,6 +895,9 @@ try {
       $moved = [Win]::Differ($one, $other)
       Check "the artists run for their places" ($moved -gt 300) "$moved pixels"
       Pump 2500; Picture "38f-wrap-artists"; 1..5 | ForEach-Object { Press 0x27; Pump 300 }; Pump 1500; Picture "38g-wrap-all"
+      # three of its songs are real, and the third page has the first one's cover
+      Kept-Pictures "its covers and artists come from the internet" 4
+      1..7 | ForEach-Object { Press 0x25; Pump 300 }; Pump 1500; Picture "38h-wrap-song"
       Press 0x1B; Press 0x1B; Pump 900; Shows "and Escape puts it away" -200 100 "Behind"
       Move-To $middle 600 800
     }
