@@ -205,6 +205,8 @@ pub enum Button {
     Forecasts,
     Allow,
     Town,
+    /// Looks back at the week, or at the month.
+    Span(bool),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -725,18 +727,20 @@ pub enum Pane {
     /// What was listened to this week.
     Songs,
     Artists,
+    /// Goes on to the look back.
+    Wrap,
     Meetings,
 }
 
 impl Pane {
     /// Those on the shelf, from left to right.
     pub const SHELF: [Self; 4] = [Self::Files, Self::Notes, Self::Copied, Self::Loads];
-    pub const WEEK: [Self; 2] = [Self::Songs, Self::Artists];
+    pub const WEEK: [Self; 3] = [Self::Songs, Self::Artists, Self::Wrap];
 
     pub fn tab(self) -> Tab {
         match self {
             Self::Files | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
-            Self::Songs | Self::Artists => Tab::Music,
+            Self::Songs | Self::Artists | Self::Wrap => Tab::Music,
             Self::Meetings => Tab::Calendar,
         }
     }
@@ -749,6 +753,7 @@ impl Pane {
             Self::Loads => "Downloads",
             Self::Songs => "Songs",
             Self::Artists => "Artists",
+            Self::Wrap => "Wrap",
             Self::Meetings => "Meetings",
         }
     }
@@ -877,6 +882,25 @@ impl Board {
     }
 }
 
+/// How high a page of a look back is.
+pub const BACK: f32 = 300.0;
+
+/// A look back: which of its pages this is, and whether it's a month.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Back {
+    pub at: usize,
+    /// None while there's too little to look back on.
+    pub sheets: usize,
+    pub month: bool,
+}
+
+impl Back {
+    /// Where to choose between the two.
+    pub fn span(month: bool) -> Area {
+        if month { Area::new(86.0, 11.0, 156.0, 35.0) } else { Area::new(12.0, 11.0, 84.0, 35.0) }
+    }
+}
+
 /// How much wider a small island is for a button to join, or for the microphone.
 pub const JOIN: f32 = 84.0;
 pub const MUTE: f32 = 32.0;
@@ -927,6 +951,8 @@ pub enum Page {
     Nothing,
     /// What's known about a song, an album or an artist.
     Stats(Stats),
+    /// A week or a month to look back on.
+    Wrap(Back),
     /// How many of the things going on are in sight.
     Going(usize),
     /// One of them, if that's a chat.
@@ -1033,7 +1059,8 @@ impl Page {
     pub fn tab(self) -> Tab {
         match self {
             Self::Home(_) => Tab::Home,
-            Self::Player(_) | Self::Large(_) | Self::Nothing | Self::Stats(_) => Tab::Music,
+            Self::Player(_) | Self::Large(_) | Self::Nothing => Tab::Music,
+            Self::Stats(_) | Self::Wrap(_) => Tab::Music,
             Self::Going(_) | Self::Chat(_) => Tab::Going,
             Self::Shelf(..) => Tab::Shelf,
             Self::Board(b) => b.pane.tab(),
@@ -1060,6 +1087,7 @@ impl Page {
             Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
             Self::Stats(_) => PAGE,
+            Self::Wrap(_) => BACK,
             Self::Shelf(0, p) => 102.0 + if p.heads(Tab::Shelf).is_empty() { 0.0 } else { 26.0 },
             Self::Shelf(..) => 142.0,
             Self::Board(b) => b.height(),
@@ -1211,6 +1239,17 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 let a = Area { top: a.top.max(STRIP), bottom: a.bottom.min(PAGE), ..a };
                 (a.bottom - a.top > 8.0).then_some((b, a))
             }));
+        }
+        Page::Wrap(b) => {
+            let span = |month| (Button::Span(month), Back::span(month));
+            list.push(span(!b.month));
+            list.push((Button::Leave, Area::new(392.0, 7.0, 424.0, 39.0)));
+            if b.at > 0 {
+                list.push((Button::Turn(false), Area::around(24.0, BACK - 22.0, 16.0)));
+            }
+            if b.at + 1 < b.sheets {
+                list.push((Button::Turn(true), Area::around(416.0, BACK - 22.0, 16.0)));
+            }
         }
         Page::Going(n) => {
             for i in 0..n {
@@ -1511,6 +1550,11 @@ mod tests {
                 let board = |rows| Board { pane, panes, rows, ends };
                 list.extend((0..=pane.row().1).map(|n| View::Open(Page::Board(board(n)))));
             }
+        }
+        for (at, sheets) in [(0, 0), (0, 10), (4, 10), (9, 10)] {
+            list.extend(
+                [true, false].map(|month| View::Open(Page::Wrap(Back { at, sheets, month }))),
+            );
         }
         list.extend([true, false].map(|joins| View::Call(210.0, joins)));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));

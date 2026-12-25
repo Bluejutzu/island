@@ -3639,3 +3639,204 @@ Strg + Eingabe
 
 Start it
 Starten
+
+Your wrap
+Dein Rückblick
+
+The last week or month in your music
+Deine letzte Woche oder dein letzter Monat in Musik
+
+Weekly and monthly wraps
+Wochen- und Monatsrückblicke
+
+Remembers every play for 100 days, with album, colour and skips. Only on this PC
+Merkt sich 100 Tage lang jedes Lied, mit Album, Farbe und Übersprungenem. Nur auf diesem PC
+
+Keep lyrics for 30 days
+Songtexte 30 Tage behalten
+
+A song you play again needs no internet for them
+Hörst du ein Lied noch mal, braucht es dafür kein Internet
+
+Needs weekly and monthly wraps
+Braucht Wochen- und Monatsrückblicke
+
+Wrap
+Rückblick
+
+Weekly or monthly
+Pro Woche oder Monat
+
+The last week and month, in colour
+Die letzte Woche und der letzte Monat, in Farbe
+
+The list of the week and the wraps
+Die Liste der Woche und die Rückblicke
+
+Your week in music is ready
+Deine Woche in Musik ist da
+
+Your month in music is ready
+Dein Monat in Musik ist da
+
+Week
+Woche
+
+Month
+Monat
+
+Not enough music yet
+Noch nicht genug Musik
+
+There’s a wrap once five songs played, and a new one every Monday
+Nach fünf Liedern gibt es einen Rückblick, und jeden Montag einen neuen
+
+Your month
+Dein Monat
+
+in music
+in Musik
+
+You listened for
+Du hast gehört
+
+So far you listened for
+Bis jetzt hast du gehört
+
+minutes
+Minuten
+
+That was your week in music
+Das war deine Woche in Musik
+
+That was your month in music
+Das war dein Monat in Musik
+
+Days with music
+Tage mit Musik
+
+Your song of the week
+Dein Lied der Woche
+
+Your song of the month
+Dein Lied des Monats
+
+Your songs
+Deine Lieder
+
+Your artists
+Deine Künstler
+
+Most of it plays at
+Am meisten läuft um
+
+Your day with the most
+Dein Tag mit der meisten Musik
+
+A closer look
+Genauer hingeschaut
+
+The colours of your week
+Die Farben deiner Woche
+
+The colours of your month
+Die Farben deines Monats
+
+This week you were
+Diese Woche warst du
+
+This month you were
+Diesen Monat warst du
+
+Your week at a glance
+Deine Woche auf einen Blick
+
+Your month at a glance
+Dein Monat auf einen Blick
+
+Your hour
+Deine Stunde
+
+Your style
+Dein Stil
+
+Night owl
+Nachteule
+
+Most of your music plays after ten
+Deine Musik läuft meist nach zehn
+
+Early bird
+Frühaufsteher
+
+The day starts with a song
+Der Tag beginnt mit einem Lied
+
+On repeat
+In Dauerschleife
+
+When you like a song, you really like it
+Wenn dir ein Lied gefällt, dann richtig
+
+True fan
+Echter Fan
+
+One artist has your heart
+Eine Stimme hat dein Herz
+
+Always looking
+Auf der Suche
+
+You know quickly what you don’t want
+Du weißt schnell, was du nicht willst
+
+Explorer
+Auf Entdeckung
+
+There’s always something new to hear
+Es gibt immer etwas Neues zu hören
+
+Weekend listener
+Fürs Wochenende
+
+Music is for days off
+Musik ist für freie Tage
+
+All-rounder
+Von allem etwas
+
+A bit of everything, all day long
+Mal dies, mal das, den ganzen Tag
+
+{}% more than the week before
+{} % mehr als in der Woche davor
+
+{}% less than the week before
+{} % weniger als in der Woche davor
+
+{}% more than the month before
+{} % mehr als im Monat davor
+
+{}% less than the month before
+{} % weniger als im Monat davor
+
+As much as the time before
+So viel wie davor
+
+The longest without a break
+Am längsten ohne Pause
+
+The same song in one day
+Dasselbe Lied an einem Tag
+
+Artists you hadn’t heard before
+Künstler, die neu für dich sind
+
+Of the songs were skipped
+Der Lieder übersprungen
+
+Your album
+Dein Album
+
+{} of {}
+{} von {}

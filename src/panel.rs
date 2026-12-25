@@ -503,11 +503,13 @@ pub enum Toggle {
     InCall,
     /// Count which songs play.
     Listening,
+    KeepsWords,
+    Wraps,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 35;
+    const EXTRAS: usize = 37;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -548,6 +550,8 @@ impl Toggle {
             Self::KeepsLoads => s.keeps_loads,
             Self::InCall => s.in_call,
             Self::Listening => s.listening,
+            Self::KeepsWords => s.keeps_words,
+            Self::Wraps => s.wraps,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -582,6 +586,8 @@ impl Toggle {
             Self::KeepsLoads => &mut s.keeps_loads,
             Self::InCall => &mut s.in_call,
             Self::Listening => &mut s.listening,
+            Self::KeepsWords => &mut s.keeps_words,
+            Self::Wraps => &mut s.wraps,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -631,6 +637,8 @@ impl Toggle {
             Self::KeepsLoads,
             Self::InCall,
             Self::Listening,
+            Self::KeepsWords,
+            Self::Wraps,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -672,6 +680,8 @@ impl Toggle {
             Self::KeepsLoads => 32,
             Self::InCall => 33,
             Self::Listening => 34,
+            Self::KeepsWords => 35,
+            Self::Wraps => 36,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1538,6 +1548,8 @@ pub enum Part {
     /// Shows what was listened to, and forgets that.
     Week,
     Unweek,
+    /// The look back.
+    Wrap,
     /// Who knows the weather, and where the names of towns are from.
     Forecasts,
     Towns,
@@ -1704,6 +1716,7 @@ impl Line {
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Week) => ("Your week", "Songs and artists"),
             Self::Do(Part::Unweek) => ("Delete what was counted", ""),
+            Self::Do(Part::Wrap) => ("Your wrap", "Weekly or monthly"),
             Self::Do(Part::Guide) => ("Show me around", "The introduction"),
             Self::Do(Part::File) => ("Settings file", ""),
             Self::Do(Part::Reset) => ("Reset all settings", ""),
@@ -1798,6 +1811,10 @@ impl Line {
             Self::Pick(Pick::Behind, ..) => "download browser hidden invisible close",
             Self::Toggle(Toggle::InCall, ..) => {
                 "discord teams zoom slack whatsapp call mute microphone voice"
+            }
+            Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
+            Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
+                "wrapped stats statistics review year month week top recap"
             }
             Self::Toggle(Toggle::Listening, ..) | Self::Do(Part::Week | Part::Unweek) => {
                 "stats statistics wrapped top songs artists week listening"
@@ -2208,6 +2225,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "For a list of the week. It never leaves this PC",
             ),
             Do(Part::Week),
+            toggle(
+                Toggle::Wraps,
+                "Weekly and monthly wraps",
+                "Remembers every play for 100 days, with album, colour and skips. Only on this PC",
+            ),
+            Do(Part::Wrap),
             Do(Part::Unweek),
             Head("Connect Spotify to know what’s next"),
             Do(Part::Spotify),
@@ -2252,6 +2275,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             toggle(Toggle::Calls, "Adlibs in the open player", "In their line, in brackets"),
             Head("Where they come from"),
             pick(Pick::Lines, "Look for lyrics at", "Only while they’re on the island"),
+            toggle(
+                Toggle::KeepsWords,
+                "Keep lyrics for 30 days",
+                "A song you play again needs no internet for them",
+            ),
             Do(Part::Site(0)),
             Do(Part::Site(1)),
         ],
@@ -2679,6 +2707,7 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.loads, "Needs downloads to show")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
+        Line::Do(Part::Wrap) => (s.wraps, "Needs weekly and monthly wraps"),
         Line::Pick(Pick::Kept, ..) => (s.history, "Needs the history to be on"),
         Line::Show(Pick::Pair, ..) => (sides, "Needs something beside the island"),
         Line::Pick(Pick::Own, ..) => {

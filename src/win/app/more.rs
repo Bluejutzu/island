@@ -8,11 +8,13 @@ use island::loads::{self, Loads, News as LoadNews};
 use island::notes::{LONGEST, Line, Notes};
 use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
+use island::song::shades;
 use island::week::{self, Top, Week};
+use island::wraps::{Play, Plays, Sheet, Span, Wrap, starts_over};
 
 use super::super::calendars::{self, Calendars, stamp, wall};
 use super::super::calls::Listeners;
-use super::super::ink::{BoardFace, CallFace, RowFace, RowIcon};
+use super::super::ink::{BoardFace, CallFace, RowFace, RowIcon, WrapFace, WrapWords};
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::*;
 
@@ -24,6 +26,7 @@ const NOTE: &str = "own:note:";
 
 const NOTES: &str = "notes.txt";
 const WEEK: &str = "week.txt";
+const WRAPS: &str = "wraps.txt";
 const PICKED: &str = "colours.txt";
 /// How many colours from the screen are kept.
 const PICKS: usize = 8;
@@ -83,6 +86,19 @@ pub(super) struct More {
     /// Since when it's not written down yet.
     unsaved: Option<Instant>,
     heard_at: Option<Instant>,
+    /// Every play, for those who want a look back, and the day someone last asked for news.
+    plays: Plays,
+    plays_path: PathBuf,
+    asked: i64,
+    /// The day old plays were let go of.
+    tidied: i64,
+    /// How far the song was a moment ago, in seconds.
+    was_at: f32,
+    wraps: [Option<Arc<Wrap>>; 2],
+    /// The one that's looked at, and which of its pages.
+    wrapped: Option<(Span, Sheet)>,
+    /// The same before the last turn.
+    turned: Option<(Span, Sheet)>,
     /// The songs and artists of the last seven days, and all of it in seconds.
     tops: [Vec<Top>; 2],
     total: f32,
@@ -132,6 +148,14 @@ impl More {
             week_path: store.path.with_file_name(WEEK),
             unsaved: None,
             heard_at: None,
+            plays: Plays::parse(&store.read(WRAPS)),
+            plays_path: store.path.with_file_name(WRAPS),
+            asked: 0,
+            tidied: 0,
+            was_at: 0.0,
+            wraps: [None, None],
+            wrapped: None,
+            turned: None,
             tops: Default::default(),
             total: 0.0,
             looks_back: None,
@@ -162,6 +186,22 @@ impl More {
         store::keep(&self.week_path, &self.week.write());
     }
 
+    /// The song that played is over.
+    fn end_play(&mut self) {
+        if let Some(p) = self.plays.end() {
+            store::add(&self.plays_path, &p.write());
+        }
+    }
+
+    fn write_plays(&self) {
+        store::keep(&self.plays_path, &self.plays.write());
+    }
+
+    fn see_wraps(&mut self) {
+        let today = today();
+        self.wraps = [Span::Week, Span::Month].map(|s| self.plays.wrap(s, today).map(Arc::new));
+    }
+
     fn see_week(&mut self) {
         let today = today();
         self.tops = [false, true].map(|artists| self.week.top(today, 7, artists));
@@ -178,6 +218,7 @@ impl Drop for More {
         if self.unsaved.is_some() {
             self.write_week();
         }
+        self.end_play();
     }
 }
 
@@ -254,6 +295,7 @@ impl App {
         let m = &self.more;
         match pane {
             Pane::Files => self.shelf.len(),
+            Pane::Wrap => 0,
             Pane::Notes => m.notes.all().len(),
             Pane::Copied => m.copied().count(),
             Pane::Loads => m.loads.list.len() + m.recent.len(),
@@ -293,7 +335,9 @@ impl App {
         }
         let panes = match pane {
             Pane::Songs | Pane::Artists => {
-                Pane::WEEK.iter().fold(Panes::default(), |all, p| all.with(*p, true))
+                let has = |p: &&Pane| **p != Pane::Wrap || self.settings.wraps;
+                let all = Pane::WEEK.iter().filter(has);
+                all.fold(Panes::default(), |all, p| all.with(*p, true))
             }
             Pane::Meetings => Panes::default(),
             _ => self.panes(),
@@ -373,7 +417,7 @@ impl App {
                 };
                 (now::now().date, empty)
             }
-            Pane::Files => (String::new(), [""; 2]),
+            Pane::Files | Pane::Wrap => (String::new(), [""; 2]),
         }
     }
 
@@ -386,7 +430,7 @@ impl App {
             ..RowFace::default()
         };
         let face = match pane {
-            Pane::Files => None,
+            Pane::Files | Pane::Wrap => None,
             Pane::Notes => m.notes.all().get(i).map(|l| RowFace {
                 // one that comes back has its next time already
                 soon: l.rang || self.tasks.get(&note_id(l)).is_some(),
@@ -472,6 +516,10 @@ impl App {
         }
         if self.more.looks_back.is_some() && self.brain.page_open() != Some(Tab::Music) {
             self.more.looks_back = None;
+        }
+        if self.more.wrapped.is_some() && self.brain.page_open() != Some(Tab::Music) {
+            self.old_wrap = self.wrap_face();
+            self.more.wrapped = None;
         }
     }
 
@@ -593,6 +641,79 @@ impl App {
         self.more.looks_back = Some(Pane::Songs);
     }
 
+    /// The look back, at whichever there is.
+    pub(super) fn open_wrap(&mut self, span: Option<Span>) {
+        self.more.see_wraps();
+        let [week, month] = &self.more.wraps;
+        let first = if week.is_none() && month.is_some() { Span::Month } else { Span::Week };
+        self.looked.clear();
+        self.open(Tab::Music);
+        self.more.wrapped = Some((span.unwrap_or(first), Sheet::default()));
+        self.more.turned = None;
+        self.view_since = Instant::now();
+    }
+
+    fn wrap(&self) -> Option<&Arc<Wrap>> {
+        self.more.wraps[self.more.wrapped?.0 as usize].as_ref()
+    }
+
+    pub(super) fn wrap_size(&self) -> Option<places::Back> {
+        let (span, sheet) = self.more.wrapped?;
+        let sheets = if self.wrap().is_some() { Sheet::ALL.len() } else { 0 };
+        Some(places::Back { at: sheet as usize, sheets, month: span == Span::Month })
+    }
+
+    /// The colours behind the page of it that shows.
+    pub(super) fn wrap_colours(&self) -> [Colour; 4] {
+        let sheet = self.more.wrapped.map_or(Sheet::default(), |(_, s)| s);
+        self.wrap().map_or(shades([0.55, 0.36, 0.96]), |w| w.palette(sheet))
+    }
+
+    pub(super) fn wrap_face(&self) -> Option<WrapFace> {
+        let (span, sheet) = self.more.wrapped?;
+        let wrap = self.wrap().cloned();
+        let at = |day: i64| stamp(day * DAY);
+        let of = |w: &Wrap| {
+            let month = w.span == Span::Month;
+            WrapWords {
+                when: now::between(&at(w.from), &at(w.to - 1), month && w.whole),
+                hour: now::hour(w.hour() as u8),
+                hours: [0, 6, 12, 18].map(now::hour),
+                day: if month {
+                    now::day(&at(w.day().0))
+                } else {
+                    now::day_name(&at(w.day().0), false)
+                },
+                each: (w.from..w.to)
+                    .map(|d| if month { now::day(&at(d)) } else { now::day_name(&at(d), false) })
+                    .collect(),
+                days: match month {
+                    true => Vec::new(),
+                    false => (w.from..w.to).map(|d| now::day_name(&at(d), true)).collect(),
+                },
+            }
+        };
+        let words = wrap.as_ref().map(|w| of(w)).unwrap_or_default();
+        let old = self.more.turned.filter(|t| t.0 == span && t.1 != sheet).map(|t| t.1);
+        let on = old.is_none_or(|o| (o as usize) < sheet as usize);
+        let time = if self.flowing(self.view()) { self.flowed } else { STILL };
+        Some(WrapFace { size: self.wrap_size()?, sheet, wrap, words, old, on, time })
+    }
+
+    /// To the page before or after. True if it's one of these.
+    pub(super) fn turn_wrap(&mut self, on: bool) -> bool {
+        let there = self.wrap().is_some();
+        let old = self.more.wrapped;
+        let Some((_, sheet)) = self.more.wrapped.as_mut() else { return false };
+        let to = (*sheet as usize).saturating_add_signed(if on { 1 } else { -1 });
+        if let Some(s) = Sheet::ALL.get(to).filter(|s| there && *s != sheet) {
+            *sheet = *s;
+            self.more.turned = old;
+            self.view_since = Instant::now();
+        }
+        true
+    }
+
     pub(super) fn open_pane(&mut self, pane: Pane) {
         self.more.pane = pane;
         self.open(Tab::Shelf);
@@ -614,7 +735,10 @@ impl App {
 
     /// Back from what was listened to, if that's open.
     pub(super) fn leave_week(&mut self) -> bool {
-        self.more.looks_back.take().is_some()
+        if self.more.wrapped.is_some() {
+            self.old_wrap = self.wrap_face();
+        }
+        self.more.wrapped.take().is_some() || self.more.looks_back.take().is_some()
     }
 
     /// A click on something only this knows of.
@@ -624,6 +748,15 @@ impl App {
             _ => None,
         };
         match (b, board) {
+            (Button::Pane(Pane::Wrap), _) => self.open_wrap(None),
+            (Button::Span(month), _) => {
+                self.open_wrap(Some(if month { Span::Month } else { Span::Week }));
+            }
+            (Button::Turn(on), _) if self.more.wrapped.is_some() => _ = self.turn_wrap(on),
+            (Button::Leave, _) if self.more.wrapped.is_some() => _ = self.leave_week(),
+            (Button::Tab(Tab::Music), _) if self.more.wrapped.is_some() => {
+                (self.more.wrapped, self.more.looks_back) = (None, None);
+            }
             (Button::Pane(p), _) => {
                 self.stop_typing();
                 if p.tab() == Tab::Music {
@@ -999,11 +1132,37 @@ impl App {
     fn hear_week(&mut self) {
         let now = Instant::now();
         let gone = self.more.heard_at.replace(now).map_or(0.0, |t| (now - t).as_secs_f32());
+        // the same song once more is another time it played
+        let time = self.now();
+        let at = self.listening.last().and_then(|s| Some((s.position(time), s.timeline?.length)));
+        let was = std::mem::replace(&mut self.more.was_at, at.map_or(0.0, |(p, _)| p));
+        if at.is_some_and(|(p, length)| starts_over(was, p, length)) {
+            self.starts_song();
+        }
         let song = self.listening.last().filter(|s| s.playing && !s.title.is_empty());
         if let Some(s) = song.filter(|_| self.settings.listening) {
             self.more.week.hear(today(), &s.title, &s.artist, gone);
             self.more.unsaved.get_or_insert(now);
         }
+        if let Some(s) = song.filter(|_| self.settings.wraps) {
+            // one without a colour gets another once it's looked back at
+            let c = if s.accent == PEACH { [0.5; 3] } else { s.accent };
+            let play = Play {
+                at: wall(utc()),
+                seconds: 0.0,
+                colour: c.map(|v| (v * 255.0).round() as u8),
+                app: s.app.clone(),
+                title: s.title.clone(),
+                artist: s.artist.clone(),
+                album: s.spot.album.clone(),
+            };
+            if let Some(p) = self.more.plays.hear(play, gone) {
+                store::add(&self.more.plays_path, &p.write());
+            }
+        } else if !self.settings.wraps {
+            self.more.end_play();
+        }
+        self.tell_of_wraps();
         if self.more.unsaved.is_some_and(|t| t.elapsed() > WRITES) {
             self.more.write_week();
             self.more.see_week();
@@ -1012,10 +1171,42 @@ impl App {
 
     pub(super) fn starts_song(&mut self) {
         self.more.week.starts();
+        self.more.end_play();
+    }
+
+    /// Once a week and a month are over, there's something to look back on.
+    fn tell_of_wraps(&mut self) {
+        let today = today();
+        // what's too old goes, whether someone still wants wraps or not
+        if self.more.tidied != today {
+            self.more.tidied = today;
+            if self.more.plays.tidy(today) {
+                self.more.write_plays();
+            }
+        }
+        // not in the middle of something else
+        let busy = self.notice.is_some() || self.brain.is_open() || self.now() < 20.0;
+        if !self.settings.wraps || busy || self.more.asked == today {
+            return;
+        }
+        self.more.asked = today;
+        let news = self.more.plays.news(today);
+        if news.is_some() {
+            self.more.write_plays();
+        }
+        let words = match news {
+            Some(Span::Week) => "Your week in music is ready",
+            Some(Span::Month) => "Your month in music is ready",
+            None => return,
+        };
+        self.say(words.into(), Icon::Look, Tap::Wrap(news.unwrap_or_default()), None);
     }
 
     pub(super) fn forget_week(&mut self) {
         self.more.week = Week::default();
+        self.more.plays = Plays::default();
+        self.more.write_plays();
+        self.more.wraps = [None, None];
         self.more.write_week();
         self.more.see_week();
     }
@@ -1064,6 +1255,7 @@ impl App {
                 self.tasks.end(&format!("{LOAD}{}", l.id));
             }
         }
+        self.lookup.keeps(self.settings.keeps_words);
         self.see_call();
         self.see_meetings();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {

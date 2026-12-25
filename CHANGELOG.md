@@ -18,6 +18,11 @@ its text from here.
 - **Pick a colour from the screen.** A magnifier follows the pointer, a click copies the colour as
   hex, RGB or HSL. The last few stay on the shelf.
 - **World clocks.** A card on the overview with the time in up to three other towns.
+- **Your week and your month in music.** Switch on *Weekly and monthly wraps* under *Music* and
+  the island remembers what you play, only on your PC. Every Monday, and at the start of each
+  month, there's a colourful look back waiting: your minutes, your song, your artists racing for
+  first place day by day, your hours, your colours, and what kind of listener you were.
+- **Lyrics are kept for 30 days,** so a song you play again has them right away, also offline.
 - **Next up in the big player** now follows your setting: never, near the end or always. Before,
   it was there from the start of every song.
 

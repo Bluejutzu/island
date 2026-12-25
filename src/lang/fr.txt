@@ -3639,3 +3639,204 @@ Ctrl + Entrée
 
 Start it
 Lancer
+
+Your wrap
+Ton récap
+
+The last week or month in your music
+Ta dernière semaine ou ton dernier mois en musique
+
+Weekly and monthly wraps
+Récaps de la semaine et du mois
+
+Remembers every play for 100 days, with album, colour and skips. Only on this PC
+Retient chaque écoute 100 jours, avec album, couleur et passages. Seulement sur ce PC
+
+Keep lyrics for 30 days
+Garder les paroles 30 jours
+
+A song you play again needs no internet for them
+Un titre réécouté n’a plus besoin d’internet pour ça
+
+Needs weekly and monthly wraps
+A besoin des récaps de la semaine et du mois
+
+Wrap
+Récap
+
+Weekly or monthly
+Par semaine ou par mois
+
+The last week and month, in colour
+La dernière semaine et le dernier mois, en couleur
+
+The list of the week and the wraps
+La liste de la semaine et les récaps
+
+Your week in music is ready
+Ta semaine en musique est prête
+
+Your month in music is ready
+Ton mois en musique est prêt
+
+Week
+Semaine
+
+Month
+Mois
+
+Not enough music yet
+Pas encore assez de musique
+
+There’s a wrap once five songs played, and a new one every Monday
+Il y a un récap après cinq titres, puis un nouveau chaque lundi
+
+Your month
+Ton mois
+
+in music
+en musique
+
+You listened for
+Tu as écouté
+
+So far you listened for
+Jusqu’ici tu as écouté
+
+minutes
+minutes
+
+That was your week in music
+C’était ta semaine en musique
+
+That was your month in music
+C’était ton mois en musique
+
+Days with music
+Jours en musique
+
+Your song of the week
+Ton titre de la semaine
+
+Your song of the month
+Ton titre du mois
+
+Your songs
+Tes titres
+
+Your artists
+Tes artistes
+
+Most of it plays at
+Le plus souvent à
+
+Your day with the most
+Ton jour le plus musical
+
+A closer look
+De plus près
+
+The colours of your week
+Les couleurs de ta semaine
+
+The colours of your month
+Les couleurs de ton mois
+
+This week you were
+Cette semaine, tu étais
+
+This month you were
+Ce mois-ci, tu étais
+
+Your week at a glance
+Ta semaine en un coup d’œil
+
+Your month at a glance
+Ton mois en un coup d’œil
+
+Your hour
+Ton heure
+
+Your style
+Ton style
+
+Night owl
+Oiseau de nuit
+
+Most of your music plays after ten
+Ta musique passe surtout après 22 h
+
+Early bird
+Lève-tôt
+
+The day starts with a song
+La journée commence par un titre
+
+On repeat
+En boucle
+
+When you like a song, you really like it
+Quand tu aimes un titre, tu l’aimes vraiment
+
+True fan
+Vrai fan
+
+One artist has your heart
+Un artiste a ton cœur
+
+Always looking
+En recherche
+
+You know quickly what you don’t want
+Tu sais vite ce que tu ne veux pas
+
+Explorer
+En exploration
+
+There’s always something new to hear
+Il y a toujours du nouveau à écouter
+
+Weekend listener
+Du week-end
+
+Music is for days off
+La musique, c’est pour les jours libres
+
+All-rounder
+Un peu de tout
+
+A bit of everything, all day long
+Tous les styles, toute la journée
+
+{}% more than the week before
+{} % de plus que la semaine d’avant
+
+{}% less than the week before
+{} % de moins que la semaine d’avant
+
+{}% more than the month before
+{} % de plus que le mois d’avant
+
+{}% less than the month before
+{} % de moins que le mois d’avant
+
+As much as the time before
+Autant que la fois d’avant
+
+The longest without a break
+Le plus long sans pause
+
+The same song in one day
+Le même titre en un jour
+
+Artists you hadn’t heard before
+Artistes nouveaux pour toi
+
+Of the songs were skipped
+Des titres passés
+
+Your album
+Ton album
+
+{} of {}
+{} sur {}

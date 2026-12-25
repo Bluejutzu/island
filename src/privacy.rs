@@ -113,13 +113,15 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  picked. The links of your calendars, \
                  encrypted for your Windows account, but not what’s in them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
+                 If you switch wraps on, every play for 100 days: when it began, how long it \
+                 went on, its title, artist and album, the colour of its cover and the app. \
                  What you copied is only kept while the island runs, and only if you switch that \
                  on. What a password manager marks as secret is skipped.",
             ),
             item(
                 Sign::Folder,
                 "Elsewhere",
-                "Pictures you convert with bmux and an update on its way, in your local app data. \
+                "The lyrics of songs you played with their times, for 30 days, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
                  the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",

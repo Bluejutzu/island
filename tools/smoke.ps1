@@ -164,6 +164,18 @@ Write-Host "animations were $(if ($animated) { 'on' } else { 'off' }), now $(if 
 if (-not (Trying "first")) {
   New-Item -ItemType Directory (Join-Path $scratch "Island") | Out-Null
   [IO.File]::WriteAllText((Join-Path $scratch "Island\settings.txt"), "guide = seen`n")
+  if ($Part -eq "more") {
+    # what someone listened to last week
+    [IO.File]::AppendAllText((Join-Path $scratch "Island\settings.txt"), "wraps = on`nkeys wrap = Ctrl + Alt + W`n")
+    $day = [DateTime]::Now.Date; while ($day.DayOfWeek -ne "Monday") { $day = $day.AddDays(-1) }
+    $from = [long]($day.AddDays(-7) - [DateTime]"1970-01-01").TotalSeconds
+    $some = @("8a4bff`tNight Bus`tThe Kites", "ff7a45`tGlasshouse`tMarlow", "26b79c`tCinder`tJuno Park", "4a78ff`tPaper Moons`tInes Vale")
+    $plays = foreach ($i in 0..39) {
+      $c, $title, $artist = $some[($i * $i + $i % 3) % 4] -split "`t"
+      "$($from + 86400 * ($i % 7) + 3600 * (9 + $i % 13))`t$(150 + 7 * $i)`t$c`tSpotify.exe`t$title`t$artist`t$title"
+    }
+    [IO.File]::WriteAllText((Join-Path $scratch "Island\wraps.txt"), "told`t0`t0`n$($plays -join "`n")`n")
+  }
 }
 # where Windows keeps who has the microphone, which a new machine may not have yet
 $listens = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
@@ -854,7 +866,18 @@ try {
   }
 
   if (Trying "more") {
-    if ($Part) { Move-To $middle 600 2500 }
+    if ($Part) {
+      Move-To $middle 600 2500; Picture "38-wrap-ready"
+      Chord 0x11, 0x12, 0x57; Pump 700; Picture "38a-wrap-arriving"; Pump 2000; Picture "38b-wrap"
+      Press 0x27; Pump 250; Picture "38c-wrap-turning"; Pump 1800; Picture "38d-wrap-minutes"
+      1..3 | ForEach-Object { Press 0x27; Pump 300 }; Pump 1200; Picture "38e-wrap-race"
+      $one = Look-At ($middle - 200) 60 400 200; Pump 400; $other = Look-At ($middle - 200) 60 400 200
+      $moved = [Win]::Differ($one, $other)
+      Check "the artists run for their places" ($moved -gt 300) "$moved pixels"
+      Pump 2500; Picture "38f-wrap-artists"; 1..5 | ForEach-Object { Press 0x27; Pump 300 }; Pump 1500; Picture "38g-wrap-all"
+      Press 0x1B; Press 0x1B; Pump 900; Shows "and Escape puts it away" -200 100 "Behind"
+      Move-To $middle 600 800
+    }
     # a line to remember, typed right away
     Set-Island "keys notes" "Ctrl + Alt + N"
     Chord 0x11, 0x12, 0x4E; Pump 1200

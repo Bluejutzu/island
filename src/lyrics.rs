@@ -2,7 +2,7 @@
 //! or Lastwave, whoever has them. Nothing here is guessed: without times for its
 //! words, a line lights up as a whole.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::adlibs::Echo;
 use crate::genius;
@@ -137,6 +137,35 @@ impl Lyrics {
         Self { lines, echoes: Vec::new() }
     }
 
+    /// To read it again later without asking anyone. Times are in milliseconds.
+    pub fn write(&self) -> Value {
+        let ms = |s: f64| (s * 1000.0).round() as i64;
+        let line = |l: &Line| {
+            let beat = |b: &Beat| json!([b.from, b.to, ms(b.start), ms(b.end)]);
+            json!([ms(l.at), l.words, l.beats.iter().map(beat).collect::<Vec<_>>()])
+        };
+        json!({
+            "lines": self.lines.iter().map(line).collect::<Vec<_>>(),
+            "echoes": self.echoes.iter().map(|e| json!([ms(e.end), line(&e.line)])).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn read(kept: &Value) -> Option<Self> {
+        let time = |v: &Value| Some(v.as_i64()? as f64 / 1000.0);
+        let line = |v: &Value| {
+            let beat = |b: &Value| {
+                let (from, to) = (b[0].as_u64()? as usize, b[1].as_u64()? as usize);
+                Some(Beat { from, to, start: time(&b[2])?, end: time(&b[3])? })
+            };
+            let beats = v[2].as_array()?.iter().map(beat).collect::<Option<_>>()?;
+            Some(Line { at: time(&v[0])?, words: v[1].as_str()?.into(), beats })
+        };
+        let echo = |e: &Value| Some(Echo { end: time(&e[0])?, line: line(&e[1])? });
+        let lines = kept["lines"].as_array()?.iter().map(line).collect::<Option<Vec<_>>>()?;
+        let echoes = kept["echoes"].as_array()?.iter().map(echo).collect::<Option<_>>()?;
+        (!lines.is_empty()).then_some(Self { lines, echoes })
+    }
+
     /// Whether anyone took the time to say when each word is sung.
     pub fn has_beats(&self) -> bool {
         let some = self.lines.iter().filter(|l| !l.beats.is_empty()).count();
@@ -259,6 +288,12 @@ impl Wanted {
     pub fn new(title: &str, artist: &str, length: f64, from: Lines, how: Sung) -> Self {
         let (title, artist) = (title.to_owned(), artist.to_owned());
         Self { title, artist, length, from, lines: how == Sung::Line }
+    }
+
+    /// What's written into the file with its words, to tell it from all others.
+    pub fn key(&self) -> String {
+        let Self { title, artist, length, from, lines } = self;
+        format!("{title}\n{artist}\n{length:.0}\n{}\n{lines}", from.word())
     }
 
     /// Whether it's the same version of the same song, whatever was asked for.
@@ -466,6 +501,19 @@ mod tests {
     fn wanted(from: Lines, how: Sung) -> Wanted {
         let title = "Pothole (feat. Jaden Smith) - Remastered 2019";
         Wanted::new(title, "Tyler, The Creator", 200.4, from, how)
+    }
+
+    #[test]
+    fn it_can_be_read_again() {
+        let words = Lyrics::sample();
+        let again = Lyrics::read(&words.write()).unwrap();
+        assert_eq!(again.write(), words.write());
+        for (a, b) in again.lines.iter().zip(&words.lines) {
+            assert_eq!((&a.words, a.beats.len()), (&b.words, b.beats.len()));
+            assert!((a.at - b.at).abs() < 0.001);
+            assert!(a.beats.iter().zip(&b.beats).all(|(a, b)| (a.end - b.end).abs() < 0.001));
+        }
+        assert_eq!(Lyrics::read(&json!({ "lines": [["x"]] })), None);
     }
 
     #[test]

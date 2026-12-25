@@ -3639,3 +3639,204 @@ Ctrl + Intro
 
 Start it
 Iniciar
+
+Your wrap
+Tu resumen
+
+The last week or month in your music
+Tu última semana o mes en música
+
+Weekly and monthly wraps
+Resúmenes de la semana y del mes
+
+Remembers every play for 100 days, with album, colour and skips. Only on this PC
+Recuerda cada canción 100 días, con álbum, color y saltos. Solo en este PC
+
+Keep lyrics for 30 days
+Guardar las letras 30 días
+
+A song you play again needs no internet for them
+Si repites una canción, no hace falta internet
+
+Needs weekly and monthly wraps
+Necesita los resúmenes de la semana y del mes
+
+Wrap
+Resumen
+
+Weekly or monthly
+De la semana o del mes
+
+The last week and month, in colour
+La última semana y el último mes, en color
+
+The list of the week and the wraps
+La lista de la semana y los resúmenes
+
+Your week in music is ready
+Tu semana en música está lista
+
+Your month in music is ready
+Tu mes en música está listo
+
+Week
+Semana
+
+Month
+Mes
+
+Not enough music yet
+Aún no hay suficiente música
+
+There’s a wrap once five songs played, and a new one every Monday
+Hay un resumen tras cinco canciones, y uno nuevo cada lunes
+
+Your month
+Tu mes
+
+in music
+en música
+
+You listened for
+Has escuchado
+
+So far you listened for
+Hasta ahora has escuchado
+
+minutes
+minutos
+
+That was your week in music
+Así fue tu semana en música
+
+That was your month in music
+Así fue tu mes en música
+
+Days with music
+Días con música
+
+Your song of the week
+Tu canción de la semana
+
+Your song of the month
+Tu canción del mes
+
+Your songs
+Tus canciones
+
+Your artists
+Tus artistas
+
+Most of it plays at
+Lo que más suena, a las
+
+Your day with the most
+Tu día con más música
+
+A closer look
+Más de cerca
+
+The colours of your week
+Los colores de tu semana
+
+The colours of your month
+Los colores de tu mes
+
+This week you were
+Esta semana has sido
+
+This month you were
+Este mes has sido
+
+Your week at a glance
+Tu semana de un vistazo
+
+Your month at a glance
+Tu mes de un vistazo
+
+Your hour
+Tu hora
+
+Your style
+Tu estilo
+
+Night owl
+Ave nocturna
+
+Most of your music plays after ten
+Tu música suena sobre todo después de las diez
+
+Early bird
+A primera hora
+
+The day starts with a song
+El día empieza con una canción
+
+On repeat
+En bucle
+
+When you like a song, you really like it
+Cuando te gusta una canción, te gusta de verdad
+
+True fan
+Fan de verdad
+
+One artist has your heart
+Un artista tiene tu corazón
+
+Always looking
+Siempre buscando
+
+You know quickly what you don’t want
+Sabes enseguida lo que no quieres
+
+Explorer
+Explorando
+
+There’s always something new to hear
+Siempre hay algo nuevo que oír
+
+Weekend listener
+De fin de semana
+
+Music is for days off
+La música es para los días libres
+
+All-rounder
+De todo un poco
+
+A bit of everything, all day long
+Un poco de todo, todo el día
+
+{}% more than the week before
+{} % más que la semana anterior
+
+{}% less than the week before
+{} % menos que la semana anterior
+
+{}% more than the month before
+{} % más que el mes anterior
+
+{}% less than the month before
+{} % menos que el mes anterior
+
+As much as the time before
+Tanto como la vez anterior
+
+The longest without a break
+Lo más largo sin pausa
+
+The same song in one day
+La misma canción en un día
+
+Artists you hadn’t heard before
+Artistas nuevos para ti
+
+Of the songs were skipped
+De las canciones, saltadas
+
+Your album
+Tu álbum
+
+{} of {}
+{} de {}

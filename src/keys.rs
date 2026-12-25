@@ -242,6 +242,7 @@ deeds! {
         Copied = "copied", "What you copied", "Enter copies one of them again";
         Loads = "downloads", "Downloads", "";
         Week = "week", "Your week", "What you listened to most";
+        Wrap = "wrap", "Your wrap", "The last week or month in your music";
     }
     "Timers" {
         Focus = "focus", "Start to focus", "Rounds of work with breaks between them";
@@ -295,7 +296,7 @@ impl Deed {
     pub fn tab(self) -> Option<Tab> {
         Some(match self {
             Self::Home => Tab::Home,
-            Self::Music | Self::Week | Self::Stats | Self::Large => Tab::Music,
+            Self::Music | Self::Week | Self::Wrap | Self::Stats | Self::Large => Tab::Music,
             Self::Going => Tab::Going,
             Self::Shelf | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
             Self::Clock => Tab::Clock,

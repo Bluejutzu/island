@@ -35,6 +35,15 @@ fn replace(path: PathBuf, text: &str) -> io::Result<()> {
 }
 
 /// Writes a file, or deletes it if there's nothing to write.
+/// One more line at the end of a file, which may not be there yet.
+pub fn add(path: &Path, line: &str) {
+    use std::io::Write;
+    let _ = fs::create_dir_all(path.parent().unwrap_or(path));
+    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(line.as_bytes());
+    }
+}
+
 pub fn keep(path: &Path, text: &str) {
     if text.is_empty() {
         let _ = fs::remove_file(path);
@@ -50,6 +59,16 @@ pub fn aside() -> PathBuf {
     package::folder().unwrap_or_else(|| usual("LOCALAPPDATA"))
 }
 
+/// Where the words of songs are.
+pub fn words() -> PathBuf {
+    aside().join("lyrics")
+}
+
+pub fn forget_words() {
+    // the island makes that folder, and nothing else is in there
+    let _ = fs::remove_dir_all(words());
+}
+
 impl Store {
     pub fn new() -> Self {
         let Some(own) = package::folder() else {
@@ -59,9 +78,15 @@ impl Store {
         if !path.exists() {
             // someone who had the other one doesn't start all over
             let _ = fs::create_dir_all(&own);
-            for name in
-                ["shelf.txt", "history.txt", "notes.txt", "week.txt", "colours.txt", "settings.txt"]
-            {
+            for name in [
+                "shelf.txt",
+                "history.txt",
+                "notes.txt",
+                "week.txt",
+                "wraps.txt",
+                "colours.txt",
+                "settings.txt",
+            ] {
                 let _ = fs::copy(usual("APPDATA").join(name), own.join(name));
             }
         }
@@ -145,11 +170,17 @@ impl Store {
     /// Deletes everything the island ever wrote for itself.
     pub fn forget(&mut self) {
         let own = ["settings.txt", "shelf.txt", "history.txt", "licences.txt", "spotify.key"];
-        for name in own.into_iter().chain(["notes.txt", "week.txt", "colours.txt", "calendars.key"])
-        {
+        for name in own.into_iter().chain([
+            "notes.txt",
+            "week.txt",
+            "wraps.txt",
+            "colours.txt",
+            "calendars.key",
+        ]) {
             let _ = fs::remove_file(self.path.with_file_name(name));
         }
         let _ = fs::remove_file(aside().join("island.log"));
+        forget_words();
         self.seen = None;
     }
 }

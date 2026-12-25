@@ -4,8 +4,8 @@
 use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
-    self, BARE, Board, Cards, Chat, HINT, Layout, Page, Panes, Quick, Slider, Small, Stats, Step,
-    TABS, Tab, Weather,
+    self, BARE, Back, Board, Cards, Chat, HINT, Layout, Page, Panes, Quick, Slider, Small, Stats,
+    Step, TABS, Tab, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 25;
+    pub const COUNT: usize = 26;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -87,6 +87,7 @@ impl View {
             Self::Open(Page::Home(_)) => 20,
             Self::Open(Page::Large(_)) => 21,
             Self::Open(Page::Board(_)) => 22,
+            Self::Open(Page::Wrap(_)) => 25,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -153,6 +154,7 @@ pub struct Signals {
     pub panes: Panes,
     /// What was listened to, instead of the player.
     pub week: Option<Board>,
+    pub wrap: Option<Back>,
     pub meetings: Board,
     /// Something is being dragged onto the island.
     pub dropping: bool,
@@ -176,6 +178,7 @@ impl Signals {
     fn page(self, tab: Tab) -> Page {
         match tab {
             Tab::Music if let Some(s) = self.stats => Page::Stats(s),
+            Tab::Music if let Some(b) = self.wrap => Page::Wrap(b),
             Tab::Music if let Some(b) = self.week => Page::Board(b),
             Tab::Music if self.large => self.player.map_or(Page::Nothing, Page::Large),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
@@ -809,6 +812,7 @@ mod tests {
         all.push(View::Open(Page::Board(Board::default())));
         all.push(View::Call(170.0, true));
         all.push(View::Quick(Quick::default()));
+        all.push(View::Open(Page::Wrap(Back::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

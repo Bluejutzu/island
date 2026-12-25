@@ -1,6 +1,7 @@
 //! What's written and drawn on the island.
 
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::mem::ManuallyDrop;
@@ -18,9 +19,9 @@ use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Board, Button, Cards, Chat, DETAIL, End, Hit,
-    JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, Quick, SMALL, STEP, STRIP,
-    Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
+    self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL, End,
+    Hit, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, Quick, SMALL, STEP,
+    STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{
@@ -35,6 +36,8 @@ use island::timer::Face;
 use island::title::{GAP, Slide};
 use island::turn::{Kind, TurnFace};
 use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
+use island::week::{lasted, often};
+use island::wraps::{Sheet as Leaf, Wrap};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
@@ -106,12 +109,18 @@ fn tone(state: State) -> Paint {
     }
 }
 
+/// The colour of a cover, bright enough to be told apart on any other.
+fn shown(c: Colour) -> Colour {
+    let high = c.iter().copied().fold(0.05, f32::max);
+    c.map(|v| v * (0.62 / high).max(1.0))
+}
+
 /// Everything in `world` moved sideways, as what comes after `then`.
 fn aside(world: Matrix3x2, by: f32) -> Matrix3x2 {
     Matrix3x2 { m11: 1.0, m12: 0.0, m21: 0.0, m22: 1.0, m31: by * world.m11, m32: 0.0 }
 }
 
-/// Room for how far a task is, at its right end.
+/// Room for how far a task is, at its right end. Some of them need more.
 const COUNTER: f32 = 48.0;
 
 /// Signs from Windows' own icon font.
@@ -226,6 +235,7 @@ pub struct Scene {
     pub home: Option<HomeFace>,
     /// A list on the shelf or another page.
     pub board: Option<BoardFace>,
+    pub wrap: Option<WrapFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
     pub quick: Option<QuickFace>,
@@ -281,6 +291,7 @@ impl Scene {
             left: None,
             home: None,
             board: None,
+            wrap: None,
             call: None,
             quick: None,
             large: None,
@@ -892,6 +903,35 @@ impl PartialEq for File {
     }
 }
 
+/// A page of a look back.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WrapFace {
+    pub size: Back,
+    pub sheet: Leaf,
+    /// `None` while there's too little.
+    pub wrap: Option<Arc<Wrap>>,
+    pub words: WrapWords,
+    /// The page before this one, while it leaves, and whether this one comes after it.
+    pub old: Option<Leaf>,
+    pub on: bool,
+    /// For what's always on the move.
+    pub time: f32,
+}
+
+/// Its days and hours the way they're written where you live.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WrapWords {
+    pub when: String,
+    /// The hour and the day with the most music.
+    pub hour: String,
+    pub day: String,
+    /// Below the hours, and below the days of a week.
+    pub hours: [String; 4],
+    pub days: Vec<String>,
+    /// Each of the days, for the race.
+    pub each: Vec<String>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShelfFace {
     pub panes: Panes,
@@ -1195,7 +1235,14 @@ impl Ink {
 
     /// How wide a task is with everything on it.
     pub fn measure_task(&self, task: &TaskFace) -> f32 {
-        self.measure(&task.words).min(220.0) + before(task) + 14.0 + COUNTER + 1.0
+        self.measure(&task.words).min(220.0) + before(task) + 14.0 + self.counter(task) + 1.0
+    }
+
+    fn counter(&self, task: &TaskFace) -> f32 {
+        // as wide with every digit, so it holds still while it counts
+        let text: String =
+            say(&task.text).chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+        (self.texts.width(&text, &self.texts.number).unwrap_or(0.0) + 10.0).max(COUNTER)
     }
 
     /// How many lines the details of a question take.
@@ -1919,7 +1966,8 @@ impl<'a> Pen<'a> {
                     if let Some(task) = &scene.task {
                         let wide = self.ink.measure_task(task);
                         at(self, wide, 40.0);
-                        let words = rect(before(task), 0.0, wide - 14.0 - COUNTER, 40.0);
+                        let words =
+                            rect(before(task), 0.0, wide - 14.0 - self.ink.counter(task), 40.0);
                         self.text(&task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(task, scene.task_by.as_ref(), wide)?;
                     }
@@ -1936,7 +1984,8 @@ impl<'a> Pen<'a> {
                         let joins = c.muted.is_none();
                         let all = wide + if joins { JOIN } else { MUTE };
                         at(self, all, 40.0);
-                        let words = rect(before(&c.task), 0.0, wide - 14.0 - COUNTER, 40.0);
+                        let end = wide - 14.0 - self.ink.counter(&c.task);
+                        let words = rect(before(&c.task), 0.0, end, 40.0);
                         self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
                         self.call_button(c.muted, View::Call(all, joins), scene);
@@ -1946,6 +1995,12 @@ impl<'a> Pen<'a> {
                     if let Some(q) = &scene.quick {
                         at(self, WIDTH, q.size.height());
                         self.quick(q, scene)?;
+                    }
+                }
+                25 => {
+                    if let Some(w) = &scene.wrap {
+                        at(self, WIDTH, places::BACK);
+                        self.wrap(w, scene);
                     }
                 }
                 15 => {
@@ -1962,7 +2017,7 @@ impl<'a> Pen<'a> {
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
             .chain(&scene.seen[19..21])
-            .chain([&scene.seen[22]]);
+            .chain([&scene.seen[22], &scene.seen[25]]);
         let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
@@ -2746,6 +2801,552 @@ impl<'a> Pen<'a> {
         if muted {
             self.line((x - 7.0, y - 7.0), (x + 7.0, y + 7.0), 1.6, c);
         }
+    }
+
+    /// Large words on one line, no wider than there's room. Returns how wide they are.
+    fn grand(&self, words: &str, by: f32, (x, y): (f32, f32), room: f32, c: Paint) -> f32 {
+        let huge = &self.ink.texts.huge;
+        let wide = self.ink.texts.width(words, huge).unwrap_or(room).max(1.0) + 2.0;
+        let by = by.min(room / wide).max(0.42);
+        unsafe {
+            let mut now = Matrix3x2::default();
+            self.t.GetTransform(&mut now);
+            self.t.SetTransform(&then(stretch(by, x, y), now));
+            self.own(words, huge, c, rect(0.0, -30.0, room / by, 30.0));
+            self.t.SetTransform(&now);
+        }
+        (wide * by).min(room)
+    }
+
+    /// One page of a look back at a week or a month.
+    fn wrap(&mut self, f: &WrapFace, scene: &Scene) {
+        let view = View::Open(Page::Wrap(f.size));
+        let soft = thin(WHITE, 0.72);
+        let glass = thin(WHITE, 0.13);
+        for (month, name) in [(false, "Week"), (true, "Month")] {
+            let (b, a) = (Button::Span(month), Back::span(month));
+            let now = month == f.size.month;
+            let back =
+                if now { thin(WHITE, 0.2) } else { thin(WHITE, 0.1 * scene.over(b) as u8 as f32) };
+            self.pill(back, of(a));
+            let c = if now || scene.over(b) { WHITE } else { soft };
+            self.text(name, &self.ink.texts.hint, c, of(a));
+        }
+        self.own(&f.words.when, &self.ink.texts.time_right, soft, rect(170.0, 11.0, 384.0, 35.0));
+        if let Some(a) = area(view, Button::Leave) {
+            self.back(Button::Leave, a, thin(TILE, 0.0), scene);
+            self.cross(a.middle(), if scene.over(Button::Leave) { WHITE } else { soft });
+        }
+        let Some(w) = &f.wrap else {
+            self.arrive(0);
+            let texts = &self.ink.texts;
+            self.text("Not enough music yet", &texts.note, WHITE, rect(20.0, 118.0, 420.0, 142.0));
+            let about = "There’s a wrap once five songs played, and a new one every Monday";
+            self.text(about, &texts.hint, soft, rect(20.0, 144.0, 420.0, 166.0));
+            self.settle();
+            return;
+        };
+        self.turn_sheets(f, w);
+        // where one is, and on to the others
+        let (many, y) = (f.size.sheets, places::BACK - 22.0);
+        let long = (300.0 + 4.0) / many as f32;
+        for i in 0..many {
+            let left = 70.0 + long * i as f32;
+            let r = rect(left, y - 1.5, left + long - 4.0, y + 1.5);
+            self.pill(thin(WHITE, 0.28), r);
+            // this one fills up, or empties when going back
+            let part = match i.cmp(&f.size.at) {
+                Ordering::Less => 1.0,
+                Ordering::Equal if f.on || f.old.is_none() => ease(DECEL, self.age / 0.6),
+                Ordering::Equal => 1.0,
+                Ordering::Greater if i == f.size.at + 1 && !f.on && f.old.is_some() => {
+                    1.0 - ease(DECEL, self.age / 0.6)
+                }
+                Ordering::Greater => 0.0,
+            };
+            if part > 0.02 {
+                self.pill(WHITE, rect(r.left, r.top, r.left + (long - 4.0) * part, r.bottom));
+            }
+        }
+        for (next, sign) in [(false, -1.0), (true, 1.0)] {
+            let b = Button::Turn(next);
+            let Some(a) = area(view, b) else { continue };
+            self.back(b, a, glass, scene);
+            let ((x, y), c) = (a.middle(), if scene.over(b) { WHITE } else { soft });
+            self.line((x - 2.5 * sign, y - 5.0), (x + 2.5 * sign, y), 1.8, c);
+            self.line((x + 2.5 * sign, y), (x - 2.5 * sign, y + 5.0), 1.8, c);
+        }
+    }
+
+    /// The page that shows, and while it comes in the one that has to go.
+    fn turn_sheets(&mut self, f: &WrapFace, w: &Wrap) {
+        let (place, seen, age) = (self.place, self.seen, self.age);
+        let way = if f.on { 1.0 } else { -1.0 };
+        self.clip(rect(0.0, 40.0, WIDTH, places::BACK - 36.0));
+        let mut late = 0.0;
+        if let Some(old) = f.old {
+            late = 0.08;
+            let gone = age / 0.3;
+            if gone < 1.0 {
+                let gone = gone * gone;
+                let by = 1.0 - 0.08 * gone;
+                let x = WIDTH / 2.0 * (1.0 - by) - way * 110.0 * gone;
+                self.enter(then(stretch(by, x, 150.0 * (1.0 - by)), place), seen * (1.0 - gone));
+                self.age = 9.0;
+                self.shapes(old, f, w);
+                self.settle();
+                self.wrap_sheet(old, f, w);
+            }
+            let come = ease(DECEL, (age - late) / 0.6);
+            let x = way * 90.0 * (1.0 - come);
+            self.enter(then(stretch(1.0, x, 0.0), place), seen * (come * 2.0).min(1.0));
+        }
+        self.age = age - late;
+        self.shapes(f.sheet, f, w);
+        self.settle();
+        self.wrap_sheet(f.sheet, f, w);
+        self.enter(place, seen);
+        self.unclip();
+        self.age = age;
+    }
+
+    /// What's on the move behind the words of a page.
+    fn shapes(&mut self, sheet: Leaf, f: &WrapFace, w: &Wrap) {
+        let (time, come) = (f.time, ease(DECEL, self.age / 1.1));
+        // some number that's always the same for the same one
+        let any = |i: usize, n: usize| {
+            ((i as f64 * 12.9898 + n as f64 * 78.233).sin() * 43758.5453).rem_euclid(1.0) as f32
+        };
+        let circle = |part: f32| (part * std::f32::consts::TAU).sin_cos();
+        match sheet {
+            // rings that go out from the records, or from the middle of the last page
+            Leaf::Opening | Leaf::Song | Leaf::Sum => {
+                let (x, y, first, last, strength) = match sheet {
+                    Leaf::Opening => (330.0, 158.0, 40.0, 210.0, 0.2),
+                    Leaf::Song => (92.0, 152.0, 66.0, 150.0, 0.26),
+                    _ => (220.0, 40.0, 60.0, 260.0, 0.12),
+                };
+                for i in 0..5 {
+                    let part = (time * 0.07 + i as f32 / 5.0).fract();
+                    let r = first + (last - first) * part * come;
+                    let c = thin(WHITE, strength * (1.0 - part) * (part * 6.0).min(1.0) * come);
+                    self.circle(c, (x, y), r, 1.6);
+                }
+            }
+            // a clock with a mark for each minute
+            Leaf::Total => {
+                let (x, y, now) = (352.0, 116.0, (time * 0.05).fract());
+                for i in 0..60 {
+                    let part = i as f32 / 60.0;
+                    if part > come {
+                        break;
+                    }
+                    let (sin, cos) = circle(part);
+                    // lights up as the hand goes by, and fades again
+                    let since = (now - part).rem_euclid(1.0);
+                    let c = thin(WHITE, 0.12 + 0.5 * (1.0 - since * 3.0).max(0.0));
+                    let (near, far) = (if i % 5 == 0 { 44.0 } else { 49.0 }, 57.0);
+                    let at = |r: f32| (x + sin * r, y - cos * r);
+                    self.line(at(near), at(far), if i % 5 == 0 { 2.4 } else { 1.4 }, c);
+                }
+            }
+            Leaf::Facts | Leaf::Hours => {
+                for i in 0..6 {
+                    let (sin, cos) = circle(time * (0.012 + 0.014 * any(i, 1)) + any(i, 2));
+                    let (x, y) = (40.0 + 360.0 * any(i, 3) + 34.0 * sin, 150.0 + 80.0 * cos);
+                    self.dot(thin(WHITE, 0.05), x, y, (26.0 + 40.0 * any(i, 4)) * come);
+                }
+            }
+            // flies out from the middle, and then keeps falling slowly
+            Leaf::Kind => {
+                for i in 0..46 {
+                    let (sin, cos) = circle(any(i, 5));
+                    let far = ease(DECEL, (self.age - 0.35 - 0.1 * any(i, 6)) / 1.6);
+                    if far <= 0.0 {
+                        continue;
+                    }
+                    let (wide, high) = (90.0 + 190.0 * any(i, 7), 40.0 + 110.0 * any(i, 8));
+                    let sway = circle(time * (0.05 + 0.08 * any(i, 9)) + any(i, 10));
+                    let x = 200.0 + sin * wide * far + 7.0 * sway.0;
+                    let fall = 150.0 + cos * high * far + 9.0 * time * (0.3 + 0.5 * any(i, 11));
+                    let y = 34.0 + (fall - 34.0).rem_euclid(240.0);
+                    let all = [&w.songs, &w.artists][i % 2];
+                    let c = all.get(i % all.len().max(1)).map_or([1.0; 3], |t| t.1);
+                    let c = if i % 5 == 0 { WHITE } else { full(shown(c)) };
+                    // no wall of colour behind the words
+                    let words = if x < 330.0 && (80.0..200.0).contains(&y) { 0.35 } else { 0.9 };
+                    let (sin, cos) = circle(any(i, 12) + time * 0.06 * (any(i, 13) - 0.5));
+                    let half = 3.0 + 3.0 * any(i, 14);
+                    let (dx, dy) = (sin * half, cos * half);
+                    self.line((x - dx, y - dy), (x + dx, y + dy), 4.0, thin(c, words * far));
+                }
+            }
+            Leaf::Songs | Leaf::Artists | Leaf::Colours => {}
+        }
+    }
+
+    /// The same as `arrive`, but after that many seconds.
+    fn arrive_at(&mut self, after: f32) {
+        self.arrive_by(after, 14.0);
+    }
+
+    fn arrive_by(&mut self, after: f32, down: f32) {
+        let part = ease(DECEL, (self.age - 0.05 - after) / 0.5);
+        self.see = self.seen * (part * 1.5).min(1.0);
+        let place = then(stretch(1.0, 0.0, down * (1.0 - part)), self.place);
+        unsafe { self.t.SetTransform(&place) };
+    }
+
+    /// Large words that come up letter by letter, or digits that roll to where they
+    /// stop. Returns how wide they are.
+    fn risen(&mut self, words: &str, by: f32, (x, y): (f32, f32), room: f32, after: f32) -> f32 {
+        self.settle();
+        let since = self.age - after;
+        let letters: Vec<(usize, char)> = words.char_indices().collect();
+        let each = (0.5 / letters.len().max(1) as f32).min(0.045);
+        // some letters only look right together
+        let apart =
+            letters.iter().all(|(_, c)| *c < '\u{250}' || ('\u{2000}'..'\u{2070}').contains(c));
+        if since > 1.7 || !apart || letters.len() > 40 {
+            return self.grand(words, by, (x, y), room, WHITE);
+        }
+        let huge = self.ink.texts.huge.clone();
+        let wide = self.ink.texts.width(words, &huge).unwrap_or(room).max(1.0) + 2.0;
+        let by = by.min(room / wide).max(0.42);
+        let base = then(stretch(by, x, y), self.place);
+        unsafe {
+            self.t.SetTransform(&base);
+            let window = rect(-4.0, -20.0, (room / by).min(wide + 8.0), 29.0);
+            self.t.PushAxisAlignedClip(&window, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+        }
+        let digits = letters.iter().any(|(_, c)| c.is_ascii_digit());
+        for (i, (at, c)) in letters.iter().enumerate() {
+            let left = self.ink.texts.width(&words[..*at], &huge).unwrap_or(0.0);
+            let part = (since - each * i as f32) / if digits { 1.3 } else { 0.6 };
+            if part <= 0.0 {
+                continue;
+            }
+            let place = |down: f32| then(stretch(1.0, left, down), base);
+            let r = rect(0.0, -30.0, 70.0, 30.0);
+            if let Some(d) = c.to_digit(10).filter(|_| digits) {
+                // further right goes round more often
+                let all = (d + 10 * (1 + i as u32 / 2)) as f32;
+                let at = all * ease(DECEL, part);
+                for k in 0..2 {
+                    let n = at.floor() + k as f32;
+                    unsafe { self.t.SetTransform(&place(54.0 * (n - at))) };
+                    self.own(&(n as u32 % 10).to_string(), &huge, WHITE, r);
+                }
+            } else {
+                unsafe { self.t.SetTransform(&place(54.0 * (1.0 - ease(DECEL, part)))) };
+                self.own(&c.to_string(), &huge, WHITE, r);
+            }
+        }
+        unsafe {
+            self.t.SetTransform(&self.place);
+            self.t.PopAxisAlignedClip();
+        }
+        (wide * by).min(room)
+    }
+
+    /// A record in the colour of a song, as far round as it is by now.
+    fn record(&self, c: [f32; 3], (x, y): (f32, f32), r: f32, turned: f32) {
+        self.dot(full(BLACK), x, y, r);
+        for i in 1..5 {
+            self.circle(thin(WHITE, 0.09), (x, y), r * (0.42 + 0.115 * i as f32), 1.0);
+        }
+        // the light on it
+        for half in [0.0, 0.5] {
+            for i in 0..7 {
+                let (sin, cos) =
+                    ((turned + half + 0.008 * i as f32) * std::f32::consts::TAU).sin_cos();
+                let at = |r: f32| (x + sin * r, y - cos * r);
+                let c = thin(WHITE, 0.10 - 0.012 * (i as f32 - 3.0).abs() * 2.0);
+                self.line(at(r * 0.46), at(r * 0.93), 1.6 * r / 66.0, c);
+            }
+        }
+        self.dot(full(shown(c)), x, y, r * 0.4);
+        let (sin, cos) = (turned * std::f32::consts::TAU).sin_cos();
+        self.dot(thin(full(BLACK), 0.35), x + sin * r * 0.26, y - cos * r * 0.26, r * 0.05);
+        self.dot(full(BLACK), x, y, r * 0.06);
+    }
+
+    fn wrap_sheet(&mut self, sheet: Leaf, f: &WrapFace, w: &Wrap) {
+        let soft = thin(WHITE, 0.72);
+        let glass = thin(WHITE, 0.13);
+        let month = f.size.month;
+        let either = |a: &'static str, b: &'static str| if month { b } else { a };
+        let head = |s: &mut Self, words: &str| {
+            s.arrive(0);
+            s.text(words, &s.ink.texts.artist, soft, rect(20.0, 48.0, 420.0, 70.0));
+        };
+        let tile = |s: &Self, r: D2D_RECT_F, value: &str, name: &str| {
+            s.rounded(glass, r, 14.0);
+            let (left, wide) = (r.left + 13.0, r.right - r.left - 24.0);
+            let y = (r.top + r.bottom) / 2.0;
+            s.grand(&say(value), 0.5, (left, y - 9.0), wide, WHITE);
+            s.text(name, &s.ink.texts.time, soft, rect(left, y + 5.0, r.right - 4.0, y + 23.0));
+        };
+        match sheet {
+            Leaf::Opening => {
+                let places = [
+                    (294.0, 148.0, 50.0),
+                    (384.0, 104.0, 37.0),
+                    (371.0, 196.0, 43.0),
+                    (301.0, 227.0, 22.0),
+                    (424.0, 148.0, 15.0),
+                ];
+                for (i, ((_, c), (x, y, r))) in w.songs.iter().zip(places).enumerate().rev() {
+                    let part = (self.age - 0.12 - 0.09 * i as f32) / 0.8;
+                    let come = ease(SPRING, part.clamp(0.0, 1.0));
+                    self.see = self.seen * (part * 4.0).clamp(0.0, 1.0);
+                    let x = x + 170.0 * (1.0 - come);
+                    let turned = f.time * 0.12 + 0.2 * i as f32 - (1.0 - come);
+                    self.record(*c, (x, y), r, turned);
+                }
+                let all = [either("Your week", "Your month"), "in music"];
+                let all = all.map(say);
+                let texts = &self.ink.texts;
+                let wide = |words: &str| texts.width(words, &texts.huge).unwrap_or(214.0) + 2.0;
+                let by = all.iter().map(|w| 214.0 / wide(w)).fold(1.0, f32::min);
+                for (i, words) in all.iter().enumerate() {
+                    let at = (18.0, 128.0 + 48.0 * i as f32);
+                    self.risen(words, by, at, 214.0, 0.25 + 0.22 * i as f32);
+                }
+                self.arrive_at(0.75);
+                let words = &f.words.when;
+                self.own(words, &self.ink.texts.artist, soft, rect(20.0, 206.0, 240.0, 228.0));
+            }
+            Leaf::Total => {
+                let words = if w.whole { "You listened for" } else { "So far you listened for" };
+                head(self, words);
+                let minutes = (w.total / 60.0).round() as u64;
+                let wide = self.risen(&grouped(minutes), 1.65, (18.0, 108.0), 290.0, 0.1);
+                self.arrive_at(0.6);
+                self.text(
+                    "minutes",
+                    &self.ink.texts.title,
+                    WHITE,
+                    rect(wide + 28.0, 108.0, 420.0, 134.0),
+                );
+                self.arrive_at(0.75);
+                let below = w.compares().unwrap_or_else(|| match month {
+                    false => "That was your week in music".into(),
+                    true => "That was your month in music".into(),
+                });
+                self.text(&below, &self.ink.texts.artist, soft, rect(20.0, 149.0, 420.0, 173.0));
+                let days = w.each.iter().filter(|s| **s > 0.0).count();
+                let all =
+                    [(w.count[0], "Songs"), (w.count[1], "Artists"), (days, "Days with music")];
+                for (i, (n, name)) in all.into_iter().enumerate() {
+                    self.arrive_by(0.85 + 0.1 * i as f32, 40.0);
+                    let left = 20.0 + 136.0 * i as f32;
+                    let r = rect(left, 188.0, left + 128.0, 250.0);
+                    tile(self, r, &grouped(n as u64), name);
+                }
+            }
+            Leaf::Song => {
+                let Some((t, c)) = w.songs.first() else { return };
+                // rolls in, and goes on turning
+                let part = ((self.age - 0.05) / 0.9).clamp(0.0, 1.0);
+                let come = ease(SPRING, part);
+                self.see = self.seen * (part * 5.0).min(1.0);
+                let turned = f.time * 0.18 - (1.0 - come) * 0.9;
+                self.record(*c, (92.0 - 170.0 * (1.0 - come), 152.0), 66.0, turned);
+                self.arrive_at(0.35);
+                let words = either("Your song of the week", "Your song of the month");
+                self.text(words, &self.ink.texts.artist, soft, rect(180.0, 86.0, 424.0, 108.0));
+                self.risen(&t.name, 0.72, (180.0, 130.0), 240.0, 0.5);
+                self.arrive_at(0.85);
+                self.own(&t.by, &self.ink.texts.artist, WHITE, rect(180.0, 150.0, 420.0, 172.0));
+                self.arrive_at(1.0);
+                let words = format!("{}, {}", often(t.times), lasted(t.seconds));
+                self.text(&words, &self.ink.texts.artist, soft, rect(180.0, 184.0, 420.0, 206.0));
+            }
+            Leaf::Songs | Leaf::Artists => {
+                let songs = sheet == Leaf::Songs;
+                let list = if songs { &w.songs } else { &w.artists };
+                head(self, if songs { "Your songs" } else { "Your artists" });
+                // the artists run for their places, day by day
+                let along = ((self.age - 0.55) / 2.8).clamp(0.0, 1.0);
+                let along = along * along * (3.0 - 2.0 * along);
+                let days = w.race.iter().filter(|d| d.iter().any(|s| *s > 0.0)).count();
+                let runs = !songs && list.len() > 1 && days > 1 && along < 1.0;
+                let stands = if runs { w.standing(along) } else { Vec::new() };
+                let now =
+                    |i: usize| stands.get(i).copied().unwrap_or((list[i].0.seconds, i as f32));
+                if runs {
+                    let day = (along * f.words.each.len() as f32) as usize;
+                    if let Some(day) = f.words.each.get(day) {
+                        let texts = &self.ink.texts;
+                        let r = rect(260.0, 48.0, 420.0, 70.0);
+                        self.own(day, &texts.time_right, WHITE, r);
+                    }
+                }
+                let most = (0..list.len()).map(|i| now(i).0).fold(1.0, f32::max);
+                for (i, (t, c)) in list.iter().enumerate() {
+                    let (seconds, place) = now(i);
+                    // the songs from the last to the first
+                    let last = list.len() - 1 - i;
+                    let after = if songs { 0.1 + 0.16 * last as f32 } else { 0.06 * i as f32 };
+                    self.arrive_by(after, if songs { 30.0 } else { 14.0 });
+                    let y = 74.0 + 36.0 * place;
+                    // as long as it played, next to the first one
+                    let grown = ease(DECEL, (self.age - after - 0.1) / 0.7);
+                    let part = (0.24 + 0.76 * seconds / most) * grown;
+                    self.rounded(glass, rect(48.0, y, 420.0, y + 32.0), 10.0);
+                    let end = 48.0 + 372.0 * part;
+                    self.rounded(thin(full(shown(*c)), 0.62), rect(48.0, y, end, y + 32.0), 10.0);
+                    let texts = &self.ink.texts;
+                    self.own(
+                        &(place.round() as usize + 1).to_string(),
+                        &texts.note,
+                        WHITE,
+                        rect(16.0, y, 44.0, y + 32.0),
+                    );
+                    let text = if songs { often(t.times) } else { lasted(seconds) };
+                    let right = 408.0 - texts.width(&say(&text), &texts.time_right).unwrap_or(80.0);
+                    self.text(
+                        &text,
+                        &texts.time_right,
+                        WHITE,
+                        rect(right - 4.0, y, 409.0, y + 32.0),
+                    );
+                    let name = texts.width(&t.name, &texts.artist).unwrap_or(0.0) + 2.0;
+                    let r = rect(60.0, y, right - 10.0, y + 32.0);
+                    self.own(&t.name, &texts.artist, WHITE, r);
+                    if 60.0 + name + 60.0 < right && !t.by.is_empty() {
+                        let r = rect(68.0 + name, y + 1.0, right - 10.0, y + 32.0);
+                        self.own(&t.by, &texts.time, soft, r);
+                    }
+                }
+            }
+            Leaf::Hours => {
+                head(self, "Most of it plays at");
+                self.risen(&f.words.hour, 1.0, (18.0, 91.0), 200.0, 0.15);
+                self.arrive_at(0.5);
+                let (_, long) = w.day();
+                let words = format!("{}, {}", f.words.day, lasted(long));
+                let texts = &self.ink.texts;
+                self.text(
+                    "Your day with the most",
+                    &texts.time_right,
+                    soft,
+                    rect(200.0, 76.0, 420.0, 94.0),
+                );
+                self.text(&words, &texts.time_right, WHITE, rect(200.0, 93.0, 420.0, 113.0));
+                self.settle();
+                let (most, best) = (w.hours.iter().copied().fold(1.0, f32::max), w.hour());
+                for (i, s) in w.hours.iter().enumerate() {
+                    let left = 20.0 + 16.8 * i as f32;
+                    let up = ((self.age - 0.3 - 0.025 * i as f32) / 0.7).clamp(0.0, 1.0);
+                    // and a wave goes through them now and then
+                    let far = (f.time * 0.12).fract() * 40.0 - 6.0 - i as f32;
+                    let wave = 1.0 + 0.07 * (-far * far / 6.0).exp();
+                    let high = 4.0 + 90.0 * s / most * ease(SPRING, up) * wave;
+                    let c = if i == best { WHITE } else { thin(WHITE, 0.4) };
+                    self.pill(c, rect(left, 228.0 - high, left + 12.6, 228.0));
+                }
+                for (i, h) in f.words.hours.iter().enumerate() {
+                    let left = 20.0 + 100.8 * i as f32;
+                    self.own(h, &self.ink.texts.time, soft, rect(left, 233.0, left + 90.0, 250.0));
+                }
+            }
+            Leaf::Facts => {
+                head(self, "A closer look");
+                for (i, (value, name)) in w.facts().iter().enumerate() {
+                    self.arrive_by(0.1 + 0.13 * i as f32, 44.0);
+                    let (left, top) = (20.0 + 204.0 * (i % 2) as f32, 76.0 + 90.0 * (i / 2) as f32);
+                    tile(self, rect(left, top, left + 196.0, top + 82.0), value, name);
+                }
+            }
+            Leaf::Colours => {
+                head(self, either("The colours of your week", "The colours of your month"));
+                let n = w.stripes.len().max(1) as f32;
+                let (gap, named) = (if n > 12.0 { 3.0 } else { 8.0 }, !f.words.days.is_empty());
+                let wide = (400.0 - gap * (n - 1.0)) / n;
+                let (top, foot) = (78.0, if named { 228.0 } else { 250.0 });
+                for (i, day) in w.stripes.iter().enumerate() {
+                    let after = 0.9 * i as f32 / n;
+                    self.arrive_at(after);
+                    let left = 20.0 + (wide + gap) * i as f32;
+                    let place = rect(left, top, left + wide, foot);
+                    let round = (wide / 2.0).min(10.0);
+                    self.rounded(glass, place, round);
+                    let mut y = top;
+                    let total: f32 = day.iter().map(|(_, s)| s).sum();
+                    let long = (foot - top) * ease(DECEL, (self.age - 0.1 - after) / 0.9);
+                    for (n, (c, s)) in day.iter().enumerate() {
+                        let end = y + long * s / total;
+                        // round only where the day starts and ends
+                        let (r, c) = (rect(left, y, left + wide, end), full(shown(*c)));
+                        let (first, last) = (n == 0, n + 1 == day.len());
+                        self.rounded(
+                            c,
+                            r,
+                            if first || last { round.min((end - y) / 2.0) } else { 0.0 },
+                        );
+                        let half = (y + end) / 2.0;
+                        if first && !last {
+                            self.rounded(c, rect(left, half, left + wide, end), 0.0);
+                        } else if last && !first {
+                            self.rounded(c, rect(left, y, left + wide, half), 0.0);
+                        }
+                        y = end;
+                    }
+                    if let Some(name) = f.words.days.get(i) {
+                        let r = rect(left - 6.0, 233.0, left + wide + 6.0, 251.0);
+                        self.own(name, &self.ink.texts.time_middle, soft, r);
+                    }
+                }
+            }
+            Leaf::Kind => {
+                let (name, why) = w.kind.says();
+                self.arrive(0);
+                let words = either("This week you were", "This month you were");
+                let texts = &self.ink.texts;
+                self.text(words, &texts.artist, soft, rect(20.0, 92.0, 420.0, 114.0));
+                self.risen(&say(name), 1.15, (18.0, 142.0), 400.0, 0.3);
+                self.arrive_at(0.8);
+                self.text(why, &self.ink.texts.artist, WHITE, rect(20.0, 172.0, 424.0, 196.0));
+            }
+            Leaf::Sum => {
+                head(self, either("Your week at a glance", "Your month at a glance"));
+                for (i, (name, list)) in
+                    [("Songs", &w.songs), ("Artists", &w.artists)].into_iter().enumerate()
+                {
+                    let after = 0.1 + 0.14 * i as f32;
+                    self.arrive_by(after, 40.0);
+                    let left = 20.0 + 204.0 * i as f32;
+                    self.rounded(glass, rect(left, 76.0, left + 196.0, 182.0), 14.0);
+                    let r = rect(left + 13.0, 81.0, left + 184.0, 101.0);
+                    self.text(name, &self.ink.texts.time, soft, r);
+                    for (n, (t, c)) in list.iter().take(3).enumerate() {
+                        self.arrive_by(after + 0.2 + 0.08 * n as f32, 20.0);
+                        let y = 113.0 + 24.0 * n as f32;
+                        self.dot(full(shown(*c)), left + 19.0, y, 5.0);
+                        let r = rect(left + 33.0, y - 11.0, left + 188.0, y + 11.0);
+                        self.own(&t.name, &self.ink.texts.artist, WHITE, r);
+                    }
+                }
+                let minutes = grouped((w.total / 60.0).round() as u64);
+                let all = [
+                    (minutes, "minutes"),
+                    (f.words.hour.clone(), "Your hour"),
+                    (w.kind.says().0.into(), "Your style"),
+                ];
+                for (i, (value, name)) in all.into_iter().enumerate() {
+                    self.arrive_by(0.45 + 0.1 * i as f32, 40.0);
+                    let left = [20.0, 134.0, 248.0][i];
+                    let right = [126.0, 240.0, 420.0][i];
+                    tile(self, rect(left, 190.0, right, 250.0), &value, name);
+                }
+            }
+        }
+    }
+
+    fn circle(&self, c: Paint, (x, y): (f32, f32), r: f32, wide: f32) {
+        self.line_box(rect(x - r, y - r, x + r, y + r), r, wide, c);
     }
 
     /// The names of the lists that share a page, with this one marked.

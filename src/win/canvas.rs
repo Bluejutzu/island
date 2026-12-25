@@ -722,6 +722,7 @@ mod tests {
             shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
             board: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Shelf),
             week: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Music),
+            wrap: scene.wrap.as_ref().map(|w| w.size),
             meetings: scene.board.as_ref().map(|b| b.board).unwrap_or_default(),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
@@ -910,6 +911,7 @@ mod tests {
             Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing,
         };
         use island::slime::Slime;
+        use island::wraps::{Plays, Sheet as Leaf, Span};
         let long = "A Very Long Song Title That Can’t Possibly Fit in Here (Remastered)";
         let mut paused = playing(long, None, Some(4000.0));
         (paused.what.playing, paused.what.next, paused.bars) = (false, false, vec![0.2; 5]);
@@ -1628,6 +1630,61 @@ mod tests {
             let face = QuickFace { size, typed: typed.into(), items, picked };
             settle(edge, None, None, Scene { quick: Some(face), ..empty(LIP) })
         };
+        let played = |many: i64| {
+            let songs = [
+                ("Low Tide", "Marlow", "e8794a"),
+                ("Paper Moons over the Harbour", "Ines Vale", "4a6fe8"),
+                ("Glasshouse", "Marlow", "e8794a"),
+                ("Night Bus", "The Kites", "9a4ae8"),
+                ("Saltwater", "Oda", "2fb09a"),
+                ("Halfway There", "Ines Vale", "e84a7a"),
+                ("Cinder", "Juno Park", "e8c34a"),
+            ];
+            // one after the other, more of them in the evening
+            let lines = (0..many * 14).map(|i| {
+                let (day, n) = (20_801 + 7 - many + i / 14, i % 14);
+                let (title, artist, colour) = songs[((i * i + n) % 11 % 7) as usize];
+                let at = day * 86_400 + (8 + n) * 3600;
+                let long = if i % 6 == 5 { 12 } else { 170 + 13 * n };
+                format!("{at}\t{long}\t{colour}\tSpotify.exe\t{title}\t{artist}\t{artist}\n")
+            });
+            Plays::parse(&lines.collect::<String>())
+        };
+        let wrapped = |sheet: Leaf, month: bool, hover| {
+            let span = if month { Span::Month } else { Span::Week };
+            let many = if month { 38 } else { 14 };
+            let wrap = played(many).wrap(span, if month { 20_801 } else { 20_808 });
+            let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            let words = WrapWords {
+                when: if month { "November 2026" } else { "14 Dec – 20 Dec" }.into(),
+                hour: "21:00".into(),
+                hours: ["00:00", "06:00", "12:00", "18:00"].map(String::from),
+                day: if month { "Tue 24" } else { "Wednesday" }.into(),
+                days: if month { Vec::new() } else { days.map(String::from).to_vec() },
+                each: match month {
+                    true => (1..=30).map(|d| format!("{d} Nov")).collect(),
+                    false => days.map(String::from).to_vec(),
+                },
+            };
+            let sheets = if wrap.is_some() { Leaf::ALL.len() } else { 0 };
+            let size = places::Back { at: sheet as usize, sheets, month };
+            let palette = wrap.as_ref().map_or([[0.4, 0.2, 0.6]; 4], |w| w.palette(sheet));
+            let wrap = wrap.map(Arc::new);
+            let face = WrapFace { size, sheet, wrap, words, old: None, on: true, time: 3.0 };
+            let s = Scene { wrap: Some(face), hover, ..empty(LIP) };
+            let s = coloured(settle(edge, Some(Tab::Music), None, s), palette);
+            Scene { flow: s.flow.map(|f| Flow { strength: 1.0, ..f }), ..s }
+        };
+        // a while after it came up, on the way from the one before it
+        let flips = |sheet: Leaf, age: f32, back: bool| {
+            let mut s = wrapped(sheet, false, None);
+            if let Some(f) = &mut s.wrap {
+                let by = if back { 1 } else { -1 };
+                f.old = Leaf::ALL.get((sheet as usize).wrapping_add_signed(by)).copied();
+                f.on = !back;
+            }
+            Scene { age, ..s }
+        };
         let keep = (ItemIcon::Note, "Keep it as a note", "", "Ctrl + Enter");
         let only = [(ItemIcon::Note, "Keep it as a note", "", "Enter")];
         let deed = |title, keys| (ItemIcon::Deed, title, "", keys);
@@ -1661,6 +1718,30 @@ mod tests {
             ("lip-call", lip(false, "12:04")),
             ("lip-call-muted", lip(true, "1:12:04")),
             ("quick", quick("", false, &[], 0)),
+            ("wrap-opening", wrapped(Leaf::Opening, false, None)),
+            ("wrap-sum", wrapped(Leaf::Sum, false, None)),
+            ("wrap-moves-opening", flips(Leaf::Opening, 0.7, false)),
+            ("wrap-moves-out", flips(Leaf::Song, 0.2, false)),
+            ("wrap-moves-back", flips(Leaf::Song, 0.3, true)),
+            ("wrap-moves-total", flips(Leaf::Total, 0.6, false)),
+            ("wrap-moves-song", flips(Leaf::Song, 0.8, false)),
+            ("wrap-moves-songs", flips(Leaf::Songs, 0.75, false)),
+            ("wrap-moves-race", flips(Leaf::Artists, 1.5, false)),
+            ("wrap-moves-race-on", flips(Leaf::Artists, 2.3, false)),
+            ("wrap-moves-hours", flips(Leaf::Hours, 0.75, false)),
+            ("wrap-moves-colours", flips(Leaf::Colours, 0.75, false)),
+            ("wrap-moves-kind", flips(Leaf::Kind, 0.85, false)),
+            ("wrap-moves-sum", flips(Leaf::Sum, 0.6, false)),
+            ("wrap-total", wrapped(Leaf::Total, false, over(Button::Turn(true)))),
+            ("wrap-song", wrapped(Leaf::Song, false, None)),
+            ("wrap-songs", wrapped(Leaf::Songs, false, None)),
+            ("wrap-artists", wrapped(Leaf::Artists, false, None)),
+            ("wrap-hours", wrapped(Leaf::Hours, false, None)),
+            ("wrap-facts", wrapped(Leaf::Facts, false, None)),
+            ("wrap-colours", wrapped(Leaf::Colours, false, None)),
+            ("wrap-kind", wrapped(Leaf::Kind, false, None)),
+            ("wrap-month", wrapped(Leaf::Colours, true, None)),
+            ("wrap-month-total", wrapped(Leaf::Total, true, None)),
             ("quick-sum", quick("12*8", true, &[(ItemIcon::Sum, "96", "12*8", "Copy"), keep], 0)),
             (
                 "quick-units",
@@ -1943,6 +2024,11 @@ mod tests {
             ("float-compact", compact(float, song.clone())),
             ("float-player", player(float, song.clone(), volume(62, false))),
             ("task", task(false, None)),
+            ("task-late", {
+                let mut face = task_face("stretch", State::Done, "", None);
+                face.text = "10:36 PM".into();
+                settle(edge, None, None, Scene { task: Some(face), ..empty(LIP) })
+            }),
             ("task-rust", task(false, Mark::named("rust"))),
             ("song-task", task(true, Mark::named("docker"))),
             ("lyrics-named", named("Low Tide", 0.0)),
