@@ -9,12 +9,16 @@ use std::time::Instant;
 use std::{env, fs, panic};
 
 use island::update::Version;
+use windows::Win32::System::Recovery::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::core::w;
 
 use super::store;
 
 /// What the one that takes over is told.
 pub const AGAIN: &str = "--again";
+/// The same if Windows closed the last one, which couldn't write down why.
+pub const FELL: &str = "--fell";
 /// One that stops sooner than this many seconds after its start would only do so
 /// again.
 const TOO_SOON: u64 = 60;
@@ -49,8 +53,22 @@ pub fn watch() {
     panic::set_hook(Box::new(|p| stopped(&p.to_string().replace('\n', " "))));
 }
 
+/// Asks Windows to start another one if it ever has to close this one, as when its memory
+/// got mixed up. Then nothing in here runs any more. Windows only does so after a minute.
+pub fn come_back() {
+    let not_for = RESTART_NO_HANG | RESTART_NO_PATCH | RESTART_NO_REBOOT;
+    let _ = unsafe { RegisterApplicationRestart(w!("--fell"), not_for) };
+}
+
+/// The one that takes over from one like that writes it down.
+pub fn fell() {
+    note("Windows had to close it. The Event Viewer says more, under Windows Logs, Application.");
+}
+
 /// Writes it down, and starts another one if that's worth trying.
 pub fn stopped(why: &str) {
+    // one is enough
+    let _ = unsafe { UnregisterApplicationRestart() };
     note(why);
     super::loads::bring_back(&super::loads::hidden());
     let lasted = STARTED.get().is_some_and(|s| s.elapsed().as_secs() >= TOO_SOON);

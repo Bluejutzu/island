@@ -717,7 +717,8 @@ struct App {
 
 /// `word` is what it was started with.
 pub fn run(word: &str) -> Result<()> {
-    let again = word == crash::AGAIN;
+    let fell = word == crash::FELL;
+    let again = fell || word == crash::AGAIN;
     unsafe {
         // held until the program ends, so there's never a second one
         let mut only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
@@ -741,6 +742,10 @@ pub fn run(word: &str) -> Result<()> {
         }
         let _ = OleInitialize(None);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    crash::come_back();
+    if fell {
+        crash::fell();
     }
     let mut app = App::new(word == "--updated")?;
     if again {

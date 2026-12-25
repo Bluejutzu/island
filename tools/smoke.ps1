@@ -16,6 +16,9 @@ using System; using System.Runtime.InteropServices; using System.Text;
 public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("kernel32.dll")] static extern IntPtr CreateRemoteThread(IntPtr process, IntPtr how, IntPtr stack, IntPtr start, IntPtr with, uint flags, IntPtr id);
+  // starts it somewhere there's nothing to run
+  public static void Crash(IntPtr process) { CreateRemoteThread(process, IntPtr.Zero, IntPtr.Zero, (IntPtr)16, IntPtr.Zero, 0, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
@@ -182,9 +185,11 @@ if (-not (Trying "first")) {
 # where Windows keeps who has the microphone, which a new machine may not have yet
 $listens = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
 if (-not (Test-Path $listens)) { New-Item $listens -Force | Out-Null }
-$island = Start-Process $Program -PassThru
+$island = Start-Process $Program -PassThru; $null = $island.Handle
 $as = @{ Check = "{0}"; Shows = "{0}"; Busy = "{0}"; "Kept-Pictures" = "{0}"; Heard = "the player hears '{0}'" }
 Start-Checks "Real desktop$(if ($Part) { ", $Part" })" $as $Part
+# 0 is how it ends when it's asked to
+$checks.gone = { if ($island.HasExited -and $island.ExitCode -ne 0) { "the island crashed with 0x{0:X8}" -f $island.ExitCode } }
 try {
   if (Trying "first") {
     Move-To $middle 600 350; Picture "01-guide-arriving"; Start-Sleep -Milliseconds 2000
@@ -1079,6 +1084,21 @@ try {
   Check "it leaves when asked to" $gone "quit"
   $wrong = Join-Path $env:LOCALAPPDATA "Island\island.log"
   Check "nothing went wrong on the way" (-not (Test-Path $wrong)) "$(Get-Content $wrong -Tail 5 -ErrorAction SilentlyContinue)"
+
+  if (Trying "more") {
+    # Windows brings it back if it's closed the hard way, once it ran for a minute
+    $checks.gone = $null
+    $island = Start-Process $Program -PassThru; $null = $island.Handle; Note "it has to run for a minute first"; Pump 65000
+    [Win]::Crash($island.Handle); $fell = $island.WaitForExit(20000); $first = $island.Id
+    Check "it can be made to crash" ($fell -and $island.ExitCode -ne 0) ("exit code 0x{0:X8}" -f $island.ExitCode)
+    $name = [IO.Path]::GetFileNameWithoutExtension($Program)
+    Until { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first } 30; Pump 3000
+    $next = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first)
+    Check "and comes back by itself" ($next.Count -eq 1) "$($next.Count) running"
+    Check "and says so in its log" ((Get-Content $wrong -Raw -ErrorAction SilentlyContinue) -match "Windows had to close it") "$(Get-Content $wrong -Tail 1 -ErrorAction SilentlyContinue)"
+    Picture "39-came-back"
+    if ($next) { $island = $next[0]; & $Program --quit; $null = $island.WaitForExit(5000) }
+  }
 } finally {
   $failed = Stop-Checks
   if ($music -and -not $music.HasExited) { $music.Kill() }

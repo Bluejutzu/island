@@ -18,12 +18,25 @@ jobs:
         with:
           name: island
           path: programs
+      # what it was doing if it crashes, which it can't write down itself
+      - name: Keep a dump of a crash
+        run: |
+          $k = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\island.exe"
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k DumpFolder -PropertyType ExpandString -Value "$pwd\dumps" | Out-Null
+          New-ItemProperty $k DumpType -PropertyType DWord -Value 1 | Out-Null
       - run: tools/smoke.ps1 -Part ${{ matrix.part }} -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pictures-${{ matrix.part }}
           path: pictures
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: dumps-${{ matrix.part }}
+          path: dumps
           if-no-files-found: ignore
   store:
     runs-on: windows-latest
