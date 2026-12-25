@@ -285,6 +285,10 @@ impl Canvas {
         self.ink.measure_words(words)
     }
 
+    pub fn measure_typed(&self, words: &str) -> usize {
+        self.ink.measure_typed(words)
+    }
+
     pub fn measure_lines(&self, words: &str) -> usize {
         self.ink.measure_lines(words)
     }
@@ -714,6 +718,7 @@ mod tests {
             notice,
             guide: scene.guide.as_ref().map(|g| g.step),
             asks: scene.asked.as_ref().map(Asked::size),
+            quick: scene.quick.as_ref().map(|q| q.size),
             shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
             board: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Shelf),
             week: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Music),
@@ -1337,6 +1342,18 @@ mod tests {
                 going: (3, "Fix the login".into(), "Claude Code is working".into()),
                 files: (2, "Holiday photo.png".into()),
                 batteries: vec![("This PC".into(), 82), ("Headphones".into(), 15)],
+                clocks: [
+                    ("Tokyo", "04:12", "Tomorrow", false),
+                    ("Porto", "19:12", "", false),
+                    ("New York City", "14:12", "", true),
+                ]
+                .map(|(name, time, day, light)| TownFace {
+                    name: name.into(),
+                    time: time.into(),
+                    day,
+                    light,
+                })[..if cards.contains(&Card::Shelf) { 1 } else { 3 }]
+                    .to_vec(),
                 timer,
                 more: [
                     ("Standup".into(), "in 12 min".into()),
@@ -1435,17 +1452,34 @@ mod tests {
             let soon = |time: &str, day: &str, soon| RowIcon::Time(time.into(), day.into(), soon);
             let (rows, ends): (Vec<_>, Vec<_>) = match pane {
                 Pane::Notes => vec![
-                    row(RowIcon::Tick(false), "Water the plants", ""),
-                    row(RowIcon::Tick(true), "Send Nora the photos of last weekend", ""),
-                    row(
-                        RowIcon::Tick(false),
-                        "Ask about the invoice from the company that fixed the roof in autumn",
-                        "",
+                    (
+                        RowFace {
+                            text: "18:00".into(),
+                            soon: true,
+                            ..end("In 10 min", row(RowIcon::Tick(false), "Call Sam", ""))
+                        },
+                        End::Word,
                     ),
-                ]
-                .into_iter()
-                .map(|r| (r, End::Nothing))
-                .collect(),
+                    (
+                        RowFace {
+                            text: "Tomorrow, 09:30".into(),
+                            ..row(RowIcon::Tick(false), "Water the plants in the kitchen", "")
+                        },
+                        End::Nothing,
+                    ),
+                    (
+                        row(RowIcon::Tick(true), "Send Nora the photos of last weekend", ""),
+                        End::Nothing,
+                    ),
+                    (
+                        row(
+                            RowIcon::Tick(false),
+                            "Ask about the invoice from the company that fixed the roof in autumn",
+                            "",
+                        ),
+                        End::Nothing,
+                    ),
+                ],
                 Pane::Copied => vec![
                     row(RowIcon::Link, "github.com", "https://github.com/Bluejutzu/island"),
                     row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", "Colour"),
@@ -1536,6 +1570,11 @@ mod tests {
                 board: Board { pane, panes, rows: rows.len(), ends: five },
                 rows,
                 typed: typed.map(String::from),
+                comes: match typed {
+                    Some(t) if t.contains("at 9") => "Tomorrow, 09:00",
+                    _ => "",
+                }
+                .into(),
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
             };
@@ -1569,6 +1608,31 @@ mod tests {
             let call = Some(CallFace { task, by: None, muted });
             settle(look, None, None, Scene { call, hover, ..empty(LIP) })
         };
+        let lip = |muted: bool, time: &str| {
+            let mut c = call(edge, Some(muted), None).call.expect("a call");
+            c.task.text = time.into();
+            c.by = Mark::named("discord").map(Emblem::Mark);
+            let (second, playing) = (Some(Second::Call(c)), Some(song.clone()));
+            settle(edge, None, None, Scene { playing, second, ..empty(LIP) })
+        };
+        let quick = |typed: &str, large: bool, all: &[(ItemIcon, &str, &str, &str)], picked| {
+            let item = |(icon, title, about, does): &(ItemIcon, &str, &str, &str)| ItemFace {
+                icon: *icon,
+                title: (*title).into(),
+                about: (*about).into(),
+                does: (*does).into(),
+            };
+            let lines = canvas(1.0).measure_typed(typed);
+            let size = places::Quick { lines, large, items: all.len() };
+            let items = all.iter().map(item).collect();
+            let face = QuickFace { size, typed: typed.into(), items, picked };
+            settle(edge, None, None, Scene { quick: Some(face), ..empty(LIP) })
+        };
+        let keep = (ItemIcon::Note, "Keep it as a note", "", "Ctrl + Enter");
+        let only = [(ItemIcon::Note, "Keep it as a note", "", "Enter")];
+        let deed = |title, keys| (ItemIcon::Deed, title, "", keys);
+        let long = "Talked to Sam about the parcel: it goes to the post office on Friday, \
+                    and the other one stays here until someone picks it up in the new year";
         // every sign there is
         let mut signs = weather(Knows::Weather, None);
         if let Some(f) = signs.weather.as_mut().and_then(|w| w.forecast.as_mut()) {
@@ -1580,6 +1644,10 @@ mod tests {
         let views = [
             ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
             ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
+            (
+                "board-notes-reminder",
+                board(Pane::Notes, Some("take the parcel to the post office tomorrow at 9"), None),
+            ),
             ("board-copied", board(Pane::Copied, None, over(Button::RowEnd(1)))),
             ("board-loads", board(Pane::Loads, None, over(Button::Row(1)))),
             ("board-songs", board(Pane::Songs, None, None)),
@@ -1590,6 +1658,69 @@ mod tests {
             ("call-on", call(edge, Some(false), None)),
             ("call-muted", call(float, Some(true), None)),
             ("call-join", call(edge, None, None)),
+            ("lip-call", lip(false, "12:04")),
+            ("lip-call-muted", lip(true, "1:12:04")),
+            ("quick", quick("", false, &[], 0)),
+            ("quick-sum", quick("12*8", true, &[(ItemIcon::Sum, "96", "12*8", "Copy"), keep], 0)),
+            (
+                "quick-units",
+                quick(
+                    "5 km in miles",
+                    true,
+                    &[(ItemIcon::Sum, "3.107 miles", "5 km in miles", "Copy"), keep],
+                    1,
+                ),
+            ),
+            (
+                "quick-time",
+                quick(
+                    "time in tokyo",
+                    true,
+                    &[(ItemIcon::Sky(false), "Tomorrow, 04:12", "Tokyo", "Copy"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-colour",
+                quick(
+                    "#ff8a65",
+                    true,
+                    &[
+                        (
+                            ItemIcon::Swatch([255, 138, 101]),
+                            "rgb(255, 138, 101)",
+                            "#ff8a65",
+                            "Copy",
+                        ),
+                        keep,
+                    ],
+                    0,
+                ),
+            ),
+            (
+                "quick-reminder",
+                quick(
+                    "call Sam at 6",
+                    true,
+                    &[(ItemIcon::Clock, "18:00", "call Sam", "Remind me"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-deeds",
+                quick(
+                    "song",
+                    false,
+                    &[
+                        deed("Song page", ""),
+                        deed("Next song", "Ctrl + Alt + N"),
+                        deed("Previous song", ""),
+                        keep,
+                    ],
+                    1,
+                ),
+            ),
+            ("quick-note", quick(long, false, &only, 0)),
             ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
             ("player-stats", by_stats),
             ("stats-looks", looks(true)),
@@ -1632,6 +1763,14 @@ mod tests {
             ("next-joined", joined(next(edge, "Paper Planes", true), edge)),
             ("next-joined-float", joined(next(float, "Paper Planes", true), float)),
             ("home", home(CARDS, None, over(Button::Card(1)))),
+            (
+                "home-clocks",
+                home([Card::Clocks, Card::Time, Card::Song, Card::Batteries], None, None),
+            ),
+            (
+                "home-clock",
+                home([Card::Shelf, Card::Clocks, Card::Time, Card::Nothing], None, None),
+            ),
             ("home-one", home([Card::Song; 4], None, None)),
             (
                 "home-three",

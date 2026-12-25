@@ -2,13 +2,16 @@
 //! each has a list on one of the pages, and some of them the small island.
 
 use island::calendar::{self, Meeting, until};
+use island::calls::Calls;
 use island::clips::{self, Clips};
 use island::loads::{self, Loads, News as LoadNews};
-use island::notes::{LONGEST, Notes};
+use island::notes::{LONGEST, Line, Notes};
 use island::places::{Board, End, Pane, Panes};
+use island::remind::{self, Every, Reminder};
 use island::week::{self, Top, Week};
 
 use super::super::calendars::{self, Calendars, stamp, wall};
+use super::super::calls::Listeners;
 use super::super::ink::{BoardFace, CallFace, RowFace, RowIcon};
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::*;
@@ -17,9 +20,13 @@ use super::*;
 const CALL: &str = "own:call";
 const MEET: &str = "own:meet";
 const LOAD: &str = "own:load:";
+const NOTE: &str = "own:note:";
 
 const NOTES: &str = "notes.txt";
 const WEEK: &str = "week.txt";
+const PICKED: &str = "colours.txt";
+/// How many colours from the screen are kept.
+const PICKS: usize = 8;
 /// The view with a list.
 const BOARD: usize = 22;
 
@@ -33,6 +40,10 @@ const WRITES: Duration = Duration::from_secs(60);
 /// Shorter calls aren't worth a word afterwards.
 const CALLED: f64 = 60.0;
 const DAY: i64 = 86_400;
+/// How many letters of a note surely fit into its line.
+const READS: usize = 48;
+/// For how long `In 10 min` puts a reminder off.
+const LATER: i64 = 10 * 60;
 
 /// Someone who might get what a calendar's site said.
 struct Answer {
@@ -43,10 +54,14 @@ struct Answer {
 }
 
 pub(super) struct More {
-    notes: Notes,
+    pub(super) notes: Notes,
+    /// A comma is what's in front of less than one here, and not a point.
+    pub(super) comma: bool,
     clips: Clips,
+    /// Colours from the screen, the newest first. They stay when the rest goes.
+    picks: Vec<String>,
     /// The next thing that's copied comes from here.
-    own_copy: bool,
+    pub(super) own_copy: bool,
     folder: Option<Folder>,
     loads: Loads,
     recent: Vec<Recent>,
@@ -77,6 +92,8 @@ pub(super) struct More {
     pub(super) pane: Pane,
     seen: Pane,
     from: usize,
+    listeners: Listeners,
+    calls: Calls,
     call: Option<(User, f64)>,
     /// What someone took off the island, though it goes on.
     away: Vec<String>,
@@ -91,7 +108,13 @@ impl More {
         let week = Week::parse(&store.read(WEEK));
         Self {
             notes: Notes::parse(&store.read(NOTES)),
+            comma: now::writes_commas(),
             clips: Clips::default(),
+            picks: {
+                let known = store.read(PICKED);
+                let lines = known.lines().filter(|l| island::clip::read(l).is_some());
+                lines.take(PICKS).map(String::from).collect()
+            },
             own_copy: false,
             folder: None,
             loads: Loads::default(),
@@ -115,10 +138,23 @@ impl More {
             pane: Pane::Files,
             seen: Pane::Files,
             from: 0,
+            listeners: Listeners::new(),
+            calls: Calls::default(),
             call: None,
             away: Vec::new(),
             face: None,
         }
+    }
+
+    /// Everything there is to copy again.
+    fn copied(&self) -> impl Iterator<Item = &String> {
+        let clips = self.clips.all();
+        clips.iter().chain(self.picks.iter().filter(|p| !clips.contains(p)))
+    }
+
+    /// The list starts at the top again, where the newest is.
+    pub(super) fn first_note(&mut self) {
+        self.from = 0;
     }
 
     fn write_week(&mut self) {
@@ -155,13 +191,35 @@ fn today() -> i64 {
 
 /// `Today`, `Tomorrow` or `Mon 28`.
 fn day_of(m: &Meeting) -> String {
-    let start = wall(m.start);
+    day_at(wall(m.start))
+}
+
+fn day_at(start: i64) -> String {
     match start.div_euclid(DAY) - today() {
         // it goes on since before
         ..=0 => "Today".into(),
         1 => "Tomorrow".into(),
         _ => now::day(&stamp(start)),
     }
+}
+
+/// `18:00`, with its day if that's another one.
+fn time_at(at: i64) -> String {
+    let time = now::clock(&stamp(at));
+    if at.div_euclid(DAY) == today() { time } else { format!("{}, {time}", day_at(at)) }
+}
+
+/// The same for a reminder that may come back.
+pub(super) fn when(at: i64, every: Option<Every>) -> String {
+    match every {
+        Some(e) => format!("{}, {}", e.says(at), now::clock(&stamp(at))),
+        None => time_at(at),
+    }
+}
+
+/// Which task a reminder is on the small island.
+fn note_id(l: &Line) -> String {
+    format!("{NOTE}{}", l.text)
 }
 
 fn meeting_about(m: &Meeting) -> String {
@@ -187,7 +245,7 @@ impl App {
         Panes::default()
             .with(Pane::Files, true)
             .with(Pane::Notes, set.notebook)
-            .with(Pane::Copied, set.clipboard)
+            .with(Pane::Copied, set.clipboard || !self.more.picks.is_empty())
             .with(Pane::Loads, set.loads && self.more.folder.is_some())
     }
 
@@ -197,7 +255,7 @@ impl App {
         match pane {
             Pane::Files => self.shelf.len(),
             Pane::Notes => m.notes.all().len(),
-            Pane::Copied => m.clips.all().len(),
+            Pane::Copied => m.copied().count(),
             Pane::Loads => m.loads.list.len() + m.recent.len(),
             Pane::Songs => m.tops[0].len(),
             Pane::Artists => m.tops[1].len(),
@@ -213,6 +271,12 @@ impl App {
                 Some(l) if m.behind.is_some() || m.browser_of(&l.part).is_some() => End::Word,
                 Some(_) => End::Nothing,
                 None => End::Sign,
+            },
+            Pane::Notes => match m.notes.all().get(i) {
+                Some(l) if l.rang && !l.done => End::Word,
+                // what doesn't fit can be read somewhere else
+                Some(l) if l.text.chars().count() > READS => End::Sign,
+                _ => End::Nothing,
             },
             Pane::Meetings if m.coming.get(i).is_some_and(|m| m.link.is_some()) => End::Word,
             _ => End::Nothing,
@@ -268,10 +332,16 @@ impl App {
         let from = self.first_line(pane);
         let typed = self.typing.as_ref().filter(|_| pane == Pane::Notes);
         let (head, empty) = self.board_words(pane);
+        let comes = match typed.and_then(|t| self.reminder(&t.text)) {
+            Some(r) if r.every.is_some() => when(r.at, r.every),
+            Some(r) => format!("{}, {}", day_at(r.at), now::clock(&stamp(r.at))),
+            None => String::new(),
+        };
         BoardFace {
             board,
             rows: (from..from + board.rows).map(|i| self.row_face(pane, i)).collect(),
             typed: typed.map(|t| t.text.clone()),
+            comes,
             head,
             empty,
         }
@@ -318,11 +388,18 @@ impl App {
         let face = match pane {
             Pane::Files => None,
             Pane::Notes => m.notes.all().get(i).map(|l| RowFace {
+                // one that comes back has its next time already
+                soon: l.rang || self.tasks.get(&note_id(l)).is_some(),
                 done: l.done,
+                text: l.at.filter(|_| !l.done).map(|at| when(at, l.every)).unwrap_or_default(),
+                end: if l.rang { "In 10 min" } else { "copy" },
                 ..row(RowIcon::Tick(l.done), l.text.clone(), String::new())
             }),
-            Pane::Copied => m.clips.all().get(i).map(|text| {
-                let (short, about) = clips::says(text);
+            Pane::Copied => m.copied().nth(i).map(|text| {
+                let (short, mut about) = clips::says(text);
+                if m.picks.contains(text) {
+                    about = "From the screen".into();
+                }
                 let icon = match island::clip::read(text) {
                     Some(Clip::Colour(c)) => RowIcon::Swatch(c),
                     Some(Clip::Link(..)) => RowIcon::Link,
@@ -404,23 +481,103 @@ impl App {
 
     /// How many letters fit into what's typed right now.
     pub(super) fn longest(&self) -> usize {
-        if self.is_writing() { LONGEST } else { LONGEST_NAME }
+        if self.is_writing() || self.bar.is_some() { LONGEST } else { LONGEST_NAME }
     }
 
-    fn keep_notes(&self) {
+    fn keep_picks(&self) {
+        let lines: String = self.more.picks.iter().map(|p| format!("{p}\n")).collect();
+        self.store.keep(PICKED, &lines);
+    }
+
+    /// Someone picked one from the screen, or didn't want to any more.
+    pub(super) fn hear_colour(&mut self) {
+        let Some(c) = self.pipette.picked() else { return };
+        let code = self.settings.code.write(c);
+        self.more.own_copy = true;
+        others::copy_words(self.windows.island, &code);
+        self.more.picks.retain(|p| *p != code);
+        self.more.picks.insert(0, code.clone());
+        self.more.picks.truncate(PICKS);
+        self.keep_picks();
+        self.calls_until = self.now() + self.settings.notes as f64;
+        self.say(format!("{code} is copied"), Icon::Swatch(c), Tap::Copied, None);
+    }
+
+    pub(super) fn keep_notes(&self) {
         self.store.keep(NOTES, &self.more.notes.write());
+    }
+
+    pub(super) fn reminder(&self, text: &str) -> Option<Reminder> {
+        remind::read(text, wall(utc()))
     }
 
     /// Enter was pressed there. The next one can follow right away.
     pub(super) fn write_note(&mut self) {
+        let Some(text) = self.typing.as_ref().map(|t| t.text.clone()) else { return };
+        let reminder = self.reminder(&text);
         let Some(t) = &mut self.typing else { return };
-        if self.more.notes.add(&t.text) {
+        let added = match &reminder {
+            Some(r) => self.more.notes.remind(&r.what, r.at, r.every),
+            None => self.more.notes.add(&text),
+        };
+        if added {
             t.text.clear();
             self.more.from = 0;
             self.keep_notes();
         } else {
             t.wrong = true;
         }
+    }
+
+    /// Something was typed for a timer that's a reminder instead.
+    pub(super) fn reminds(&mut self) -> bool {
+        let Some(t) = self.typing.as_ref().filter(|_| self.settings.notebook) else { return false };
+        let Some(r) = self.reminder(&t.text).filter(|r| r.clock) else { return false };
+        if !self.more.notes.remind(&r.what, r.at, r.every) {
+            return false;
+        }
+        self.keep_notes();
+        self.stop_typing();
+        self.brain.close();
+        self.say(format!("Reminder: {}", when(r.at, r.every)), Icon::Clock, Tap::Notes, None);
+        true
+    }
+
+    /// Says what someone wanted to hear of again. It stays on the small island until
+    /// they saw it.
+    fn see_notes(&mut self) {
+        if !self.settings.notebook {
+            return;
+        }
+        let due = self.more.notes.ring(wall(utc()));
+        let Some(last) = due.last() else { return };
+        for l in &due {
+            let news = tasks::News {
+                id: note_id(l),
+                title: l.text.clone(),
+                about: "Reminder".into(),
+                count: l.at.map(|at| now::clock(&stamp(at))),
+                part: Some(1.0),
+                held: true,
+                ..tasks::News::default()
+            };
+            self.tasks.hear(news, self.now());
+        }
+        self.keep_notes();
+        self.stage.pick(Going::Task(note_id(last)));
+        self.calls_until = self.now() + self.settings.notes as f64;
+        self.say(last.text.clone(), Icon::Clock, Tap::Notes, None);
+        sound::chime();
+        self.see_tasks();
+    }
+
+    /// Someone saw it. True if it was on the small island.
+    fn quiet_note(&mut self, i: usize) -> bool {
+        let id = self.more.notes.all().get(i).map(note_id);
+        let Some(id) = id.filter(|id| self.tasks.get(id).is_some()) else { return false };
+        self.tasks.end(&id);
+        self.see_tasks();
+        true
     }
 
     pub(super) fn scroll_board(&mut self, by: isize) {
@@ -478,7 +635,11 @@ impl App {
             (Button::Leave | Button::Tab(Tab::Music), Some(Pane::Songs | Pane::Artists)) => {
                 self.leave_week();
             }
-            (Button::Clear, Some(Pane::Copied)) => self.more.clips.clear(),
+            (Button::Clear, Some(Pane::Copied)) => {
+                self.more.clips.clear();
+                self.more.picks.clear();
+                self.keep_picks();
+            }
             (Button::Folder, _) => {
                 if let Some(f) = &self.more.folder {
                     others::open(&f.path.to_string_lossy());
@@ -500,14 +661,21 @@ impl App {
     fn pick_row(&mut self, pane: Pane, i: usize) {
         match pane {
             Pane::Notes => {
+                // for today, one that comes back is done with that
+                if self.quiet_note(i) && self.more.notes.all()[i].every.is_some() {
+                    return;
+                }
                 self.more.notes.tick(i);
                 self.keep_notes();
             }
             Pane::Copied => {
-                if let Some(text) = self.more.clips.all().get(i).cloned() {
+                let text = self.more.copied().nth(i).cloned();
+                if let Some(text) = text {
                     self.more.own_copy = true;
                     others::copy_words(self.windows.island, &text);
-                    self.more.clips.add(&text);
+                    if self.settings.clipboard {
+                        self.more.clips.add(&text);
+                    }
                     self.brain.close();
                     self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
                 }
@@ -528,7 +696,26 @@ impl App {
 
     fn end_row(&mut self, pane: Pane, i: usize) {
         match pane {
-            Pane::Copied => self.more.clips.remove(i),
+            Pane::Notes if self.end_of(pane, i) == End::Sign => {
+                let text = self.more.notes.all()[i].text.clone();
+                self.more.own_copy = true;
+                others::copy_words(self.windows.island, &text);
+                self.brain.close();
+                self.say("The note is copied".into(), Icon::Ended(true), Tap::Nothing, None);
+            }
+            Pane::Notes => {
+                self.quiet_note(i);
+                self.more.notes.later(i, wall(utc()) + LATER);
+                self.keep_notes();
+            }
+            Pane::Copied => {
+                let Some(text) = self.more.copied().nth(i).cloned() else { return };
+                if i < self.more.clips.all().len() {
+                    self.more.clips.remove(i);
+                }
+                self.more.picks.retain(|p| *p != text);
+                self.keep_picks();
+            }
             Pane::Loads => match self.more.loads.list.get(i).map(|l| l.part.clone()) {
                 Some(part) => self.hide_browser(&part),
                 None => {
@@ -654,8 +841,10 @@ impl App {
 
     /// Whoever uses the microphone for a call.
     fn see_call(&mut self) {
-        let user = self.privacy.live().call.clone().filter(|_| self.settings.in_call);
-        let now = self.now();
+        let (now, wanted) = (self.now(), self.settings.in_call);
+        let heard = self.more.listeners.look(wanted);
+        self.more.calls.look(now, heard, self.privacy.live().call.as_ref());
+        let user = self.more.calls.now.as_ref().map(|c| c.user.clone()).filter(|_| wanted);
         if self.more.call.as_ref().map(|(u, _)| u) == user.as_ref() {
             return;
         }
@@ -677,7 +866,11 @@ impl App {
                 ..tasks::News::default()
             };
             self.tasks.hear(news, now);
-            self.stage.pick(Going::Task(CALL.into()));
+            // without a place beside the song, it takes the middle
+            if !self.settings.second {
+                self.stage.pick(Going::Task(CALL.into()));
+            }
+            self.calls_until = now + self.settings.notes as f64;
             self.more.call = Some((u, now));
         }
     }
@@ -830,8 +1023,11 @@ impl App {
     /// Everything someone wrote, copied or added.
     pub(super) fn forget_more(&mut self) {
         self.forget_week();
+        (0..self.more.notes.all().len()).for_each(|i| _ = self.quiet_note(i));
         self.more.notes = Notes::default();
         self.more.clips.clear();
+        self.more.picks.clear();
+        self.keep_picks();
         while !self.more.calendars.list.is_empty() {
             self.more.calendars.remove(0);
         }
@@ -842,6 +1038,8 @@ impl App {
     /// Every half a second.
     pub(super) fn look_at_more(&mut self) {
         self.hear_week();
+        self.see_notes();
+        self.see_bar();
         self.see_call();
         self.see_meetings();
         if self.more.behind.as_mut().is_some_and(Behind::is_back) {
@@ -892,6 +1090,9 @@ impl App {
             self.open(Tab::Calendar);
         } else if id.starts_with(LOAD) {
             self.open_pane(Pane::Loads);
+        } else if id.starts_with(NOTE) {
+            self.tasks.end(id);
+            self.open_pane(Pane::Notes);
         } else if let Some((u, _)) = self.more.call.as_ref().filter(|_| id == CALL && far) {
             let file = u.app.rsplit('\\').next().unwrap_or(&u.app);
             others::show_player(file);
@@ -930,9 +1131,35 @@ impl App {
         };
         let task = t.face(self.now());
         let by = self.emblem(task.logo.as_ref());
-        let muted = self.sound.as_ref().and_then(Sound::microphone_muted).filter(|_| !joins);
+        let muted = (!joins).then(|| self.call_muted());
         self.more.face = Some(CallFace { task, by, muted });
         true
+    }
+
+    /// In Windows, or because the app doesn't listen.
+    fn call_muted(&self) -> bool {
+        self.sound.as_ref().and_then(Sound::microphone_muted) == Some(true)
+            || self.more.calls.now.as_ref().is_some_and(|c| c.muted)
+    }
+
+    /// The call, for its place beside the island.
+    pub(super) fn call_beside(
+        &self,
+        id: &str,
+        task: &TaskFace,
+        by: Option<Emblem>,
+    ) -> Option<CallFace> {
+        let muted = Some(self.call_muted());
+        (id == CALL).then(|| CallFace { task: task.clone(), by, muted })
+    }
+
+    pub(super) fn is_call(a: &Going) -> bool {
+        matches!(a, Going::Task(id) if id == CALL)
+    }
+
+    /// The window of whoever is called with.
+    pub(super) fn go_to_call(&mut self) {
+        self.go_to_own(CALL, true);
     }
 
     pub(super) fn call_face(&self) -> Option<CallFace> {
@@ -958,6 +1185,9 @@ impl App {
         };
         let mut open = m.notes.open();
         let notes = match (open.next(), open.count()) {
+            _ if let Some(l) = m.notes.next() => {
+                (l.text.clone(), l.at.map(|at| when(at, l.every)).unwrap_or_default())
+            }
             (Some(first), 0) => (first.to_owned(), "1 note".into()),
             (Some(first), n) => (first.to_owned(), format!("{} notes", n + 1)),
             (None, _) => ("No notes".into(), "Write one".into()),

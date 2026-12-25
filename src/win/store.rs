@@ -59,7 +59,9 @@ impl Store {
         if !path.exists() {
             // someone who had the other one doesn't start all over
             let _ = fs::create_dir_all(&own);
-            for name in ["shelf.txt", "history.txt", "notes.txt", "week.txt", "settings.txt"] {
+            for name in
+                ["shelf.txt", "history.txt", "notes.txt", "week.txt", "colours.txt", "settings.txt"]
+            {
                 let _ = fs::copy(usual("APPDATA").join(name), own.join(name));
             }
         }
@@ -143,7 +145,8 @@ impl Store {
     /// Deletes everything the island ever wrote for itself.
     pub fn forget(&mut self) {
         let own = ["settings.txt", "shelf.txt", "history.txt", "licences.txt", "spotify.key"];
-        for name in own.into_iter().chain(["notes.txt", "week.txt", "calendars.key"]) {
+        for name in own.into_iter().chain(["notes.txt", "week.txt", "colours.txt", "calendars.key"])
+        {
             let _ = fs::remove_file(self.path.with_file_name(name));
         }
         let _ = fs::remove_file(aside().join("island.log"));

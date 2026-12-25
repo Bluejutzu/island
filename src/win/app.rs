@@ -55,6 +55,7 @@ use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::update::{Able, Newest, Status, Updates, Version};
 use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
+use island::zones::City;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::DwmFlush;
@@ -79,8 +80,8 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    HomeFace, Icon, LargeFace, LinkFace, NAME, NAMED, Note, Pinned, Playing, Scene, Second,
-    ShelfFace, SkyFace, StatsFace, Turn, Voices, WeatherFace,
+    HomeFace, Icon, LargeFace, LinkFace, NAME, NAMED, Note, Pinned, Playing, QuickFace, Scene,
+    Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace, Turn, Voices, WeatherFace,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -92,6 +93,7 @@ use super::over::{self, For, Picker};
 use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::pipe::{self, News, Whence};
+use super::pipette::Pipette;
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
 use super::stats::{Finder, Found};
@@ -103,8 +105,10 @@ use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
 
 mod more;
+mod quick;
 
 use more::More;
+use quick::Bar;
 
 const LOOK_AROUND: Duration = Duration::from_millis(500);
 const POINTER_CLOSE: Duration = Duration::from_millis(15);
@@ -205,6 +209,8 @@ enum Tap {
     Renew(Agent),
     /// Shows what went wrong.
     Log,
+    Notes,
+    Copied,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
     /// The list with downloads, and hiding the browser that has this one.
@@ -252,6 +258,8 @@ struct Pull {
     far: bool,
     /// On the island to the right of it, 0, or to the left.
     beside: Option<usize>,
+    /// On the microphone there.
+    talks: bool,
 }
 
 #[derive(Clone)]
@@ -551,6 +559,7 @@ struct App {
     airs: Vec<Air>,
     lookout: Lookout,
     picker: Picker,
+    pipette: Pipette,
     /// What runs and what it's called, as of when, while the settings show it.
     running: (Vec<String>, Option<Instant>),
     called: HashMap<String, String>,
@@ -650,6 +659,9 @@ struct App {
     old_timer: Option<Timer>,
     tray: Tray,
     typing: Option<Typing>,
+    /// What some keys bring up to type into, and how it looked last.
+    bar: Option<Bar>,
+    old_bar: Option<QuickFace>,
     keys: Option<Keys>,
     /// The keys that Windows listens for, and which of them another app has.
     listens: [Option<Shortcut>; Deed::COUNT],
@@ -893,6 +905,7 @@ impl App {
             airs: Vec::new(),
             lookout: Lookout::new(window),
             picker: Picker::new(window),
+            pipette: Pipette::new(window),
             running: (Vec::new(), None),
             called: HashMap::new(),
             place: 0,
@@ -963,6 +976,8 @@ impl App {
             old_timer: None,
             tray: Tray::new(window)?,
             typing: None,
+            bar: None,
+            old_bar: None,
             keys: None,
             listens: [None; Deed::COUNT],
             keys_taken: [false; Deed::COUNT],
@@ -1077,6 +1092,7 @@ impl App {
             notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
             guide: self.guide,
             asks: self.asks(),
+            quick: self.bar.as_ref().map(|b| b.size),
             shelf: self.shelf.in_sight().len(),
             board: self.board(),
             panes: self.panes(),
@@ -1141,7 +1157,27 @@ impl App {
             } else {
                 Vec::new()
             },
+            clocks: if shows(Card::Clocks) { self.clocks() } else { Vec::new() },
         }
+    }
+
+    /// What time it is in the towns someone chose.
+    fn clocks(&self) -> Vec<TownFace> {
+        let face = |c: &City| {
+            let there = now::there(&c.zone);
+            let day = match there.as_ref().map(now::days_ahead) {
+                None | Some(0) => "",
+                Some(1..) => "Tomorrow",
+                Some(_) => "Yesterday",
+            };
+            TownFace {
+                name: c.name.clone(),
+                time: there.as_ref().map_or("?".into(), now::clock),
+                day,
+                light: there.is_some_and(|t| (6..19).contains(&t.wHour)),
+            }
+        };
+        self.settings.clocks.iter().map(face).collect()
     }
 
     /// Everything that's going on and could be in the middle.
@@ -1178,6 +1214,10 @@ impl App {
             Going::Task(id) => self.tasks.get(id).is_some_and(|t| t.state == State::Waiting),
             _ => false,
         };
+        // whoever waits goes first, and then a call
+        let needs = |a: &Going| {
+            needs(a) || Self::is_call(a) && !acts.iter().any(|o| *o != main && needs(o))
+        };
         let i = self.stage.second(&acts, needs)?;
         Some(acts.swap_remove(i)).filter(|a| *a != main)
     }
@@ -1190,7 +1230,10 @@ impl App {
             Going::Task(id) => {
                 let face = self.tasks.get(id)?.face(now);
                 let by = self.emblem(face.logo.as_ref());
-                Second::Task(face, by)
+                match self.call_beside(id, &face, by.clone()) {
+                    Some(call) => Second::Call(call),
+                    None => Second::Task(face, by),
+                }
             }
         })
     }
@@ -1210,6 +1253,11 @@ impl App {
                 };
                 let title = if f.label.is_empty() { "Timer".into() } else { f.label.clone() };
                 (title, about.into(), f.text.clone())
+            }
+            Second::Call(c) => {
+                let off = c.muted == Some(true);
+                let about = if off { "In a call, microphone off" } else { "In a call" };
+                (c.task.title.clone(), about.into(), c.task.text.clone())
             }
             Second::Task(f, _) => (f.title.clone(), f.about.clone(), f.text.clone()),
             // these are never on the list
@@ -1923,7 +1971,8 @@ impl App {
         }
         self.view = view;
         self.turn_board(view);
-        let types = matches!(view, View::Open(places::Page::Clock(_))) || self.is_writing();
+        let types = matches!(view, View::Open(places::Page::Clock(_)) | View::Quick(_))
+            || self.is_writing();
         if self.typing.is_some() && !types {
             self.stop_typing();
         }
@@ -2592,6 +2641,7 @@ impl App {
             large,
             board,
             call,
+            quick,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2662,6 +2712,7 @@ impl App {
             home: home.then(|| self.home_face()),
             board: board.then(|| self.board_face()),
             call: call.then(|| self.call_face()).flatten(),
+            quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
             count: if going { self.all().len() } else { 0 },
             going: rows,
             chat: self
@@ -3120,7 +3171,7 @@ impl App {
         }
         match view {
             // a click that just misses a button shouldn't close anything
-            View::Open(_) | View::Rang | View::Guide(_) => self.held = hit,
+            View::Open(_) | View::Rang | View::Guide(_) | View::Quick(_) => self.held = hit,
             View::Level(_) | View::Call(..) if hit.is_some() => self.held = hit,
             View::Asks(_) if self.asked_at.elapsed() > TOO_SOON => self.held = hit,
             View::Asks(_) => {}
@@ -3129,6 +3180,8 @@ impl App {
                 match self.saying.as_ref().map(|s| s.tap.clone()) {
                     Some(Tap::Open(Tab::Shelf)) => self.open_pane(places::Pane::Files),
                     Some(Tap::Open(tab)) => self.open(tab),
+                    Some(Tap::Notes) => self.open_pane(places::Pane::Notes),
+                    Some(Tap::Copied) => self.open_pane(places::Pane::Copied),
                     Some(Tap::Loads) => self.open_pane(places::Pane::Loads),
                     Some(Tap::Behind(part)) => self.hide_browser(&part),
                     Some(Tap::Link(link)) => others::open(&link),
@@ -3142,7 +3195,12 @@ impl App {
             _ => {
                 let from = self.held_at.0;
                 let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
-                self.pull = Some(Pull { from, start: from, top, far: false, beside });
+                // the microphone of a call is a button of its own
+                let lip = self.body.sides_target()[0];
+                let talks = beside == Some(0)
+                    && matches!(self.beside[0], Some(Second::Call(_)))
+                    && (TALKS.0..TALKS.1).contains(&(past - lip.x + lip.width / 2.0));
+                self.pull = Some(Pull { from, start: from, top, far: false, beside, talks });
             }
         }
         // a quick click is over before the next look at the pointer
@@ -3249,6 +3307,8 @@ impl App {
             let going = p.beside == Some(0) && self.named.0.is_none();
             match self.second().filter(|_| going) {
                 _ if shoved || far && self.settings.swipe => {}
+                _ if p.talks => self.click(Button::Microphone),
+                _ if matches!(beside, Some(Second::Call(_))) => self.go_to_call(),
                 _ if beside == Some(Second::Restart) => self.get_update(),
                 _ if matches!(beside, Some(Second::Next(..))) => self.click(Button::Next),
                 _ if let Some(Second::Always(what)) = beside => {
@@ -3431,6 +3491,8 @@ impl App {
                 }
             }
             Button::Awake => self.stay_awake(!self.awake),
+            Button::Colour => self.pick_colour(),
+            Button::Found(i) => self.take_found(i),
             // its page is one of the player's
             Button::Tab(Tab::Music) if self.looked.last().is_some() => {
                 self.looked.clear();
@@ -3463,7 +3525,13 @@ impl App {
                     Some(Card::Week) => return self.open_week(),
                     Some(Card::Meeting) => Tab::Calendar,
                     Some(Card::Batteries) => Tab::Controls,
-                    Some(Card::Time | Card::Timer) => Tab::Clock,
+                    Some(Card::Clocks) if self.settings.clocks.is_empty() => {
+                        if let Err(e) = self.show_settings(Section::Overview) {
+                            super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
+                        }
+                        return;
+                    }
+                    Some(Card::Time | Card::Timer | Card::Clocks) => Tab::Clock,
                     Some(Card::Nothing) | None => return,
                 };
                 if tab == Tab::Weather {
@@ -3683,6 +3751,18 @@ impl App {
         }
     }
 
+    /// A film or a game has the screen. The picture someone picks a colour from
+    /// doesn't count.
+    fn is_taken(&self) -> bool {
+        !self.pipette.open && screens::taken(&self.screen, &self.windows, &self.settings.over)
+    }
+
+    fn pick_colour(&mut self) {
+        self.stop_typing();
+        self.brain.close();
+        self.pipette.open(self.settings.code);
+    }
+
     fn stay_awake(&mut self, on: bool) {
         self.awake = on;
         let what = if on { ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED } else { Default::default() };
@@ -3699,6 +3779,11 @@ impl App {
     }
 
     fn stop_typing(&mut self) {
+        if self.bar.is_some() {
+            // it still shows while it goes
+            self.old_bar = self.quick_face();
+            self.bar = None;
+        }
         if let Some(t) = self.typing.take()
             && self.windows.owns(unsafe { GetForegroundWindow() })
         {
@@ -3706,12 +3791,38 @@ impl App {
         }
     }
 
+    /// Types something that was copied, as one line.
+    fn paste(&mut self) {
+        let longest = self.longest();
+        let Some(words) = others::held(self.windows.island, 2100) else { return };
+        let Some(t) = &mut self.typing else { return };
+        let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+        let room = longest.saturating_sub(t.text.chars().count());
+        t.text.extend(words.chars().filter(|c| !c.is_control()).take(room));
+        t.wrong = false;
+    }
+
     fn key(&mut self, key: char) {
+        match key {
+            '\r' if self.bar.is_some() => return self.pick_found(),
+            // with Ctrl
+            '\n' if self.bar.is_some() => return self.keep_typed(),
+            _ => {}
+        }
+        self.type_key(key);
+        self.see_bar();
+    }
+
+    fn type_key(&mut self, key: char) {
         let notes = self.is_writing();
         let clock = matches!(self.view(), View::Open(places::Page::Clock(_))) || notes;
         let longest = self.longest();
         if self.keys.is_some() && self.typing.is_none() && clock && key.is_alphanumeric() {
             self.start_typing();
+        }
+        // `call Sam at 6` is no timer of six minutes
+        if key == '\r' && !notes && self.reminds() {
+            return;
         }
         let Some(t) = &mut self.typing else { return };
         match key {
@@ -3732,6 +3843,15 @@ impl App {
             },
             '\u{8}' => {
                 t.text.pop();
+                t.wrong = false;
+            }
+            // Ctrl and V
+            '\u{16}' => self.paste(),
+            // Ctrl and Backspace, which takes a word
+            '\u{7f}' => {
+                let end = t.text.trim_end();
+                let end = end.rfind(char::is_whitespace).map_or(0, |i| i + 1);
+                t.text.truncate(end);
                 t.wrong = false;
             }
             c if !c.is_control() && t.text.chars().count() < longest => {
@@ -3889,6 +4009,8 @@ impl App {
                 let words = if self.awake { "Stays awake" } else { "May sleep again" };
                 note(self, words, Icon::Words);
             }
+            Deed::Quick => self.ask_quickly()?,
+            Deed::Colour => self.pick_colour(),
             Deed::Brighter | Deed::Darker => {
                 self.brighter(if d == Deed::Brighter { 1.0 } else { -1.0 });
             }
@@ -3933,6 +4055,16 @@ impl App {
             }
             return Ok(());
         }
+        self.take_keys()?;
+        let busy = matches!(self.view(), View::Asks(_) | View::Rang | View::Guide(_));
+        if !busy && (page.is_some() || !matches!(self.view(), View::Open(_))) {
+            self.open(page.unwrap_or_else(|| self.signals().first()));
+        }
+        Ok(())
+    }
+
+    /// Comes out if it's hidden, and asks Windows for the keyboard.
+    fn take_keys(&mut self) -> Result<()> {
         (self.paused_until, self.taken) = (None, false);
         self.roam.stay();
         self.thrown = false;
@@ -3945,10 +4077,6 @@ impl App {
         if !self.windows.owns(unsafe { GetForegroundWindow() }) {
             // it opens for the pointer at least
             self.keys = None;
-        }
-        let busy = matches!(self.view(), View::Asks(_) | View::Rang | View::Guide(_));
-        if !busy && (page.is_some() || !matches!(self.view(), View::Open(_))) {
-            self.open(page.unwrap_or_else(|| self.signals().first()));
         }
         Ok(())
     }
@@ -3967,7 +4095,8 @@ impl App {
     fn see_keys(&mut self) {
         let Some(at) = self.keys.as_ref().map(|k| k.at) else { return };
         let view = self.view();
-        if !matches!(view, View::Asks(_) | View::Rang | View::Guide(_) | View::Open(_)) {
+        let stays = matches!(view, View::Asks(_) | View::Rang | View::Guide(_) | View::Quick(_));
+        if !stays && !matches!(view, View::Open(_)) {
             self.let_keys_go();
         } else if at.is_some_and(|at| !self.stops().iter().any(|(h, _)| *h == at))
             && let Some(k) = &mut self.keys
@@ -3994,7 +4123,7 @@ impl App {
     fn press_key(&mut self, key: VIRTUAL_KEY, shift: bool) {
         // while someone types, letters come on their own
         if self.typing.is_some() {
-            return;
+            return self.press_bar(key);
         }
         let Some(at) = self.keys.as_ref().map(|k| k.at) else { return };
         let view = self.view();
@@ -4166,7 +4295,7 @@ impl App {
             };
             self.go_to_screen(to)?;
             // there may be a film on that one
-            self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
+            self.taken = self.is_taken();
         }
         Ok(())
     }
@@ -4905,7 +5034,7 @@ impl App {
         self.forget_lines();
         self.see_next();
         self.see_update();
-        self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
+        self.taken = self.is_taken();
         self.follow_screen()?;
         Ok(())
     }
@@ -5148,6 +5277,7 @@ impl App {
             Event::Next => self.hear_next(),
             Event::Loads => self.hear_loads(),
             Event::Calendar => self.hear_calendars(),
+            Event::Colour => self.hear_colour(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
                 for (what, file) in self.picker.picked.try_iter().collect::<Vec<_>>() {
@@ -5336,7 +5466,7 @@ impl App {
                 s.over.push(file);
             }
         });
-        self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
+        self.taken = self.is_taken();
     }
 
     /// The programs the island stays over and a few others that run, with names.
@@ -5469,6 +5599,7 @@ impl App {
             }
             Act::StopTimer => self.stop_timer(),
             Act::Awake(on) => self.stay_awake(on),
+            Act::Colour => self.pick_colour(),
             Act::Tuck(hides) => self.tuck_in(hides),
             Act::Profile(uses) => {
                 let words = match uses {
@@ -5525,7 +5656,7 @@ impl App {
                 | Part::More(_)
                 | Part::UsualTimes(_)),
             ) => (None, Some(*p)),
-            Wish::Places(_) => (None, None),
+            Wish::Places(_) | Wish::Clocks(_) => (None, None),
             Wish::Click(p @ (Part::UsualPick(_) | Part::NoKeys(_))) => {
                 self.named_change = name_of(None, Some(*p)).map(|n| self.names_change(n));
                 return self.fulfil(wish);
@@ -5692,6 +5823,17 @@ impl App {
                 self.change(|s| s.places = all);
                 return Ok(());
             }
+            Wish::Clocks(all) => {
+                self.change(|s| {
+                    // a town without a card would be for nothing
+                    if !all.is_empty() && !s.cards.contains(&Card::Clocks) {
+                        let free = s.cards.iter_mut().find(|c| **c == Card::Nothing);
+                        free.into_iter().for_each(|c| *c = Card::Clocks);
+                    }
+                    s.clocks = all;
+                });
+                return Ok(());
+            }
             Wish::Click(part) => part,
         };
         match part {
@@ -5770,6 +5912,7 @@ impl App {
             }
             Part::Calendar => self.add_calendar(),
             Part::Uncalendar(i) => self.remove_calendar(i),
+            Part::Colour => self.pick_colour(),
             Part::Week => self.open_week(),
             Part::Unweek => {
                 self.forget_week();
@@ -5808,6 +5951,7 @@ impl App {
             | Part::Place(_)
             | Part::Grip(_)
             | Part::Unplace(_)
+            | Part::Unclock(_)
             | Part::Find
             | Part::Found(_)
             | Part::Here

@@ -19,8 +19,8 @@ use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
     self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Board, Button, Cards, Chat, DETAIL, End, Hit,
-    JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, SMALL, STEP, STRIP, Slider,
-    Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
+    JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, Quick, SMALL, STEP, STRIP,
+    Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{
@@ -151,6 +151,9 @@ mod sign {
     pub const CALENDAR: char = '\u{E787}';
     pub const PLUS: char = '\u{E710}';
     pub const TICK: char = '\u{E73E}';
+    pub const COPY: char = '\u{E8C8}';
+    pub const SUM: char = '\u{E8EF}';
+    pub const PIPETTE: char = '\u{EF3C}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -225,6 +228,7 @@ pub struct Scene {
     pub board: Option<BoardFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
+    pub quick: Option<QuickFace>,
     pub large: Option<LargeFace>,
     /// The time, while it shows, and whether it does on the small island.
     pub ticks: bool,
@@ -278,6 +282,7 @@ impl Scene {
             home: None,
             board: None,
             call: None,
+            quick: None,
             large: None,
             ticks: false,
             going: Vec::new(),
@@ -395,8 +400,20 @@ pub struct HomeFace {
     pub going: (usize, String, String),
     pub files: (usize, String),
     pub batteries: Vec<(String, u8)>,
+    pub clocks: Vec<TownFace>,
     /// The next meeting, the notes, and what was listened to.
     pub more: [(String, String); 3],
+}
+
+/// What time it is in another town.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TownFace {
+    pub name: String,
+    pub time: String,
+    /// `Tomorrow` or `Yesterday`, or nothing if it's today there as well.
+    pub day: &'static str,
+    /// The sun may be up.
+    pub light: bool,
 }
 
 /// A page that's a list.
@@ -406,10 +423,41 @@ pub struct BoardFace {
     pub rows: Vec<RowFace>,
     /// What's being written.
     pub typed: Option<String>,
+    /// What comes of that: `= 96`, or when it's said again.
+    pub comes: String,
     /// In its upper corner.
     pub head: String,
     /// What it says without any rows.
     pub empty: [&'static str; 2],
+}
+
+/// The bar to type into, and what came of that.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QuickFace {
+    pub size: Quick,
+    pub typed: String,
+    pub items: Vec<ItemFace>,
+    pub picked: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemFace {
+    pub icon: ItemIcon,
+    pub title: String,
+    pub about: String,
+    /// What Enter does with it, or which keys do the same.
+    pub does: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ItemIcon {
+    Sum,
+    Clock,
+    /// Whether the sun is up.
+    Sky(bool),
+    Swatch([u8; 3]),
+    Deed,
+    Note,
 }
 
 /// One of its lines.
@@ -421,6 +469,8 @@ pub struct RowFace {
     /// At its right end.
     pub text: String,
     pub done: bool,
+    /// Its time has come.
+    pub soon: bool,
     /// On the button there, or what kind of sign that is.
     pub end: &'static str,
 }
@@ -513,6 +563,8 @@ impl PartialEq for StatsFace {
 pub const NAMED: f32 = 16.0;
 /// How wide its island can get.
 pub const NAME: f32 = 220.0;
+/// Where the microphone is on the island of a call.
+pub const TALKS: (f32, f32) = (38.0, 62.0);
 /// Where the title of the next song starts there.
 const COMES: f32 = 46.0;
 
@@ -523,6 +575,7 @@ pub enum Second {
     Song,
     Timer(Face),
     Task(TaskFace, Option<Emblem>),
+    Call(CallFace),
     /// What a song is called while it's already being sung: the words, how wide
     /// they are and how far they've gone.
     Name(String, f32, f32),
@@ -540,6 +593,8 @@ impl Second {
         match self {
             Self::Name(_, wide, _) => (wide + 2.0 * NAMED).clamp(72.0, NAME),
             Self::Restart => SIGN,
+            // digits are a little wider than what's between them
+            Self::Call(c) => TALKS.1 + 18.0 + 8.0 * c.task.text.chars().count() as f32,
             Self::Always(p) => p.wide(),
             Self::Next(_, wide) => (wide + COMES + 18.0).clamp(104.0, NAME),
             _ => SIDE,
@@ -1159,6 +1214,21 @@ impl Ink {
         }
     }
 
+    /// How many lines something typed takes. None that fit into one count as many.
+    pub fn measure_typed(&self, words: &str) -> usize {
+        let fits = |w: f32| w <= TYPED;
+        if self.texts.width(words, &self.texts.title).is_ok_and(fits) {
+            return 1;
+        }
+        let lines = |l: IDWriteTextLayout| unsafe {
+            l.SetMaxWidth(TYPED)?;
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok(m.lineCount as usize)
+        };
+        self.texts.layout(words, &self.texts.long).and_then(lines).unwrap_or(2).clamp(2, 16)
+    }
+
     /// How many lines words of a page take in a place this wide.
     pub fn measure_about(&self, words: &str, wide: f32) -> usize {
         let lines = |l: IDWriteTextLayout| unsafe {
@@ -1483,6 +1553,7 @@ impl Ink {
                     Second::Timer(face) => pen.small_timer(face, width),
                     Second::Task(task, by) => pen.small_task(task, by.as_ref(), width),
                     Second::Song => pen.small_song(scene, width),
+                    Second::Call(c) => pen.small_call(c, width),
                     Second::Restart => {
                         pen.sign(sign::RESTART, true, GREEN, width / 2.0, 20.0);
                         Ok(())
@@ -1522,7 +1593,7 @@ impl Ink {
         let by = by.into_iter().chain([scene.asked_by.as_ref(), call]).flatten();
         let more = scene.going.iter().map(|g| &g.what).chain(&scene.second).chain(&scene.left);
         let more = more.filter_map(|s| match s {
-            Second::Task(_, by) => by.as_ref(),
+            Second::Task(_, by) | Second::Call(CallFace { by, .. }) => by.as_ref(),
             _ => None,
         });
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
@@ -1827,7 +1898,7 @@ impl<'a> Pen<'a> {
                         self.text(&now.day, &texts.time_right, GREY, r);
                     }
                     if let Some(s) = &scene.sky {
-                        self.sky(Sky::of(s.code), s.day, (wide - 57.0, 17.0), 0.9, false);
+                        self.sky(Sky::of(s.code), s.day, (wide - 57.0, 17.0), 0.9, 0.0);
                         let r = rect(wide - 44.0, 0.0, wide - 6.0, 34.0);
                         self.text(&s.warm, &texts.small_title, WHITE, r);
                     }
@@ -1869,6 +1940,12 @@ impl<'a> Pen<'a> {
                         self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
                         self.call_button(c.muted, View::Call(all, joins), scene);
+                    }
+                }
+                24 => {
+                    if let Some(q) = &scene.quick {
+                        at(self, WIDTH, q.size.height());
+                        self.quick(q, scene)?;
                     }
                 }
                 15 => {
@@ -2309,7 +2386,7 @@ impl<'a> Pen<'a> {
                 self.line((34.0, 14.0), (22.0, 26.0), 2.4, RED);
             }
             Icon::Words => self.sign(sign::WORDS, true, WHITE, 28.0, 20.0),
-            Icon::Weather(sky) => self.sky(*sky, true, (28.0, 20.0), 1.0, false),
+            Icon::Weather(sky) => self.sky(*sky, true, (28.0, 20.0), 1.0, 0.0),
             Icon::Clock => self.sign(sign::CLOCK, true, WHITE, 28.0, 20.0),
             Icon::Restart => self.sign(sign::RESTART, true, GREEN, 28.0, 20.0),
             Icon::Update => self.sign(sign::UPDATE, true, self.tint(), 28.0, 20.0),
@@ -2391,6 +2468,20 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// Who it's with, whether they can hear you, and for how long.
+    fn small_call(&self, c: &CallFace, wide: f32) -> Result<()> {
+        match &c.by {
+            Some(by) => self.emblem(by, 23.0, 20.0, 20.0)?,
+            None => self.sign(sign::APP, true, GREY, 23.0, 20.0),
+        }
+        let muted = c.muted == Some(true);
+        let ink = if muted { RED } else { GREEN };
+        self.microphone(((TALKS.0 + TALKS.1) / 2.0, 20.0), muted, ink);
+        let r = rect(TALKS.1, 0.0, wide - 14.0, 40.0);
+        self.text(&c.task.text, &self.ink.texts.number, WHITE, r);
+        Ok(())
+    }
+
     /// The cover and the bars, or a sign when they're off.
     fn small_song(&mut self, scene: &Scene, wide: f32) -> Result<()> {
         let Some(p) = &scene.playing else { return Ok(()) };
@@ -2434,7 +2525,7 @@ impl<'a> Pen<'a> {
             Pinned::Time(words) => self.text(words, &texts.note, WHITE, all),
             Pinned::Day(words) => self.text(words, &texts.note, thin(WHITE, 0.75), all),
             Pinned::Weather(s) => {
-                self.sky(Sky::of(s.code), s.day, (24.0, 20.0), 0.9, false);
+                self.sky(Sky::of(s.code), s.day, (24.0, 20.0), 0.9, 0.0);
                 self.text(&s.warm, &texts.small_title, WHITE, rect(39.0, 0.0, wide, 40.0));
             }
             Pinned::Battery(percent, plugged) => {
@@ -2455,7 +2546,8 @@ impl<'a> Pen<'a> {
         for (i, card) in h.cards.all() {
             let (a, over) = (h.cards.place(i), scene.over(Button::Card(i)));
             self.arrive(i);
-            let r = self.back(Button::Card(i), a, if over { TILE } else { thin(TILE, 0.6) }, scene);
+            let grey = if over { 1.0 } else { 0.6 };
+            let r = self.back(Button::Card(i), a, thin(TILE, grey), scene);
             let (y, x) = ((r.top + r.bottom) / 2.0, r.left + 34.0);
             let texts = &self.ink.texts;
             let end = r.right - 12.0;
@@ -2490,7 +2582,7 @@ impl<'a> Pen<'a> {
                         lines(self, r.left + 60.0, end, &w.name, about);
                         continue;
                     };
-                    self.sky(Sky::of(f.code), f.day, (x, y), 1.5, false);
+                    self.sky(Sky::of(f.code), f.day, (x, y), 1.5, grey);
                     let left = r.left + 64.0;
                     let warm = degrees(f.warm, w.fahrenheit);
                     self.text(&warm, &texts.big, WHITE, rect(left, y - 34.0, end, y + 10.0));
@@ -2570,6 +2662,44 @@ impl<'a> Pen<'a> {
                     self.sign(sign, true, self.tint(), x, y);
                     lines(self, r.left + 60.0, end, title, about);
                 }
+                Card::Clocks => match h.clocks.as_slice() {
+                    [] => {
+                        self.sign(sign::CLOCK, true, GREY, x, y);
+                        lines(self, r.left + 60.0, end, "World clocks", "Choose a town");
+                    }
+                    [c] => {
+                        self.sky(Sky::Clear, c.light, (x, y), 1.3, grey);
+                        let left = r.left + 62.0;
+                        let above = rect(left, y - 34.0, end, y + 10.0);
+                        self.text(&c.time, &texts.big, WHITE, above);
+                        let below = rect(left + 1.0, y + 9.0, end, y + 29.0);
+                        if c.day.is_empty() {
+                            self.own(&c.name, &texts.time, GREY, below);
+                        } else {
+                            let words = format!("{}, {}", c.name, say(c.day));
+                            self.own(&words, &texts.time, GREY, below);
+                        }
+                    }
+                    all => {
+                        let n = all.len().min(3);
+                        for (i, c) in all.iter().take(3).enumerate() {
+                            let y = y + 23.0 * (i as f32 - (n as f32 - 1.0) / 2.0);
+                            self.sky(Sky::Clear, c.light, (r.left + 24.0, y), 0.62, grey);
+                            let wide =
+                                |words: &str| texts.width(words, &texts.time).unwrap_or(50.0);
+                            let mut left = end - wide(&c.time) - 2.0;
+                            let at = |left, right| rect(left, y - 11.0, right, y + 11.0);
+                            self.text(&c.time, &texts.time, WHITE, at(left, end));
+                            if !c.day.is_empty() {
+                                let right = left - 4.0;
+                                left = right - wide(&say(c.day)) - 2.0;
+                                self.text(c.day, &texts.time, GREY, at(left, right));
+                            }
+                            let r = at(r.left + 42.0, left - 6.0);
+                            self.own(&c.name, &texts.time, thin(WHITE, 0.8), r);
+                        }
+                    }
+                },
                 Card::Batteries => {
                     if h.batteries.is_empty() {
                         self.sign(sign::HEADPHONES, true, GREY, x, y);
@@ -2653,7 +2783,19 @@ impl<'a> Pen<'a> {
             let edge = if b.typed.is_some() { self.tint() } else { GROOVE };
             self.rounded(TILE, r, 12.0);
             self.line_box(r, 12.0, 1.4, edge);
-            self.field(b.typed.as_deref(), "Write something down", r);
+            let end = if b.comes.is_empty() {
+                r.right
+            } else {
+                let wide = self.ink.wide(&say(&b.comes)).min(200.0);
+                let at = rect(r.right - 14.0 - wide, r.top, r.right - 14.0, r.bottom);
+                self.text(&b.comes, &self.ink.texts.small_title, self.tint(), at);
+                at.left - 2.0
+            };
+            self.field(
+                b.typed.as_deref(),
+                "A note, or call Sam at 6",
+                rect(r.left, r.top, end, r.bottom),
+            );
         }
         if b.rows.is_empty() {
             let top = board.height() - 54.0;
@@ -2668,6 +2810,96 @@ impl<'a> Pen<'a> {
         }
         self.settle();
         Ok(())
+    }
+
+    /// The bar to type into, with what came of that below.
+    fn quick(&mut self, q: &QuickFace, scene: &Scene) -> Result<()> {
+        let texts = &self.ink.texts;
+        let (left, foot) = (48.0, q.size.typed());
+        self.sign(sign::SEARCH, true, GREY, 30.0, 28.0);
+        let many = q.size.lines > 1;
+        let format = if many { &texts.long } else { &texts.title };
+        let (mut x, mut y, high) = (left, 18.0, 20.0);
+        if q.typed.is_empty() {
+            let r = rect(left + 6.0, 10.0, left + TYPED, 46.0);
+            self.text("Type anything", &texts.title, thin(WHITE, 0.35), r);
+        } else if many {
+            let r = rect(left, 18.0, left + TYPED, foot);
+            self.own(&q.typed, format, WHITE, r);
+            let (rows, last) = texts.last_line(&q.typed, format, TYPED)?;
+            x += texts.width(&last, format).unwrap_or(0.0);
+            y += LINE * (rows - 1.0);
+        } else {
+            self.own(&q.typed, format, WHITE, rect(left, 10.0, left + TYPED + 4.0, 46.0));
+            x += texts.width(&q.typed, format).unwrap_or(0.0);
+        }
+        self.line((x + 1.5, y), (x + 1.5, y + high), 1.6, self.tint());
+        if q.items.is_empty() {
+            let r = rect(left, foot - 4.0, WIDTH - 20.0, foot + 18.0);
+            let hint = "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6";
+            self.text(hint, &texts.time, GREY, r);
+        }
+        let view = View::Quick(q.size);
+        for (i, item) in q.items.iter().enumerate() {
+            let b = Button::Found(i);
+            let Some(a) = area(view, b) else { continue };
+            let (large, picked) = (i == 0 && q.size.large, i == q.picked);
+            if large || picked || scene.over(b) {
+                self.back(b, a, if picked { GROOVE } else { TILE }, scene);
+            }
+            self.item(item, a, large, picked);
+        }
+        Ok(())
+    }
+
+    fn item(&self, item: &ItemFace, a: Area, large: bool, picked: bool) {
+        let texts = &self.ink.texts;
+        let (x, y) = (a.left + if large { 32.0 } else { 18.0 }, a.middle().1);
+        let c = if picked || large { WHITE } else { thin(WHITE, 0.7) };
+        if large && !matches!(item.icon, ItemIcon::Swatch(_) | ItemIcon::Sky(_)) {
+            self.dot(thin(self.tint(), 0.2), x, y, 18.0);
+        }
+        let ink = if large { self.tint() } else { c };
+        match item.icon {
+            ItemIcon::Sum => self.sign(sign::SUM, true, ink, x, y),
+            ItemIcon::Clock => self.sign(sign::CLOCK, true, ink, x, y),
+            ItemIcon::Sky(day) => {
+                let tile = if picked { 1.7 } else { 1.0 };
+                self.sky(Sky::Clear, day, (x, y), 1.4, tile);
+            }
+            ItemIcon::Swatch(c) => {
+                let c = c.map(|v| v as f32 / 255.0);
+                self.dot(GROOVE, x, y, 18.0);
+                self.dot(full(c), x, y, 16.5);
+            }
+            ItemIcon::Deed => self.sign(sign::STEP, true, ink, x, y),
+            ItemIcon::Note => self.sign(sign::PEN, true, ink, x, y),
+        }
+        let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
+        let right = a.right - 14.0;
+        let end = if large && picked {
+            // what Enter does with it
+            let r = rect(right - wide - 22.0, y - 14.0, right, y + 14.0);
+            self.rounded(self.tint(), r, 14.0);
+            self.text(&item.does, &texts.time_middle, DARK, r);
+            r.left - 10.0
+        } else {
+            let r = rect(right - wide - 1.0, a.top, right + 1.0, a.bottom);
+            self.text(&item.does, &texts.time, GREY, r);
+            r.left - 10.0
+        };
+        if large {
+            let left = a.left + 62.0;
+            self.own(&item.about, &texts.time, GREY, rect(left, a.top + 9.0, end, a.top + 27.0));
+            // the longest ones are written smaller
+            let fits = texts.width(&say(&item.title), &texts.heading).is_ok_and(|w| w < end - left);
+            let format = if fits { &texts.heading } else { &texts.title };
+            let r = rect(left, a.top + 26.0, end, a.bottom - 8.0);
+            self.text(&item.title, format, WHITE, r);
+        } else {
+            let r = rect(a.left + 36.0, a.top, end, a.bottom);
+            self.text(&item.title, &texts.small_title, c, r);
+        }
     }
 
     /// What's typed, with its end in sight, or a hint.
@@ -2685,7 +2917,8 @@ impl<'a> Pen<'a> {
             words = chars.as_str();
         }
         if words.is_empty() {
-            self.text(hint, &texts.artist, FAINT, inside);
+            let after = rect(inside.left + 5.0, inside.top, inside.right, inside.bottom);
+            self.text(hint, &texts.artist, GREY, after);
         } else {
             self.own(words, &texts.small_title, WHITE, inside);
         }
@@ -2747,7 +2980,12 @@ impl<'a> Pen<'a> {
                 self.text(day, &texts.time, GREY, r);
             }
         }
-        let right = if row.text.is_empty() { a.right - 8.0 } else { a.right - 92.0 };
+        // a time with its day is longer than a number
+        let wide = match row.icon {
+            RowIcon::Tick(_) => self.ink.wide(&say(&row.text)).min(170.0),
+            _ => 80.0,
+        };
+        let right = a.right - if row.text.is_empty() { 8.0 } else { wide + 12.0 };
         let c = if row.done { FAINT } else { WHITE };
         if row.about.is_empty() {
             self.own(&row.title, &texts.small_title, c, rect(left, a.top, right, a.bottom));
@@ -2759,8 +2997,9 @@ impl<'a> Pen<'a> {
             self.own(&row.title, &texts.small_title, c, rect(left, y - 20.0, right, y + 1.0));
             self.text(&row.about, &texts.time, GREY, rect(left, y - 1.0, right, y + 19.0));
         }
-        let r = rect(a.right - 90.0, a.top, a.right - 10.0, a.bottom);
-        self.text(&row.text, &texts.number, GREY, r);
+        let r = rect(a.right - 10.0 - wide, a.top, a.right - 10.0, a.bottom);
+        let c = if row.soon { self.tint() } else { GREY };
+        self.text(&row.text, &texts.number, c, r);
         let end = Button::RowEnd(i);
         let Some(b) = area(view, end) else { return Ok(()) };
         let over = scene.over(end);
@@ -2776,6 +3015,7 @@ impl<'a> Pen<'a> {
         let (x, y) = b.middle();
         match row.end {
             "add" => self.sign(sign::PLUS, false, c, x, y),
+            "copy" => self.sign(sign::COPY, false, c, x, y),
             "done" => self.sign(sign::TICK, false, self.tint(), x, y),
             _ => self.cross((x, y), c),
         }
@@ -2813,7 +3053,7 @@ impl<'a> Pen<'a> {
                     self.ring(face.part, AMBER, x, y, 10.0)?;
                     AMBER
                 }
-                Second::Task(task, by) => {
+                Second::Task(task, by) | Second::Call(CallFace { task, by, .. }) => {
                     let c = tone(task.state);
                     self.ring(task.part, c, x, y, if by.is_some() { 14.0 } else { 10.0 })?;
                     if let Some(by) = by {
@@ -3281,14 +3521,14 @@ impl<'a> Pen<'a> {
     }
 
     /// A small picture of the weather, about 20 wide.
-    fn sky(&self, sky: Sky, day: bool, (x, y): (f32, f32), by: f32, tile: bool) {
+    fn sky(&self, sky: Sky, day: bool, (x, y): (f32, f32), by: f32, tile: f32) {
         const SUN: Paint = [1.0, 0.78, 0.28, 1.0];
         const MOON: Paint = [0.85, 0.88, 0.98, 1.0];
         const CLOUD: Paint = [0.80, 0.83, 0.88, 1.0];
         const BEHIND: Paint = [0.50, 0.53, 0.60, 1.0];
-        // what it's drawn on
+        // what it's drawn on, with so much of a tile's grey
         let [r, g, b, _] = full(island::flow::BLACK);
-        let lift = |v: f32| if tile { v + (1.0 - v) * TILE[3] } else { v };
+        let lift = |v: f32| v + (1.0 - v) * TILE[3] * tile;
         let night = [lift(r), lift(g), lift(b), 1.0];
         let at = |dx: f32, dy: f32| (x + dx * by, y + dy * by);
         let dot = |c: Paint, dx: f32, dy: f32, r: f32| {
@@ -3400,7 +3640,7 @@ impl<'a> Pen<'a> {
             return;
         };
         self.arrive(0);
-        self.sky(Sky::of(f.code), f.day, (44.0, 43.0), 1.9, false);
+        self.sky(Sky::of(f.code), f.day, (44.0, 43.0), 1.9, 0.0);
         let (texts, now) = (&self.ink.texts, degrees(f.warm, w.fahrenheit));
         let left = 74.0 + texts.width(&now, &texts.huge).unwrap_or(70.0) + 12.0;
         self.text(&now, &texts.huge, WHITE, rect(74.0, 14.0, left, 72.0));
@@ -3421,7 +3661,7 @@ impl<'a> Pen<'a> {
             let x = 20.0 + 400.0 / HOURS as f32 * (i as f32 + 0.5);
             let line = |top: f32, bottom: f32| rect(x - 28.0, top, x + 28.0, bottom);
             self.text(name, &texts.time_middle, GREY, line(89.0, 105.0));
-            self.sky(Sky::of(h.code), h.day, (x, 117.0), 0.85, true);
+            self.sky(Sky::of(h.code), h.day, (x, 117.0), 0.85, 1.0);
             // less than that rarely comes
             if h.wet >= 20 {
                 self.text(&format!("{}%", h.wet), &texts.time_middle, RAIN, line(127.0, 143.0));
@@ -3434,7 +3674,7 @@ impl<'a> Pen<'a> {
         for (i, (d, name)) in f.days.iter().zip(&w.days).enumerate() {
             let x = 20.0 + 400.0 / DAYS as f32 * (i as f32 + 0.5);
             self.text(name, &texts.time_middle, GREY, rect(x - 36.0, 179.0, x + 36.0, 195.0));
-            self.sky(Sky::of(d.code), true, (x - 15.0, 214.0), 0.95, true);
+            self.sky(Sky::of(d.code), true, (x - 15.0, 214.0), 0.95, 1.0);
             let r = rect(x + 3.0, 198.0, x + 38.0, 216.0);
             self.text(&degrees(d.high, w.fahrenheit), &texts.artist, WHITE, r);
             let r = rect(x + 3.0, 215.0, x + 38.0, 231.0);
@@ -3658,6 +3898,11 @@ impl<'a> Pen<'a> {
             s.text(about, &texts.time, GREY, rect(left, a.top + 21., a.right - 8., a.bottom - 3.));
         };
         self.arrive(row);
+        if let Some(a) = area(view, Button::Colour) {
+            self.back(Button::Colour, a, TILE, scene);
+            let c = if scene.over(Button::Colour) { WHITE } else { GREY };
+            self.sign(sign::PIPETTE, true, c, (a.left + a.right) / 2.0, a.middle().1);
+        }
         if let Some((muted, by)) = &c.microphone {
             let about = match by {
                 _ if *muted => "Off for every app".into(),
@@ -4714,6 +4959,9 @@ fn tile(
     }
 }
 
+/// How wide something typed can be.
+const TYPED: f32 = WIDTH - 48.0 - 24.0;
+
 impl Texts {
     fn new() -> Result<Self> {
         unsafe {
@@ -4825,6 +5073,20 @@ impl Texts {
         let mut m = DWRITE_TEXT_METRICS::default();
         unsafe { self.layout(words, format)?.GetMetrics(&mut m)? };
         Ok(m.widthIncludingTrailingWhitespace)
+    }
+
+    /// How many lines it takes in a place this wide, and what's on the last.
+    fn last_line(&self, words: &str, f: &IDWriteTextFormat, wide: f32) -> Result<(f32, String)> {
+        let l = self.layout(words, f)?;
+        let mut lines = [DWRITE_LINE_METRICS::default(); 40];
+        let mut many = 0;
+        unsafe {
+            l.SetMaxWidth(wide)?;
+            l.GetLineMetrics(Some(&mut lines), &mut many)?;
+        }
+        let before = lines[..(many as usize).saturating_sub(1)].iter().map(|l| l.length as usize);
+        let last: Vec<u16> = words.encode_utf16().skip(before.sum()).collect();
+        Ok((many.max(1) as f32, String::from_utf16_lossy(&last)))
     }
 
     /// Where each letter starts, and where the last one ends.

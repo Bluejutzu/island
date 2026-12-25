@@ -1,14 +1,75 @@
-//! Lines someone doesn't want to forget, until they're ticked off.
+//! Lines someone doesn't want to forget, until they're ticked off. Some come back by
+//! themselves, at a time that's written behind them: `call Sam @ 2026-12-25 18:00`, or with `daily`,
+//! `weekdays` or `weekly` after it.
+
+use crate::calendar::{date, days};
+use crate::remind::Every;
 
 /// More than this is a job for something larger.
 pub const MOST: usize = 40;
-pub const LONGEST: usize = 160;
+pub const LONGEST: usize = 600;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Line {
     pub text: String,
     /// Ticked off, but still there, in case that was a slip.
     pub done: bool,
+    /// When to say it again, as the clock on the wall shows it, in seconds since 1970.
+    pub at: Option<i64>,
+    /// It was said.
+    pub rang: bool,
+    pub every: Option<Every>,
+}
+
+impl Line {
+    fn new(text: &str, at: Option<i64>) -> Option<Self> {
+        let words: Vec<_> = text.split_whitespace().collect();
+        let text: String = words.join(" ").chars().take(LONGEST).collect();
+        (!text.is_empty()).then_some(Self { text, done: false, at, rang: false, every: None })
+    }
+
+    fn parse(line: &str) -> Option<Self> {
+        let timed = line.rsplit_once(" @ ").and_then(|(text, when)| {
+            let (when, rang) = match when.trim().strip_suffix('!') {
+                Some(w) => (w.trim(), true),
+                None => (when.trim(), false),
+            };
+            let every = when.rsplit(' ').next().and_then(Every::read);
+            let when = every.map_or(when, |e| when.trim_end_matches(e.word()).trim());
+            Some(Self { rang, every, ..Self::new(text, read(when))? }).filter(|l| l.at.is_some())
+        });
+        timed.or_else(|| Self::new(line, None))
+    }
+
+    fn write(&self) -> String {
+        let Some(at) = self.at else { return format!("{}\n", self.text) };
+        let ((y, m, d), t) = (date(at.div_euclid(86_400)), at.rem_euclid(86_400));
+        let (hour, minute, second) = (t / 3600, t / 60 % 60, t % 60);
+        let again = self.every.map(|e| format!(" {}", e.word())).unwrap_or_default();
+        let end = if self.rang { format!("{again} !") } else { again };
+        let second = if second > 0 { format!(":{second:02}") } else { String::new() };
+        format!("{} @ {y}-{m:02}-{d:02} {hour:02}:{minute:02}{second}{end}\n", self.text)
+    }
+
+    /// It's still to come.
+    pub fn waits(&self) -> bool {
+        self.at.is_some() && !self.rang && !self.done
+    }
+}
+
+/// `2026-12-25 18:00`
+fn read(when: &str) -> Option<i64> {
+    let (day, time) = when.split_once(' ')?;
+    let numbers = |s: &str, by| s.split(by).map(|p| p.parse().ok()).collect::<Option<Vec<i64>>>();
+    let (day, time) = (numbers(day, '-')?, numbers(time, ':')?);
+    let ([y, m, d], [hour, minute, second @ ..]) = (&day[..], &time[..]) else { return None };
+    let second = second.first().unwrap_or(&0);
+    let fits = (1970..=9999).contains(y)
+        && (1..=12).contains(m)
+        && (1..=31).contains(d)
+        && (0..24).contains(hour)
+        && [minute, second].iter().all(|v| (0..60).contains(*v));
+    fits.then(|| days(*y, *m, *d) * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -20,23 +81,54 @@ impl Notes {
         let mut new = Self::default();
         let lines = text.trim_start_matches('\u{feff}').lines();
         // the newest is added last, and comes first
-        lines.collect::<Vec<_>>().into_iter().rev().for_each(|l| _ = new.add(l));
+        lines.collect::<Vec<_>>().into_iter().rev().for_each(|l| _ = new.put(Line::parse(l)));
         new
     }
 
     pub fn write(&self) -> String {
-        self.open().map(|l| format!("{l}\n")).collect()
+        self.0.iter().filter(|l| !l.done).map(Line::write).collect()
     }
 
     /// Whether there was anything to add, and room for it.
     pub fn add(&mut self, text: &str) -> bool {
-        let words: Vec<_> = text.split_whitespace().collect();
-        let text: String = words.join(" ").chars().take(LONGEST).collect();
-        if text.is_empty() || self.0.len() >= MOST {
-            return false;
-        }
-        self.0.insert(0, Line { text, done: false });
+        self.put(Line::new(text, None))
+    }
+
+    /// The same, to say again then.
+    pub fn remind(&mut self, text: &str, at: i64, every: Option<Every>) -> bool {
+        self.put(Line::new(text, Some(at)).map(|l| Line { every, ..l }))
+    }
+
+    fn put(&mut self, line: Option<Line>) -> bool {
+        let Some(line) = line.filter(|_| self.0.len() < MOST) else { return false };
+        self.0.insert(0, line);
         true
+    }
+
+    /// Those whose time has come, once each.
+    pub fn ring(&mut self, now: i64) -> Vec<Line> {
+        let due = |l: &&mut Line| l.waits() && l.at.is_some_and(|at| at <= now);
+        let ring = |l: &mut Line| {
+            let now_due = Line { rang: true, ..l.clone() };
+            match (l.every, l.at) {
+                (Some(e), Some(at)) => l.at = Some(e.next(at, now)),
+                _ => l.rang = true,
+            }
+            now_due
+        };
+        self.0.iter_mut().filter(due).map(ring).collect()
+    }
+
+    /// Says it again later.
+    pub fn later(&mut self, i: usize, at: i64) {
+        if let Some(l) = self.0.get_mut(i) {
+            (l.at, l.rang, l.done) = (Some(at), false, false);
+        }
+    }
+
+    /// What's said next.
+    pub fn next(&self) -> Option<&Line> {
+        self.0.iter().filter(|l| l.waits()).min_by_key(|l| l.at)
     }
 
     pub fn all(&self) -> &[Line] {
@@ -81,12 +173,54 @@ mod tests {
     }
 
     #[test]
+    fn some_come_back_by_themselves() {
+        let at = days(2026, 12, 25) * 86_400 + 18 * 3600;
+        let mut n = Notes::default();
+        assert!(
+            n.add("buy milk") && n.remind("call Sam", at, None) && n.remind("tea", at - 53, None)
+        );
+        let text = "tea @ 2026-12-25 17:59:07\ncall Sam @ 2026-12-25 18:00\nbuy milk\n";
+        assert_eq!(n.write(), text);
+        assert_eq!(Notes::parse(text), n);
+        assert_eq!(n.next().unwrap().text, "tea");
+        assert_eq!(n.ring(at - 100), []);
+        assert_eq!(n.ring(at - 50).len(), 1);
+        assert_eq!(n.ring(at)[0].text, "call Sam");
+        assert!(n.ring(at + 9).is_empty() && n.next().is_none());
+        assert!(
+            n.write().starts_with("tea @ 2026-12-25 17:59:07 !\ncall Sam @ 2026-12-25 18:00 !")
+        );
+        assert_eq!(Notes::parse(&n.write()), n);
+        n.later(1, at + 600);
+        assert_eq!(n.next().unwrap().at, Some(at + 600));
+        n.tick(1);
+        assert!(n.ring(at + 900).is_empty());
+        let mut n = Notes::default();
+        n.remind("trash", at, Some(Every::Week));
+        assert_eq!(n.write(), "trash @ 2026-12-25 18:00 weekly\n");
+        assert_eq!(Notes::parse(&n.write()), n);
+        assert_eq!(n.ring(at + 9 * 86_400)[0].at, Some(at));
+        assert!(n.ring(at + 9 * 86_400).is_empty());
+        assert_eq!(n.write(), "trash @ 2027-01-08 18:00 weekly\n");
+    }
+
+    #[test]
+    fn what_only_looks_like_a_time_is_text() {
+        for text in ["mail sam @ home", "x @ 2026-13-25 18:00", "x @ 2026-12-25", "x @ 1 2", "a @ "]
+        {
+            let n = Notes::parse(text);
+            assert_eq!((n.all()[0].text.as_str(), n.all()[0].at), (text.trim(), None));
+        }
+        assert!(Notes::parse(" @ 2026-12-25 18:00").all()[0].at.is_none());
+    }
+
+    #[test]
     fn there_is_an_end_to_them() {
         let mut n = Notes::parse(&"x\n\n".repeat(200));
         assert_eq!(n.all().len(), MOST);
         assert!(!n.add("one more"));
         let mut n = Notes::default();
-        n.add(&"é".repeat(500));
+        n.add(&"é".repeat(LONGEST + 100));
         assert_eq!(n.all()[0].text.chars().count(), LONGEST);
     }
 }

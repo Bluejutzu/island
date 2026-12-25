@@ -167,6 +167,44 @@ pub fn program(name: &str) -> Option<PathBuf> {
     }
 }
 
+/// The program a process belongs to. Some draw their windows and make their sound with a
+/// browser that comes with Windows, and that one says nothing about them.
+pub fn owner_of(process: u32) -> Option<PathBuf> {
+    let file = file_of(process)?;
+    let is = |n: &str| n.eq_ignore_ascii_case("msedgewebview2.exe");
+    if !file.file_name().is_some_and(|n| is(&n.to_string_lossy())) {
+        return Some(file);
+    }
+    let all = processes();
+    let mut at = process;
+    for _ in 0..8 {
+        let (parent, _) = all.get(&at)?;
+        at = *parent;
+        if !is(&all.get(&at)?.1) {
+            return file_of(at);
+        }
+    }
+    None
+}
+
+/// All that run, with those that started them and their names.
+fn processes() -> HashMap<u32, (u32, String)> {
+    let mut all = HashMap::new();
+    unsafe {
+        let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return all };
+        let size = size_of::<PROCESSENTRY32W>() as u32;
+        let mut p = PROCESSENTRY32W { dwSize: size, ..Default::default() };
+        let mut more = Process32FirstW(list, &mut p).is_ok();
+        while more {
+            let name = super::from_wide(&p.szExeFile);
+            all.insert(p.th32ProcessID, (p.th32ParentProcessID, name));
+            more = Process32NextW(list, &mut p).is_ok();
+        }
+        let _ = CloseHandle(list);
+    }
+    all
+}
+
 /// A program that called, with those that started it.
 #[derive(Clone, Debug, Default)]
 pub struct Caller {
@@ -195,21 +233,7 @@ const SHELLS: [&str; 11] = [
 
 /// Who's behind a process, by Windows' own account.
 pub fn caller(process: u32) -> Caller {
-    let mut all = HashMap::new();
-    unsafe {
-        let Ok(list) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return Caller::default();
-        };
-        let size = size_of::<PROCESSENTRY32W>() as u32;
-        let mut p = PROCESSENTRY32W { dwSize: size, ..Default::default() };
-        let mut more = Process32FirstW(list, &mut p).is_ok();
-        while more {
-            let name = super::from_wide(&p.szExeFile);
-            all.insert(p.th32ProcessID, (p.th32ParentProcessID, name));
-            more = Process32NextW(list, &mut p).is_ok();
-        }
-        let _ = CloseHandle(list);
-    }
+    let mut all = processes();
     let (mut names, mut by, mut line) = (Vec::new(), None, Vec::new());
     let mut at = process;
     // a number is used again once its process is gone, so it could go in circles

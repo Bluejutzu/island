@@ -3531,3 +3531,111 @@ et {} autres
 
 Hide browser
 Masquer
+
+A note, or call Sam at 6
+Une note, ou appeler Sam à 18h
+
+{} is copied
+{} est copié
+
+In 10 min
+Dans 10 min
+
+Reminder
+Rappel
+
+Yesterday
+Hier
+
+Every day
+Tous les jours
+
+On weekdays
+En semaine
+
+Every Monday
+Tous les lundis
+
+Every Tuesday
+Tous les mardis
+
+Every Wednesday
+Tous les mercredis
+
+Every Thursday
+Tous les jeudis
+
+Every Friday
+Tous les vendredis
+
+Every Saturday
+Tous les samedis
+
+Every Sunday
+Tous les dimanches
+
+World clocks
+Horloges du monde
+
+World clocks, on a card
+Horloges du monde, sur une carte
+
+Pick a colour
+Prélever une couleur
+
+From anywhere on the screen
+N’importe où sur l’écran
+
+From anywhere on the screen, and copy it
+N’importe où sur l’écran, et la copier
+
+Colours from the screen
+Couleurs de l’écran
+
+Copied as
+Copiées en
+
+The last ones stay under Copied on the shelf
+Les dernières restent sous Copié, sur l’étagère
+
+From the screen
+De l’écran
+
+Pick
+Prélever
+
+Quick bar
+Barre rapide
+
+Works things out, runs them, or keeps a note
+Calcule, lance ou garde une note
+
+Type anything
+Écris ce que tu veux
+
+12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6
+12*8, 5 km en miles, heure à Tokyo, thé 5 min, appeler Sam à 18h
+
+Remind me
+Me le rappeler
+
+Keep it as a note
+Garder en note
+
+It’s on your notes
+C’est dans tes notes
+
+There are too many notes
+Il y a trop de notes
+
+The note is copied
+La note est copiée
+
+In a call, microphone off
+En appel, micro coupé
+
+Ctrl + Enter
+Ctrl + Entrée
+
+Start it
+Lancer

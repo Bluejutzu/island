@@ -273,4 +273,23 @@ mod tests {
             }
         }
     }
+
+    /// What the quick bar suggests to type is understood by it in every language.
+    #[test]
+    fn what_the_bar_suggests_works() {
+        const WORDS: &str = "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6";
+        let all =
+            [include_str!("lang/de.txt"), include_str!("lang/es.txt"), include_str!("lang/fr.txt")];
+        let own = all.iter().map(|t| pairs(t).find(|(e, _)| *e == WORDS).expect("has it").1);
+        for words in own.chain([WORDS]) {
+            let [sum, unit, time, timer, reminder] =
+                words.split(", ").collect::<Vec<_>>().try_into().expect("five of them");
+            assert_eq!(crate::sums::answer(sum, false).unwrap().value, "96");
+            assert!(crate::sums::answer(unit, false).unwrap().shown.starts_with("3.10"), "{unit}");
+            let town = crate::zones::asks(time).and_then(|t| crate::weather::search(t, 1).pop());
+            assert_eq!(town.expect(time).zone, "Tokyo Standard Time", "{time}");
+            assert!(crate::timer::Timer::is_meant(timer), "{timer}");
+            assert!(crate::remind::read(reminder, 1_800_000_000).is_some(), "{reminder}");
+        }
+    }
 }

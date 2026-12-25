@@ -9,16 +9,17 @@ use crate::lang::say;
 use crate::places::{Area, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
-    AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra,
-    From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next, OVER,
-    PACE, Paint, Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing,
-    Tongue, Turns, WIDE, Wheel,
+    AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Code, Colours, Drawn, EARLY, EVERY,
+    Extra, From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next,
+    OVER, PACE, Paint, Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs,
+    Thing, Tongue, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
 use crate::tuck::AFTER;
 use crate::update::Updates;
 use crate::weather::{Degrees, Near, PLACES, Place};
+use crate::zones::CITIES;
 
 /// What the menu does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +28,8 @@ pub enum Act {
     Timer(u32),
     StopTimer,
     Awake(bool),
+    /// Picks a colour from the screen.
+    Colour,
     Hide,
     ShowAgain,
     /// Only show it when the pointer rests at the edge, or always.
@@ -108,6 +111,7 @@ impl Menu {
         };
         let sleep = if awake { "Let the PC sleep again" } else { "Keep the PC awake" };
         rows.push(item(Act::Awake(!awake), sleep));
+        rows.push(item(Act::Colour, "Pick a colour"));
         let tuck = if tucks { "Always show it" } else { "Only show it on hover" };
         rows.push(item(Act::Tuck(!tucks), tuck));
         rows.push(if hidden {
@@ -847,6 +851,8 @@ pub enum Pick {
     Tongue,
     /// What a hidden browser does after its download.
     Behind,
+    /// How a picked colour is copied.
+    Code,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -1073,6 +1079,11 @@ macro_rules! picked {
                 let $at = $s.behind;
                 $do
             }
+            Pick::Code => {
+                type $kind = Code;
+                let $at = $s.code;
+                $do
+            }
             Pick::Kept => {
                 type $kind = Kept;
                 let $at = $s.kept;
@@ -1088,7 +1099,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 47] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1134,6 +1145,7 @@ impl Pick {
         Self::Motion,
         Self::Kept,
         Self::Behind,
+        Self::Code,
         Self::Tongue,
     ];
 
@@ -1223,6 +1235,7 @@ impl Pick {
             Self::Motion => s.motion = Motion::ALL[i],
             Self::Kept => s.kept = Kept::ALL[i],
             Self::Behind => s.behind = After::ALL[i],
+            Self::Code => s.code = Code::ALL[i],
             Self::Tongue => s.tongue = Tongue::ALL[i],
         }
     }
@@ -1518,6 +1531,10 @@ pub enum Part {
     /// Adds the calendar whose link was copied, and takes one off.
     Calendar,
     Uncalendar(usize),
+    /// Takes the clock of a town off.
+    Unclock(usize),
+    /// Picks a colour from the screen.
+    Colour,
     /// Shows what was listened to, and forgets that.
     Week,
     Unweek,
@@ -1563,6 +1580,8 @@ pub struct Counts {
     pub here: bool,
     pub found: usize,
     pub calendars: usize,
+    /// Towns with a clock on the overview.
+    pub clocks: usize,
     /// What isn't as it came: a bit for each number and each pick, and the timers
     /// and rounds.
     pub changed: (u32, u64, [bool; 2]),
@@ -1613,17 +1632,20 @@ pub enum Line {
     Note(&'static str),
     /// A place to have the weather of, where to look for others, and those.
     Place(usize),
-    Find,
+    /// The page it's on says what for.
+    Find(Section),
     /// A program the island stays over, and one that runs.
     Over(usize),
     Runs(usize),
-    Found(usize),
+    Found(Section, usize),
     /// A profile, and under the one that's folded out its apps and those that run.
     Profile(usize),
     With(usize),
     RunsFor(usize),
     /// One to have the meetings of.
     Calendar(usize),
+    /// A town with a clock.
+    City(usize),
 }
 
 impl Line {
@@ -1638,9 +1660,11 @@ impl Line {
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
             Self::Profile(_) => ROW,
-            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
+            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) | Self::City(_) => {
+                52.0
+            }
             Self::With(_) | Self::RunsFor(_) => 46.0,
-            Self::Find | Self::Found(_) => 46.0,
+            Self::Find(_) | Self::Found(..) => 46.0,
         }
     }
 
@@ -1677,6 +1701,7 @@ impl Line {
             Self::Do(Part::Location) => ("Location in Windows", ""),
             Self::Do(Part::Forecasts | Part::Towns) => ("Where the weather comes from", ""),
             Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
+            Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Week) => ("Your week", "Songs and artists"),
             Self::Do(Part::Unweek) => ("Delete what was counted", ""),
             Self::Do(Part::Guide) => ("Show me around", "The introduction"),
@@ -1767,6 +1792,9 @@ impl Line {
             Self::Toggle(Toggle::Notebook, ..) => "todo to-do reminder list remember write",
             Self::Toggle(Toggle::Clipboard, ..) => "clipboard history paste copied",
             Self::Toggle(Toggle::Loads | Toggle::KeepsLoads, ..) => "download browser progress",
+            Self::Pick(Pick::Code, ..) | Self::Do(Part::Colour) => {
+                "color hex rgb hsl eyedropper pipette screen pixel dropper"
+            }
             Self::Pick(Pick::Behind, ..) => "download browser hidden invisible close",
             Self::Toggle(Toggle::InCall, ..) => {
                 "discord teams zoom slack whatsapp call mute microphone voice"
@@ -2008,20 +2036,31 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Right, "On the right side", "Makes room when a second thing happens"),
             Go(Section::Songs, "The next song", "It can wait beside the island too, under Songs"),
         ],
-        Section::Overview => vec![
-            Head("Cards on the overview"),
-            pick(Pick::Card1, "Top left card", "A click on a card opens its page"),
-            pick(Pick::Card2, "Top right card", ""),
-            pick(Pick::Card3, "Bottom left card", ""),
-            pick(Pick::Card4, "Bottom right card", ""),
-            Head("When you open the island"),
-            toggle(
-                Toggle::Home,
-                "Always start with the overview",
-                "Otherwise only while nothing is going on",
-            ),
-            pick(Pick::Tabs, "Page buttons", "Before you move the pointer down to them"),
-        ],
+        Section::Overview => {
+            let mut list = vec![
+                Head("Cards on the overview"),
+                pick(Pick::Card1, "Top left card", "A click on a card opens its page"),
+                pick(Pick::Card2, "Top right card", ""),
+                pick(Pick::Card3, "Bottom left card", ""),
+                pick(Pick::Card4, "Bottom right card", ""),
+                Head("World clocks, on a card"),
+            ];
+            list.extend((0..n.clocks).map(Line::City));
+            if n.clocks < CITIES {
+                list.push(Line::Find(section));
+                list.extend((0..n.found).map(|i| Line::Found(section, i)));
+            }
+            list.extend([
+                Head("When you open the island"),
+                toggle(
+                    Toggle::Home,
+                    "Always start with the overview",
+                    "Otherwise only while nothing is going on",
+                ),
+                pick(Pick::Tabs, "Page buttons", "Before you move the pointer down to them"),
+            ]);
+            list
+        }
         Section::Profiles => {
             let mut list = vec![
                 pick(
@@ -2272,6 +2311,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Show copied colours and links",
                 "Click a link’s note to open it",
             ),
+            Head("Colours from the screen"),
+            Do(Part::Colour),
+            pick(Pick::Code, "Copied as", "The last ones stay under Copied on the shelf"),
         ],
         Section::Loads => vec![
             Head("While your browser downloads something"),
@@ -2329,8 +2371,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ];
             list.extend((0..n.places).map(Line::Place));
             if n.places < PLACES {
-                list.push(Line::Find);
-                list.extend((0..n.found).map(Line::Found));
+                list.push(Line::Find(section));
+                list.extend((0..n.found).map(|i| Line::Found(section, i)));
                 if !n.here && n.found == 0 {
                     list.push(Do(Part::Here));
                 }
@@ -2644,8 +2686,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Pick(Pick::Degrees, ..)
         | Line::Toggle(Toggle::Sky | Toggle::Rain, ..)
         | Line::Place(_)
-        | Line::Find
-        | Line::Found(_)
+        | Line::Find(Section::Weather)
+        | Line::Found(Section::Weather, _)
         | Line::Do(Part::Here) => (s.weather, "Needs the weather to show"),
         Line::Toggle(Toggle::Gives, ..) => (
             Toggle::Along.of(s) && s.adlibs == Adlibs::Apart,
@@ -2693,7 +2735,7 @@ pub fn folded(section: Section, n: &Counts) -> Option<(Pick, Area)> {
     let high = many(open, n) as f32 * CHOICE + 12.0;
     let below = v.bottom + 6.0;
     let (above, last) = (v.top - 6.0 - high, n.room.high - 8.0 - high);
-    let top = if below <= last || above < 8.0 { below.min(last).max(8.0) } else { above };
+    let top = if below <= last || above < 8.0 { below.min(last).max(8.0) } else { above.min(last) };
     Some((open, Area { top, bottom: top + high, ..v }))
 }
 
@@ -2904,12 +2946,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     put(Part::Place(i), Area { left, right, ..a });
                     put(Part::Unplace(i), Area { left: right, ..a });
                 }
-                Line::Find => put(Part::Find, a),
-                Line::Found(i) => put(Part::Found(i), a),
+                Line::Find(_) => put(Part::Find, a),
+                Line::Found(_, i) => put(Part::Found(i), a),
                 Line::Profile(i) => put(Part::Profile(i), a),
                 Line::RunsFor(i) => put(Part::With(i), a),
                 Line::With(i) => put(Part::Without(i), Area { left: a.right - 44.0, ..a }),
                 Line::Runs(i) => put(Part::Stays(i), a),
+                Line::City(i) => put(Part::Unclock(i), Area { left: a.right - 44.0, ..a }),
                 Line::Calendar(i) => {
                     put(Part::Uncalendar(i), Area { left: a.right - 44.0, ..a });
                 }
@@ -3201,6 +3244,7 @@ mod tests {
                             here: timers > 4,
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
+                            clocks: timers.min(CITIES),
                             store: screens == 1,
                             keyed: if screens < 4 { u64::MAX } else { 0 },
                             hits: Hits::of(
@@ -3344,7 +3388,8 @@ mod tests {
                     let Part::Open(p) = p else { continue };
                     let n = Counts { open: Some(p), ..n };
                     let (_, a) = folded(section, &n).unwrap();
-                    assert!(a.top >= 8.0 && a.bottom <= high - 8.0 && a.right <= room.wide);
+                    let fits = a.top >= 8.0 && a.bottom <= high - 8.0 && a.right <= room.wide;
+                    assert!(fits, "{p:?}: {a:?} of {high}");
                     let all = parts(section, n);
                     assert_eq!(all.len(), many(p, &n), "{p:?}");
                     assert!(all.iter().all(|(o, _)| matches!(o, Part::Pick(q, _) if *q == p)));

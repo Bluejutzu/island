@@ -3531,3 +3531,111 @@ y {} más
 
 Hide browser
 Ocultar
+
+A note, or call Sam at 6
+Una nota, o llamar a Sam a las 6
+
+{} is copied
+{} está copiado
+
+In 10 min
+En 10 min
+
+Reminder
+Recordatorio
+
+Yesterday
+Ayer
+
+Every day
+Todos los días
+
+On weekdays
+Entre semana
+
+Every Monday
+Todos los lunes
+
+Every Tuesday
+Todos los martes
+
+Every Wednesday
+Todos los miércoles
+
+Every Thursday
+Todos los jueves
+
+Every Friday
+Todos los viernes
+
+Every Saturday
+Todos los sábados
+
+Every Sunday
+Todos los domingos
+
+World clocks
+Relojes del mundo
+
+World clocks, on a card
+Relojes del mundo, en una tarjeta
+
+Pick a colour
+Elegir un color
+
+From anywhere on the screen
+De cualquier parte de la pantalla
+
+From anywhere on the screen, and copy it
+De cualquier parte de la pantalla, y copiarlo
+
+Colours from the screen
+Colores de la pantalla
+
+Copied as
+Se copian como
+
+The last ones stay under Copied on the shelf
+Los últimos se quedan en Copiado, en el estante
+
+From the screen
+De la pantalla
+
+Pick
+Elegir
+
+Quick bar
+Barra rápida
+
+Works things out, runs them, or keeps a note
+Calcula, ejecuta o guarda una nota
+
+Type anything
+Escribe lo que sea
+
+12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6
+12*8, 5 km en millas, hora en Tokio, té 5 min, llamar a Sam a las 6
+
+Remind me
+Recuérdamelo
+
+Keep it as a note
+Guardarlo como nota
+
+It’s on your notes
+Está en tus notas
+
+There are too many notes
+Hay demasiadas notas
+
+The note is copied
+La nota está copiada
+
+In a call, microphone off
+En una llamada, micrófono apagado
+
+Ctrl + Enter
+Ctrl + Intro
+
+Start it
+Iniciar

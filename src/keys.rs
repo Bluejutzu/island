@@ -1,7 +1,7 @@
 //! The keys that do things from anywhere, and getting around on the island with
 //! the arrows.
 
-use crate::places::{Area, Hit};
+use crate::places::{Area, Hit, Tab};
 
 /// Windows' numbers for keys that aren't letters or digits.
 const NAMED: [(&str, u16); 24] = [
@@ -82,6 +82,8 @@ pub struct Shortcut {
 impl Shortcut {
     /// Nobody else uses these, and they type nothing on any keyboard.
     pub const USUAL: Self = Self { win: true, ctrl: false, alt: true, shift: false, key: 0x49 };
+    /// For the quick bar, as in many apps that have one.
+    pub const QUICK: Self = Self { win: false, ctrl: true, alt: false, shift: false, key: 0x4B };
 
     /// Only what's held, with nothing pressed yet.
     pub fn is_half(self) -> bool {
@@ -113,7 +115,8 @@ impl Shortcut {
             }
         } else {
             // copy and paste, and back and forward in a browser
-            let common = ctrl && !win && !alt && !shift && (!function || key == F4);
+            let common =
+                ctrl && !win && !alt && !shift && (!function || key == F4) && self != Self::QUICK;
             let turns = only_alt && !shift && matches!(key, 0x25 | 0x27);
             (common || turns).then_some(Wrong::Common)
         }
@@ -205,6 +208,7 @@ macro_rules! deeds {
 deeds! {
     "The island" {
         Open = "open", "Open the island", "With the keyboard on it, and again to close it";
+        Quick = "quick", "Quick bar", "Works things out, runs them, or keeps a note";
         Hide = "hide", "Throw it away", "And again to get it back";
         Rest = "rest", "Hide it for an hour", "And again to get it back";
         Turn = "turn", "Go to the next thing", "When more than one is going on";
@@ -250,6 +254,7 @@ deeds! {
         Microphone = "microphone", "Microphone off or on", "For every app at once";
         Join = "join", "Join the meeting", "The one that’s about to start";
         Awake = "awake", "Keep the PC awake", "And again to let it sleep";
+        Colour = "colour", "Pick a colour", "From anywhere on the screen, and copy it";
         Brighter = "brighter", "Brighter", "Hold them to go on";
         Darker = "darker", "Darker", "Hold them to go on";
     }
@@ -261,6 +266,44 @@ impl Deed {
     /// Goes on while the keys are held.
     pub fn goes_on(self) -> bool {
         matches!(self, Self::Louder | Self::Quieter | Self::Brighter | Self::Darker)
+    }
+
+    /// Those whose names have all of these words, or how they start. `say` tells the name
+    /// in the language of the island, but the English one counts as well.
+    pub fn find(text: &str, say: impl Fn(&str) -> String) -> Vec<Self> {
+        let text = text.to_lowercase();
+        let typed: Vec<_> = text.split_whitespace().collect();
+        if text.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
+            return Vec::new();
+        }
+        // where the first of them is, as the start of a name counts for more
+        let at = |name: String| {
+            let name = name.to_lowercase();
+            let words: Vec<_> = name.split(|c: char| !c.is_alphanumeric()).collect();
+            let place = |t: &&str| words.iter().position(|w| w.starts_with(*t));
+            let places: Option<Vec<_>> = typed.iter().map(place).collect();
+            places?.first().copied()
+        };
+        let ways = |d: &Self| [at(say(d.name())), at(d.name().into())].into_iter().flatten().min();
+        let others = Self::ALL.iter().filter(|d| !matches!(d, Self::Open | Self::Quick));
+        let mut all: Vec<_> = others.filter_map(|d| ways(d).map(|at| (at, *d))).collect();
+        all.sort_by_key(|(at, _)| *at);
+        all.into_iter().map(|(_, d)| d).collect()
+    }
+
+    /// The page it goes to, if that's all it does.
+    pub fn tab(self) -> Option<Tab> {
+        Some(match self {
+            Self::Home => Tab::Home,
+            Self::Music | Self::Week | Self::Stats | Self::Large => Tab::Music,
+            Self::Going => Tab::Going,
+            Self::Shelf | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
+            Self::Clock => Tab::Clock,
+            Self::Controls => Tab::Controls,
+            Self::Weather => Tab::Weather,
+            Self::Calendar => Tab::Calendar,
+            _ => return None,
+        })
     }
 
     fn read(word: &str) -> Option<Self> {
@@ -276,6 +319,7 @@ impl Default for Shortcuts {
     fn default() -> Self {
         let mut s = Self([None; Deed::COUNT]);
         s.set(Deed::Open, Some(Shortcut::USUAL));
+        s.set(Deed::Quick, Some(Shortcut::QUICK));
         s
     }
 }
@@ -376,6 +420,32 @@ mod tests {
         {
             assert_eq!(Shortcut::parse(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn finds_what_someone_types() {
+        let german = |n: &str| if n == "Next song" { "Nächstes Lied" } else { n }.to_owned();
+        let find = |text| Deed::find(text, german);
+        assert_eq!(find("next so"), [Deed::Next]);
+        assert_eq!(find("nächstes"), [Deed::Next]);
+        assert_eq!(find("colour"), [Deed::Colour]);
+        assert_eq!(find("mute")[..], []);
+        // the start of a name comes first
+        assert_eq!(find("microphone")[0], Deed::Microphone);
+        assert_eq!(find("awake"), [Deed::Awake]);
+        for text in ["", "a", "to", "buy milk", "play with the dog", "quick"] {
+            assert_eq!(find(text), [], "{text}");
+        }
+    }
+
+    #[test]
+    fn the_quick_bar_keeps_its_keys() {
+        let mut s = Shortcuts::default();
+        assert_eq!(s.of(Deed::Quick).unwrap().write(), "Ctrl + K");
+        assert_eq!(Shortcut::QUICK.wrong(), None);
+        s.read("quick", "off", &mut Vec::new());
+        assert_eq!(s.of(Deed::Quick), None);
+        assert!(s.write().contains("keys quick = off\n"));
     }
 
     #[test]
