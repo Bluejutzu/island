@@ -98,14 +98,14 @@ try {
   $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\Island"
   function State { (Get-ItemProperty $task -ErrorAction SilentlyContinue).State }
   Check "it doesn't start with Windows by itself" ((State) -ne 2) "state $(State)"
-  Click-At ($corner.X + 600) ($corner.Y + 146); Picture "store-starts"
+  Click-At ($corner.X + 600) ($corner.Y + 206); Picture "store-starts"
   Check "but does if you want" (Wait-For 5 { (State) -eq 2 }) "state $(State)"
-  Click-At ($corner.X + 600) ($corner.Y + 146)
+  Click-At ($corner.X + 600) ($corner.Y + 206)
   Check "and not any more" (Wait-For 5 { (State) -ne 2 }) "state $(State)"
   $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
   Check "without an entry of its own" (-not (Get-ItemProperty $run -ErrorAction SilentlyContinue).Island) $run
   Click-At ($corner.X + 100) ($corner.Y + 434)
-  Click-At ($corner.X + 600) ($corner.Y + 474)
+  Click-At ($corner.X + 600) ($corner.Y + 534)
   Check "what you change is where others find it" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw) -match "caps = hide" }) "$own\settings.txt"
   Check "and not where the other one keeps it" ((Get-Content "$usual\settings.txt" -Raw) -notmatch "caps") $usual
 

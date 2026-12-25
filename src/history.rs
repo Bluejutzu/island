@@ -1,6 +1,7 @@
 //! Which apps used the island, what they wanted to do and what came of it. It never
 //! leaves the PC.
 
+use crate::lang;
 use crate::talk::clean;
 
 /// Older ones than these are forgotten.
@@ -292,9 +293,6 @@ pub fn lasted(seconds: u64) -> String {
 }
 
 const DAY: i64 = 86_400;
-const MONTHS: [&str; 12] =
-    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /// Day and month of a day since 1970. From Howard Hinnant's `civil_from_days`.
 fn date(day: i64) -> (i64, usize) {
     let z = day + 719_468;
@@ -316,7 +314,7 @@ pub fn when(at: i64, now: i64) -> String {
         1 => format!("Yesterday {time}"),
         _ => {
             let (day, month) = date(day);
-            format!("{day} {} {time}", MONTHS[month])
+            format!("{} {time}", lang::date(day as usize, month))
         }
     }
 }

@@ -1,0 +1,3533 @@
+Stop the timer
+Parar el temporizador
+
+Start a timer, in minutes
+Poner un temporizador, en minutos
+
+Let the PC sleep again
+Dejar que el PC se duerma
+
+Keep the PC awake
+Mantener el PC despierto
+
+Always show it
+Mostrarla siempre
+
+Only show it on hover
+Mostrarla solo al pasar el ratón
+
+Show the island again
+Volver a mostrar la isla
+
+Hide for an hour
+Ocultar una hora
+
+Profile
+Perfil
+
+Settings
+Ajustes
+
+Quit
+Salir
+
+Open
+Abrir
+
+Show in folder
+Mostrar en la carpeta
+
+Copy
+Copiar
+
+Convert with bmux
+Convertir con bmux
+
+Take off the shelf
+Quitar del estante
+
+Find a setting
+Buscar un ajuste
+
+Look
+Aspecto
+
+Hiding
+Ocultar
+
+Music
+Música
+
+Chats and calls
+Chats y llamadas
+
+Weather
+Tiempo
+
+Calendar
+Calendario
+
+Shelf and timers
+Estante y tiempos
+
+Apps
+Apps
+
+History
+Historial
+
+General
+General
+
+Shortcuts
+Atajos
+
+Updates
+Actualizar
+
+Privacy
+Privacidad
+
+Shape
+Forma
+
+Small island
+Isla pequeña
+
+Side islands
+Otra isla
+
+Overview
+Resumen
+
+Profiles
+Perfiles
+
+Player
+Reproductor
+
+Songs
+Canciones
+
+Lyrics
+Letras
+
+Colours
+Colores
+
+Bars
+Barras
+
+Everywhere
+Todo el PC
+
+On the island
+En la isla
+
+Shelf
+Estante
+
+Downloads
+Descargas
+
+Timers
+Tiempos
+
+Shape, size, position, accent colour and how it moves
+Forma, tamaño, posición, color de acento y cómo se mueve
+
+What’s on it while it’s closed, and how wide it is
+Qué hay en ella cuando está cerrada, y lo ancha que es
+
+A second island, joined or apart, and what’s always beside it
+Una segunda isla, separada o unida, y lo que siempre está al lado
+
+The cards it opens with, and the buttons of the pages
+Las tarjetas con las que se abre, y los botones de las páginas
+
+Another look for games, work or music, and sharing yours
+Otro aspecto para jugar, trabajar o la música, y compartir el tuyo
+
+When it’s out of sight, and what it does in full screen
+Cuándo desaparece, y qué hace en pantalla completa
+
+Buttons, cover, stats and the big player
+Botones, portada, cifras y el reproductor grande
+
+New and paused songs, long titles, and the next song
+Canciones nuevas y en pausa, títulos largos y la siguiente
+
+Where they show, how they light up, adlibs and rude words
+Dónde están, cómo se iluminan, coros y palabrotas
+
+The colours of the song behind it
+Los colores de la canción de fondo
+
+How the moving bars look, and what they listen to
+Cómo son las barras, y qué escuchan
+
+Claude Code, Codex, and how long you’re in a call
+Claude Code, Codex y cuánto llevas en una llamada
+
+Your places, rain, and degrees
+Tus lugares, lluvia y grados
+
+Your next meetings, with a button to join them
+Tus próximas reuniones, con un botón para unirte
+
+Files, screenshots, quick notes and what you copied
+Archivos, capturas, notas rápidas y lo que copiaste
+
+What your browser downloads, also in the background
+Lo que descarga tu navegador, también en segundo plano
+
+Minutes to choose from, and rounds of focus
+Minutos para elegir, y rondas de concentración
+
+Which apps may show something, and connecting Claude or Codex
+Qué apps pueden mostrar algo, y conectar Claude o Codex
+
+What apps did on the island
+Lo que hicieron las apps en la isla
+
+Start with Windows, short notes, and resetting everything
+Iniciar con Windows, avisos cortos y restablecerlo todo
+
+Keys that work everywhere on your PC
+Teclas que funcionan en todo tu PC
+
+The wheel, the middle button, and keys once it’s open
+La rueda, el botón central, y teclas cuando está abierta
+
+New versions, licences and reporting a problem
+Versiones nuevas, licencias y avisar de un problema
+
+What’s saved, what goes online, and deleting it all
+Qué se guarda, qué sale a internet, y borrarlo todo
+
+Always
+Siempre
+
+Only on hover
+Solo al pasar el ratón
+
+The whole PC
+Todo el PC
+
+The app that plays
+La app que suena
+
+From the middle
+Desde el centro
+
+From the bottom
+Desde abajo
+
+Goes with you
+Va contigo
+
+None
+Ninguno
+
+By the app you’re in
+Según la app en la que estés
+
+Not at all
+Nunca
+
+{} s earlier
+{} s antes
+
+{} s later
+{} s después
+
+On time
+A tiempo
+
+Middle
+Centro
+
+Left
+Izquierda
+
+Right
+Derecha
+
+A lot
+Mucho
+
+Faint
+Suave
+
+Strong
+Fuerte
+
+Straight
+Recto
+
+Wavy
+Ondulado
+
+Calm
+Tranquilo
+
+Wild
+Salvaje
+
+Narrow
+Estrecha
+
+Wide
+Ancha
+
+Small
+Pequeño
+
+Large
+Grande
+
+Slow
+Lento
+
+Fast
+Rápido
+
+Grows from the edge, or floats
+Crece desde el borde, o flota
+
+Accent colour
+Color de acento
+
+Of switches, marks and buttons
+De interruptores, marcas y botones
+
+Minutes to choose from
+Minutos para elegir
+
+Focus
+Enfoque
+
+Minutes of work and of a break
+Minutos de trabajo y de descanso
+
+Keys once it’s open
+Teclas cuando está abierta
+
+New profile
+Perfil nuevo
+
+Another look for some apps
+Otro aspecto para algunas apps
+
+Send your look as a code
+Enviar tu aspecto como código
+
+Use a look from a code
+Usar un aspecto de un código
+
+Save your look as a file
+Guardar tu aspecto en un archivo
+
+Use a look from a file
+Usar un aspecto de un archivo
+
+Stay visible over a full-screen app
+Seguir visible sobre una app a pantalla completa
+
+Connect Spotify
+Conectar Spotify
+
+Tells what’s next
+Dice lo que viene después
+
+Your own Spotify app
+Tu propia app de Spotify
+
+Where stats come from
+De dónde vienen las cifras
+
+Where lyrics come from
+De dónde vienen las letras
+
+Location in Windows
+Ubicación en Windows
+
+Where the weather comes from
+De dónde viene el tiempo
+
+Add a calendar
+Añadir un calendario
+
+Copy its link first
+Copia primero su enlace
+
+Your week
+Tu semana
+
+Songs and artists
+Canciones y artistas
+
+Delete what was counted
+Borrar lo contado
+
+Show me around
+Enséñame todo
+
+The introduction
+La introducción
+
+Settings file
+Archivo de ajustes
+
+Reset all settings
+Restablecer los ajustes
+
+Look for updates
+Buscar actualizaciones
+
+What’s new
+Novedades
+
+Licences
+Licencias
+
+Something’s wrong?
+¿Algo va mal?
+
+Tell us
+Avisar
+
+Everything else
+Todo lo demás
+
+Pages
+Páginas
+
+Nothing fits that. Try one word, like “size”, “lyrics” or “joined”.
+Nada coincide. Prueba con una palabra, como «tamaño», «letras» o «unida».
+
+Size and position
+Tamaño y posición
+
+Size
+Tamaño
+
+Of the whole island, with everything on it
+De toda la isla, con todo lo que tiene
+
+Position
+Posición
+
+Along the top edge of the screen
+A lo largo del borde superior de la pantalla
+
+Screen
+Pantalla
+
+The one the island is on
+La que tiene la isla
+
+Colour
+Color
+
+Movement
+Movimiento
+
+Bounce
+Rebote
+
+How much it springs when it changes
+Cuánto rebota cuando algo cambia
+
+Speed of movement
+Velocidad del movimiento
+
+How fast it opens and closes
+Lo rápido que se abre y se cierra
+
+While a song plays
+Mientras suena una canción
+
+Left end
+Extremo izquierdo
+
+What’s there on the small island
+Qué hay ahí en la isla pequeña
+
+Lyrics have the most room here
+Aquí es donde más sitio tienen las letras
+
+Right end
+Extremo derecho
+
+Song title
+Título de la canción
+
+Also in place of lyrics, for songs without them
+También en vez de la letra, si la canción no tiene
+
+Width of the small island
+Ancho de la isla pequeña
+
+More room for titles and lyrics
+Más sitio para títulos y letras
+
+While nothing is going on
+Mientras no pasa nada
+
+Show the time
+Mostrar la hora
+
+Instead of an empty island
+En vez de una isla vacía
+
+Show the weather
+Mostrar el tiempo
+
+Turn it on under Weather
+Actívalo en Tiempo
+
+When two things happen at once
+Cuando pasan dos cosas a la vez
+
+Show a second island
+Mostrar una segunda isla
+
+Such as a timer beside the song, or whoever needs you
+Como un temporizador junto a la canción, o quien te necesite
+
+How the two sit together
+Cómo están las dos juntas
+
+Also for the next song, and what always stays there
+También para la siguiente canción, y lo que siempre está ahí
+
+Swipe to switch between things
+Deslizar para cambiar de cosa
+
+Drag it, two fingers on a touchpad, or Shift and the wheel
+Arrástrala, dos dedos en el panel táctil, o Mayús y la rueda
+
+Always beside the island
+Siempre junto a la isla
+
+On the left side
+A la izquierda
+
+Stays there on a small island of its own
+Se queda ahí en su propia isla pequeña
+
+On the right side
+A la derecha
+
+Makes room when a second thing happens
+Deja sitio cuando pasa una segunda cosa
+
+The next song
+La siguiente canción
+
+It can wait beside the island too, under Songs
+También puede esperar junto a la isla, en Canciones
+
+Cards on the overview
+Tarjetas del resumen
+
+Top left card
+Tarjeta de arriba a la izquierda
+
+A click on a card opens its page
+Un clic en una tarjeta abre su página
+
+Top right card
+Tarjeta de arriba a la derecha
+
+Bottom left card
+Tarjeta de abajo a la izquierda
+
+Bottom right card
+Tarjeta de abajo a la derecha
+
+When you open the island
+Cuando abres la isla
+
+Always start with the overview
+Empezar siempre por el resumen
+
+Otherwise only while nothing is going on
+Si no, solo cuando no pasa nada
+
+Page buttons
+Botones de las páginas
+
+Before you move the pointer down to them
+Antes de bajar el ratón hasta ellos
+
+Profile in use
+Perfil en uso
+
+What you change about look and hiding is kept in it
+Guarda lo que cambies del aspecto y de cuándo se oculta
+
+Your profiles
+Tus perfiles
+
+Share how it looks
+Compartir el aspecto
+
+It’s only about the look. Nothing about you, your apps or places is in it.
+Solo es el aspecto. No incluye nada sobre ti, tus apps o tus lugares.
+
+When you see it
+Cuándo la ves
+
+Show the island
+Mostrar la isla
+
+On hover means resting at the top edge
+Al pasar el ratón significa esperar en el borde superior
+
+Time until it comes out
+Tiempo hasta que sale
+
+How long the pointer rests at the edge
+Cuánto espera el ratón en el borde
+
+Come out when something needs you
+Salir cuando algo te necesita
+
+A question, your turn, a timer, or something that’s done
+Una pregunta, tu turno, un temporizador, o algo terminado
+
+Push it up to hide it
+Empujarla arriba para ocultarla
+
+Take the handle that comes out below it, and push it up
+Coge el tirador que sale debajo, y empújala hacia arriba
+
+In full screen it hides, except over these apps
+En pantalla completa se oculta, salvo sobre estas apps
+
+Running right now, click one to add it
+Abiertas ahora, haz clic para añadir
+
+Good to know
+Bueno saberlo
+
+To bring it back, rest the pointer at the top edge, where it was.
+Para recuperarla, deja el ratón en el borde superior, donde estaba.
+
+To hide it for an hour, right-click it.
+Para ocultarla una hora, haz clic derecho en ella.
+
+To always have it there again, pull it down.
+Para que vuelva a estar siempre ahí, tira de ella hacia abajo.
+
+Some games take the whole screen for themselves, and cover it anyway.
+Algunos juegos se quedan con toda la pantalla, y la tapan igualmente.
+
+Cover
+Portada
+
+Shape of the cover
+Forma de la portada
+
+A record turns while the song plays
+Un disco gira mientras suena la canción
+
+Side of the cover
+Lado de la portada
+
+Where bars and lyrics go
+Dónde van las barras y las letras
+
+Beside the title
+Junto al título
+
+In the upper corner
+En la esquina de arriba
+
+Below the buttons
+Debajo de los botones
+
+There’s more room for lyrics here
+Aquí hay más sitio para las letras
+
+What the player has
+Qué tiene el reproductor
+
+Moving bars
+Barras
+
+They follow the music
+Siguen la música
+
+Volume
+Volumen
+
+Drag it, or click the speaker for silence
+Arrástralo, o haz clic en el altavoz para silenciar
+
+Progress
+Progreso
+
+How far the song is. Click it to go elsewhere
+Por dónde va la canción. Haz clic para ir a otra parte
+
+Shuffle and repeat
+Aleatorio y repetir
+
+If the app that plays can do that
+Si la app que suena puede hacerlo
+
+Genius button
+Botón de Genius
+
+Opens the page of the song on Genius
+Abre la página de la canción en Genius
+
+Stats button
+Botón de cifras
+
+Streams, release, album and artist
+Reproducciones, estreno, álbum y artista
+
+App icon
+Icono de la app
+
+On the corner of the cover
+En la esquina de la portada
+
+Big player
+Reproductor grande
+
+Button for the big player
+Botón del reproductor grande
+
+It has a large cover, and all of the lyrics
+Tiene una portada grande y toda la letra
+
+Always open the big player
+Abrir siempre el reproductor grande
+
+Instead of the usual one
+En vez del normal
+
+Keep the big player open
+Dejar abierto el reproductor grande
+
+Also when the pointer goes elsewhere
+También cuando el ratón se va a otro sitio
+
+Lyrics size in the big player
+Tamaño de la letra en el reproductor grande
+
+Adlibs on a line of their own
+Coros en su propia línea
+
+Below the line they belong to
+Debajo de la línea a la que pertenecen
+
+On the small island
+En la isla pequeña
+
+Show the song while it plays
+Mostrar la canción mientras suena
+
+Without this, only when you open the island
+Sin esto, solo cuando abres la isla
+
+Show each new song for a moment
+Mostrar un momento cada canción nueva
+
+Cover and title, even if the song is hidden otherwise
+Portada y título, aunque la canción no se vea
+
+When you pause
+Cuando pausas
+
+What happens to the song on the island
+Qué pasa con la canción en la isla
+
+Long titles
+Títulos largos
+
+Titles that don’t fit
+Títulos que no caben
+
+Gliding by lets you read all of them
+Si pasan de largo, puedes leerlos enteros
+
+Gliding speed
+Velocidad al pasar
+
+Time between two rounds
+Tiempo entre dos pasadas
+
+Before a title glides by again
+Antes de que un título vuelva a pasar
+
+Next song
+Siguiente canción
+
+Show the next song
+Mostrar la siguiente canción
+
+Beside the island. Click it to go there
+Junto a la isla. Haz clic para ir a ella
+
+How early it shows
+Cuándo aparece
+
+Before the end of the song that plays
+Antes de que acabe la canción que suena
+
+What you listen to
+Lo que escuchas
+
+Count your songs
+Contar tus canciones
+
+For a list of the week. It never leaves this PC
+Para una lista de la semana. Nunca sale de este PC
+
+Connect Spotify to know what’s next
+Conecta Spotify para saber qué viene después
+
+Without that it’s only there while you play an album in order, thanks to Deezer.
+Sin eso solo aparece si escuchas un álbum en orden, gracias a Deezer.
+
+Where you see them
+Dónde las ves
+
+Lyrics on the small island
+Letras en la isla pequeña
+
+Where the title is otherwise
+Donde normalmente está el título
+
+Lyrics in the open player
+Letras en el reproductor abierto
+
+Below its buttons
+Debajo de sus botones
+
+How they look
+Cómo se ven
+
+Lyrics light up
+Las letras se iluminan
+
+Line by line, if a song has no time for each word
+Línea a línea, si no hay tiempos para cada palabra
+
+Stars for rude words
+Asteriscos para palabrotas
+
+Timing of the lyrics
+Momento de las letras
+
+If they don’t fit the sound, as with some headphones
+Si no van con el sonido, como con algunos auriculares
+
+Show the title beside them first
+Mostrar primero el título al lado
+
+If a song is sung before you can read its name
+Si empieza a cantarse antes de que puedas leer el nombre
+
+Adlibs, such as (yeah)
+Coros, como (yeah)
+
+Adlibs on the small island
+Coros en la isla pequeña
+
+By the bars they’re there before they’re sung
+Junto a las barras aparecen antes de cantarse
+
+Hide the bars in songs with adlibs
+Ocultar las barras en canciones con coros
+
+The lyrics have the room until something is called out
+La letra tiene el sitio hasta que alguien canta un coro
+
+Adlibs in the open player
+Coros en el reproductor abierto
+
+In their line, in brackets
+En su línea, entre paréntesis
+
+Where they come from
+De dónde vienen
+
+Look for lyrics at
+Buscar letras en
+
+Only while they’re on the island
+Solo mientras están en la isla
+
+Colours behind the song
+Colores detrás de la canción
+
+Background
+Fondo
+
+Off is plain black
+Desactivado es negro y nada más
+
+Colours taken from
+Colores tomados de
+
+Black part
+Parte negra
+
+Where the colours fade into black
+Donde los colores se funden con el negro
+
+Strength and movement
+Intensidad y movimiento
+
+Strength of the colours
+Intensidad de los colores
+
+Speed of the colours
+Velocidad de los colores
+
+Waves in the colours
+Ondas en los colores
+
+How much they bend
+Cuánto se curvan
+
+Style of the bars
+Estilo de las barras
+
+Colour of the bars
+Color de las barras
+
+Number of bars
+Número de barras
+
+On the small island. The player has more
+En la isla pequeña. El reproductor tiene más
+
+Bars grow
+Las barras crecen
+
+How they follow the music
+Cómo siguen la música
+
+Movement of the bars
+Movimiento de las barras
+
+How much they jump
+Cuánto saltan
+
+Bars listen to
+Las barras escuchan
+
+Only the player leaves out calls and games
+Solo el reproductor deja fuera llamadas y juegos
+
+Claude Code and Codex
+Claude Code y Codex
+
+Show your chats
+Mostrar tus chats
+
+Which ones work, and whose turn it is
+Cuáles trabajan, y a quién le toca
+
+Show what you ask and what they answer
+Mostrar lo que preguntas y lo que responden
+
+On the page of a chat. It’s never saved
+En la página de un chat. Nunca se guarda
+
+When it’s your turn
+Cuando es tu turno
+
+What the island does
+Qué hace la isla
+
+Keep finished chats for
+Conservar los chats terminados
+
+Then they leave the island
+Después dejan la isla
+
+Calls
+Llamadas
+
+Show calls
+Mostrar llamadas
+
+How long you’re in one, and a button for your microphone
+Cuánto llevas, y un botón para tu micrófono
+
+In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram and Signal.
+En Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram y Signal.
+
+More about chats
+Más sobre los chats
+
+Connect Claude Code or Codex
+Conectar Claude Code o Codex
+
+Under Apps, once for each
+En Apps, una vez cada uno
+
+A chat beside the song
+Un chat junto a la canción
+
+Under Look, with a second island
+En Aspecto, con una segunda isla
+
+What’s on the shelf
+Qué hay en el estante
+
+Keep new screenshots on the shelf
+Poner las capturas nuevas en el estante
+
+They stay in their folder as well
+También se quedan en su carpeta
+
+Quick notes
+Notas rápidas
+
+Type a line, and it stays until you tick it off
+Escribe una línea, y se queda hasta que la marques
+
+Keep what you copied
+Conservar lo que copiaste
+
+The last 12 texts, until the island quits. It skips passwords from password managers
+Los últimos 12 textos, hasta que cierres la isla. Salta las contraseñas de los gestores
+
+When you copy something
+Cuando copias algo
+
+Show copied colours and links
+Mostrar colores y enlaces copiados
+
+Click a link’s note to open it
+Haz clic en el aviso de un enlace para abrirlo
+
+While your browser downloads something
+Mientras tu navegador descarga algo
+
+Show downloads
+Mostrar descargas
+
+How much is there and how fast, and the last ones on the shelf
+Cuánto hay y a qué velocidad, y las últimas en el estante
+
+Put finished downloads with your files
+Poner las descargas terminadas con tus archivos
+
+Downloads in the background
+Descargas en segundo plano
+
+A hidden browser, when it’s done
+Un navegador oculto, al terminar
+
+Click the note of a download to hide its browser
+Haz clic en el aviso de una descarga para ocultar su navegador
+
+A browser that’s closed stops downloading. This one is only out of sight.
+Un navegador cerrado deja de descargar. Este solo está fuera de la vista.
+
+It comes back if a download stops, and when the island quits.
+Vuelve si una descarga se detiene, y cuando cierras la isla.
+
+Timers to choose from
+Temporizadores para elegir
+
+A round of focus
+Una ronda de concentración
+
+Your calendars
+Tus calendarios
+
+Where to find the link
+Dónde encontrar el enlace
+
+Google: Settings, your calendar, then its secret address in iCal format.
+Google: Configuración, tu calendario, y su dirección secreta en formato iCal.
+
+Outlook: Settings, Shared calendars, publish one, and copy its ICS link.
+Outlook: Configuración, Calendarios compartidos, publica uno, y copia su enlace ICS.
+
+Apple: share a calendar publicly, and copy that link.
+Apple: comparte un calendario públicamente, y copia ese enlace.
+
+Whoever has such a link sees your calendar. It’s kept locked on this PC.
+Quien tenga ese enlace ve tu calendario. En este PC está cifrado.
+
+Before a meeting
+Antes de una reunión
+
+Count down to it for
+Cuenta atrás desde
+
+Then there’s a button to join, for Teams, Zoom, Meet and others
+Después hay un botón para unirte, para Teams, Zoom, Meet y otros
+
+On a page of its own, by the hour
+En su propia página, hora por hora
+
+Places, in your order
+Lugares, en tu orden
+
+How it shows
+Cómo se muestra
+
+Weather on the small island
+Tiempo en la isla pequeña
+
+While nothing else is going on, beside the time
+Mientras no pasa nada más, junto a la hora
+
+Tell me before it rains
+Avisarme antes de que llueva
+
+At the first place, once
+En el primer lugar, una vez
+
+Degrees
+Grados
+
+Where you are
+Donde estás
+
+Location sent for the forecast
+Ubicación enviada para el pronóstico
+
+Approximate is your town, precise is to a kilometre
+Aproximada es tu ciudad, precisa es a un kilómetro
+
+Where it comes from
+De dónde viene
+
+Language
+Idioma
+
+Of the island and these settings
+De la isla y de estos ajustes
+
+Start with Windows
+Abrir con Windows
+
+So it’s there right after you sign in
+Para que esté ahí nada más iniciar sesión
+
+A volume for each app
+Un volumen para cada app
+
+On the page with the controls
+En la página de los controles
+
+Easier to see
+Más fácil de ver
+
+Animations
+Animaciones
+
+Without them, everything is just there
+Sin ellas, todo aparece sin más
+
+As large as text in Windows
+Tan grande como el texto en Windows
+
+If you made that larger under Accessibility
+Si lo agrandaste en Accesibilidad
+
+Short notes
+Avisos cortos
+
+Show Caps Lock
+Mostrar Bloq Mayús
+
+When it goes on or off
+Cuando se activa o se desactiva
+
+How long notes stay
+Cuánto duran los avisos
+
+For what you plug in, copy, or get done
+Para lo que conectas, copias o terminas
+
+Other apps
+Otras apps
+
+Listen to the island command
+Escuchar el comando island
+
+It can show how far things are, and ask you something
+Puede mostrar cuánto falta, y preguntarte algo
+
+Keep a history
+Guardar un historial
+
+Which apps used the island, and what for. It stays on this PC
+Qué apps usaron la isla, y para qué. Se queda en este PC
+
+How long it goes back
+Hasta cuándo llega
+
+Older entries of the history are deleted
+Las entradas más antiguas del historial se borran
+
+Island itself
+La isla misma
+
+Mouse, on a song
+Ratón, sobre una canción
+
+Scrolling changes
+La rueda cambia
+
+Scrolling changes the volume of
+La rueda cambia el volumen de
+
+A click with the wheel
+Un clic con la rueda
+
+Keyboard, once it’s open
+Teclado, cuando está abierta
+
+On the page with the clock, just type a timer. These windows know the same keys.
+En la página del reloj, escribe un temporizador sin más. Estas ventanas conocen las mismas teclas.
+
+New versions
+Versiones nuevas
+
+Installing waits until nothing is going on
+Se instala cuando no pasa nada
+
+Needs a background that isn’t off
+Necesita un fondo que no esté desactivado
+
+Needs a background that flows
+Necesita un fondo que fluya
+
+Only if you show it on hover
+Solo si la muestras al pasar el ratón
+
+Only for titles that glide by
+Solo para títulos que pasan
+
+Only for titles that glide by again and again
+Solo para títulos que pasan una y otra vez
+
+Only if the next song shows near the end
+Solo si la siguiente canción aparece cerca del final
+
+Only if the next song shows
+Solo si se muestra la siguiente canción
+
+Needs downloads to show
+Hay que mostrar las descargas
+
+Needs your songs to be counted
+Hay que contar tus canciones
+
+Needs the history to be on
+Hay que activar el historial
+
+Needs something beside the island
+Necesita algo junto a la isla
+
+Only if scrolling changes the volume
+Solo si la rueda cambia el volumen
+
+Needs your chats to show
+Hay que mostrar tus chats
+
+Only if “Where you are” is one of your places
+Solo si «Donde estás» es uno de tus lugares
+
+Needs the weather to show
+Hay que mostrar el tiempo
+
+Needs adlibs where the bars are, on the small island
+Necesita coros donde las barras, en la isla pequeña
+
+Needs lyrics on the small island
+Necesita letras en la isla pequeña
+
+Needs lyrics in the open player
+Necesita letras en el reproductor abierto
+
+Needs lyrics to show somewhere
+Necesita que las letras se vean en algún sitio
+
+Flowing
+Fluido
+
+Still
+Quieto
+
+Off
+No
+
+Dots
+Puntos
+
+Hidden
+Oculto
+
+Always there
+Siempre ahí
+
+Nothing
+Nada
+
+Time
+Hora
+
+Song
+Canción
+
+Timer
+Temporizador
+
+Going on
+En marcha
+
+Batteries
+Baterías
+
+Next meeting
+Próxima reunión
+
+Notes
+Notas
+
+Your listening
+Lo que escuchas
+
+Close it
+Cerrarlo
+
+Bring it back
+Recuperarlo
+
+Like Windows
+Como Windows
+
+Never
+Nunca
+
+As in Windows
+Como en Windows
+
+Until you clear it
+Hasta que lo vacíes
+
+Three months
+Tres meses
+
+A month
+Un mes
+
+A week
+Una semana
+
+Day
+Día
+
+Battery
+Batería
+
+At the top
+Arriba
+
+At the bottom
+Abajo
+
+A line
+Una línea
+
+Like the song
+Como la canción
+
+White
+Blanco
+
+Your accent
+Tu acento
+
+Title only
+Solo el título
+
+Title and artist
+Título y artista
+
+Word by word
+Palabra por palabra
+
+Line by line
+Línea a línea
+
+One at a time
+De una en una
+
+In their line
+En su línea
+
+Where the bars are
+Donde las barras
+
+The whole word
+La palabra entera
+
+All but its first letter
+Todo menos la primera letra
+
+Only its middle
+Solo el centro
+
+Whoever has them
+Quien los tenga
+
+Title
+Título
+
+On the left
+A la izquierda
+
+On the right
+A la derecha
+
+Rounded
+Redondeada
+
+Round
+Redonda
+
+A record
+Un disco
+
+The cover
+La portada
+
+Apart
+Separadas
+
+Joined
+Unidas
+
+Near the end
+Cerca del final
+
+All the time
+Todo el tiempo
+
+Only the player
+Solo el reproductor
+
+The volume
+El volumen
+
+Other songs
+Otras canciones
+
+Play, pause
+Reproducir, pausar
+
+Mute
+Silenciar
+
+Peach
+Melocotón
+
+Rose
+Rosa
+
+Lilac
+Lila
+
+Sky
+Cielo
+
+Mint
+Menta
+
+Lemon
+Limón
+
+Opens the chat
+Abre el chat
+
+Shows a short note
+Muestra un aviso corto
+
+Goes right away
+Se va enseguida
+
+Stays 8 seconds
+Se queda 8 segundos
+
+Stays
+Se queda
+
+once
+una vez
+
+Space
+Espacio
+
+Page up
+Re Pág
+
+Page down
+Av Pág
+
+End
+Fin
+
+Up
+Arriba
+
+Down
+Abajo
+
+Insert
+Insertar
+
+Plus
+Más
+
+Comma
+Coma
+
+Minus
+Menos
+
+Period
+Punto
+
+Hold Ctrl, Alt or Win as well, or you couldn’t type it any more
+Mantén también Ctrl, Alt o Win, o ya no podrías escribirla
+
+Apps need {} themselves. Hold one more key with it
+Las apps necesitan {}. Mantén una tecla más
+
+Windows needs those itself. Try others
+Windows las necesita. Prueba otras
+
+That key can’t be part of it. Try others
+Esa tecla no sirve para esto. Prueba otras
+
+The island
+La isla
+
+Open the island
+Abrir la isla
+
+With the keyboard on it, and again to close it
+Con el teclado en ella, y otra vez para cerrarla
+
+Throw it away
+Lanzarla fuera
+
+And again to get it back
+Y otra vez para recuperarla
+
+Hide it for an hour
+Ocultarla una hora
+
+Go to the next thing
+Ir a lo siguiente
+
+When more than one is going on
+Cuando hay más de una cosa en marcha
+
+Go to the chat
+Ir al chat
+
+The window of the one that needs you, or was busy last
+La ventana de quien te necesita, o trabajó por último
+
+Open the settings
+Abrir los ajustes
+
+This window
+Esta ventana
+
+Play or pause
+Reproducir o pausar
+
+Whatever player shows on the island
+El reproductor que se ve en la isla
+
+Previous song
+Canción anterior
+
+Louder
+Más alto
+
+Hold them to go on
+Mantenlas pulsadas para seguir
+
+Quieter
+Más bajo
+
+Sound off or on
+Sonido sí o no
+
+Shuffle
+Aleatorio
+
+If the player can
+Si el reproductor puede
+
+Repeat
+Repetir
+
+All of them, one, or off
+Todas, una, o ninguna
+
+Open the player
+Abrir el reproductor
+
+The app the song comes from
+La app de la que viene la canción
+
+Look the song up
+Buscar la canción
+
+On Genius, in your browser
+En Genius, en tu navegador
+
+Song page
+Página de la canción
+
+With all of the lyrics, and again to close it
+Con toda la letra, y otra vez para cerrarla
+
+Straight to a page
+Directo a una página
+
+What’s going on
+Lo que está en marcha
+
+Type one right away, such as tea 5
+Escribe uno enseguida, como té 5
+
+Controls
+Controles
+
+Write a note
+Escribir una nota
+
+Type it right away
+Escríbela enseguida
+
+What you copied
+Lo que copiaste
+
+Enter copies one of them again
+Intro vuelve a copiar uno de ellos
+
+What you listened to most
+Lo que más escuchaste
+
+Start to focus
+Empezar a concentrarte
+
+Rounds of work with breaks between them
+Rondas de trabajo con descansos en medio
+
+Start the stopwatch
+Iniciar el cronómetro
+
+Pause the timer
+Pausar el temporizador
+
+And again to go on
+Y otra vez para seguir
+
+One more minute
+Un minuto más
+
+Your PC
+Tu PC
+
+Microphone off or on
+Micrófono sí o no
+
+For every app at once
+Para todas las apps a la vez
+
+Join the meeting
+Unirse a la reunión
+
+The one that’s about to start
+La que está a punto de empezar
+
+And again to let it sleep
+Y otra vez para dejar que se duerma
+
+Brighter
+Más brillo
+
+Darker
+Menos brillo
+
+Every app
+Todas las apps
+
+No browsers
+Sin navegadores
+
+Only picked ones
+Solo elegidas
+
+Claude Code asks here, and shows whose turn it is
+Claude Code pregunta aquí, y muestra a quién le toca
+
+Codex asks here, and shows whose turn it is
+Codex pregunta aquí, y muestra a quién le toca
+
+Songs, playlists and podcasts, with shuffle and repeat
+Canciones, listas y pódcast, con aleatorio y repetir
+
+Songs from the catalogue and your own library
+Canciones del catálogo y de tu biblioteca
+
+Songs, live versions and music videos
+Canciones, versiones en directo y vídeos musicales
+
+Songs in high quality, with their credits
+Canciones en alta calidad, con sus créditos
+
+Songs, and a mix that never ends
+Canciones, y una mezcla que nunca acaba
+
+Songs and podcasts that come with Prime
+Canciones y pódcast incluidos con Prime
+
+Mixes, remixes and artists nobody knows yet
+Mezclas, remixes y artistas que aún nadie conoce
+
+Albums in studio quality
+Álbumes con calidad de estudio
+
+The music on your own Plex server
+La música de tu propio servidor Plex
+
+The player that comes with Windows
+El reproductor que viene con Windows
+
+Your library, and what you bought in the store
+Tu biblioteca, y lo que compraste en la tienda
+
+Your own music files, just the way you like it
+Tus archivos de música, justo como te gusta
+
+Your own music files, neatly sorted
+Tus archivos de música, bien ordenados
+
+Your own music files and radio stations
+Tus archivos de música y emisoras de radio
+
+Your own music files, like in the old days
+Tus archivos de música, como en los viejos tiempos
+
+The audiobook you’re listening to
+El audiolibro que estás escuchando
+
+The podcast you’re listening to
+El pódcast que estás escuchando
+
+Films and songs in any format there is
+Películas y canciones en cualquier formato
+
+Films and series
+Películas y series
+
+The films app that comes with Windows
+La app de películas que viene con Windows
+
+The films on your own Plex server
+Las películas de tu propio servidor Plex
+
+Films and series, made for the large screen
+Películas y series, hechas para la gran pantalla
+
+Films in any format, without anything around them
+Películas en cualquier formato, sin nada alrededor
+
+Live streams, and those you missed
+Directos, y los que te perdiste
+
+Anime, new episodes included
+Anime, con los episodios nuevos
+
+Videos and songs from any of its tabs
+Vídeos y canciones de cualquiera de sus pestañas
+
+How long it takes, and how it went, with island run
+Cuánto tarda, y cómo fue, con island run
+
+Played something lately
+Reprodujo algo hace poco
+
+Used the island command lately
+Usó el comando island hace poco
+
+run
+ejecutar algo
+
+Run commands
+Ejecutar comandos
+
+read
+leer
+
+Read files
+Leer archivos
+
+Change files
+Cambiar archivos
+
+Open web pages
+Abrir páginas web
+
+Search the web
+Buscar en la web
+
+use {}
+usar {}
+
+Use {}
+Usar {}
+
+Runs {}
+Ejecuta {}
+
+Reads {}
+Lee {}
+
+Looks for {}
+Busca {}
+
+Changes {}
+Cambia {}
+
+Opens {}
+Abre {}
+
+Searches for {}
+Busca en la web {}
+
+Sends out a helper
+Envía a un ayudante
+
+Makes a plan
+Hace un plan
+
+Uses {}
+Usa {}
+
+Asks first
+Pregunta antes
+
+Edits freely
+Edita libremente
+
+Only plans
+Solo planea
+
+Decides itself
+Decide solo
+
+Only what’s allowed
+Solo lo permitido
+
+Never asks
+Nunca pregunta
+
+Asks before it does something
+Pregunta antes de hacer algo
+
+Changes files without asking
+Cambia archivos sin preguntar
+
+Decides by itself what to ask
+Decide solo qué preguntar
+
+Doesn’t do what isn’t allowed yet
+No hace lo que aún no está permitido
+
+Does everything without asking
+Lo hace todo sin preguntar
+
+Allow
+Permitir
+
+Deny
+Rechazar
+
+In the terminal
+En el terminal
+
+is done
+ha terminado
+
+has a question
+tiene una pregunta
+
+has a plan
+tiene un plan
+
+stopped by an error
+detenido por un error
+
+Gaming
+Juegos
+
+Work
+Trabajo
+
+No apps yet
+Aún sin apps
+
+With {}
+Con {}
+
+With {} and {}
+Con {} y {}
+
+With {} and {} others
+Con {} y {} más
+
+1 thing is different
+1 cosa es distinta
+
+{} things are different
+{} cosas son distintas
+
+Approximate
+Aproximada
+
+Precise
+Precisa
+
+Celsius
+Celsius
+
+Fahrenheit
+Fahrenheit
+
+Sunny
+Soleado
+
+Clear sky
+Cielo despejado
+
+Mostly sunny
+Casi soleado
+
+Mostly clear
+Casi despejado
+
+Some clouds
+Algunas nubes
+
+Cloudy
+Nublado
+
+Fog
+Niebla
+
+Drizzle
+Llovizna
+
+Freezing rain
+Lluvia helada
+
+Light rain
+Lluvia ligera
+
+Heavy rain
+Lluvia fuerte
+
+Showers
+Chubascos
+
+Heavy showers
+Chubascos fuertes
+
+Light snow
+Nieve ligera
+
+Heavy snow
+Nieve intensa
+
+Snow showers
+Chubascos de nieve
+
+Thunderstorm
+Tormenta
+
+Storm with hail
+Tormenta con granizo
+
+Rain
+Lluvia
+
+Snow
+Nieve
+
+{} in about an hour
+{} en cosa de una hora
+
+{} in over an hour
+{} en más de una hora
+
+{} in about {} minutes
+{} en unos {} minutos
+
+Streams and listeners on Spotify, counted once a day
+Reproducciones y oyentes en Spotify, contados una vez al día
+
+Songs, albums, artists, dates and pictures
+Canciones, álbumes, artistas, fechas e imágenes
+
+Descriptions, under CC BY-SA 4.0
+Descripciones, con CC BY-SA 4.0
+
+Released
+Estreno
+
+Length
+Duración
+
+On the album
+En el álbum
+
+Featuring
+Colaboran
+
+With
+Con
+
+Popular
+Populares
+
+Albums
+Álbumes
+
+Streams
+Reproducciones
+
+Daily
+Al día
+
+Ask you things
+Preguntarte cosas
+
+Show things
+Mostrar cosas
+
+Add to the island
+Añadir a la isla
+
+Show its songs
+Mostrar sus canciones
+
+Microphone
+Micrófono
+
+Camera
+Cámara
+
+Allowed
+Permitido
+
+Denied
+Rechazado
+
+Turned away
+Denegado
+
+No answer
+Sin respuesta
+
+Shown
+Mostrado
+
+Done
+Hecho
+
+Failed
+Falló
+
+Over
+Terminado
+
+Now
+Ahora
+
+Yesterday {}
+Ayer {}
+
+Install them
+Instalarlas
+
+Tell me
+Avisarme
+
+Never look
+No buscar nunca
+
+Built from source, so it stays as it is
+Compilada del código, así que se queda como está
+
+Releases
+Versiones
+
+The Microsoft Store keeps it up to date
+Microsoft Store la mantiene al día
+
+It looks once a day
+Busca una vez al día
+
+Check
+Buscar
+
+Looking for a newer one…
+Buscando una más nueva…
+
+That’s the newest there is
+Es la más nueva que hay
+
+Version {} is out
+Ya está la versión {}
+
+Get it
+Obtener
+
+Version {} is ready to install
+La versión {} se puede instalar
+
+Install
+Instalar
+
+Getting version {}, {}%
+Descargando la versión {}, {} %
+
+Version {} is here, it only needs a restart
+La versión {} ya está, solo falta reiniciar
+
+Restart
+Reiniciar
+
+That didn’t work, it tries again later
+No funcionó, lo intenta otra vez más tarde
+
+Try again
+Reintentar
+
+{} uses the camera
+{} usa la cámara
+
+{} is listening
+{} está escuchando
+
+{} needs you
+{} te necesita
+
+Your turn in {}
+Tu turno en {}
+
+{} stopped
+{} se detuvo
+
+It’s your turn
+Es tu turno
+
+Stopped by an error
+Detenido por un error
+
+Needs you
+Te necesita
+
+Working
+Trabajando
+
+Running
+En marcha
+
+Download
+Descarga
+
+just now
+ahora mismo
+
+{} min ago
+hace {} min
+
+{} h ago
+hace {} h
+
+{} days ago
+hace {} días
+
+Link to {}
+Enlace a {}
+
+{} lines
+{} líneas
+
+1 character
+1 carácter
+
+{} characters
+{} caracteres
+
+twice
+dos veces
+
+{} times
+{} veces
+
+Files
+Archivos
+
+Copied
+Copiado
+
+Artists
+Artistas
+
+Meetings
+Reuniones
+
+Plugged in
+Enchufado
+
+Battery low
+Batería baja
+
+On battery
+Con batería
+
+Long break
+Descanso largo
+
+Break
+Descanso
+
+Focus, round {}
+Concentración, ronda {}
+
+Back to it, round {}
+De vuelta, ronda {}
+
+{} minute timer
+Tiempo de {} min
+
+Stopwatch
+Cronómetro
+
+Time’s up
+Se acabó el tiempo
+
+{} more
+{} más
+
+{} still running
+{} aún en marcha
+
+Nothing playing
+Nada sonando
+
+Start something in any app
+Pon algo en cualquier app
+
+Next
+Después
+
+Looking at the sky …
+Mirando el cielo …
+
+Choose a town
+Elige una ciudad
+
+Nobody knows right now
+Nadie lo sabe ahora
+
+Start something
+Pon algo
+
+No timer
+Sin temporizador
+
+Start one
+Pon uno
+
+Nothing going on
+No pasa nada
+
+Chats, songs, timers
+Chats, canciones, tiempos
+
+Empty shelf
+Estante vacío
+
+One file
+Un archivo
+
+{} files
+{} archivos
+
+Drop files on the island
+Suelta archivos en la isla
+
+No batteries
+Sin baterías
+
+Headphones and others
+Auriculares y otros
+
+Join
+Unirse
+
+Coming up
+Próximamente
+
+Clear
+Vaciar
+
+Folder
+Carpeta
+
+Write something down
+Apunta algo
+
+Songs, timers, Claude, Codex and your terminal show up here
+Canciones, tiempos, Claude, Codex y tu terminal salen aquí
+
+Your turn
+Tu turno
+
+Stopped
+Detenido
+
+{} went wrong
+{} con error
+
+Took
+Duración
+
+Steps
+Pasos
+
+Files changed
+Cambiados
+
+Lines
+Líneas
+
+Go to {}
+Ir a {}
+
+Go to its window
+Ir a su ventana
+
+Looking it up …
+Buscándola …
+
+Nobody knows this one
+Nadie conoce esta
+
+Or there’s no internet right now
+O no hay internet ahora mismo
+
+Feature · {}
+Con · {}
+
+Feature
+Con
+
+Who that is
+Quién es
+
+About it
+Sobre ella
+
+Where this is from
+De dónde sale esto
+
+{} listeners a month
+{} oyentes al mes
+
+Choose a town, or let desktop apps have your location
+Elige una ciudad, o da tu ubicación a las apps
+
+Windows settings
+Ajustes de Windows
+
+There may be no internet
+Puede que no haya internet
+
+Go on
+Seguir
+
+Pause
+Pausa
+
+“tea 5”, “90s”, “sleep 30”
+«té 5», «90s», «sleep 30»
+
+Let go to keep them here
+Suéltalos para dejarlos aquí
+
+The files stay where they are
+Los archivos se quedan donde están
+
+Drop files here
+Suelta archivos aquí
+
+Then drag them out wherever you need them
+Luego arrástralos adonde los necesites
+
+1 file
+1 archivo
+
+{} files, scroll for more
+{} archivos, desliza para más
+
+Let go
+Soltar
+
+Off for every app
+Apagado para todas las apps
+
+Nobody is listening
+Nadie está escuchando
+
+The screen stays on
+Pantalla encendida
+
+Sleeps as usual
+Duerme como siempre
+
+Keep awake
+No dormir
+
+Welcome to your island
+Te damos la bienvenida
+
+Make it yours in a few clicks. You can change it all later.
+Hazla tuya en unos clics. Luego puedes cambiarlo todo.
+
+Where should it sit?
+¿Dónde debe estar?
+
+It changes right away, so look up.
+Cambia enseguida, así que mira arriba.
+
+Grows from the edge
+Crece desde el borde
+
+Floats
+Flota
+
+How should songs look?
+¿Cómo deben verse las canciones?
+
+The cover’s colours, behind the song. This is a preview.
+Los colores de la portada, de fondo. Es una muestra.
+
+Strength
+Intensidad
+
+Speed
+Velocidad
+
+Waves
+Ondas
+
+What should it show?
+¿Qué debe mostrar?
+
+Timers, volume and calls always get their place.
+Tiempos, volumen y llamadas siempre tienen su sitio.
+
+New screenshots
+Capturas nuevas
+
+Copied colours
+Colores copiados
+
+That’s it
+Eso es todo
+
+Click it to open, swipe it for what else is going on
+Clic para abrirla, desliza para ver lo demás
+
+Scroll on it to change the volume
+Usa la rueda para cambiar el volumen
+
+Drop files on it, then drag them out again
+Suelta archivos, y vuelve a sacarlos
+
+Right-click it for timers, hiding and the settings
+Clic derecho para tiempos y ajustes
+
+Skip
+Saltar
+
+Back
+Atrás
+
+Start
+Empezar
+
+Continue
+Seguir
+
+Connect your apps
+Conecta tus apps
+
+Music apps work by themselves. The others you choose here.
+Las de música funcionan solas. Las demás las eliges aquí.
+
+Island menu
+Menú de la isla
+
+There
+Ahí
+
+{} types {} on your keyboard. Try others
+{} escribe {} en tu teclado. Prueba otras
+
+Those are for “{}”. Press them again to use them here instead
+Esas son para «{}». Púlsalas otra vez para usarlas aquí
+
+Island settings
+Ajustes de la isla
+
+Escape keeps the old ones, Delete is for none
+Escape deja las de antes, Supr es para ninguna
+
+Escape leaves it as it is
+Escape lo deja como está
+
+Another app has these keys, so choose others
+Otra app tiene estas teclas, así que elige otras
+
+Press the keys
+Pulsa las teclas
+
+Add keys
+Elegir teclas
+
+The cover’s colours, behind the song
+Los colores de la portada, detrás de la canción
+
+Your accent colour, behind the song
+Tu color de acento, detrás de la canción
+
+A title that is much too long to fit in here
+Un título que es demasiado largo para caber aquí
+
+The song after it
+La canción de después
+
+What would you like to change? Just type, “joined” for example
+¿Qué quieres cambiar? Solo escribe, por ejemplo «unidas»
+
+They work wherever you are, also while the island is out of sight.
+Funcionan estés donde estés, también cuando la isla no se ve.
+
+Redo
+Rehacer
+
+Undo
+Deshacer
+
+On
+Sí
+
+Everything as it’s sung
+Todo como se canta
+
+“Bullshit” shows as “{}”
+«Bullshit» se ve como «{}»
+
+{} min of work
+{} min de trabajo
+
+{} min of a break
+{} min de descanso
+
+Windows doesn’t say where that is
+Windows no dice dónde es
+
+Moves along with your PC
+Se mueve con tu PC
+
+Type a town to add it
+Escribe una ciudad para añadirla
+
+In use
+En uso
+
+The next page, with Shift the one before
+La página siguiente, con Mayús la anterior
+
+Arrows
+Flechas
+
+From button to button, and along a bar
+De botón a botón, y a lo largo de una barra
+
+Enter
+Intro
+
+Press the button
+Pulsa el botón
+
+Esc
+Esc
+
+Close it, and go on where you were
+La cierra, y sigues donde estabas
+
+Nothing is asked while they’re off
+No se pregunta nada mientras estén desactivadas
+
+Isn’t asked
+No se le pregunta
+
+Opens the page of this version
+Abre la página de esta versión
+
+Show
+Mostrar
+
+It’s open source under the MIT licence
+Es de código abierto, con licencia MIT
+
+Opens a page on GitHub, where you say what happened
+Abre una página en GitHub, donde cuentas lo que pasó
+
+Gets the title, who sings it and its length. Has the most songs
+Recibe título, artista y duración. Tiene más canciones que nadie
+
+Visit
+Visitar
+
+Gets the same. Knows when each word is sung more often
+Recibe lo mismo. Sabe más a menudo cuándo se canta cada palabra
+
+Add
+Añadir
+
+It’s off for desktop apps, or Windows can’t tell
+Está desactivada para apps de escritorio, o Windows no lo sabe
+
+Windows decides who may know it
+Windows decide quién puede saberla
+
+Connected. It tells what’s next
+Conectado. Dice lo que viene después
+
+Disconnect
+Desconectar
+
+Say yes in your browser
+Di que sí en tu navegador
+
+Cancel
+Cancelar
+
+Connect
+Conectar
+
+Knows your queue, once you connect it
+Conoce tu cola, en cuanto lo conectes
+
+An app of your own there
+Una app propia allí
+
+If Spotify doesn’t let you in. Copy its Client ID, then connect
+Si Spotify no te deja entrar. Copia su Client ID y conecta
+
+Its redirect address
+Su dirección de redirección
+
+The forecasts. Gets these places and nothing about you
+Los pronósticos. Recibe estos lugares y nada sobre ti
+
+The names of towns, in a list on your PC
+Los nombres de las ciudades, en una lista en tu PC
+
+Another app
+Otra app
+
+Pick the file of its program
+Elige el archivo de su programa
+
+Browse
+Examinar
+
+An app that isn’t running
+Una app que no está abierta
+
+Name
+Nombre
+
+What this profile is called
+Cómo se llama este perfil
+
+Rename
+Renombrar
+
+Delete this profile
+Borrar este perfil
+
+Your usual look and hiding stay as they are
+Tu aspecto de siempre se queda como está
+
+Sure?
+¿Seguro?
+
+Delete
+Borrar
+
+Another look for some of your apps
+Otro aspecto para algunas de tus apps
+
+Paste it into any chat
+Pégalo en cualquier chat
+
+Copy the code first, then
+Copia primero el código, y luego
+
+Paste
+Pegar
+
+To keep it, or to send it
+Para guardarlo, o para enviarlo
+
+Save
+Guardar
+
+The one you saved, or a friend’s
+El que guardaste, o el de alguien más
+
+Copy its link first, then
+Copia primero su enlace, y luego
+
+The songs and artists you listened to most
+Las canciones y artistas que más escuchaste
+
+The songs of the last month
+Las canciones del último mes
+
+The introduction from the first start
+La introducción del primer inicio
+
+Everything here as text, and a little more
+Todo esto como texto, y un poco más
+
+Everything back to how it came. The shelf and the history stay
+Todo como al principio. El estante y el historial se quedan
+
+Reset all
+Restablecer
+
+Search apps
+Buscar apps
+
+All
+Todas
+
+Video
+Vídeo
+
+Browsers
+Navegador
+
+Tools
+Utilidades
+
+Everyone may, except those you take off
+Todas pueden, salvo las que quites
+
+Browsers only if you add them
+Navegadores solo si los añades
+
+Only those you add
+Solo las que añadas
+
+Nobody here is called “{}”. Play something, and its app shows up.
+Aquí nadie se llama «{}». Reproduce algo, y su app aparece.
+
+On your PC
+En tu PC
+
+Works with the island
+Funcionan con la isla
+
+Which apps used the island
+Qué apps usaron la isla
+
+The history lists every time
+El historial apunta cada vez
+
+Everything it saves
+Todo lo que guarda
+
+In one folder, as text
+En una carpeta, como texto
+
+Delete everything it saved
+Borrar todo lo que guardó
+
+Settings, history, connections and the shelf’s list. Your files stay
+Ajustes, historial, conexiones y la lista del estante. Tus archivos se quedan
+
+Delete all
+Borrar todo
+
+May use the island
+Puede usar la isla
+
+Show how far it is, ask you something, and add to the shelf
+Mostrar cuánto falta, preguntarte algo, y añadir al estante
+
+May show its songs
+Puede mostrar sus canciones
+
+And be controlled from the island
+Y controlarse desde la isla
+
+Connected
+Conectado
+
+Allow it once in Codex as well, with /hooks
+Permítelo también una vez en Codex, con /hooks
+
+It asks here, and shows whose turn it is
+Pregunta aquí, y muestra a quién le toca
+
+{} can do more now
+{} ahora puede hacer más
+
+Adds a few more hooks, which show whose turn it is
+Añade algunos hooks más, que muestran a quién le toca
+
+Update
+Actualizar
+
+Connect {}
+Conectar {}
+
+Adds hooks to its settings, and keeps a copy of how they were
+Añade hooks a sus ajustes, y guarda una copia de cómo estaban
+
+{} isn’t on this PC
+{} no está en este PC
+
+Once it is, connect it here
+Cuando esté, conéctalo aquí
+
+Its settings can’t be read
+Sus ajustes no se pueden leer
+
+There’s a mistake in the file, so it stays as it is
+Hay un error en el archivo, así que se queda como está
+
+It wasn’t on the island lately
+No ha estado en la isla últimamente
+
+Lately
+Últimamente
+
+Look for an app, a folder or a command
+Busca una app, una carpeta o un comando
+
+Everything
+Todo
+
+Questions
+Preguntas
+
+Mic, camera
+Micro, cámara
+
+The history is off. You can turn it on under General.
+El historial está desactivado. Puedes activarlo en General.
+
+Nobody was here yet. Whoever shows or asks something is listed from now on.
+Aún no hubo nadie aquí. Quien muestre o pregunte algo aparecerá en esta lista.
+
+Nothing in the history has these words.
+Nada en el historial tiene estas palabras.
+
+Nothing like that happened yet.
+Aún no ha pasado nada así.
+
+{} times, the last one then
+{} veces, la última entonces
+
+Who
+Quién
+
+Permission
+Permiso
+
+Where
+Dónde
+
+Its own rules
+Sus propias reglas
+
+Came through
+Llegó por
+
+How often
+Cuántas veces
+
+What came of it
+Qué resultó
+
+Waiting
+Esperando
+
+Your song
+Tu canción
+
+And who sings it
+Y quien la canta
+
+This PC
+Este PC
+
+Paused
+En pausa
+
+No place yet
+Aún sin lugar
+
+Windows doesn’t say where you are
+Windows no dice dónde estás
+
+Today
+Hoy
+
+Looking for the lyrics
+Buscando la letra
+
+Nobody wrote down the lyrics of this one
+Nadie ha escrito la letra de esta
+
+Not on this PC
+No está en este PC
+
+Can’t read its settings
+Sus ajustes no se leen
+
+Shows whose turn it is
+Muestra a quién le toca
+
+Now allow it with /hooks
+Permítelo ahora con /hooks
+
+Asks and tells you here
+Pregunta y te avisa
+
+Their songs show up
+Sus canciones salen
+
+Their songs stay out
+Sus canciones no salen
+
+Try: island run npm test
+island run npm test
+
+Can’t show anything
+No puede mostrar nada
+
+Terminal
+Terminal
+
+{} can do more now, click to add it
+{} ahora puede hacer más, haz clic para añadirlo
+
+There’s nothing to redo
+No hay nada que rehacer
+
+There’s nothing to undo
+No hay nada que deshacer
+
+Changed again
+Cambiado otra vez
+
+Taken back
+Deshecho
+
+The look is another one now
+Ahora el aspecto es otro
+
+That isn’t a whole look
+Eso no es un aspecto completo
+
+Shuffle is on
+Aleatorio activado
+
+Shuffle is off
+Aleatorio desactivado
+
+Repeat is off
+Repetir desactivado
+
+This song again and again
+Esta canción una y otra vez
+
+All of them again and again
+Todas una y otra vez
+
+Microphone off
+Micrófono apagado
+
+Microphone on
+Micrófono encendido
+
+Stays awake
+Sigue despierto
+
+May sleep again
+Puede volver a dormirse
+
+Paused, sleep well
+En pausa, que duermas bien
+
+Worked for you
+Trabajó para ti
+
+Started a timer
+Puso un temporizador
+
+Add to the shelf
+Añadir al estante
+
+Start timers
+Poner temporizadores
+
+Used the microphone
+Usó el micrófono
+
+Used the camera
+Usó la cámara
+
+Showed its songs
+Mostró sus canciones
+
+{} is on the shelf
+{} está en el estante
+
+{} files are on the shelf
+{} archivos están en el estante
+
+Getting Island {}
+Descargando Island {}
+
+Updated to {}, click for what’s new
+Actualizada a {}, haz clic para ver qué hay de nuevo
+
+Island {} is ready, click to install it
+Ya está Island {}, haz clic para instalarla
+
+Island {} is ready, click to get it
+Ya está Island {}, haz clic para obtenerla
+
+Caps Lock is on
+Bloq Mayús activado
+
+Caps Lock is off
+Bloq Mayús desactivado
+
+Screenshot on the shelf
+Captura en el estante
+
+Rest at the top edge to see it
+Espera en el borde superior para verla
+
+It stays here now
+Ahora se queda aquí
+
+{} is ready
+{} está listo
+
+Island {} is here, click to restart
+Ya está Island {}, haz clic para reiniciar
+
+Your look is saved
+Tu aspecto está guardado
+
+That didn’t work
+Eso no funcionó
+
+Open {}
+Abrir {}
+
+By app
+Según la app
+
+No profile any more
+Ya sin perfil
+
+The profile goes by the app
+El perfil va según la app
+
+{} is on
+{} está activado
+
+It moves like this now
+Ahora se mueve así
+
+Your profiles are changed
+Tus perfiles han cambiado
+
+Copied. Paste it wherever you like
+Copiado. Pégalo donde quieras
+
+Everything is as it came
+Todo está como al principio
+
+What was counted is gone
+Lo contado se ha borrado
+
+Changed
+Cambiado
+
+Tomorrow
+Mañana
+
+until {}
+hasta {}
+
+No notes
+Sin notas
+
+Type a line above, and tick it off once it’s done
+Escribe una línea arriba, y márcala cuando esté hecha
+
+Nothing copied yet
+Aún no hay nada copiado
+
+What you copy shows up here until the island quits
+Lo que copias sale aquí hasta que cierres la isla
+
+No downloads
+Sin descargas
+
+What your browser downloads shows up here
+Lo que descarga tu navegador sale aquí
+
+{} in 7 days
+{} en 7 días
+
+Nothing counted yet
+Aún no hay nada contado
+
+A song counts once it played for half a minute
+Una canción cuenta cuando ha sonado medio minuto
+
+Getting your calendar …
+Buscando tu calendario …
+
+That only takes a moment
+Solo tarda un momento
+
+Nothing coming up
+Nada próximamente
+
+The next days are free
+Los próximos días están libres
+
+Your calendar isn’t there
+Tu calendario no está
+
+The settings say more about it
+Los ajustes dicen más sobre eso
+
+All day
+Todo el día
+
+Copied again
+Copiado otra vez
+
+{} goes on out of sight
+{} sigue fuera de la vista
+
+There’s no window to hide
+No hay ninguna ventana que ocultar
+
+{} is here
+Ya está {}
+
+Click to hide {} until it’s done
+Haz clic para ocultar {} hasta que acabe
+
+A call of {} in {}
+Una llamada de {} en {}
+
+In a call
+En llamada
+
+1 meeting in the next days
+1 reunión en los próximos días
+
+{} meetings in the next days
+{} reuniones en los próximos días
+
+There’s no calendar behind this link
+No hay ningún calendario en este enlace
+
+No answer. It tries again soon
+Sin respuesta. Lo intenta otra vez pronto
+
+Click to join {}
+Haz clic para unirte a {}
+
+{} starts now
+{} empieza ahora
+
+There’s no room for another one
+No hay sitio para otro
+
+Getting your calendar
+Buscando tu calendario
+
+Copy the link of a calendar first
+Copia primero el enlace de un calendario
+
+{} is gone from here
+{} ya no está aquí
+
+Asking for it …
+Preguntando …
+
+No meetings
+Sin reuniones
+
+1 note
+1 nota
+
+{} notes
+{} notas
+
+Write one
+Escribe una
+
+{} this week
+{} esta semana
+
+Something else on this PC is in the way. Try again later
+Algo más en este PC lo impide. Prueba más tarde
+
+You said no in the browser
+Dijiste que no en el navegador
+
+Nobody said yes in the browser
+Nadie dijo que sí en el navegador
+
+Alright, nothing was connected. You can close this page.
+De acuerdo, no se ha conectado nada. Puedes cerrar esta página.
+
+There’s no way to Spotify right now
+Ahora mismo no se llega a Spotify
+
+Spotify is busy
+Spotify está ocupado
+
+Spotify doesn’t know the island any more. Connect it again
+Spotify ya no conoce la isla. Conéctalo otra vez
+
+The key couldn’t be saved
+No se pudo guardar la clave
+
+Which app should the island stay over?
+¿Sobre qué app debe quedarse la isla?
+
+Which app should this profile come with?
+¿Con qué app debe venir este perfil?
+
+Which look would you like?
+¿Qué aspecto quieres?
+
+Where should your look go?
+¿Adónde va tu aspecto?
+
+Island looks
+Aspectos de la isla
+
+Programs
+Programas
+
+The island has no account, no ads and no tracking. Nothing about you or this PC is collected, and what it knows stays here.
+La isla no tiene cuenta, ni anuncios, ni rastreo. No se recoge nada sobre ti ni sobre este PC, y lo que sabe se queda aquí.
+
+What it looks at
+Qué mira
+
+What’s playing
+Lo que suena
+
+Microphone and camera
+Micrófono y cámara
+
+Which app is using them, from the list Windows keeps. The island never listens or watches itself.
+Qué app los usa, según la lista que lleva Windows. La isla nunca escucha ni mira por sí misma.
+
+What you copy
+Lo que copias
+
+Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
+Solo para detectar enlaces y colores, si está activado. No se guarda nada, y lo que los gestores de contraseñas marcan como secreto no se lee.
+
+The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
+Los archivos de tu carpeta de capturas, para poner las nuevas en el estante, si está activado.
+
+Claude Code, Codex and your terminal
+Claude Code, Codex y tu terminal
+
+What it saves, only on this PC
+Qué guarda, solo en este PC
+
+The history
+El historial
+
+Settings and shelf
+Ajustes y estante
+
+What you choose here, with the apps in your profiles, and where the files on the shelf are. The files themselves stay where they were.
+Lo que eliges aquí, con las apps de tus perfiles, y dónde están los archivos del estante. Los archivos se quedan donde estaban.
+
+Notes, calendars and your listening
+Notas, calendarios y lo que escuchas
+
+Elsewhere
+En otros sitios
+
+What goes over the internet, always with HTTPS
+Qué sale a internet, siempre con HTTPS
+
+Only when you click its button: the song’s title and artist go to genius.com over HTTPS, once to see whether there’s a page for it, and then in your browser.
+Solo cuando haces clic en su botón: el título y el artista de la canción van a genius.com por HTTPS, una vez para ver si hay una página, y luego en tu navegador.
+
+Pages of songs, albums and artists
+Páginas de canciones, álbumes y artistas
+
+Calendars
+Calendarios
+
+Links
+Enlaces
+
+Nothing else
+Nada más
+
+The covers of what plays come from the player and icons from your apps. The island command reaches the island inside this PC, without any network, and other PCs can’t.
+Las portadas vienen del reproductor y los iconos de tus apps. El comando island llega a la isla dentro de este PC, sin ninguna red, y otros PC no pueden.
+
+Album
+Álbum
+
+Busy
+Ocupado
+
+End in dots
+Acabar en puntos
+
+Error
+Error
+
+Glide again and again
+Pasar una y otra vez
+
+Glide by once
+Pasar una vez
+
+Home
+Inicio
+
+No
+No
+
+No. {}
+N.º {}
+
+Profile {}
+Perfil {}
+
+Put 1 file on the shelf
+Puso 1 archivo en el estante
+
+Put {} files on the shelf
+Puso {} archivos en el estante
+
+Screen {}
+Pantalla {}
+
+Screen {}, the main one
+Pantalla {}, la principal
+
+Stop
+Parar
+
+Streams on Spotify
+Reproducciones en Spotify
+
+Tab
+Tab
+
+The island knows what’s next now. You can close this page.
+La isla ya sabe lo que viene después. Puedes cerrar esta página.
+
+Yes
+Sí
+
+change
+cambiar algo
+
+changed
+cambiado
+
+changed in {}
+cambiado en {}
+
+changes nothing yet
+aún no cambia nada
+
+feels like {}
+sensación de {}
+
+in {}
+en {}
+
+in {} h
+en {} h
+
+in {} h {} min
+en {} h {} min
+
+in {} min
+en {} min
+
+look for
+buscar algo
+
+now
+ahora
+
+open
+abrir algo
+
+search for
+buscar en la web
+
+the call
+la llamada
+
+waiting
+esperando
+
+yesterday
+ayer
+
+{} a day
+{} al día
+
+{} a second
+{} por segundo
+
+{} has a plan
+{} tiene un plan
+
+{} has a question
+{} tiene una pregunta
+
+{} is done
+{} ha terminado
+
+{} put 1 file on the shelf
+{} puso 1 archivo en el estante
+
+{} put {} files on the shelf
+{} puso {} archivos en el estante
+
+{} showed its songs
+{} mostró sus canciones
+
+{} started a timer
+{} puso un temporizador
+
+{} used the camera
+{} usó la cámara
+
+{} used the microphone
+{} usó el micrófono
+
+{} wants to {}
+{} quiere {}
+
+{} worked for you
+{} trabajó para ti
+
+Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it.
+Título, artista, portada y app, de los controles multimedia de Windows. Mientras las barras se mueven, también escucha esa app, o todo lo que suena en este PC si lo eliges o si Windows es demasiado antiguo para separarlas. Nunca tu micrófono, y no guarda nada de ello.
+
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
+Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla.
+
+The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
+Los nombres y tamaños de los archivos de tu carpeta de descargas, para mostrar las que están en marcha y las últimas, con el sitio que Windows apuntó para cada una. Nunca mira dentro de los archivos, ni en tu navegador. Puedes desactivarlo en Estante y tiempos.
+
+The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
+El ratón, si algo llena la pantalla, qué programa es o está delante si usas perfiles, el volumen, el brillo, las baterías, Bloq Mayús y, mientras la isla está oculta, si hay un botón del ratón pulsado. Windows le avisa cuando pulsas las teclas que la abren. No conoce otras teclas, salvo lo que escribes mientras está abierta así, o lo que escribes en ella.
+
+The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
+Las últimas 2000 veces que una app usó la isla, o hasta donde elijas: cuál, qué quería, en qué carpeta, y qué resultó. A veces también una canción, y quién usó el micrófono o la cámara. Los comandos aparecen tal como se pidieron, con las contraseñas que lleven. Puedes vaciarlo, o desactivarlo en General.
+
+Your quick notes, until you tick them off. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
+Tus notas rápidas, hasta que las marques. Los enlaces de tus calendarios, cifrados para tu cuenta de Windows, pero no lo que hay en ellos. Y solo si lo activas, qué canciones sonaron cada día y cuánto tiempo, durante un mes. Lo que copiaste solo se conserva mientras la isla está abierta, y solo si lo activas. Se salta lo que un gestor de contraseñas marca como secreto.
+
+Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
+Las imágenes que conviertes con bmux y una actualización en camino, en tus datos de aplicación locales. Una entrada para iniciarse con Windows. Si la isla tiene que pararse, la razón y la hora están en island.log, que se queda ahí. Y si conectas Claude Code o Codex, sus hooks en sus propios ajustes, junto a una copia de los de antes.
+
+Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
+Una vez al día la isla pregunta a github.com por HTTPS por la versión más nueva, y la descarga de ahí. GitHub ve tu dirección IP, como cualquier sitio, y nada sobre ti o tu PC. Antes de instalar se comprueba la firma. Con «No buscar nunca» en Actualizar solo pregunta cuando haces clic. La versión de Microsoft Store no pregunta nunca, porque la tienda la actualiza.
+
+Only if you put them on the island, or while the big player is open: the title of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave Lyrics lives, if the first doesn’t know when each word is sung. Nothing else goes along, but both see your IP address, as any site does. You can choose only one of them under Music › Lyrics. The words are never saved.
+Solo si las pones en la isla, o mientras el reproductor grande está abierto: el título, el artista y la duración de la canción van a lrclib.net por HTTPS, y a clashgram.org, donde vive Lastwave Lyrics, si el primero no sabe cuándo se canta cada palabra. No va nada más, pero ambos ven tu dirección IP, como cualquier sitio. En Música › Letras puedes elegir solo uno de ellos. Las letras nunca se guardan.
+
+Only when you open one: the title and who sings it go to api.deezer.com over HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to en.wikipedia.org for a description. From kworb.net the island gets lists of streams on Spotify, which shows it whose songs you look at. All three see your IP address, as any site does. Nothing is saved, and each page links to where it’s from.
+Solo cuando abres una: el título y el artista van a api.deezer.com por HTTPS, y las imágenes vienen de dzcdn.net, que es de Deezer. Para una descripción, los nombres van a en.wikipedia.org. De kworb.net la isla toma listas de reproducciones en Spotify, y allí se ve de quién son las canciones que miras. Los tres ven tu dirección IP, como cualquier sitio. No se guarda nada, y cada página enlaza de dónde salen sus datos.
+
+Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It only lets the island see what plays. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
+Solo si lo activas, y como mucho unas pocas veces por canción. Cuando conectas Spotify, la isla pregunta a api.spotify.com qué viene después, y la portada viene de scdn.co, que es de Spotify. Lo permites en tu navegador, en accounts.spotify.com, para la app de la isla allí o una tuya. Con eso la isla solo ve lo que suena. La clave se queda en este PC, cifrada para tu cuenta de Windows, y «Desconectar» la borra. Sin Spotify, mientras suena un álbum en orden, el nombre del álbum y de su artista van a api.deezer.com, pero no qué canción suena. Todo usa HTTPS, y ellos ven tu dirección IP, como cualquier sitio.
+
+Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
+Solo si lo activas: los lugares que elegiste van a api.open-meteo.com por HTTPS, como dos números sin sus nombres. Dónde estás viene de Windows, si lo permites. Tu propio PC busca la ciudad, y solo se envía el centro de esa ciudad. Con «Precisa» es tu ubicación con un kilómetro de margen. La isla nunca guarda dónde fue. Open-Meteo ve tu dirección IP, como cualquier sitio. Las ciudades que buscas se encuentran en una lista en tu PC.
+
+Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Nothing about your meetings goes anywhere else. Join opens the link of the meeting in your browser, or in the app for it.
+Solo si añades uno: la isla pregunta por HTTPS cada 15 minutos al sitio al que lleva su enlace. Ese sitio ve tu dirección IP, y que alguien lee ese calendario. Nada sobre tus reuniones va a ningún otro lugar. «Unirse» abre el enlace de la reunión en tu navegador, o en la app para ella.
+
+A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
+Un enlace que copiaste se abre en tu navegador cuando haces clic en su aviso, tal como es. La isla no lo visita. «¿Algo va mal?» en Actualizar abre en tu navegador una página de GitHub con la versión de la isla ya escrita, y tú decides qué envías.
+
+and {} more
+y {} más
+
+Hide browser
+Ocultar

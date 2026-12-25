@@ -752,6 +752,7 @@ impl Pane {
     fn wide(self) -> f32 {
         match self {
             Self::Loads => 98.0,
+            Self::Songs => 80.0,
             Self::Copied | Self::Artists | Self::Files => 76.0,
             _ => 68.0,
         }
@@ -873,7 +874,7 @@ impl Board {
 }
 
 /// How much wider a small island is for a button to join, or for the microphone.
-pub const JOIN: f32 = 58.0;
+pub const JOIN: f32 = 84.0;
 pub const MUTE: f32 = 32.0;
 
 /// What the open island can show, above its tabs.
@@ -1079,7 +1080,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             ];
         }
         View::Call(wide, true) => {
-            return vec![(Button::Join, Area::new(wide - 59.0, 7.0, wide - 7.0, 33.0))];
+            return vec![(Button::Join, Area::new(wide - JOIN - 1.0, 7.0, wide - 7.0, 33.0))];
         }
         View::Call(wide, false) => {
             return vec![(Button::Microphone, Area::new(wide - 37.0, 5.0, wide - 7.0, 35.0))];

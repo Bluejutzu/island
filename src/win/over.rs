@@ -4,13 +4,14 @@
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use island::lang::say;
 use island::settings::same_app;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::*;
 use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, Result, w};
+use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
 
 use super::others::file_of;
 use super::screens::is_cloaked;
@@ -111,14 +112,16 @@ fn pick(what: &For, over: HWND) -> Result<String> {
             For::Save(_) => CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)?,
             _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?,
         };
-        dialog.SetTitle(match what {
-            For::Over => w!("Which app should the island stay over?"),
-            For::Profile(_) => w!("Which app should this profile come with?"),
-            For::Look => w!("Which look would you like?"),
-            For::Save(_) => w!("Where should your look go?"),
-        })?;
-        let looks = COMDLG_FILTERSPEC { pszName: w!("Island looks"), pszSpec: w!("*.island") };
-        let programs = COMDLG_FILTERSPEC { pszName: w!("Programs"), pszSpec: w!("*.exe") };
+        dialog.SetTitle(&HSTRING::from(&*say(match what {
+            For::Over => "Which app should the island stay over?",
+            For::Profile(_) => "Which app should this profile come with?",
+            For::Look => "Which look would you like?",
+            For::Save(_) => "Where should your look go?",
+        })))?;
+        let kinds = ["Island looks", "Programs"].map(|n| HSTRING::from(&*say(n)));
+        let [looks, programs] = [(0, w!("*.island")), (1, w!("*.exe"))].map(|(i, like)| {
+            COMDLG_FILTERSPEC { pszName: PCWSTR(kinds[i].as_ptr()), pszSpec: like }
+        });
         let look = matches!(what, For::Look | For::Save(_));
         dialog.SetFileTypes(&[if look { looks } else { programs }])?;
         if matches!(what, For::Save(_)) {

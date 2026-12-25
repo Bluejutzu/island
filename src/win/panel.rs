@@ -12,6 +12,7 @@ use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
 use island::keys::{Deed, Shortcut, Wrong};
+use island::lang::say;
 use island::lyrics::Lyrics;
 use island::motion::Pose;
 use island::panel::*;
@@ -48,6 +49,8 @@ use super::sound::Volume;
 use super::store::Link;
 
 /// Room for the menu's shadow.
+/// What the window is called.
+const TITLE: &str = "Island settings";
 const AROUND: f32 = 26.0;
 const OPENS: f32 = 0.22;
 const CLOSES: f32 = 0.11;
@@ -942,7 +945,7 @@ impl SettingsWindow {
         let left = (screen.area[0] + screen.area[2] - wide) / 2;
         let top = (screen.area[1] + screen.area[3] - high) / 2;
         let r = RECT { left, top, right: left + wide, bottom: top + high };
-        let window = make("Island settings", style, WS_EX_APPWINDOW, r)?;
+        let window = make(&say(TITLE), style, WS_EX_APPWINDOW, r)?;
         unsafe {
             for kind in [ICON_SMALL, ICON_BIG] {
                 let (kind, icon) = (WPARAM(kind as usize), LPARAM(icon.0 as isize));
@@ -1022,6 +1025,11 @@ impl SettingsWindow {
     pub fn shows_player(&self) -> bool {
         use Section::{Bars, Lyrics, Player, Small};
         matches!(self.section, Player | Small | Bars | Lyrics)
+    }
+
+    /// Someone may have picked another language.
+    pub fn name(&self) {
+        let _ = unsafe { SetWindowTextW(self.window, &HSTRING::from(&*say(TITLE))) };
     }
 
     /// To this page, if it isn't open already.
@@ -2068,8 +2076,9 @@ impl Frame<'_> {
             }
             Section::Songs => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
-                let (words, room) = ("A title that is much too long to fit in here", 171.0);
-                let wide = pen.ink.measure(words);
+                let words = say("A title that is much too long to fit in here");
+                let (words, room) = (&*words, 171.0);
+                let wide = pen.ink.wide(words);
                 let left = (area.left + area.right - room) / 2.0;
                 let y = (area.top + area.bottom) / 2.0;
                 // the one after it waits beside it
@@ -2592,8 +2601,8 @@ impl Frame<'_> {
                 if let Some((_, name)) = names {
                     pen.line_box(of(a), 14.0, 1.4, pen.tint());
                     let r = rect(left, y - 12.0, right, y + 11.0);
-                    pen.text(name, &texts.small_title, WHITE, r);
-                    let x = (left + pen.ink.measure(name) + 1.0).min(right);
+                    pen.own(name, &texts.small_title, WHITE, r);
+                    let x = (left + pen.ink.wide(name) + 1.0).min(right);
                     pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
                     return;
                 }
@@ -2626,8 +2635,8 @@ impl Frame<'_> {
                 if words.is_empty() {
                     pen.text("Type a town to add it", &texts.artist, GREY, r);
                 } else {
-                    pen.text(words, &texts.artist, WHITE, r);
-                    let x = (left + pen.ink.measure(words) + 1.0).min(r.right);
+                    pen.own(words, &texts.artist, WHITE, r);
+                    let x = (left + pen.ink.wide(words) + 1.0).min(r.right);
                     pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
                     pen.sign(sign::CROSS, false, GREY, a.right - 24.0, y);
                 }
@@ -2642,13 +2651,8 @@ impl Frame<'_> {
                 pen.line((x, y + up), (x + 5.0, y - up), 1.8, c);
                 if let Some((_, name)) = self.lists.names.as_ref().filter(|(n, _)| *n == i) {
                     pen.line_box(of(a), 14.0, 1.4, pen.tint());
-                    pen.text(
-                        name,
-                        &texts.small_title,
-                        WHITE,
-                        rect(left, y - 12.0, right, y + 11.0),
-                    );
-                    let x = (left + pen.ink.measure(name) + 1.0).min(right);
+                    pen.own(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
+                    let x = (left + pen.ink.wide(name) + 1.0).min(right);
                     pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
                     return;
                 }
@@ -2960,8 +2964,8 @@ impl Frame<'_> {
                 caret(left - 3.0);
             }
         } else {
-            pen.text(words, &texts.artist, WHITE, r);
-            caret((left + pen.ink.measure(words) + 1.0).min(r.right));
+            pen.own(words, &texts.artist, WHITE, r);
+            caret((left + pen.ink.wide(words) + 1.0).min(r.right));
             pen.sign(sign::CROSS, false, GREY, a.right - 19.0, a.middle().1);
         }
     }
@@ -3016,12 +3020,7 @@ impl Frame<'_> {
             // one line of words sits a little lower than two
             let short = pen.ink.measure_small(&c.about) * 1.05 < b.left - 10.0 - x;
             let y = a.top + if short { 8.0 } else { 0.0 };
-            pen.text(
-                &c.name,
-                &texts.small_title,
-                WHITE,
-                rect(x, y + 10.0, b.left - 10.0, y + 30.0),
-            );
+            pen.own(&c.name, &texts.small_title, WHITE, rect(x, y + 10.0, b.left - 10.0, y + 30.0));
             let r = rect(x, y + 31.0, b.left - 10.0, y + 66.0);
             pen.text(&c.about, &texts.about, GREY, r);
             let (over, on) = (self.over(Part::Add(i)), f.is_on(c));
@@ -3154,7 +3153,7 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         self.head(pen, place(Part::Back));
         let (left, right) = self.n.room.page(Section::Apps);
-        pen.text(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
+        pen.own(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
         pen.text(&c.about, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
         tile(pen, f, &c.logo, sign_of(c.kind), left + 28.0, 93.0, 56.0)?;
         if let Some(a) = place(Part::Flip) {
@@ -3292,7 +3291,7 @@ impl Frame<'_> {
         let left = result(pen, e, right - 116.0, y);
         let x = a.left + 54.0;
         // whose it is, unless the words say so
-        let words = said_of(e);
+        let words = say(&said_of(e)).into_owned();
         let words = if e.times > 1 { format!("{words}  ×{}", e.times) } else { words };
         let mut below = vec![e.right.as_str()];
         below.extend([e.detail.as_str()].into_iter().filter(|t| !t.is_empty()));
@@ -3323,7 +3322,7 @@ impl Frame<'_> {
         if !e.detail.is_empty() {
             pen.rounded([0.0, 0.0, 0.0, 0.45], rect(left, y, right, y + 104.0), 13.0);
             let r = rect(left + 16.0, y + 13.0, right - 16.0, y + 94.0);
-            pen.text(&e.detail, &texts.code, WHITE, r);
+            pen.own(&e.detail, &texts.code, WHITE, r);
             y += 118.0;
         }
         let times = if e.times > 1 {
@@ -3481,12 +3480,12 @@ fn tile(pen: &Pen, f: &Facts, logo: &str, or: char, x: f32, y: f32, side: f32) -
 fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
     let timeline = Timeline { position: 0.0, at: 0.0, length: 214.0, rate: 1.0, seekable: true };
     Playing {
-        name: "Your song".into(),
+        name: say("Your song").into(),
         shape: set.cover,
         turned: 0.0,
         what: Song {
-            title: "Your song".into(),
-            artist: "And who sings it".into(),
+            title: say("Your song").into(),
+            artist: say("And who sings it").into(),
             playing: true,
             previous: true,
             toggle: true,
@@ -3655,6 +3654,10 @@ mod tests {
     #[test]
     #[ignore]
     fn panel_pictures() {
+        // SPEAKS=de draws them in German
+        if let Some(s) = island::lang::Speech::read(&std::env::var("SPEAKS").unwrap_or_default()) {
+            s.speak(true);
+        }
         std::fs::create_dir_all("pictures").unwrap();
         let save = |name: &str, sheet: &mut Sheet| {
             let to = format!("pictures/panel-{name}.bmp");

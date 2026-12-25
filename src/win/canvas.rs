@@ -897,6 +897,10 @@ mod tests {
     }
 
     fn all_pictures() {
+        // SPEAKS=de draws them in German
+        if let Some(s) = island::lang::Speech::read(&std::env::var("SPEAKS").unwrap_or_default()) {
+            s.speak(true);
+        }
         use island::settings::{
             Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing,
         };
@@ -1448,7 +1452,7 @@ mod tests {
                     row(
                         RowIcon::Words,
                         "The harbour lights go on one by one, and nobody is counting",
-                        "61 letters",
+                        "61 characters",
                     ),
                 ]
                 .into_iter()
@@ -1457,7 +1461,7 @@ mod tests {
                 Pane::Loads => vec![
                     (
                         end(
-                            "Background",
+                            "Hide browser",
                             row(
                                 RowIcon::Ring(0.4),
                                 "ubuntu-24.04-desktop-amd64.iso",
@@ -1844,7 +1848,7 @@ mod tests {
             ("restart-lip", waits(edge, None)),
             ("restart-lip-float", waits(float, None)),
             ("note-restart", note("Island 1.3.0 is here, click to restart", Icon::Restart)),
-            ("note-update", note("Island 1.3.0 is ready, click to install", Icon::Update)),
+            ("note-update", note("Island 1.3.0 is ready, click to install it", Icon::Update)),
             ("guide-1", guide(Step::Welcome, 0.0, 9.0)),
             ("guide-1-arriving", guide(Step::Welcome, 0.0, 0.3)),
             ("guide-2", guide(Step::Look, 0.0, 9.0)),

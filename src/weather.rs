@@ -327,7 +327,7 @@ impl Sky {
 pub fn says(code: u8, day: bool) -> &'static str {
     match code {
         0 if day => "Sunny",
-        0 => "Clear",
+        0 => "Clear sky",
         1 if day => "Mostly sunny",
         1 => "Mostly clear",
         2 => "Some clouds",
