@@ -483,8 +483,8 @@ try {
     foreach ($k in 0x53, 0x59, 0x44, 0x4E, 0x45) { Press $k }
     Picture "26f-settings-weather-found" 768
     Press 0x0D; Pump 500; Check "a town can be added" ((Settings) -match "places = here; -33\.8\d 151\.2\d Sydney") "settings file"
-    Move-To ($corner.X + 271) ($corner.Y + 259) 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
-    foreach ($y in 250, 235, 220, 205) { Move-To ($corner.X + 271) ($corner.Y + $y) 60 }
+    Move-To ($corner.X + 239) ($corner.Y + 259) 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
+    foreach ($y in 250, 235, 220, 205) { Move-To ($corner.X + 239) ($corner.Y + $y) 60 }
     Picture "26g-settings-weather-dragged" 768; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 500
     Check "and dragged to the front" ((Settings) -match "places = -33\.8\d 151\.2\d Sydney; here") "settings file"
     Pump 3000; Picture "26h-settings-weather" 768
