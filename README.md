@@ -41,7 +41,7 @@ opens when you click it and closes when you leave.
 - **Yours.** The look, the movement, the colours, the buttons, who may use it: nearly
   everything can be changed or turned off, in a window or in a text file.
 - **Out of the way.** It makes room for games and films by itself. If it covers your tabs,
-  push it up into the edge, and rest the pointer there to get it back.
+  throw it at the edge, and rest the pointer there to get it back.
 - **Private.** No account, no ads, no tracking. A history shows you who was on the island
   and what for, and [PRIVACY.md](PRIVACY.md) says what it looks at and what it saves.
 
@@ -66,10 +66,17 @@ around* in the settings does that again.
 
 - **Music** from any app that shows up in Windows' own media controls: cover,
   title, progress, previous, pause, next, shuffle and repeat, with bars that move
-  to what you hear, bass on the left. The cover's colours flow behind it, and the
+  to that app alone, so a call doesn't shake them. Bass is on the left. The cover's colours flow behind it, and the
   icon of the app sits on its corner. Click the cover to get to the app,
   or the Genius mark for the song's page there. Middle-click the island to pause at any size.
   A long title glides by once, or as often as you like, and you choose which apps count.
+- **Lyrics** that light up word by word, line by line, or show one big word at a time. Put
+  them on the small island or in the player, under *Settings › Player › Lyrics*. They come
+  from [lrclib.net](https://lrclib.net) and [Lastwave Lyrics](https://clashgram.org).
+  Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
+  as a whole.
+- **Your own layout**: cover, title, lyrics, bars and time go where you want them on the
+  small island, and the player lets you choose what's in its corner and at the bottom.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
@@ -87,7 +94,8 @@ around* in the settings does that again.
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
-  whoever needs you, and *Going on* lists them all. A click there goes to the window.
+  whoever needs you, or joins the first with the song's colours flowing across. *Going on*
+  lists them all. A click there goes to the window.
 - **Claude Code and Codex** show whose turn it is: working, waiting for you, done or
   stopped by an error. Then a page opens with what you asked, the answer, the time it
   took, the steps, and how many files and lines changed. While they work it shows what
@@ -173,6 +181,24 @@ with a password in it is too.
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
 | `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon` | all |
+| `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
+| `wide`        | How wide that is, from 270 to 460                        | 270          |
+| `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
+| `side`        | The player's cover on the `left` or the `right`          | left         |
+| `cover`       | `rounded`, `round`, or a `record` that turns             | rounded      |
+| `names`       | On the small island the `title`, or `both` with who sings it | title    |
+| `sung`        | Lyrics light up by `word`, by `line`, or show `one` word at a time | word |
+| `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
+| `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
+| `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |
+| `accent`      | Of switches and marks. The file lists what there is      | peach        |
+| `drawn`       | The bars as `bars`, `dots` or a `line`                   | bars         |
+| `paint`       | Their colour: like the `song`, `white` or your `accent`  | song         |
+| `hears`       | What they move to: the `player` alone, or `everything`   | player       |
+| `wheel`       | Scrolling changes the volume, goes to other songs, or does nothing | volume |
+| `middle`      | A middle click pauses, goes to the next song, mutes or does nothing | pause |
+| `notes`       | Seconds a few words show, from 1.5 to 10                 | 3.5          |
+| `focus`       | Minutes of work and of a break                           | 25, 5        |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
@@ -182,24 +208,27 @@ with a password in it is too.
 | `said`        | `show` what you ask and what they answer on that page, or `hide` | show  |
 | `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
+| `pair`        | That second one is `apart`, or `joined` to the first     | apart        |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
 | `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
 | `comes`       | Whether it comes out by itself when it needs you: `on` or `off` | on    |
+| `throws`      | Whether you can throw it at the edge to get rid of it: `on` or `off` | on |
 | `history`     | `keep` a list of who was on the island, or `off`         | keep         |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` to have them come out at the bottom edge, or `always` | hover |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
-Genius only hears of a song when you click its mark. The bars listen to what the PC plays, never to the microphone, and only while they
-show. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press the ones that open it. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
+Genius only hears of a song when you click its mark, and the two sites for lyrics only while
+you have those on the island. The bars listen to the app that plays, never to the microphone,
+and only while they show. Before version 2004 of Windows 10 they hear the whole PC. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press the ones that open it. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
-If it's in the way, of your browser's tabs for example, push it up into the edge, or
-right-click it and pick *Only show it on hover*. Then nothing is left of it, and clicks go
-to what's below. Rest the pointer at the top edge for a moment to bring it back, and pull
-it down to keep it there. It still comes out by itself for a question, your turn, a timer
+If it's in the way, of your browser's tabs for example, take it by its lower edge and throw
+it up. It splats against the edge, soaks away, and nothing is left of it, so clicks go to
+what's below. Rest the pointer at the top edge for a moment, and it pulls itself together.
+To have it always hide like that, right-click it and pick *Only show it on hover*. It still comes out by itself for a question, your turn, a timer
 or something that's done, unless you turn that off under *Hiding* in the settings. To drop
 files on it, bring it back first.
 

@@ -40,8 +40,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Music,
                 "What’s playing",
                 "Title, artist, cover and app, from Windows’ own media controls. While the bars \
-                 move it also hears the sound this PC plays, never your microphone, and keeps \
-                 none of it.",
+                 move it also hears that app, or everything this PC plays if you choose that or \
+                 Windows is too old to tell them apart. Never your microphone, and it keeps none \
+                 of it.",
             ),
             item(
                 Sign::Microphone,
@@ -124,6 +125,15 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  over HTTPS, once to see whether there’s a page for it, and then in your browser.",
             ),
             item(
+                Sign::Words,
+                "Lyrics",
+                "Only if you put them on the island: the title of each song, who sings it and how \
+                 long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
+                 Lyrics lives, if the first doesn’t know when each word is sung. Nothing else \
+                 goes along, but both see your IP address, as any site does. You can choose only \
+                 one of them under Player, Lyrics. The words are never saved.",
+            ),
+            item(
                 Sign::Globe,
                 "Links",
                 "A link you copied opens in your browser when you click its note, just as it is. \
@@ -173,8 +183,11 @@ mod tests {
     fn what_goes_out_is_in_there() {
         let all = page();
         // every site the program itself talks to
-        for site in ["github.com", "genius.com"] {
+        for site in ["github.com", "genius.com", "lrclib.net", "clashgram.org"] {
             assert!(all.contains(site), "{site}");
+        }
+        for site in [crate::lyrics::LRCLIB, crate::lyrics::LASTWAVE] {
+            assert!(site.starts_with("https://") && all.contains(&site[8..]));
         }
         assert!(crate::update::RELEASES.starts_with("https://"));
         assert!(crate::genius::search("a", "b").starts_with("https://genius.com/"));

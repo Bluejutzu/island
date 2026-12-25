@@ -6,7 +6,7 @@ The same is in the settings, under *Privacy*.
 
 ## What it looks at
 
-- **What’s playing**: Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears the sound this PC plays, never your microphone, and keeps none of it.
+- **What’s playing**: Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it.
 - **Microphone and camera**: Which app is using them, from the list Windows keeps. The island never listens or watches itself.
 - **What you copy**: Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 - **New screenshots**: The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
@@ -23,5 +23,6 @@ The same is in the settings, under *Privacy*.
 
 - **Updates**: Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 - **Genius**: Only when you click its button: the song’s title and artist go to genius.com over HTTPS, once to see whether there’s a page for it, and then in your browser.
+- **Lyrics**: Only if you put them on the island: the title of each song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave Lyrics lives, if the first doesn’t know when each word is sung. Nothing else goes along, but both see your IP address, as any site does. You can choose only one of them under Player, Lyrics. The words are never saved.
 - **Links**: A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
 - **Nothing else**: Covers come from the player and icons from your apps. The island command reaches the island inside this PC, without any network, and other PCs can’t.

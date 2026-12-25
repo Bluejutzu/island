@@ -1796,7 +1796,7 @@ impl Frame<'_> {
                     (Pick::Corner, "Corner"),
                     (Pick::Foot, "At the bottom"),
                     (Pick::Cover, "Cover"),
-                    (Pick::Hand, "It sits"),
+                    (Pick::Hand, "Cover side"),
                 ] {
                     before(&pen, words, p);
                     pick(&pen, p);
@@ -2841,7 +2841,7 @@ mod tests {
         s.hover = Some(Touch::Part(Part::Section(Section::Player)));
         show(&mut s, &folded, "folded");
         s.easel.sheet = Sheet::new(SIZE { cx: LEAST.0 as i32, cy: LEAST.1 as i32 }).unwrap();
-        for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
+        for (name, by) in [("narrow", 0.0), ("narrow-scrolled", 300.0), ("narrow-end", 1e6)] {
             s.scroll_by(by);
             show(&mut s, &f, name);
         }
@@ -2867,13 +2867,14 @@ mod tests {
         assert_eq!(click(750, 100), (None, Some(Wish::Click(Part::Look(Look::Floating)))));
         // the player, and its songs
         assert_eq!(click(60, 108), (None, None));
-        assert_eq!(click(590, 34), (None, None));
+        assert_eq!(click(536, 34), (None, None));
         assert_eq!(click(300, 90), (None, Some(Wish::Click(Part::Toggle(Toggle::Song)))));
         assert_eq!(click(800, 236), (None, Some(Wish::Click(Part::Paused(Paused::Stays)))));
-        let both = Wish::Click(Part::Pick(Pick::Names, 1));
-        assert_eq!(click(800, 412), (None, Some(both)));
-        // the next tab but one
-        assert_eq!(click(780, 34), (None, None));
+        // what's on the small island, and the colours
+        assert_eq!(click(449, 34), (None, None));
+        let words = Wish::Click(Part::Pick(Pick::Middlemost, 2));
+        assert_eq!(click(569, 254), (None, Some(words)));
+        assert_eq!(click(797, 34), (None, None));
         let (down, up) = click(616, 256);
         assert!(matches!(down, Some(Wish::Dial(Dial::Strength, p)) if (0.4..0.6).contains(&p)));
         assert_eq!(up, Some(Wish::Set(Dial::Strength)));
