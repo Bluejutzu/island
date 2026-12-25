@@ -233,6 +233,11 @@ deeds! {
         Clock = "page clock", "Timers", "Type one right away, such as tea 5";
         Controls = "page controls", "Controls", "";
         Weather = "page weather", "Weather", "";
+        Calendar = "page calendar", "Calendar", "";
+        Notes = "notes", "Write a note", "Type it right away";
+        Copied = "copied", "What you copied", "Enter copies one of them again";
+        Loads = "downloads", "Downloads", "";
+        Week = "week", "Your week", "What you listened to most";
     }
     "Timers" {
         Focus = "focus", "Start to focus", "Rounds of work with breaks between them";
@@ -243,6 +248,7 @@ deeds! {
     }
     "Your PC" {
         Microphone = "microphone", "Microphone off or on", "For every app at once";
+        Join = "join", "Join the meeting", "The one that’s about to start";
         Awake = "awake", "Keep the PC awake", "And again to let it sleep";
         Brighter = "brighter", "Brighter", "Hold them to go on";
         Darker = "darker", "Darker", "Hold them to go on";
@@ -476,8 +482,12 @@ mod tests {
         let pages = [player(Extras::default()), player(Extras::NONE), controls, Page::Clock(4)];
         let stats =
             crate::places::Stats { found: true, by: true, lists: [2, 1, 0], ..Default::default() };
-        let more =
-            [Page::Stats(stats), Page::Shelf(5), Page::Going(4), Page::Running { stopwatch: true }];
+        let more = [
+            Page::Stats(stats),
+            Page::Shelf(5, Default::default()),
+            Page::Going(4),
+            Page::Running { stopwatch: true },
+        ];
         let large = |e| Page::Large(Layout::new(Some(200.0), true, e));
         let large = [large(Extras::default()), large(Extras::NONE)];
         for page in pages.into_iter().chain(more).chain(large) {

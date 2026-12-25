@@ -557,7 +557,8 @@ mod tests {
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::places::{
-        self, Area, Button, Cards, Chat, Hit, Knows, Layout, Slider, Small, Step, Tab,
+        self, Area, Board, Button, Cards, Chat, End, Hit, Knows, Layout, Pane, Panes, Slider,
+        Small, Step, Tab,
     };
     use island::power::Power;
     use island::settings::{Adlibs, Censor, Extras, Look, Settings, Tabs};
@@ -697,7 +698,13 @@ mod tests {
             } else if scene.timer.is_some() {
                 Some(Main::Timer)
             } else {
-                scene.task.as_ref().map(|t| Main::Task(canvas(1.0).measure_task(t)))
+                let call = scene.call.as_ref().map(|c| {
+                    let joins = c.muted.is_none();
+                    let more = if joins { places::JOIN } else { places::MUTE };
+                    Main::Call(canvas(1.0).measure_task(&c.task) + more, joins)
+                });
+                let task = || scene.task.as_ref();
+                call.or_else(|| task().map(|t| Main::Task(canvas(1.0).measure_task(t))))
             },
             going: scene.going.len(),
             chat: scene.chat.as_ref().map(|c| c.size),
@@ -708,6 +715,10 @@ mod tests {
             guide: scene.guide.as_ref().map(|g| g.step),
             asks: scene.asked.as_ref().map(Asked::size),
             shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
+            board: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Shelf),
+            week: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Music),
+            meetings: scene.board.as_ref().map(|b| b.board).unwrap_or_default(),
+            panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
             cards: scene.home.as_ref().map(|h| h.cards).unwrap_or_default(),
@@ -733,7 +744,7 @@ mod tests {
             let stays = matches!(s, Some(Second::Always(_)));
             side(pose, view, s.as_ref().map(|s| (scene.pair, s.wide())), scene.small, stays)
         });
-        let tab = view.tab().map_or(0.0, |t| t as usize as f32);
+        let tab = view.tab().map_or(0.0, |t| t.at() as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         let ticks = scene.now.is_some();
         Scene { view, pose, art, sides, seen, tab, level, ticks, ..scene }
@@ -965,7 +976,7 @@ mod tests {
         ];
         let shelf = |count: usize, dropping| {
             let shown = files[..count.min(5)].to_vec();
-            let shelf = Some(ShelfFace { files: shown, count, dropping });
+            let shelf = Some(ShelfFace { files: shown, count, dropping, panes: Panes::default() });
             settle(edge, Some(Tab::Shelf), None, Scene { shelf, ..empty(LIP) })
         };
         let clock = |typed: Option<&str>, wrong| {
@@ -1303,11 +1314,11 @@ mod tests {
                 forecast: (knows == Knows::Weather).then_some(forecast),
                 fahrenheit: false,
             };
-            Tab::with_weather(true);
+            Tab::with(true, false);
             let hover = over(Button::Turn(true));
             let scene = Scene { weather: Some(face), hover, ..empty(LIP) };
             let scene = settle(edge, Some(Tab::Weather), None, scene);
-            Tab::with_weather(false);
+            Tab::with(false, false);
             scene
         };
         let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
@@ -1315,7 +1326,7 @@ mod tests {
             let face = HomeFace {
                 cards: Cards::new(
                     cards,
-                    true,
+                    |_| false,
                     cards.contains(&Card::Song) && !cards.contains(&Card::Timer),
                 ),
                 weather: sky,
@@ -1323,6 +1334,11 @@ mod tests {
                 files: (2, "Holiday photo.png".into()),
                 batteries: vec![("This PC".into(), 82), ("Headphones".into(), 15)],
                 timer,
+                more: [
+                    ("Standup".into(), "in 12 min".into()),
+                    ("Water the plants".into(), "3 notes".into()),
+                    ("Nora Field".into(), "6 h 40 min this week".into()),
+                ],
             };
             let playing = Some(song.clone());
             let s = Scene { home: Some(face), now: now(), playing, hover, ..empty(LIP) };
@@ -1402,6 +1418,153 @@ mod tests {
             let s = Scene { playing: Some(song.clone()), second, ..empty(LIP) };
             coloured(settle(look, None, None, s), cover().palette())
         };
+        let board = |pane: Pane, typed: Option<&str>, hover| {
+            let row = |icon, title: &str, about: &str| {
+                let (title, about) = (title.into(), about.into());
+                RowFace { icon, title, about, ..RowFace::default() }
+            };
+            let rank = |i, name: &str, about: &str, text: &str| RowFace {
+                text: text.into(),
+                ..row(RowIcon::Rank(i), name, about)
+            };
+            let end = |end, r| RowFace { end, ..r };
+            let soon = |time: &str, day: &str, soon| RowIcon::Time(time.into(), day.into(), soon);
+            let (rows, ends): (Vec<_>, Vec<_>) = match pane {
+                Pane::Notes => vec![
+                    row(RowIcon::Tick(false), "Water the plants", ""),
+                    row(RowIcon::Tick(true), "Send Nora the photos of last weekend", ""),
+                    row(
+                        RowIcon::Tick(false),
+                        "Ask about the invoice from the company that fixed the roof in autumn",
+                        "",
+                    ),
+                ]
+                .into_iter()
+                .map(|r| (r, End::Nothing))
+                .collect(),
+                Pane::Copied => vec![
+                    row(RowIcon::Link, "github.com", "https://github.com/Bluejutzu/island"),
+                    row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", "Colour"),
+                    row(
+                        RowIcon::Words,
+                        "The harbour lights go on one by one, and nobody is counting",
+                        "61 letters",
+                    ),
+                ]
+                .into_iter()
+                .map(|r| (r, End::Sign))
+                .collect(),
+                Pane::Loads => vec![
+                    (
+                        end(
+                            "Background",
+                            row(
+                                RowIcon::Ring(0.4),
+                                "ubuntu-24.04-desktop-amd64.iso",
+                                "1.2 GB, 34 MB a second",
+                            ),
+                        ),
+                        End::Word,
+                    ),
+                    (
+                        end(
+                            "add",
+                            row(
+                                RowIcon::Photo(picture(128, 72)),
+                                "beach.png",
+                                "2.4 MB, 3 min ago, example.com",
+                            ),
+                        ),
+                        End::Sign,
+                    ),
+                    (
+                        end("done", row(RowIcon::Photo(None), "Invoice.pdf", "180 KB, yesterday")),
+                        End::Sign,
+                    ),
+                ],
+                Pane::Songs => vec![
+                    (rank(1, "Harbour Lights", "Nora Field, 14 times", "52 min"), End::Nothing),
+                    (rank(2, "Paper Planes", "Night Bus, 9 times", "31 min"), End::Nothing),
+                    (
+                        rank(
+                            3,
+                            "A Title That Goes On and On and On and On and On",
+                            "Somebody, twice",
+                            "9 min",
+                        ),
+                        End::Nothing,
+                    ),
+                    (rank(4, "Slow Letter", "Nora Field, once", "4 min"), End::Nothing),
+                ],
+                Pane::Meetings => vec![
+                    (
+                        end("Join", row(soon("14:15", "Today", true), "Standup", "in 10 min")),
+                        End::Word,
+                    ),
+                    (
+                        row(
+                            soon("16:00", "Today", false),
+                            "Dentist",
+                            "in 1 h 55 min, Main Street 4",
+                        ),
+                        End::Nothing,
+                    ),
+                    (row(soon("All day", "Mon 28", false), "Holiday", ""), End::Nothing),
+                ],
+                _ => Vec::new(),
+            }
+            .into_iter()
+            .unzip();
+            let all = |list: &[Pane]| list.iter().fold(Panes::default(), |a, p| a.with(*p, true));
+            let panes = match pane {
+                Pane::Songs | Pane::Artists => all(&Pane::WEEK),
+                Pane::Meetings => Panes::default(),
+                _ => all(&Pane::SHELF),
+            };
+            let mut five = [End::Nothing; 5];
+            five.iter_mut().zip(&ends).for_each(|(a, b): (_, &End)| *a = *b);
+            let head = match pane {
+                Pane::Songs | Pane::Artists => "6 h 40 min in 7 days",
+                Pane::Meetings => "Thursday, 24 December",
+                _ => "",
+            };
+            let face = BoardFace {
+                board: Board { pane, panes, rows: rows.len(), ends: five },
+                rows,
+                typed: typed.map(String::from),
+                head: head.into(),
+                empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
+            };
+            Tab::with(pane != Pane::Meetings, pane == Pane::Meetings);
+            let s = settle(
+                edge,
+                Some(pane.tab()),
+                None,
+                Scene { board: Some(face), hover, ..empty(LIP) },
+            );
+            Tab::with(false, false);
+            s
+        };
+        let shared = |count: usize| {
+            let mut s = shelf(count, false);
+            let all = Pane::SHELF.iter().fold(Panes::default(), |a, p| a.with(*p, true));
+            let mut face = s.shelf.take().expect("the shelf");
+            face.panes = all;
+            settle(edge, Some(Tab::Shelf), None, Scene { shelf: Some(face), ..empty(LIP) })
+        };
+        let call = |look, muted: Option<bool>, hover| {
+            let task = TaskFace {
+                title: if muted.is_some() { "Discord" } else { "Standup" }.into(),
+                words: if muted.is_some() { "Discord" } else { "Standup" }.into(),
+                about: String::new(),
+                state: State::Busy,
+                text: if muted.is_some() { "12:04" } else { "5 min" }.into(),
+                part: if muted.is_none() { 0.5 } else { 0.0 },
+                logo: None,
+            };
+            let call = Some(CallFace { task, by: None, muted });
+            settle(look, None, None, Scene { call, hover, ..empty(LIP) })
+        };
         // every sign there is
         let mut signs = weather(Knows::Weather, None);
         if let Some(f) = signs.weather.as_mut().and_then(|w| w.forecast.as_mut()) {
@@ -1411,6 +1574,19 @@ mod tests {
             (f.code, f.day) = (1, false);
         }
         let views = [
+            ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
+            ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
+            ("board-copied", board(Pane::Copied, None, over(Button::RowEnd(1)))),
+            ("board-loads", board(Pane::Loads, None, over(Button::Row(1)))),
+            ("board-songs", board(Pane::Songs, None, None)),
+            ("board-artists", board(Pane::Artists, None, None)),
+            ("board-meetings", board(Pane::Meetings, None, None)),
+            ("shelf-shared", shared(3)),
+            ("shelf-shared-empty", shared(0)),
+            ("call-on", call(edge, Some(false), None)),
+            ("call-muted", call(float, Some(true), None)),
+            ("call-join", call(edge, None, None)),
+            ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
             ("player-stats", by_stats),
             ("stats-looks", looks(true)),
             ("stats-nothing", looks(false)),

@@ -101,19 +101,31 @@ around* in the settings does that again.
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
   pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
+- **Notes** on the shelf: type a line, and it stays until you tick it off.
+- **What you copied**: the last 12 texts, if you turn that on. A click copies one again. They're
+  gone once the island quits, and what a password manager copies is skipped.
+- **Downloads** of your browser: how much is there and how fast, and the last ones on the
+  shelf. A browser that's closed stops downloading, so the island can put yours out of sight
+  instead, and closes it when the file is there.
+- **Your next meeting** counts down, with a button to join for Teams, Zoom, Meet and others.
+  Works with [the link of any calendar](#your-calendar).
+- **Calls** in Discord, Teams, Zoom and others: how long you've been in one, and a button that
+  mutes your microphone.
+- **Your week in music**: the songs and artists you listened to most, if you turn that on.
+  Counted on your PC, and it stays there.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
   stopwatch. While music plays it splits off into a second island. `sleep 30`
   pauses the music at the end instead of ringing. *Focus* goes from 25 minutes of work
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
 - **An overview** opens while nothing is going on, with up to four cards: the time, the
-  weather, your song, a timer, what's going on, the shelf or batteries. You choose which,
+  weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes or week in music. You choose which,
   and a click on one goes to its page.
 - **Always there**: the time, the day, the weather or a battery can stay on small islands of
   their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 33 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. 39 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
@@ -132,7 +144,7 @@ around* in the settings does that again.
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
   copy a colour or a link. Click a link's note to open it.
 
-Six dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
+The dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
 dots can go as well, and then the tabs are out of sight until you move there.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
@@ -252,7 +264,7 @@ with a password in it is too.
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
 | `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
-| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries` or `nothing` | time, weather |
+| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week` or `nothing` | time, weather |
 | `opens`       | With the `overview`, or with the `song` if there is one  | song         |
 | `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery` or `nothing` | nothing |
 | `clock`       | `show` the time while nothing else is going on, or `hide` | hide        |
@@ -307,6 +319,14 @@ with a password in it is too.
 | `notes`       | Seconds a few words show, from 1.5 to 10                 | 3.5          |
 | `focus`       | Minutes of work and of a break                           | 25, 5        |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
+| `notebook`    | `show` notes on the shelf, or `hide`                     | show         |
+| `clipboard`   | `keep` what you copied until the island quits, or `off`  | off          |
+| `downloads`   | `show` them, or `hide`                                   | show         |
+| `downloaded`  | Finished ones go on the `shelf` as well, or stay in their `folder` | folder |
+| `browser`     | What happens to a hidden one after its download: `close` or `show` | close |
+| `in call`     | `show` calls, or `hide`                                  | show         |
+| `ahead`       | Minutes to count down before a meeting, up to 30, or 0   | 10           |
+| `listening`   | `count` what you listen to, or `off`                     | off          |
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
@@ -382,6 +402,18 @@ encrypted for your account, and *Disconnect* deletes it.
 For every other player, and without all this, it finds the next song only while you play an
 album in order: it asks Deezer for the songs on that album.
 
+### Your calendar
+
+Every calendar on the web has a link that other apps can read. Copy yours, then click *Add a
+calendar › Paste* under *Settings › Calendar*:
+
+- **Google**: the settings of that calendar, *Secret address in iCal format*.
+- **Outlook**: *Settings › Shared calendars*, publish one and copy its ICS link.
+- **Apple**: share the calendar publicly and copy that link.
+
+Whoever has such a link can read the calendar, so the island keeps it encrypted for your
+account and only asks that one site, every 15 minutes.
+
 ### Shortcuts
 
 *Settings › Shortcuts* lists everything that can have keys. Click one and press them. Escape
@@ -400,9 +432,9 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
-- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`
+- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
-- Your PC: `microphone`, `awake`, `brighter`, `darker`
+- Your PC: `join`, `microphone`, `awake`, `brighter`, `darker`
 
 ## Where the numbers come from
 

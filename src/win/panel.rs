@@ -273,6 +273,7 @@ impl Easel {
 }
 
 mod sign {
+    pub const CALENDAR: char = '\u{E787}';
     pub const CLOCK: char = '\u{E916}';
     pub const KEYS: char = '\u{E765}';
     pub const CUP: char = '\u{EC32}';
@@ -605,6 +606,8 @@ pub struct Facts {
     /// What was just changed, and whether that can be taken back or done again.
     pub bar: Option<(String, Option<bool>)>,
     pub profile: Option<usize>,
+    /// What each calendar is called, and how it's going with it.
+    pub calendars: Vec<(String, String)>,
 }
 
 impl Facts {
@@ -820,6 +823,7 @@ impl Lists {
             places: f.settings.places.len(),
             here: f.settings.places.contains(&Place::Here),
             found: self.found.len(),
+            calendars: f.calendars.len(),
             words: 0.0,
             scroll,
             store: !f.updates,
@@ -2007,6 +2011,7 @@ impl Frame<'_> {
                 Section::Privacy => sign::PRIVACY,
                 Section::Apps => sign::APPS,
                 Section::History => sign::HISTORY,
+                Section::Calendar => sign::CALENDAR,
                 Section::Shelf => sign::SHELF,
                 Section::Weather => sign::CLOUD,
                 Section::Updates => sign::UPDATES,
@@ -2605,6 +2610,14 @@ impl Frame<'_> {
                 };
                 self.says(pen, a, left, right, name, about);
             }
+            Line::Calendar(i) => {
+                let Some((name, about)) = f.calendars.get(i) else { return };
+                back(false);
+                pen.sign(sign::CALENDAR, false, GREY, a.left + 23.0, y);
+                let c = if self.over(Part::Uncalendar(i)) { WHITE } else { GREY };
+                pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
+                self.says(pen, a, a.left + 46.0, a.right - 48.0, name, about);
+            }
             Line::Find => {
                 back(self.over(Part::Find));
                 pen.sign(sign::SEARCH, false, GREY, a.left + 23.0, y);
@@ -2867,6 +2880,9 @@ impl Frame<'_> {
             Part::OpenLook => {
                 ("Use a look from a file", "The one you saved, or a friend’s", "Open")
             }
+            Part::Calendar => ("Add a calendar", "Copy its link first, then", "Paste"),
+            Part::Week => ("Your week", "The songs and artists you listened to most", "Show"),
+            Part::Unweek => ("Delete what was counted", "The songs of the last month", "Delete"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (
@@ -3596,6 +3612,10 @@ mod tests {
             main,
         };
         Facts {
+            calendars: vec![
+                ("Work".into(), "12 meetings in the next days".into()),
+                ("calendar.example.com".into(), "No answer. It tries again soon".into()),
+            ],
             over: vec![(r"C:\VLC\vlc.exe".into(), "VLC media player".into())],
             running: vec![
                 (r"C:\Chrome\chrome.exe".into(), "Google Chrome".into()),

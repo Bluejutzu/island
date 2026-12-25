@@ -25,6 +25,18 @@ its text from here.
 - **Send your look to a friend.** Copy it as one line, or save it as a file. They paste it and
   their island looks like yours. Nothing about you is in it.
 - **Search the history**, and choose how long it goes back under *General*.
+- **Downloads on the island.** See how much is there and how fast. If you'd like your browser
+  gone meanwhile, click the note: the island hides it, lets it finish and closes it for you.
+  The last few downloads wait on the shelf, ready to open or drag somewhere.
+- **Your next meeting.** Paste the link of your calendar, and the island counts down before a
+  meeting and has a *Join* button for Teams, Zoom, Meet and others.
+- **Calls.** In Discord, Teams, Zoom and others, the island shows how long you've been talking
+  and mutes you with one click.
+- **Notes.** Type a line on the shelf, and it stays until you tick it off.
+- **What you copied.** Turn it on, and the last 12 texts are a click away. Passwords from a
+  password manager are skipped, and it's all gone when the island quits.
+- **Your week in music.** The songs and artists you listened to most, counted on your PC only.
+  Off until you want it, under *Music › Songs*.
 - **Easier to see.** The island and its settings grow along if you made text larger in Windows,
   and you can turn animations off just for the island.
 - **A clearer word from Spotify.** If it only answers with Premium, the settings say so.

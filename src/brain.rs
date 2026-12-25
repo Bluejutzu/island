@@ -4,7 +4,8 @@
 use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
-    self, BARE, Cards, Chat, HINT, Layout, Page, Slider, Small, Stats, Step, TABS, Tab, Weather,
+    self, BARE, Board, Cards, Chat, HINT, Layout, Page, Panes, Slider, Small, Stats, Step, TABS,
+    Tab, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -46,6 +47,8 @@ pub enum View {
     Rang,
     /// What another program is busy with, this wide.
     Task(f32),
+    /// A call, this wide, with a button for the microphone, or to join one.
+    Call(f32, bool),
     /// It asks something.
     Asks(Asking),
     Open(Page),
@@ -54,7 +57,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 22;
+    pub const COUNT: usize = 24;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -67,7 +70,7 @@ impl View {
             Self::Rang => 5,
             Self::Open(Page::Player(_)) => 6,
             Self::Open(Page::Nothing) => 7,
-            Self::Open(Page::Shelf(_)) => 8,
+            Self::Open(Page::Shelf(..)) => 8,
             Self::Open(Page::Running { .. }) => 9,
             Self::Open(Page::Clock(_)) => 10,
             Self::Open(Page::Controls { .. }) => 11,
@@ -81,6 +84,8 @@ impl View {
             Self::Open(Page::Weather(_)) => 19,
             Self::Open(Page::Home(_)) => 20,
             Self::Open(Page::Large(_)) => 21,
+            Self::Open(Page::Board(_)) => 22,
+            Self::Call(..) => 23,
         }
     }
 
@@ -112,6 +117,8 @@ pub enum Main {
     Timer,
     /// What another program is busy with, this wide.
     Task(f32),
+    /// The same for a call, or one that can be joined.
+    Call(f32, bool),
 }
 
 /// Everything that wants a place on the island.
@@ -137,6 +144,12 @@ pub struct Signals {
     pub asks: Option<Asking>,
     /// Files in sight on the shelf.
     pub shelf: usize,
+    /// The list that's on that page instead of files, and what else there is.
+    pub board: Option<Board>,
+    pub panes: Panes,
+    /// What was listened to, instead of the player.
+    pub week: Option<Board>,
+    pub meetings: Board,
     /// Something is being dragged onto the island.
     pub dropping: bool,
     /// Timers to choose from.
@@ -159,11 +172,14 @@ impl Signals {
     fn page(self, tab: Tab) -> Page {
         match tab {
             Tab::Music if let Some(s) = self.stats => Page::Stats(s),
+            Tab::Music if let Some(b) = self.week => Page::Board(b),
             Tab::Music if self.large => self.player.map_or(Page::Nothing, Page::Large),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Home => Page::Home(self.cards),
             Tab::Going => self.chat.map_or(Page::Going(self.going), Page::Chat),
-            Tab::Shelf => Page::Shelf(self.shelf),
+            Tab::Shelf if let Some(b) = self.board => Page::Board(b),
+            Tab::Shelf => Page::Shelf(self.shelf, self.panes),
+            Tab::Calendar => Page::Board(self.meetings),
             Tab::Clock => match self.timer {
                 Some(stopwatch) => Page::Running { stopwatch },
                 None => Page::Clock(self.presets),
@@ -187,7 +203,7 @@ impl Signals {
             match main {
                 Main::Song => Tab::Music,
                 Main::Timer => Tab::Clock,
-                Main::Task(_) => Tab::Going,
+                Main::Task(_) | Main::Call(..) => Tab::Going,
             }
         } else if self.player.is_some() {
             Tab::Music
@@ -332,7 +348,7 @@ impl Brain {
     /// The one that matters most right now.
     pub fn view(&self, s: Signals) -> View {
         if s.dropping {
-            return View::Open(s.page(Tab::Shelf));
+            return View::Open(Page::Shelf(s.shelf, s.panes));
         }
         if s.rang {
             return View::Rang;
@@ -353,6 +369,7 @@ impl Brain {
                 Some(Main::Song) => View::Song,
                 Some(Main::Timer) => View::Timer,
                 Some(Main::Task(width)) => View::Task(width),
+                Some(Main::Call(width, joins)) => View::Call(width, joins),
                 None if let Some(wide) = s.idle => View::Idle(wide),
                 None => View::Rest,
             },
@@ -373,7 +390,9 @@ impl Brain {
             View::Song => (self.small.wide + 10.0 * on, 40.0, 18.0, 14.0),
             View::Timer => (TIMER + 10.0 * on, 40.0, 18.0, 14.0),
             View::Level(_) => (304.0, 46.0, 22.0, 18.0),
-            View::Note(width) | View::Task(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
+            View::Note(width) | View::Task(width) | View::Call(width, _) => {
+                (width + 10.0 * on, 40.0, 18.0, 14.0)
+            }
             View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
             View::Open(page @ Page::Large(_)) => (page.width(), page.height(), 40.0, 24.0),
@@ -423,7 +442,7 @@ pub fn side(
     let middle = match view {
         View::Song => small.wide,
         View::Timer => TIMER,
-        View::Task(width) => width,
+        View::Task(width) | View::Call(width, _) => width,
         View::Idle(wide) => wide,
         // the lip gets wider when the pointer is near
         View::Rest if main.height > 0.0 => 134.0,
@@ -746,7 +765,10 @@ mod tests {
         // a ringing timer goes before everything but your own hands
         let rang = Signals { rang: true, ..both };
         assert_eq!(b.view(rang), View::Rang);
-        assert_eq!(b.view(Signals { dropping: true, ..rang }), View::Open(Page::Shelf(0)));
+        assert_eq!(
+            b.view(Signals { dropping: true, ..rang }),
+            View::Open(Page::Shelf(0, Panes::default()))
+        );
     }
 
     #[test]
@@ -757,7 +779,7 @@ mod tests {
         let pages = [
             Page::Player(l),
             Page::Nothing,
-            Page::Shelf(1),
+            Page::Shelf(1, Panes::default()),
             Page::Running { stopwatch: true },
             Page::Clock(4),
             controls,
@@ -775,6 +797,8 @@ mod tests {
         all.push(View::Open(Page::Weather(Weather::default())));
         all.push(View::Open(Page::Home(Cards::default())));
         all.push(View::Open(Page::Large(l)));
+        all.push(View::Open(Page::Board(Board::default())));
+        all.push(View::Call(170.0, true));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

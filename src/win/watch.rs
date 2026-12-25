@@ -97,24 +97,35 @@ impl Privacy {
     }
 
     fn read(&self) -> Live {
-        Live { microphone: self.user("microphone"), camera: self.user("webcam") }
+        let hears = self.users("microphone");
+        Live {
+            call: hears.iter().find_map(User::calls),
+            microphone: hears.into_iter().next(),
+            camera: self.users("webcam").into_iter().next(),
+        }
     }
 
-    fn user(&self, what: &str) -> Option<User> {
-        let key = self.key.as_ref()?;
-        let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).ok()?.as_secs_f64();
+    fn users(&self, what: &str) -> Vec<User> {
+        let Some(key) = self.key.as_ref() else { return Vec::new() };
+        let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+        let since = since.map_or(0.0, |d| d.as_secs_f64());
         // Windows counts from 1601, in tenths of a millionth of a second
         let up = unsafe { GetTickCount64() } as f64 / 1000.0;
         let started = ((since - up + 11_644_473_600.0) * 1e7) as u64;
-        [what.to_owned(), format!(r"{what}\NonPackaged")].into_iter().find_map(|place| {
-            Key::open(key.0, &place, KEY_READ)?.names().into_iter().find_map(|app| {
+        let mut found = Vec::new();
+        for place in [what.to_owned(), format!(r"{what}\NonPackaged")] {
+            let names = Key::open(key.0, &place, KEY_READ).map(|k| k.names()).unwrap_or_default();
+            for app in names {
                 let path = format!(r"{place}\{app}");
-                let start = key.number(&path, "LastUsedTimeStart")?;
-                let stop = key.number(&path, "LastUsedTimeStop")?;
+                let start = key.number(&path, "LastUsedTimeStart");
+                let stop = key.number(&path, "LastUsedTimeStop");
                 // one from before the PC started was cut off without a word
-                (stop == 0 && start > started).then(|| User::new(&app))
-            })
-        })
+                if stop == Some(0) && start.is_some_and(|s| s > started) {
+                    found.push(User::new(&app));
+                }
+            }
+        }
+        found
     }
 }
 

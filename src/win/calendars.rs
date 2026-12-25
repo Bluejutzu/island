@@ -1,0 +1,239 @@
+//! Gets the calendars someone added, and keeps their links, which are secrets.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+use std::{fs, thread};
+
+use island::calendar::{Calendar, Meeting, address, date};
+use windows::Win32::Foundation::{HWND, LPARAM, SYSTEMTIME, WPARAM};
+use windows::Win32::System::Time::{
+    SystemTimeToTzSpecificLocalTime, TzSpecificLocalTimeToSystemTime,
+};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+
+use super::next::lock;
+use super::update::get;
+use super::window::CALENDAR_MESSAGE;
+
+/// Years of meetings fit in there.
+const MOST: usize = 24 << 20;
+const EVERY: Duration = Duration::from_secs(15 * 60);
+/// Without an answer it tries again sooner.
+const SOONER: Duration = Duration::from_secs(2 * 60);
+const DAY: i64 = 86_400;
+/// How far ahead it looks.
+const AHEAD: i64 = 14 * DAY;
+
+/// A calendar someone added.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Added {
+    pub address: String,
+    /// What it's called, once that's known.
+    pub name: String,
+}
+
+impl Added {
+    /// Whoever it's from, but never the link itself.
+    pub fn from(&self) -> &str {
+        self.address.trim_start_matches("https://").split(['/', '?', '#']).next().unwrap_or("")
+    }
+
+    pub fn title(&self) -> &str {
+        if self.name.is_empty() { self.from() } else { &self.name }
+    }
+}
+
+/// What came of asking.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Said {
+    /// Its name and the meetings of the next days.
+    Meetings(String, Vec<Meeting>),
+    /// That's something else.
+    NoCalendar,
+    /// No internet, or no answer.
+    Nothing,
+}
+
+pub struct Calendars {
+    pub list: Vec<Added>,
+    file: PathBuf,
+    ask: Sender<Vec<String>>,
+    pub said: Receiver<(String, Said)>,
+}
+
+/// Seconds from UTC to the clock on the wall here, when that shows `wall`.
+fn offset(wall: i64) -> i64 {
+    let mut utc = SYSTEMTIME::default();
+    let known = unsafe { TzSpecificLocalTimeToSystemTime(None, &stamp(wall), &mut utc) };
+    if known.is_ok() { wall - seconds(&utc) } else { 0 }
+}
+
+/// What the clock here shows at a time in UTC, both in seconds since 1970.
+pub fn wall(utc: i64) -> i64 {
+    let mut out = SYSTEMTIME::default();
+    let known = unsafe { SystemTimeToTzSpecificLocalTime(None, &stamp(utc), &mut out) };
+    if known.is_ok() { seconds(&out) } else { utc }
+}
+
+pub fn stamp(seconds: i64) -> SYSTEMTIME {
+    let ((year, month, day), rest) = (date(seconds.div_euclid(DAY)), seconds.rem_euclid(DAY));
+    SYSTEMTIME {
+        wYear: year.clamp(1601, 30_000) as u16,
+        wMonth: month as u16,
+        wDay: day as u16,
+        wHour: (rest / 3600) as u16,
+        wMinute: (rest / 60 % 60) as u16,
+        wSecond: (rest % 60) as u16,
+        ..Default::default()
+    }
+}
+
+fn seconds(t: &SYSTEMTIME) -> i64 {
+    let day = island::calendar::days(t.wYear as i64, t.wMonth as i64, t.wDay as i64);
+    day * DAY + t.wHour as i64 * 3600 + t.wMinute as i64 * 60 + t.wSecond as i64
+}
+
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+fn look(address: &str) -> Said {
+    let Ok(page) = get(address, MOST) else { return Said::Nothing };
+    let text = String::from_utf8_lossy(&page);
+    match Calendar::read(&text) {
+        Some(c) => {
+            let from = now() - DAY;
+            let mut all = c.between(from, from + AHEAD, &offset);
+            // nobody reads more than that, and it's asked for again soon
+            all.truncate(400);
+            Said::Meetings(c.name.clone(), all)
+        }
+        None => Said::NoCalendar,
+    }
+}
+
+impl Calendars {
+    /// The window gets a `CALENDAR_MESSAGE` with each answer.
+    pub fn new(window: HWND, file: PathBuf) -> Self {
+        let (ask, asked) = channel::<Vec<String>>();
+        let (tell, said) = channel();
+        let window = window.0 as isize;
+        thread::spawn(move || {
+            let (mut all, mut rest) = (Vec::new(), None::<Duration>);
+            loop {
+                let more = match rest {
+                    // nobody has one, so there's nothing to do
+                    None => asked.recv().ok(),
+                    Some(r) => match asked.recv_timeout(r) {
+                        Ok(more) => Some(more),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Some(all.clone()),
+                        Err(_) => None,
+                    },
+                };
+                let Some(more) = more else { return };
+                all = asked.try_iter().last().unwrap_or(more);
+                rest = (!all.is_empty()).then_some(EVERY);
+                for address in &all {
+                    let answer = look(address);
+                    if answer == Said::Nothing {
+                        rest = Some(SOONER);
+                    }
+                    if tell.send((address.clone(), answer)).is_err() {
+                        return;
+                    }
+                    let to = Some(HWND(window as *mut _));
+                    let _ = unsafe { PostMessageW(to, CALENDAR_MESSAGE, WPARAM(0), LPARAM(0)) };
+                }
+            }
+        });
+        let mut new = Self { list: Vec::new(), file, ask, said };
+        new.list = new.read();
+        if !new.list.is_empty() {
+            new.look();
+        }
+        new
+    }
+
+    fn read(&self) -> Vec<Added> {
+        let open = fs::read(&self.file).ok().and_then(|f| lock(&f, true)).unwrap_or_default();
+        let one = |l: &str| {
+            let (at, name) = l.split_once('\t').unwrap_or((l, ""));
+            Some(Added { address: address(at)?, name: name.into() })
+        };
+        String::from_utf8_lossy(&open).lines().filter_map(one).collect()
+    }
+
+    fn write(&self) {
+        if self.list.is_empty() {
+            let _ = fs::remove_file(&self.file);
+            return;
+        }
+        let line = |a: &Added| format!("{}\t{}\n", a.address, a.name.replace(['\t', '\n'], " "));
+        let text: String = self.list.iter().map(line).collect();
+        if let Some(locked) = lock(text.as_bytes(), false) {
+            let _ = fs::create_dir_all(self.file.parent().unwrap_or(&self.file));
+            let _ = fs::write(&self.file, locked);
+        }
+    }
+
+    /// Asks for all of them right away.
+    pub fn look(&self) {
+        let _ = self.ask.send(self.list.iter().map(|a| a.address.clone()).collect());
+    }
+
+    pub fn add(&mut self, address: String) {
+        if !self.list.iter().any(|a| a.address == address) {
+            self.list.push(Added { address, name: String::new() });
+            self.write();
+        }
+        self.look();
+    }
+
+    pub fn remove(&mut self, i: usize) -> Option<Added> {
+        let gone = (i < self.list.len()).then(|| self.list.remove(i));
+        self.write();
+        self.look();
+        gone
+    }
+
+    pub fn name(&mut self, address: &str, name: String) {
+        if let Some(a) = self.list.iter_mut().find(|a| a.address == address)
+            && a.name != name
+        {
+            a.name = name;
+            self.write();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_links_where_only_you_can_read_them() {
+        let file = std::env::temp_dir().join(format!("island-cal-{}.key", std::process::id()));
+        let mut c = Calendars::new(HWND::default(), file.clone());
+        // nobody lives there
+        c.add("https://calendar.invalid/secret/basic.ics".into());
+        c.name("https://calendar.invalid/secret/basic.ics", "Work".into());
+        assert!(!String::from_utf8_lossy(&fs::read(&file).unwrap()).contains("secret"));
+        let mut again = Calendars::new(HWND::default(), file.clone());
+        assert_eq!(again.list, c.list);
+        assert_eq!((again.list[0].title(), again.list[0].from()), ("Work", "calendar.invalid"));
+        again.remove(0);
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn the_wall_and_utc_agree() {
+        for t in [0, 1_782_000_000, 1_798_000_000] {
+            assert_eq!(seconds(&stamp(t)), t);
+            let here = wall(t);
+            assert_eq!(here - offset(here), t);
+        }
+    }
+}

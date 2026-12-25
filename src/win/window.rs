@@ -33,6 +33,8 @@ pub const STATS_MESSAGE: u32 = WM_APP + 12;
 pub const WEATHER_MESSAGE: u32 = WM_APP + 13;
 pub const PICKED_MESSAGE: u32 = WM_APP + 14;
 pub const NEXT_MESSAGE: u32 = WM_APP + 15;
+pub const LOADS_MESSAGE: u32 = WM_APP + 16;
+pub const CALENDAR_MESSAGE: u32 = WM_APP + 17;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -75,6 +77,10 @@ pub enum Event {
     Stats,
     /// Something about the song after this one.
     Next,
+    /// Something is new in the folder with downloads.
+    Loads,
+    /// A calendar is here.
+    Calendar,
     /// It's known what the weather is like.
     Weather,
     /// Someone picked a program for the island to stay over.
@@ -278,6 +284,8 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WORDS_MESSAGE => note(Event::Words),
         STATS_MESSAGE => note(Event::Stats),
         NEXT_MESSAGE => note(Event::Next),
+        LOADS_MESSAGE => note(Event::Loads),
+        CALENDAR_MESSAGE => note(Event::Calendar),
         WEATHER_MESSAGE => note(Event::Weather),
         PICKED_MESSAGE => note(Event::Picked),
         SONG_MESSAGE => note(Event::Song),

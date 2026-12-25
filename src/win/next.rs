@@ -91,7 +91,7 @@ fn random<const N: usize>() -> Option<[u8; N]> {
 }
 
 /// Only this account on this PC can read it again.
-fn lock(what: &[u8], open: bool) -> Option<Vec<u8>> {
+pub fn lock(what: &[u8], open: bool) -> Option<Vec<u8>> {
     let from = CRYPT_INTEGER_BLOB { cbData: what.len() as u32, pbData: what.as_ptr() as *mut _ };
     let mut to = CRYPT_INTEGER_BLOB::default();
     let quiet = CRYPTPROTECT_UI_FORBIDDEN;

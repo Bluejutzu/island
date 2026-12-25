@@ -1,6 +1,6 @@
 //! What stays on the PC: the settings file, and starting with Windows.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use std::{env, fs, io};
 
@@ -34,6 +34,17 @@ fn replace(path: PathBuf, text: &str) -> io::Result<()> {
     fs::rename(new, path)
 }
 
+/// Writes a file, or deletes it if there's nothing to write.
+pub fn keep(path: &Path, text: &str) {
+    if text.is_empty() {
+        let _ = fs::remove_file(path);
+        return;
+    }
+    // losing it is no reason to bother anyone
+    let _ = fs::create_dir_all(path.parent().unwrap_or(path));
+    let _ = replace(path.into(), text);
+}
+
 /// Where larger things go that nobody misses.
 pub fn aside() -> PathBuf {
     package::folder().unwrap_or_else(|| usual("LOCALAPPDATA"))
@@ -48,7 +59,7 @@ impl Store {
         if !path.exists() {
             // someone who had the other one doesn't start all over
             let _ = fs::create_dir_all(&own);
-            for name in ["shelf.txt", "history.txt", "settings.txt"] {
+            for name in ["shelf.txt", "history.txt", "notes.txt", "week.txt", "settings.txt"] {
                 let _ = fs::copy(usual("APPDATA").join(name), own.join(name));
             }
         }
@@ -120,9 +131,19 @@ impl Store {
 }
 
 impl Store {
+    /// A few lines of their own, or nothing if there are none.
+    pub fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.path.with_file_name(name)).unwrap_or_default()
+    }
+
+    pub fn keep(&self, name: &str, text: &str) {
+        keep(&self.path.with_file_name(name), text);
+    }
+
     /// Deletes everything the island ever wrote for itself.
     pub fn forget(&mut self) {
-        for name in ["settings.txt", "shelf.txt", "history.txt", "licences.txt", "spotify.key"] {
+        let own = ["settings.txt", "shelf.txt", "history.txt", "licences.txt", "spotify.key"];
+        for name in own.into_iter().chain(["notes.txt", "week.txt", "calendars.key"]) {
             let _ = fs::remove_file(self.path.with_file_name(name));
         }
         let _ = fs::remove_file(aside().join("island.log"));

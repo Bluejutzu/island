@@ -270,6 +270,7 @@ impl Said {
                     known,
                     words: clean(&one("words"), TITLE),
                     part: part.map(|p| p.clamp(0.0, 1.0)),
+                    count: None,
                     held: one("held") == "yes",
                     logo,
                     detail: Detail::read(all),
