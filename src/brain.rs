@@ -2,7 +2,7 @@
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
 use crate::motion::{Art, Pose, Side};
-use crate::places::{self, BARE, Chat, HINT, Layout, Page, Slider, Small, Step, TABS, Tab};
+use crate::places::{self, BARE, Chat, HINT, Layout, Page, Slider, Small, Stats, Step, TABS, Tab};
 use crate::settings::{Look, Pair, Tabs, Thing};
 
 /// The pointer starts to matter this close.
@@ -43,7 +43,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 18;
+    pub const COUNT: usize = 19;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -66,6 +66,7 @@ impl View {
             Self::Asks(_) => 15,
             Self::Open(Page::Chat(_)) => 16,
             Self::Idle => 17,
+            Self::Open(Page::Stats(_)) => 18,
         }
     }
 
@@ -109,6 +110,8 @@ pub struct Signals {
     pub going: usize,
     /// One of them is looked at more closely.
     pub chat: Option<Chat>,
+    /// Someone looks at what's known about a song.
+    pub stats: Option<Stats>,
     /// There's a timer, and whether it's a stopwatch.
     pub timer: Option<bool>,
     /// The timer is ringing.
@@ -135,6 +138,7 @@ pub struct Signals {
 impl Signals {
     fn page(self, tab: Tab) -> Page {
         match tab {
+            Tab::Music if let Some(s) = self.stats => Page::Stats(s),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Going => self.chat.map_or(Page::Going(self.going), Page::Chat),
             Tab::Shelf => Page::Shelf(self.shelf),
@@ -713,6 +717,7 @@ mod tests {
         all.extend([View::Task(200.0), View::Asks(Asking::default())]);
         all.push(View::Open(Page::Chat(Chat::default())));
         all.push(View::Idle);
+        all.push(View::Open(Page::Stats(Stats::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

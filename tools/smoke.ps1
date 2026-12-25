@@ -245,6 +245,10 @@ try {
     Move-To $middle 112; Click; Heard "seek 107"
     Start-Sleep -Milliseconds 1200; Picture "11-player-seek"
     Move-To ($middle + 191) 152 400; Picture "11d-genius"
+    Shows "the player is lower than the page of a song" 0 290 "Behind"
+    Click-At 156 152 2500; Picture "11da-stats"
+    Shows "the song has a page" 0 290
+    Click-At 190 22 1200; Shows "the cross goes back to the player" 0 290 "Behind"
     Check "never took the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
     Click-At -116 152 400; Heard "shuffle on"
     Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
@@ -333,6 +337,15 @@ try {
     Move-To $middle 20 400; Click "middle"; Heard "play"; Move-To $middle 600 800
     Set-Island "paused" "linger"
     $music.Kill(); Start-Sleep -Seconds 3
+
+    # pages with something on them, only to look at: the sites may be busy
+    $known = Start-Process $Player "Magnolia","`"Playboi Carti`"" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 4; Click-At 0 20 1200; Click-At 156 152 6000; Picture "12a-stats-song"
+    Click-At -60 99 6000; Picture "12b-stats-artist"
+    [Win]::Wheel(-3); Start-Sleep -Milliseconds 900; Picture "12c-stats-artist-on"
+    Click-At -194 22 1200; Picture "12d-stats-back"
+    Move-To $middle 600 1500
+    $known.Kill(); Start-Sleep -Seconds 3
     Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
     Check "the history knows whose songs showed" ((Get-Story) -match "played${t}1${t}Fake_player") "history file"
   }
@@ -428,10 +441,12 @@ try {
     $less = Pull-Edge -120; Picture "23m-settings-smaller" 768; $more = Pull-Edge 120
     Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
     In-Settings 60 108 1300; Picture "24-settings-player" 700
-    [Win]::Wheel(-9); Pump 700
-    In-Settings 300 549; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
+    [Win]::Wheel(-3); Pump 700
+    In-Settings 300 621; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
+    In-Settings 300 621; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
+    In-Settings 300 555; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
     Picture "24a-settings-player-less" 700
-    In-Settings 300 549; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+    In-Settings 300 555; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
     [Win]::Wheel(9); Pump 700; Pick-Setting 319 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
     Pick-Setting 385 0; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
     Picture "24b-settings-player-moved" 700

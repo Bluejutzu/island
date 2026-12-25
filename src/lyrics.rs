@@ -438,7 +438,7 @@ fn unquoted(value: &str) -> String {
     within('"').map_or(v.into(), |inner| serde_json::from_str(v).unwrap_or(inner.into()))
 }
 
-fn encoded(words: &str) -> String {
+pub fn encoded(words: &str) -> String {
     let mut out = String::new();
     for b in words.bytes() {
         match b {

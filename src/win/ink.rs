@@ -16,8 +16,9 @@ use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, APART, ASKED, Area, BARS_WIDE, Button, Chat, DETAIL, Hit, LINE, LINKS, Layout, Page,
-    SMALL, STEP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
+    self, ABOVE, APART, ASKED, Area, BANNER, BARS_WIDE, Button, Chat, DETAIL, Hit, LINE, LINKS,
+    Layout, PAGE, Page, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH,
+    area, track,
 };
 use island::power::Power;
 use island::settings::{
@@ -25,6 +26,7 @@ use island::settings::{
 };
 use island::slime::{BELOW, HANDLE, Splash};
 use island::song::{Colour, PEACH, Repeat, Song, clock};
+use island::stats::{Goal, Kind as Sort, Sheet, grouped};
 use island::talk::Question;
 use island::tasks::{State, TaskFace};
 use island::timer::Face;
@@ -56,6 +58,8 @@ pub const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
 const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
 /// Genius' own.
 const YELLOW: Paint = [1.0, 1.0, 0.392, 1.0];
+/// Of Spotify, whose streams are counted.
+const SPOTIFY: Paint = [0.118, 0.843, 0.376, 1.0];
 const RED: Paint = [1.0, 0.49, 0.455, 1.0];
 
 pub const fn full(c: Colour) -> Paint {
@@ -170,6 +174,7 @@ pub struct Scene {
     /// are.
     pub going: Vec<Going>,
     pub chat: Option<ChatFace>,
+    pub stats: Option<StatsFace>,
     pub count: usize,
     /// How far the content was pulled aside, and from where the next one comes in.
     pub pulled: f32,
@@ -237,6 +242,7 @@ impl Scene {
             second: None,
             going: Vec::new(),
             chat: None,
+            stats: None,
             count: 0,
             pulled: 0.0,
             turn: Turn::default(),
@@ -316,6 +322,32 @@ pub struct ChatFace {
     /// How many lines the answer has, and how many of them were scrolled by.
     pub long: usize,
     pub scrolled: f32,
+}
+
+/// What's known about a song, an album or an artist.
+#[derive(Clone, Debug)]
+pub struct StatsFace {
+    pub size: places::Stats,
+    pub sheet: Option<Arc<Sheet>>,
+    pub picture: Option<Arc<Picture>>,
+    /// The same blurred.
+    pub soft: Option<Arc<Picture>>,
+    /// Those beside its lines, by where they're from.
+    pub icons: Vec<(String, Arc<Picture>)>,
+    /// Nobody answered yet.
+    pub looks: bool,
+}
+
+impl PartialEq for StatsFace {
+    fn eq(&self, other: &Self) -> bool {
+        let same = match (&self.sheet, &other.sheet) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_some() == b.is_some(),
+        };
+        same && (self.size, self.looks) == (other.size, other.looks)
+            && self.picture.is_some() == other.picture.is_some()
+            && self.icons.len() == other.icons.len()
+    }
 }
 
 /// Something that's going on besides what's in the middle.
@@ -655,6 +687,7 @@ pub struct Texts {
     pub note: IDWriteTextFormat,
     pub hint: IDWriteTextFormat,
     pub big: IDWriteTextFormat,
+    pub huge: IDWriteTextFormat,
     pub label: IDWriteTextFormat,
     /// A line of a song.
     pub number: IDWriteTextFormat,
@@ -894,6 +927,17 @@ impl Ink {
             Ok(m.lineCount as usize)
         };
         self.texts.layout(words, &self.texts.about).and_then(lines).unwrap_or(3)
+    }
+
+    /// How many lines a description takes.
+    pub fn measure_words(&self, words: &str) -> usize {
+        let lines = |l: IDWriteTextLayout| unsafe {
+            l.SetMaxWidth(WIDTH - 40.0)?;
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok(m.lineCount as usize)
+        };
+        self.texts.layout(words, &self.texts.long).and_then(lines).unwrap_or(0)
     }
 
     /// The same for a small line.
@@ -1171,6 +1215,11 @@ impl Ink {
         });
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
         let by = by.chain(chat).chain(more).filter_map(Emblem::picture);
+        let page = scene
+            .stats
+            .iter()
+            .flat_map(|s| s.picture.iter().chain(&s.soft).chain(s.icons.iter().map(|(_, p)| p)));
+        let files = files.chain(page);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -1369,6 +1418,12 @@ impl<'a> Pen<'a> {
                         self.chat(c, scene)?;
                     }
                 }
+                18 => {
+                    if let Some(s) = &scene.stats {
+                        at(self, WIDTH, places::PAGE);
+                        self.stats(s, scene)?;
+                    }
+                }
                 17 => {
                     if let Some(now) = &scene.now {
                         at(self, IDLE, 34.0);
@@ -1402,7 +1457,9 @@ impl<'a> Pen<'a> {
                 _ => {}
             }
         }
-        let tabs = scene.seen[6..13].iter().copied().fold(0.0, f32::max);
+        // the pages, wherever their number is
+        let pages = scene.seen[6..13].iter().chain([&scene.seen[16], &scene.seen[18]]);
+        let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
             let top = gap + height - TABS;
@@ -2109,6 +2166,304 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// Everything known about a song, an album or an artist, and the way back.
+    fn stats(&mut self, f: &StatsFace, scene: &Scene) -> Result<()> {
+        let size = f.size;
+        let artist = size.kind == Sort::Artist;
+        let Some(sheet) = &f.sheet else {
+            let words = if f.looks { "Looking it up …" } else { "Nobody knows this one" };
+            let y = PAGE / 2.0;
+            self.text(words, &self.ink.texts.hint, GREY, rect(20.0, y - 12.0, 420.0, y + 12.0));
+            if !f.looks {
+                let r = rect(20.0, y + 10.0, 420.0, y + 32.0);
+                let words = "Or there’s no internet right now";
+                self.text(words, &self.ink.texts.time_middle, thin(WHITE, 0.45), r);
+            }
+            self.strip(None, 0.0, scene);
+            return Ok(());
+        };
+        let from = size.from;
+        self.clip(rect(0.0, STRIP, WIDTH, PAGE));
+        if from < BANNER && !artist {
+            self.arrive(0);
+            self.front(f, sheet, from, scene)?;
+        }
+        let (mut entry, mut links) = (0, size.links());
+        links.retain(|(_, a)| a.bottom > 0.0 && a.top < PAGE);
+        let link = |b: Button| links.iter().find(|(o, _)| *o == b).map(|(_, a)| *a);
+        for (n, (p, y)) in size.parts().into_iter().enumerate() {
+            let y = y - from;
+            self.arrive(1 + n);
+            let texts = &self.ink.texts;
+            let head = |words: &str| {
+                let r = rect(20.0, y + 4.0, WIDTH - 20.0, y + ABOVE - 2.0);
+                self.text(words, &texts.small_title, WHITE, r);
+            };
+            match p {
+                places::Part::Streams => {
+                    let number = sheet.streams.map(|s| grouped(s.all));
+                    let c = if number.is_some() { WHITE } else { thin(WHITE, 0.4) };
+                    let number = number.as_deref().unwrap_or("…");
+                    self.text(number, &texts.big, c, rect(20.0, y - 4.0, WIDTH - 20.0, y + 34.0));
+                    let r = rect(20.0, y + 33.0, WIDTH - 20.0, y + 50.0);
+                    self.text(&sheet.streamed(), &texts.time, GREY, r);
+                }
+                places::Part::Facts => {
+                    let count = sheet.facts.len() as f32;
+                    let wide = (WIDTH - 40.0 - 8.0 * (count - 1.0)) / count;
+                    for (i, (value, name)) in sheet.facts.iter().enumerate() {
+                        let left = 20.0 + (wide + 8.0) * i as f32;
+                        self.rounded(TILE, rect(left, y, left + wide, y + 46.0), 13.0);
+                        let r = rect(left + 4.0, y + 5.0, left + wide - 4.0, y + 26.0);
+                        self.text(value, &texts.label, WHITE, r);
+                        let r = rect(left + 4.0, y + 24.0, left + wide - 4.0, y + 42.0);
+                        self.text(name, &texts.time_middle, GREY, r);
+                    }
+                }
+                places::Part::List(i) => {
+                    let Some((name, list)) = sheet.lists.get(i) else { continue };
+                    head(name);
+                    for e in list {
+                        let b = Button::Entry(entry);
+                        entry += 1;
+                        let Some(a) = link(b) else { continue };
+                        let over = scene.over(b);
+                        if over {
+                            self.rounded(TILE, of(a), 10.0);
+                        }
+                        let mut left = 20.0;
+                        if !e.about.is_empty() {
+                            let r = rect(12.0, a.top, 42.0, a.bottom);
+                            self.text(&e.about, &texts.time_middle, GREY, r);
+                            left = 46.0;
+                        }
+                        let y = a.middle().1;
+                        if !e.picture.is_empty() {
+                            // people are round
+                            let person = matches!(e.to, Goal::Artist(_));
+                            let place = rect(left, y - 12.5, left + 25.0, y + 12.5);
+                            let round = if person { 12.5 } else { 5.0 };
+                            self.rounded(TILE, place, round);
+                            if let Some((_, p)) = f.icons.iter().find(|(at, _)| *at == e.picture) {
+                                self.picture(p, place, round)?;
+                            }
+                            left += 35.0;
+                        }
+                        let mut right = WIDTH - 112.0;
+                        if !e.of.is_empty() {
+                            // somebody else's song, right after its name
+                            let wide = |t: &str| texts.width(t, &texts.time).unwrap_or(0.0) + 16.0;
+                            let name = texts.width(&e.name, &texts.artist).unwrap_or(0.0) + 2.0;
+                            let (long, short) = (format!("Feature · {}", e.of), "Feature");
+                            let fits = left + name + 8.0 + wide(&long) <= right;
+                            let words = if fits { &long } else { short };
+                            let wide = wide(words);
+                            let start = (left + name + 8.0).min(right - wide);
+                            self.rounded(TILE, rect(start, y - 9.0, start + wide, y + 9.0), 9.0);
+                            let r = rect(start + 7.0, y - 9.0, start + wide, y + 9.0);
+                            self.text(words, &texts.time, GREY, r);
+                            right = start - 6.0;
+                        }
+                        self.text(
+                            &e.name,
+                            &texts.artist,
+                            WHITE,
+                            rect(left, a.top, right, a.bottom),
+                        );
+                        let r = rect(WIDTH - 110.0, a.top, WIDTH - 40.0, a.bottom);
+                        self.text(&e.text, &texts.time_right, GREY, r);
+                        self.onward(WIDTH - 28.0, a.middle().1, over);
+                    }
+                }
+                places::Part::Words => {
+                    head(if artist { "Who that is" } else { "About it" });
+                    let top = y + ABOVE;
+                    let r = rect(20.0, top, WIDTH - 20.0, top + LINE * size.words as f32 + 1.0);
+                    self.text(&sheet.words, &texts.long, GREY, r);
+                }
+                places::Part::Sources => {
+                    head("Where this is from");
+                    for (i, (s, _)) in sheet.sources.iter().enumerate() {
+                        let Some(a) = link(Button::Source(i)) else { continue };
+                        let over = scene.over(Button::Source(i));
+                        if over {
+                            self.rounded(TILE, of(a), 10.0);
+                        }
+                        let r = rect(20.0, a.top + 2.0, WIDTH - 50.0, a.top + 21.0);
+                        self.text(s.name(), &texts.artist, WHITE, r);
+                        let r = rect(20.0, a.top + 19.0, WIDTH - 50.0, a.bottom - 3.0);
+                        self.text(s.about(), &texts.time, GREY, r);
+                        // out of the island
+                        let (x, y) = (WIDTH - 29.0, a.middle().1);
+                        let c = if over { WHITE } else { GREY };
+                        self.line((x - 4.0, y + 4.0), (x + 4.0, y - 4.0), 1.6, c);
+                        self.line((x - 2.0, y - 4.0), (x + 4.0, y - 4.0), 1.6, c);
+                        self.line((x + 4.0, y - 4.0), (x + 4.0, y + 2.0), 1.6, c);
+                    }
+                }
+            }
+        }
+        self.unclip();
+        if artist {
+            self.arrive(0);
+            self.banner(f, sheet, from, scene.pose)?;
+        }
+        self.settle();
+        let gone = ((from - 26.0) / 24.0).clamp(0.0, 1.0);
+        self.strip((!artist).then_some(sheet), if artist { 0.0 } else { gone }, scene);
+        if size.most() > 0.0 {
+            let room = PAGE - STRIP - 8.0;
+            let long = (room * PAGE / size.long()).max(24.0);
+            let y = STRIP + 4.0 + (room - long) * (from / size.most()).clamp(0.0, 1.0);
+            self.rounded(GROOVE, rect(WIDTH - 8.0, y, WIDTH - 5.0, y + long), 1.5);
+        }
+        Ok(())
+    }
+
+    /// Leads to another page inside the island.
+    fn onward(&self, x: f32, y: f32, over: bool) {
+        let c = if over { WHITE } else { thin(WHITE, 0.35) };
+        self.line((x - 2.0, y - 4.5), (x + 2.5, y), 1.6, c);
+        self.line((x + 2.5, y), (x - 2.0, y + 4.5), 1.6, c);
+    }
+
+    /// Back on the left, out on the right, and the name once that's scrolled away.
+    fn strip(&self, sheet: Option<&Arc<Sheet>>, gone: f32, scene: &Scene) {
+        if let Some(sheet) = sheet.filter(|_| gone > 0.0) {
+            self.rounded(thin(full(BLACK), gone), rect(0.0, 0.0, WIDTH, STRIP), 0.0);
+            let r = rect(50.0, 6.0, WIDTH - 50.0, 38.0);
+            self.text(&sheet.name, &self.ink.texts.note, thin(WHITE, gone), r);
+        }
+        let view = scene.stats.as_ref().map(|s| View::Open(Page::Stats(s.size)));
+        for b in [Button::Before, Button::Leave] {
+            let Some(a) = view.and_then(|v| area(v, b)) else { continue };
+            let over = scene.over(b);
+            // readable on any picture
+            self.pill(thin(full(BLACK), 0.45 * (1.0 - gone)), of(a));
+            self.back(b, a, if over { TILE } else { thin(TILE, 0.0) }, scene);
+            let ((x, y), c) = (a.middle(), if over { WHITE } else { thin(WHITE, 0.8) });
+            if b == Button::Before {
+                self.line((x + 2.5, y - 5.5), (x - 3.0, y), 1.7, c);
+                self.line((x - 3.0, y), (x + 2.5, y + 5.5), 1.7, c);
+            } else {
+                self.line((x - 4.5, y - 4.5), (x + 4.5, y + 4.5), 1.7, c);
+                self.line((x - 4.5, y + 4.5), (x + 4.5, y - 4.5), 1.7, c);
+            }
+        }
+    }
+
+    /// The cover of a song or an album, its name and whoever made it.
+    fn front(&self, f: &StatsFace, sheet: &Sheet, from: f32, scene: &Scene) -> Result<()> {
+        let y = 48.0 - from;
+        let place = rect(20.0, y, 92.0, y + 72.0);
+        self.rounded(TILE, place, 14.0);
+        if let Some(p) = &f.picture {
+            self.picture(p, place, 14.0)?;
+        }
+        let texts = &self.ink.texts;
+        let kind = if f.size.kind == Sort::Album { "Album" } else { "Song" };
+        self.text(kind, &texts.time, GREY, rect(108.0, y - 2.0, 420.0, y + 15.0));
+        self.text(&sheet.name, &texts.title, WHITE, rect(108.0, y + 14.0, 420.0, y + 38.0));
+        if let Some(by) = &sheet.by {
+            let over = scene.over(Button::By);
+            let c = if over { WHITE } else { GREY };
+            self.text(&by.name, &texts.artist, c, rect(108.0, y + 40.0, 396.0, y + 62.0));
+            let wide = texts.width(&by.name, &texts.artist).unwrap_or(0.0).min(288.0);
+            self.onward(108.0 + wide + 10.0, y + 51.5, over);
+        }
+        Ok(())
+    }
+
+    /// The picture of an artist from side to side, again in small, and the name as
+    /// large as it fits. What's below pushes that together until only a strip is
+    /// left, with the foot of the picture blurred.
+    fn banner(&self, f: &StatsFace, sheet: &Sheet, from: f32, pose: Pose) -> Result<()> {
+        let kept = |p: &Option<Arc<Picture>>| {
+            let p = p.as_ref()?;
+            self.ink.pictures.iter().find(|(o, _)| Arc::ptr_eq(o, p))
+        };
+        let (have, texts) = (kept(&f.picture), &self.ink.texts);
+        let foot = (BANNER - from).max(STRIP);
+        let part = ((BANNER - foot) / (BANNER - STRIP)).clamp(0.0, 1.0);
+        let to = |a: f32, b: f32| a + (b - a) * part;
+        if let Some((p, bitmap)) = have {
+            let by = WIDTH / p.width as f32;
+            // faces are in the upper half
+            let up = (p.height as f32 * by - BANNER).max(0.0) * 0.3 + BANNER - foot;
+            let brush = picture_brush(self.t, bitmap, stretch(by, 0.0, -up), self.see)?;
+            // it has the corners of the island, which are none at the edge
+            let round = if pose.gap > 0.0 { pose.radius } else { 0.0 };
+            let place = D2D1_ROUNDED_RECT {
+                rect: rect(0.0, 0.0, WIDTH, foot + round),
+                radiusX: round,
+                radiusY: round,
+            };
+            let mode = D2D1_ANTIALIAS_MODE_ALIASED;
+            unsafe {
+                self.t.PushAxisAlignedClip(&rect(0.0, 0.0, WIDTH, foot), mode);
+                self.t.FillRoundedRectangle(&place, &brush);
+            }
+            let blurred = (part * 1.5).min(1.0);
+            if let Some((p, bitmap)) = kept(&f.soft).filter(|_| blurred > 0.0) {
+                let by = WIDTH / p.width as f32;
+                let see = self.see * blurred;
+                let brush = picture_brush(self.t, bitmap, stretch(by, 0.0, -up), see)?;
+                unsafe { self.t.FillRoundedRectangle(&place, &brush) };
+            }
+            let shade = |at: f32, much: f32| D2D1_GRADIENT_STOP {
+                position: at,
+                color: solid(thin(full(BLACK), much * self.see)),
+            };
+            let ends = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                startPoint: Vector2 { x: 0.0, y: 0.0 },
+                endPoint: Vector2 { x: 0.0, y: foot },
+            };
+            // at the edge it comes out of the black beside it
+            let top = if pose.gap > 0.0 { 0.25 } else { 0.8 };
+            let stops = [
+                shade(0.0, to(top, 0.45)),
+                shade(0.3, to(0.3, 0.42)),
+                shade(0.75, to(0.8, 0.42)),
+                shade(1.0, to(1.0, 0.5)),
+            ];
+            unsafe {
+                let (gamma, clamp) = (D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP);
+                let stops = self.t.CreateGradientStopCollection(&stops, gamma, clamp)?;
+                let brush = self.t.CreateLinearGradientBrush(&ends, None, &stops)?;
+                self.t.FillRoundedRectangle(&place, &brush);
+                self.t.PopAxisAlignedClip();
+            }
+        }
+        let small = sheet.listeners.map(|l| format!("{} listeners a month", grouped(l)));
+        let wide = texts.width(&sheet.name, &texts.huge).unwrap_or(WIDTH).max(1.0) + 1.0;
+        // how large the name is there and in the strip, and how much of it fits
+        let (large, room) = ((324.0 / wide).clamp(0.5, 1.0), 324.0);
+        let (little, narrow) = ((290.0 / wide).clamp(0.3, 0.36), 290.0);
+        let start = (WIDTH - 34.0 - (wide * little).min(narrow)) / 2.0;
+        let (x, y, r) = (to(52.0, start + 13.0), to(foot - 40.0, 22.0), to(32.0, 13.0));
+        let place = rect(x - r, y - r, x + r, y + r);
+        self.rounded(GROOVE, place, r);
+        if let Some((p, _)) = have {
+            self.picture(p, place, r)?;
+        }
+        let middle = if small.is_some() { foot - 50.0 } else { foot - 40.0 };
+        let (by, left) = (to(large, little), to(96.0, start + 34.0));
+        unsafe {
+            let mut now = Matrix3x2::default();
+            self.t.GetTransform(&mut now);
+            self.t.SetTransform(&then(stretch(by, left, to(middle, 21.5)), now));
+            let r = rect(0.0, -29.0, to(room, narrow) / by, 29.0);
+            self.text(&sheet.name, &texts.huge, WHITE, r);
+            self.t.SetTransform(&now);
+        }
+        let seen = 0.8 * (1.0 - part * 4.0);
+        if let Some(words) = small.filter(|_| seen > 0.0) {
+            let r = rect(left + 1.0, foot - 22.0, WIDTH - 20.0, foot - 4.0);
+            self.text(&words, &texts.time, thin(WHITE, seen), r);
+        }
+        Ok(())
+    }
+
     fn question(&self, a: &Asked, scene: &Scene) -> Result<()> {
         let (texts, q, view) = (&self.ink.texts, &a.question, View::Asks(a.size()));
         let more = if a.waiting > 0 { 60.0 } else { 0.0 };
@@ -2631,6 +2986,15 @@ impl<'a> Pen<'a> {
             let c = if over { YELLOW } else { thin(WHITE, 0.45) };
             if let Some(m) = Mark::named("genius") {
                 self.mark(m, c, x, y, 24.0 * by)?;
+            }
+        }
+        if let Some(a) = area(view, Button::Stats) {
+            let ((x, y), over) = (a.middle(), scene.over(Button::Stats));
+            let by = if over && scene.pressed { 0.9 } else { 1.0 };
+            let c = if over { SPOTIFY } else { thin(WHITE, 0.45) };
+            for (i, high) in [6.0, 14.0, 10.0].into_iter().enumerate() {
+                let x = x + (i as f32 - 1.0) * 5.0 * by;
+                self.line((x, y + 6.0 * by), (x, y + (7.0 - high) * by), 2.6 * by, c);
             }
         }
         let repeat = p.what.repeat;
@@ -3235,6 +3599,7 @@ impl Texts {
                 time_right: make(12.0, DWRITE_FONT_WEIGHT_NORMAL, right)?,
                 note: make(15.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 hint: make(13.0, DWRITE_FONT_WEIGHT_NORMAL, middle)?,
+                huge: make(44.0, DWRITE_FONT_WEIGHT_BOLD, left)?,
                 big: make(32.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
                 label: make(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 number: make(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, right)?,

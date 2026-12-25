@@ -222,6 +222,7 @@ deeds! {
         Repeat = "repeat", "Repeat", "All of them, one, or off";
         Player = "player", "Open the player", "The app the song comes from";
         Genius = "genius", "Look the song up", "On Genius, in your browser";
+        Stats = "stats", "Song page", "Streams, release, album and artist";
     }
     "Straight to a page" {
         Music = "page music", "Music", "";
@@ -470,7 +471,10 @@ mod tests {
         let controls =
             Page::Controls { volume: true, light: true, apps: 4, microphone: true, gadgets: true };
         let pages = [player(Extras::default()), player(Extras::NONE), controls, Page::Clock(4)];
-        let more = [Page::Shelf(5), Page::Going(4), Page::Running { stopwatch: true }];
+        let stats =
+            crate::places::Stats { found: true, by: true, lists: [2, 1, 0], ..Default::default() };
+        let more =
+            [Page::Stats(stats), Page::Shelf(5), Page::Going(4), Page::Running { stopwatch: true }];
         for page in pages.into_iter().chain(more) {
             let all = stops(View::Open(page));
             for (start, _) in &all {

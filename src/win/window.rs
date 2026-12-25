@@ -29,6 +29,7 @@ pub const CONVERTED_MESSAGE: u32 = WM_APP + 8;
 pub const COMMAND_MESSAGE: u32 = WM_APP + 9;
 pub const UPDATE_MESSAGE: u32 = WM_APP + 10;
 pub const WORDS_MESSAGE: u32 = WM_APP + 11;
+pub const STATS_MESSAGE: u32 = WM_APP + 12;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -67,6 +68,8 @@ pub enum Event {
     Update,
     /// Of a song.
     Words,
+    /// More is known about a song, an album or an artist.
+    Stats,
     /// 120 for each notch, more than 0 away from you.
     Wheel(i32),
     /// The same sideways, more than 0 on to the next one.
@@ -257,6 +260,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         COMMAND_MESSAGE => note(Event::Command),
         UPDATE_MESSAGE => note(Event::Update),
         WORDS_MESSAGE => note(Event::Words),
+        STATS_MESSAGE => note(Event::Stats),
         SONG_MESSAGE => note(Event::Song),
         VOLUME_MESSAGE => note(Event::Volume),
         SPEAKER_MESSAGE => note(Event::Speaker),

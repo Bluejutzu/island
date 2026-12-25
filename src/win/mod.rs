@@ -15,6 +15,7 @@ mod panel;
 mod pipe;
 mod screens;
 mod sound;
+mod stats;
 mod store;
 mod tray;
 mod update;

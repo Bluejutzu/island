@@ -3,12 +3,7 @@
 
 /// `None` when the name can't be written the way Genius does.
 pub fn page(title: &str, artist: &str) -> Option<String> {
-    let (title, guests) = plain(title);
-    let title = match title.split_once(" - ") {
-        // videos say it all in the title
-        Some((who, what)) if same(who, artist) => what.to_owned(),
-        _ => title,
-    };
+    let (title, guests) = split(title, artist);
     let artist = slug(&names(artist, &guests).join(" and "))?;
     let title = slug(&title)?;
     let mut all = format!("{artist}-{title}-lyrics").to_lowercase();
@@ -18,7 +13,7 @@ pub fn page(title: &str, artist: &str) -> Option<String> {
 
 /// The title and whoever sings it, without what players add to them.
 pub fn plainly(title: &str, artist: &str) -> (String, String) {
-    let (title, guests) = plain(title);
+    let (title, guests) = split(title, artist);
     (title, names(artist, &guests).into_iter().next().unwrap_or_default())
 }
 
@@ -34,6 +29,15 @@ pub fn search(title: &str, artist: &str) -> String {
         }
     }
     to
+}
+
+/// A title without the artist before it, as in the names of videos, and its guests.
+fn split(title: &str, artist: &str) -> (String, String) {
+    let (title, guests) = plain(title);
+    match title.split_once(" - ") {
+        Some((who, what)) if same(who, artist) => (what.to_owned(), guests),
+        _ => (title, guests),
+    }
 }
 
 fn same(a: &str, b: &str) -> bool {
