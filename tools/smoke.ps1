@@ -165,6 +165,9 @@ if (-not (Trying "first")) {
   New-Item -ItemType Directory (Join-Path $scratch "Island") | Out-Null
   [IO.File]::WriteAllText((Join-Path $scratch "Island\settings.txt"), "guide = seen`n")
 }
+# where Windows keeps who has the microphone, which a new machine may not have yet
+$listens = "HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"
+if (-not (Test-Path $listens)) { New-Item $listens -Force | Out-Null }
 $island = Start-Process $Program -PassThru
 try {
   if (Trying "first") {
@@ -392,6 +395,15 @@ try {
     Shows "the next song waits beside it" 200 20
     Set-Island "pair" "apart"; Set-Island "next" "end"
     Shows "or only near the end" 200 20 "Behind"
+    # a call has a place of its own beside the song
+    $caller = Join-Path $listens "C:#Apps#Discord#Discord.exe"
+    New-Item $caller -Force | Out-Null
+    New-ItemProperty $caller LastUsedTimeStart -PropertyType QWord -Value ([DateTime]::UtcNow.ToFileTimeUtc()) -Force | Out-Null
+    New-ItemProperty $caller LastUsedTimeStop -PropertyType QWord -Value 0 -Force | Out-Null
+    Pump 6500; Picture "12g-call"; Shows "a call shows beside the song" 200 20; Shows "which stays" -120 20
+    New-ItemProperty $caller LastUsedTimeStop -PropertyType QWord -Value ([DateTime]::UtcNow.ToFileTimeUtc()) -Force | Out-Null
+    Until { [Win]::At($middle + 200, 20) -eq "Behind" } 12; Shows "until it's over" 200 20 "Behind"
+    Remove-Item $caller -Recurse
     $album.Kill(); Start-Sleep -Seconds 3
     Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
     Check "the history knows whose songs showed" ((Get-Story) -match "played${t}1${t}Fake_player") "history file"
@@ -853,6 +865,34 @@ try {
     Click-At -190 95 700; Picture "35a-notes-ticked"
     Check "until it's ticked off" (-not (Test-Path $notes)) "notes file"
     Press 0x1B; Move-To $middle 600 1500
+
+    # the quick bar, from another app
+    function Type($words) { foreach ($c in $words.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait($(if ("+^%~(){}" -match [regex]::Escape($c)) { "{$c}" } else { "$c" })); Start-Sleep -Milliseconds 40 }; Pump 500 }
+    function Copied { [System.Windows.Forms.Clipboard]::GetText() }
+    $behind.Activate(); Pump 300; Chord 0x11, 0x4B; Picture "35c-quick"
+    Type "remind me to stretch in 1 min"; Picture "35d-quick-reminder"; Press 0x0D
+    $soon = [DateTime]::Now; Pump 1200
+    Check "a reminder is a note with a time" ((Get-Content $notes -Raw) -match "stretch @ ") (Get-Content $notes -Raw)
+    Chord 0x11, 0x4B; Type "12*8"; Picture "35e-quick-sum"; Press 0x0D; Pump 500
+    Check "Ctrl and K works things out" ((Copied) -eq "96") (Copied)
+    Check "and gives the keyboard back" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"
+    Chord 0x11, 0x4B; Type "time in tokyo"; Picture "35f-quick-time"; Press 0x0D; Pump 500
+    $there = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "UTC", "Tokyo Standard Time")
+    Check "it knows the time elsewhere" ((Copied) -match "$($there.ToString('%h')):|$($there.ToString('HH')):") "$(Copied), there it's $there"
+    Chord 0x11, 0x4B; Type "3+4"; Chord 0x11, 0x0D; Pump 500
+    Check "Ctrl and Enter keeps a note of anything" ((Get-Content $notes -Raw) -match "3\+4") (Get-Content $notes -Raw)
+    Chord 0x11, 0x4B; Press 0x1B; Pump 900
+    Check "Escape closes it" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"
+
+    # a colour from the screen
+    Set-Island "keys colour" "Ctrl + Alt + C"; Move-To $middle 520 300; Chord 0x11, 0x12, 0x43
+    [Win]::Wheel(1); Pump 300; Picture "35g-pipette" 800; Click; Pump 900
+    Check "a click picks the colour below it" ((Copied) -eq "#FFC49A") (Copied)
+    Picture "35h-picked"
+    Until { [DateTime]::Now -gt $soon.AddSeconds(63) } 70; Picture "35i-reminded"
+    Shows "a reminder comes when it's time" 0 30
+    Chord 0x11, 0x12, 0x4E; Pump 1200; Picture "35j-notes"
+    Click-At -190 95 700; Click-At -190 95 700; Press 0x1B; Move-To $middle 600 1500
 
     # what was copied, off until someone wants it
     [System.Windows.Forms.Clipboard]::SetText("before"); Pump 800

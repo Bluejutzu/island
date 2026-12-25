@@ -32,6 +32,9 @@ down to those with 5000 people or more. The forecasts are from Open-Meteo,
 https://open-meteo.com, CC BY 4.0.
             https://creativecommons.org/licenses/by/4.0/
 
+Which of Windows' time zones a town is in comes from Unicode's CLDR,
+https://cldr.unicode.org, under the Unicode License V3, which is further down.
+
 
 ==============================================================================
 equivalent 1.0.3

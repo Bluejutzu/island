@@ -101,7 +101,16 @@ around* in the settings does that again.
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
   pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
+- **A quick bar** from anywhere with <kbd>Ctrl</kbd> + <kbd>K</kbd>. Type `12*8`, `5 km in miles`,
+  `time in Tokyo` or a colour and see the answer while you type; Enter copies it. `tea 5 min`
+  starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
+  shortcut runs. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
+  typed as one. If an app of yours needs these keys, pick others under *Settings › Shortcuts*.
 - **Notes** on the shelf: type a line, and it stays until you tick it off.
+- **Reminders** are notes with a time: `call Sam at 6`, `trash every Monday at 9` or
+  `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.
+- **Pick a colour** from anywhere on the screen with a magnifier. Click to copy it as hex, RGB or
+  HSL. Scroll to see closer. The last 8 stay on the shelf.
 - **What you copied**: the last 12 texts, if you turn that on. A click copies one again. They're
   gone once the island quits, and what a password manager copies is skipped.
 - **Downloads** of your browser: how much is there and how fast, and the last ones on the
@@ -109,8 +118,10 @@ around* in the settings does that again.
   instead, and closes it when the file is there.
 - **Your next meeting** counts down, with a button to join for Teams, Zoom, Meet and others.
   Works with [the link of any calendar](#your-calendar).
-- **Calls** in Discord, Teams, Zoom and others: how long you've been in one, and a button that
-  mutes your microphone.
+- **Calls** in Discord, Teams, Zoom, your browser or any other app: a small island beside your
+  song shows its icon, whether your microphone is on and how long you've been talking. Click the
+  microphone to mute it in Windows, or the rest to go to the call. Windows doesn't tell what the
+  mute button inside an app does, so the island goes by whether that app still listens.
 - **Your week in music**: the songs and artists you listened to most, if you turn that on.
   Counted on your PC, and it stays there.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
@@ -119,13 +130,13 @@ around* in the settings does that again.
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
 - **An overview** opens while nothing is going on, with up to four cards: the time, the
-  weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes or week in music. You choose which,
-  and a click on one goes to its page.
+  weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music or up to three world
+  clocks. You choose which, and a click on one goes to its page.
 - **Always there**: the time, the day, the weather or a battery can stay on small islands of
   their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 39 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. 41 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
   under *Settings › General*.
@@ -267,7 +278,8 @@ with a password in it is too.
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
 | `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
-| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week` or `nothing` | time, weather |
+| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks` or `nothing` | time, weather |
+| `clocks`      | The towns on that card with their time zones, such as `Tokyo = Tokyo Standard Time`, with `;` between them | none |
 | `opens`       | With the `overview`, or with the `song` if there is one  | song         |
 | `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery` or `nothing` | nothing |
 | `clock`       | `show` the time while nothing else is going on, or `hide` | hide        |
@@ -310,7 +322,8 @@ with a password in it is too.
 | `keeps`       | Whether it stays open when the pointer leaves: `on` or `off` | on       |
 | `aside`       | Whether adlibs have lines of their own there: `on` or `off` | on        |
 | `letters`     | How large its lyrics are, from 0.7 to 1.4                | 1.00         |
-| `next`        | The song after this one beside the island: `hide`, at the `end` or `always` | hide |
+| `next`        | The song after this one, beside the island and in the big player: `hide`, at the `end` or `always` | hide |
+| `picked`      | A colour from the screen is copied as `hex`, `rgb` or `hsl` | hex        |
 | `soon`        | How many seconds before the end that is, from 5 to 60    | 20           |
 | `spotify`     | The Client ID of [your own app at Spotify](#the-next-song), instead of the island’s | none |
 | `accent`      | Of switches and marks. The file lists what there is      | peach        |
@@ -428,7 +441,7 @@ needs such as Ctrl + C, what belongs to Windows such as Alt + F4, and what types
 on your keyboard, such as € with AltGr. If something else on the island has them already, it
 says what. Press them again and they change hands. Keys that another app holds are marked.
 
-Only Win + Alt + I is set when you start. A question from Claude or Codex can't be answered
+Only Win + Alt + I and Ctrl + K, for the quick bar, are set when you start. A question from Claude or Codex can't be answered
 with a shortcut, so nobody allows something by accident.
 
 In the settings file they're `keys` and one of these words:
@@ -437,7 +450,7 @@ In the settings file they're `keys` and one of these words:
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
-- Your PC: `join`, `microphone`, `awake`, `brighter`, `darker`
+- Your PC: `join`, `microphone`, `awake`, `brighter`, `darker`, `colour`, `quick`
 
 ## Where the numbers come from
 

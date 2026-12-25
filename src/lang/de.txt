@@ -526,8 +526,8 @@ Macht Platz, wenn etwas Zweites passiert
 The next song
 Der nächste Song
 
-It can wait beside the island too, under Songs
-Er kann auch neben der Insel warten, unter Songs
+When it shows, here and in the big player, is under Songs
+Wann er hier und im großen Player erscheint, steht unter Songs
 
 Cards on the overview
 Karten der Übersicht
@@ -772,8 +772,8 @@ Nächster Song
 Show the next song
 Nächsten Song zeigen
 
-Beside the island. Click it to go there
-Neben der Insel. Ein Klick springt dorthin
+Beside the island and in the big player. Click it to go there
+Neben der Insel und im großen Player. Ein Klick springt dorthin
 
 How early it shows
 Wie früh er erscheint
@@ -3286,8 +3286,8 @@ Was gerade läuft
 Microphone and camera
 Mikrofon und Kamera
 
-Which app is using them, from the list Windows keeps. The island never listens or watches itself.
-Welche App sie benutzt, aus der Liste, die Windows führt. Die Insel selbst hört und sieht nie zu.
+Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. The island never listens or watches itself.
+Welche App sie benutzt, aus der Liste, die Windows führt, und welche Apps ein Mikrofon oder einen Lautsprecher offen haben, um ein Gespräch zu erkennen. Die Insel selbst hört und sieht nie zu.
 
 What you copy
 Was du kopierst
@@ -3295,8 +3295,8 @@ Was du kopierst
 Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 Nur um Links und Farben zu erkennen, wenn das eingeschaltet ist. Nichts davon wird gespeichert, und was Passwortmanager als geheim markieren, wird nicht gelesen.
 
-The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
-Die Dateien in deinem Ordner für Screenshots, damit neue auf die Ablage kommen, wenn das eingeschaltet ist.
+The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour, a picture of the screen, which is gone once you’ve picked it.
+Die Dateien in deinem Ordner für Screenshots, damit neue auf die Ablage kommen, wenn das eingeschaltet ist. Und wenn du eine Farbe aufnimmst, ein Bild des Bildschirms, das danach wieder weg ist.
 
 Claude Code, Codex and your terminal
 Claude Code, Codex und dein Terminal
@@ -3499,8 +3499,8 @@ Die Maus, ob etwas den Bildschirm füllt, welches Programm das ist oder vorne is
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück, wie du wählst: welche, was sie wollte, in welchem Ordner, und was daraus wurde. Ab und zu auch ein Song, und wer Mikrofon oder Kamera benutzt hat. Befehle stehen so darin, wie nach ihnen gefragt wurde, auch mit Passwörtern darin. Du kannst ihn leeren oder unter Allgemein ausschalten.
 
-Your quick notes, until you tick them off. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
-Deine Notizen, bis du sie abhakst. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Was du kopiert hast, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was ein Passwortmanager als geheim markiert, wird übersprungen.
+Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
+Deine Notizen und Erinnerungen, bis du sie abhakst. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Was du kopiert hast, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was ein Passwortmanager als geheim markiert, wird übersprungen.
 
 Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
@@ -3614,7 +3614,7 @@ Type anything
 Tipp irgendetwas
 
 12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6
-12*8, 5 km in Meilen, Uhrzeit in Tokio, Tee 5 min, Sam anrufen um 18 Uhr
+12*8, 5 km in Meilen, Zeit in Tokio, Tee 5 min, um 6 Sam anrufen
 
 Remind me
 Erinnere mich

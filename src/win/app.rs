@@ -1837,7 +1837,7 @@ impl App {
             then: self
                 .coming
                 .as_ref()
-                .filter(|c| self.settings.next != Upcoming::Never && c.0 == song.title)
+                .filter(|c| c.0 == song.title && self.tells_next(song))
                 .map(|c| c.2.title.clone()),
         })
     }
@@ -2186,14 +2186,9 @@ impl App {
     fn next_beside(&self) -> Option<Second> {
         let (title, artist, next, wide) = self.coming.as_ref()?;
         let s = self.listening.song(self.now())?;
-        let shows = match self.settings.next {
-            Upcoming::Never => false,
-            Upcoming::End => self.left_of(s).is_some_and(|l| l <= self.settings.soon),
-            Upcoming::Always => true,
-        };
         // whoever waits for an answer goes first
         let waits = self.tasks.all().iter().any(|t| t.state == State::Waiting);
-        let shows = shows && !waits && (title, artist) == (&s.title, &s.artist);
+        let shows = self.tells_next(s) && !waits && (title, artist) == (&s.title, &s.artist);
         if !shows || self.main() != Some(Going::Song) {
             return None;
         }
@@ -2202,6 +2197,16 @@ impl App {
             From::Accent => shades(self.accent()),
         };
         Some(Second::Next(Coming { palette, ..next.clone() }, *wide))
+    }
+
+    /// Whether it's time to say what comes after a song, on the small island and the
+    /// large one alike.
+    fn tells_next(&self, s: &Song) -> bool {
+        match self.settings.next {
+            Upcoming::Never => false,
+            Upcoming::End => self.left_of(s).is_some_and(|l| l <= self.settings.soon),
+            Upcoming::Always => true,
+        }
     }
 
     /// Seconds until a song ends.
@@ -2223,7 +2228,7 @@ impl App {
             _ if s.repeat == Some(Repeat::One) => 0,
             Upcoming::Never => 0,
             _ if near => 2,
-            Upcoming::End => self.large as u8,
+            Upcoming::End => 0,
             Upcoming::Always => 1,
         };
         if wanted > self.sought.0 {

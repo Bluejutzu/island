@@ -2034,7 +2034,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Always beside the island"),
             pick(Pick::Left, "On the left side", "Stays there on a small island of its own"),
             pick(Pick::Right, "On the right side", "Makes room when a second thing happens"),
-            Go(Section::Songs, "The next song", "It can wait beside the island too, under Songs"),
+            Go(
+                Section::Songs,
+                "The next song",
+                "When it shows, here and in the big player, is under Songs",
+            ),
         ],
         Section::Overview => {
             let mut list = vec![
@@ -2191,7 +2195,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             dial(Dial::Glide, "Gliding speed", ""),
             Count(Dial::Every, "Time between two rounds", "Before a title glides by again"),
             Head("Next song"),
-            pick(Pick::Next, "Show the next song", "Beside the island. Click it to go there"),
+            pick(
+                Pick::Next,
+                "Show the next song",
+                "Beside the island and in the big player. Click it to go there",
+            ),
             Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
             Head("What you listen to"),
             toggle(
