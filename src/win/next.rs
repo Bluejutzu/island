@@ -20,6 +20,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::PCWSTR;
 
+use super::images;
 use super::others;
 use super::stats::read;
 use super::update::{ask, get, sha256};
@@ -382,7 +383,7 @@ impl Desk {
         if host != "scdn.co" && !host.ends_with(".scdn.co") {
             return None;
         }
-        let p = read(&get(address, MOST).ok()?).ok()?;
+        let p = images::load(address, read).ok()?;
         let cover = Cover::new(p.width as usize, p.height as usize, &p.pixels, false)?;
         let cover = Arc::new(cover);
         self.last = Some((address.to_owned(), cover.clone()));

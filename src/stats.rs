@@ -67,8 +67,11 @@ impl Source {
 /// Where Deezer keeps its pictures.
 fn picture(v: &Value) -> String {
     let at = text(v);
-    let host = at.strip_prefix("https://").and_then(|a| a.split('/').next());
-    if host.is_some_and(|h| h.ends_with(".dzcdn.net")) { at } else { String::new() }
+    let (host, rest) = at.strip_prefix("https://").and_then(|a| a.split_once('/')).unzip();
+    let theirs = host.is_some_and(|h: &str| h.ends_with(".dzcdn.net"));
+    // one without a name is only a grey shape, for those that have none
+    let real = rest.is_some_and(|r: &str| !r.contains("//"));
+    if theirs && real { at } else { String::new() }
 }
 
 /// Where a link inside the island leads to. The numbers are Deezer's.
@@ -223,8 +226,36 @@ pub(crate) fn list(v: &Value) -> &[Value] {
 
 const DEEZER: &str = "https://api.deezer.com";
 
+/// What a look back wants a picture of: a cover, or whoever sings that song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Likeness {
+    pub title: String,
+    pub artist: String,
+    pub singer: bool,
+    pub large: bool,
+}
+
+impl Likeness {
+    /// Where that picture is.
+    pub fn find(&self, get: Get) -> Option<String> {
+        let v = found(&self.title, &self.artist, f64::NAN, get)?;
+        let at = match (self.singer, self.large) {
+            (false, false) => &v["album"]["cover_medium"],
+            (false, true) => &v["album"]["cover_big"],
+            (true, false) => &v["artist"]["picture_medium"],
+            (true, true) => &v["artist"]["picture_xl"],
+        };
+        Some(picture(at)).filter(|a| !a.is_empty())
+    }
+}
+
 /// Deezer's number for what plays.
 fn playing(title: &str, artist: &str, length: f64, get: Get) -> Option<u64> {
+    found(title, artist, length, get)?["id"].as_u64()
+}
+
+/// What Deezer has for that song.
+fn found(title: &str, artist: &str, length: f64, get: Get) -> Option<Value> {
     let (plain, first) = genius::plainly(title, artist);
     let (wanted, by) = (key(&plain), who(&first));
     if wanted.is_empty() {
@@ -244,7 +275,7 @@ fn playing(title: &str, artist: &str, length: f64, get: Get) -> Option<u64> {
         let all: Vec<_> = list(&found).iter().filter(fits).collect();
         // the same version, or else the one Deezer finds most likely
         let same = all.iter().find(|v| near(v) <= NEAR);
-        same.or(all.first()).and_then(|v| v["id"].as_u64())
+        same.or(all.first()).map(|v| (**v).clone())
     })
 }
 
@@ -863,6 +894,31 @@ mod tests {
             assert!(!Source::Deezer.owns(at), "{at}");
         }
         assert_eq!(find(Goal::Artist(9)).1.unwrap().picture, "");
+    }
+
+    #[test]
+    fn a_look_back_finds_its_pictures() {
+        let mut get = |_: Source, a: &str| {
+            assert!(a.starts_with("https://api.deezer.com/search?q="), "{a}");
+            let text = r#"{"data":[
+                {"id":1,"title":"Sky","artist":{"name":"Someone Else"},
+                "album":{"cover_big":"https://cdn-images.dzcdn.net/images/cover/x/1.jpg"}},
+                {"id":2,"title":"Sky","artist":{"name":"Playboi Carti",
+                "picture_medium":"https://cdn-images.dzcdn.net/images/artist/a/250.jpg",
+                "picture_xl":"https://cdn-images.dzcdn.net/images/artist//1000.jpg"},
+                "album":{"cover_medium":"https://evil.example/c.jpg",
+                "cover_big":"https://cdn-images.dzcdn.net/images/cover/c/500.jpg"}}]}"#;
+            Some(text.into())
+        };
+        let mut find = |singer, large| {
+            let (title, artist) = ("Sky".into(), "Playboi Carti".into());
+            Likeness { title, artist, singer, large }.find(&mut get)
+        };
+        let at = |a: &str| Some(format!("https://cdn-images.dzcdn.net/images/{a}.jpg"));
+        assert_eq!(find(false, true), at("cover/c/500"));
+        assert_eq!(find(true, false), at("artist/a/250"));
+        // from elsewhere, and one that's only a grey shape
+        assert_eq!((find(false, false), find(true, true)), (None, None));
     }
 
     #[test]

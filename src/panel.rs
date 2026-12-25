@@ -505,11 +505,13 @@ pub enum Toggle {
     Listening,
     KeepsWords,
     Wraps,
+    Faces,
+    KeepsPictures,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 37;
+    const EXTRAS: usize = 39;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -552,6 +554,8 @@ impl Toggle {
             Self::Listening => s.listening,
             Self::KeepsWords => s.keeps_words,
             Self::Wraps => s.wraps,
+            Self::Faces => s.wrap_pictures,
+            Self::KeepsPictures => s.keeps_pictures,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -588,6 +592,8 @@ impl Toggle {
             Self::Listening => &mut s.listening,
             Self::KeepsWords => &mut s.keeps_words,
             Self::Wraps => &mut s.wraps,
+            Self::Faces => &mut s.wrap_pictures,
+            Self::KeepsPictures => &mut s.keeps_pictures,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -639,6 +645,8 @@ impl Toggle {
             Self::Listening,
             Self::KeepsWords,
             Self::Wraps,
+            Self::Faces,
+            Self::KeepsPictures,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -682,6 +690,8 @@ impl Toggle {
             Self::Listening => 34,
             Self::KeepsWords => 35,
             Self::Wraps => 36,
+            Self::Faces => 37,
+            Self::KeepsPictures => 38,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1907,7 +1917,11 @@ impl Line {
             Self::Toggle(Toggle::Chimes, ..) => "sound audio sfx notification bell mute",
             Self::Dial(Dial::Roomy, ..) => "wider width larger size lyrics singing",
             Self::Pick(Pick::Tones, ..) => "colors gradient background stats artist dominant",
+            Self::Toggle(Toggle::KeepsPictures, ..) => {
+                "cache images covers photos offline internet"
+            }
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
+            Self::Toggle(Toggle::Faces, ..) => "wrapped covers photos images deezer artists",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
                 "wrapped stats statistics review year month week top recap"
             }
@@ -2338,6 +2352,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Weekly and monthly wraps",
                 "Remembers every play for 100 days, with album, colour and skips. Only on this PC",
             ),
+            toggle(
+                Toggle::Faces,
+                "Pictures in your wraps",
+                "When you open one, your top songs and artists are looked up at Deezer",
+            ),
             Do(Part::Wrap),
             Do(Part::Unweek),
             Head("Connect Spotify to know what’s next"),
@@ -2583,6 +2602,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             pick(Pick::Kept, "How long it goes back", "Older entries of the history are deleted"),
             Head("Island itself"),
+            toggle(
+                Toggle::KeepsPictures,
+                "Keep pictures for a day",
+                "Covers and artists from the internet, so they’re there right away the next time",
+            ),
             Do(Part::Guide),
             Do(Part::File),
             Do(Part::Reset),
@@ -2842,7 +2866,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.loud > 0.0 && s.rings != Rings::Silent, "Timers are silent right now")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
-        Line::Do(Part::Wrap) => (s.wraps, "Needs weekly and monthly wraps"),
+        Line::Do(Part::Wrap) | Line::Toggle(Toggle::Faces, ..) => {
+            (s.wraps, "Needs weekly and monthly wraps")
+        }
         Line::Pick(Pick::Kept, ..) => (s.history, "Needs the history to be on"),
         Line::Show(Pick::Pair, ..) => (sides, "Needs something beside the island"),
         Line::Pick(Pick::Own, ..) => {

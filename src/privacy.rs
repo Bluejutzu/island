@@ -114,14 +114,14 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  encrypted for your Windows account, but not what’s in them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
                  If you switch wraps on, every play for 100 days: when it began, how long it \
-                 went on, its title, artist and album, the colour of its cover and the app. \
+                 went on, its title, artist and album, the colours of its cover and the app. \
                  What you copied is only kept while the island runs, and only if you switch that \
                  on. What a password manager marks as secret is skipped.",
             ),
             item(
                 Sign::Folder,
                 "Elsewhere",
-                "The lyrics of songs you played with their times, for 30 days, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
+                "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
                  the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",
@@ -153,7 +153,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
                  Lyrics lives, if the first doesn’t know when each word is sung. Nothing else \
                  goes along, but both see your IP address, as any site does. You can choose only \
-                 one of them under Music › Lyrics. The words are never saved.",
+                 one of them under Music › Lyrics. The words stay on this PC for 30 days, unless you switch \
+                 that off.",
             ),
             item(
                 Sign::Words,
@@ -162,8 +163,17 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to \
                  en.wikipedia.org for a description. From kworb.net the island gets lists of \
                  streams on Spotify, which shows it whose songs you look at. All three see your \
-                 IP address, as any site does. Nothing is saved, and each page links to where it’s \
-                 from.",
+                 IP address, as any site does. Only the pictures are kept, for a day, and each page \
+                 links to where it’s from.",
+            ),
+            item(
+                Sign::Words,
+                "Pictures in your wraps",
+                "Only if you switched wraps on, and only when you open one: the titles of your top \
+                 five songs, a song of each of your top five artists, and who sings them go to \
+                 api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is \
+                 Deezer’s. How often you played them isn’t sent, but they see your IP address, as \
+                 any site does. You can switch that off under Music › Songs.",
             ),
             item(
                 Sign::Words,
@@ -240,6 +250,14 @@ mod tests {
         }
         let there = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
         assert!(there == page(), "PRIVACY.md says something else");
+    }
+
+    #[test]
+    fn everyone_can_read_it() {
+        let german: Vec<_> = include_str!("lang/de.txt").lines().step_by(3).collect();
+        for i in GROUPS.iter().flat_map(|g| g.1) {
+            assert!(german.contains(&i.text), "nobody translated {}", i.text);
+        }
     }
 
     #[test]

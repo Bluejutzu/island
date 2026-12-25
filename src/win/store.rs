@@ -69,6 +69,16 @@ pub fn forget_words() {
     let _ = fs::remove_dir_all(words());
 }
 
+/// Where pictures from the internet are, for a day.
+pub fn pictures() -> PathBuf {
+    aside().join("pictures")
+}
+
+pub fn forget_pictures() {
+    // the same goes for this one
+    let _ = fs::remove_dir_all(pictures());
+}
+
 impl Store {
     pub fn new() -> Self {
         let Some(own) = package::folder() else {
@@ -181,6 +191,7 @@ impl Store {
         }
         let _ = fs::remove_file(aside().join("island.log"));
         forget_words();
+        forget_pictures();
         self.seen = None;
     }
 }

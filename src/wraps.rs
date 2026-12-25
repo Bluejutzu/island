@@ -3,6 +3,7 @@
 
 use crate::calendar::{date, days};
 use crate::song::{Colour, PEACH, shades};
+use crate::stats::Likeness;
 use crate::week::{Day, Top, lasted, often};
 
 /// A month to look back on, the one before it to compare, and what's begun of the next.
@@ -27,12 +28,19 @@ pub struct Play {
     /// When it began, in seconds since 1970 by the clock on the wall.
     pub at: i64,
     pub seconds: f32,
-    /// The colour of its cover.
+    /// The colour of its cover, and the four that flow behind the song.
     pub colour: [u8; 3],
+    pub flow: Option<[[u8; 3]; 4]>,
     pub app: String,
     pub title: String,
     pub artist: String,
     pub album: String,
+}
+
+/// Red, green and blue from `c8285a`.
+fn hex(c: &str) -> Option<[u8; 3]> {
+    let c = u32::from_str_radix(c, 16).ok()?;
+    Some([c >> 16, c >> 8, c].map(|v| v as u8))
 }
 
 fn clean(text: &str) -> String {
@@ -44,18 +52,22 @@ impl Play {
         let mut parts = line.split('\t');
         let mut next = || parts.next();
         let (at, seconds) = (next()?.parse().ok()?, next()?.parse::<f32>().ok()?);
-        let c = u32::from_str_radix(next()?, 16).ok()?;
-        let colour = [c >> 16, c >> 8, c].map(|v| v as u8);
+        let c = next()?;
+        let colour = hex(c.get(..6)?)?;
+        let more = |i: usize| c.get(6 * i + 6..6 * i + 12).and_then(hex);
+        let flow = more(0).zip(more(1)).zip(more(2).zip(more(3)));
+        let flow = flow.map(|((a, b), (c, d))| [a, b, c, d]);
         let mut word = || next().map(String::from);
         let (app, title, artist, album) = (word()?, word()?, word()?, word()?);
         let fine = seconds.is_finite() && seconds >= 0.0 && !title.is_empty();
-        fine.then_some(Self { at, seconds, colour, app, title, artist, album })
+        fine.then_some(Self { at, seconds, colour, flow, app, title, artist, album })
     }
 
     pub fn write(&self) -> String {
-        let [r, g, b] = self.colour;
+        let all = std::iter::once(self.colour).chain(self.flow.into_iter().flatten());
+        let c: String = all.flatten().map(|v| format!("{v:02x}")).collect();
         let words = [&self.app, &self.title, &self.artist, &self.album].map(|w| clean(w));
-        format!("{}\t{:.0}\t{r:02x}{g:02x}{b:02x}\t{}\n", self.at, self.seconds, words.join("\t"))
+        format!("{}\t{:.0}\t{c}\t{}\n", self.at, self.seconds, words.join("\t"))
     }
 
     fn day(&self) -> Day {
@@ -150,7 +162,7 @@ impl Plays {
             now.seconds += seconds;
         }
         // covers and albums come a little later than names
-        (now.colour, now.album) = (song.colour, song.album);
+        (now.colour, now.flow, now.album) = (song.colour, song.flow, song.album);
         before
     }
 
@@ -226,6 +238,18 @@ impl Plays {
         let more = (earlier > 600.0).then(|| ((total / earlier - 1.0) * 100.0).round() as i32);
         let skipped = every.len() - heard.len();
         let kind = Kind::of(&heard, total, &songs, &artists, &hours, skipped, new);
+        let by = |a: &(Top, Colour)| songs.iter().find(|s| s.0.by == a.0.name);
+        let known = artists.iter().take(LIST).map(|a| by(a).map(|s| s.0.name.clone()));
+        let known: Vec<_> = known.map(Option::unwrap_or_default).collect();
+        // what flowed behind a song when it last played
+        let flow = |title: &str, artist: &str| {
+            let is = |p: &&&Play| p.title == title && p.artist == artist && p.flow.is_some();
+            let of = heard.iter().rev().find(is)?.flow?;
+            Some(of.map(|c| c.map(|v| v as f32 / 255.0)))
+        };
+        let of = |(t, _): &(Top, Colour)| flow(&t.name, &t.by);
+        let both = artists.iter().zip(&known).map(|((t, _), song)| flow(song, &t.name));
+        let flows = [songs.iter().take(LIST).map(of).collect(), both.collect()];
         let race = race(&heard, &artists[..artists.len().min(LIST)], from, each.len());
         Wrap {
             span,
@@ -242,6 +266,8 @@ impl Plays {
             count: [songs.len(), artists.len()],
             songs: songs.into_iter().take(LIST).collect(),
             artists: artists.into_iter().take(LIST).collect(),
+            known,
+            flows,
             album: albums.into_iter().next().map(|a| a.0),
             hours,
             stripes: stripes(&heard, from, each.len()),
@@ -417,6 +443,10 @@ pub struct Wrap {
     pub count: [usize; 2],
     pub songs: Vec<(Top, Colour)>,
     pub artists: Vec<(Top, Colour)>,
+    /// The song each of those artists was played most with.
+    pub known: Vec<String>,
+    /// What flows behind each of those songs and artists, if that's known.
+    pub flows: [Vec<Option<[Colour; 4]>>; 2],
     pub album: Option<Top>,
     pub hours: [f32; 24],
     pub each: Vec<f32>,
@@ -481,11 +511,39 @@ fn vivid(c: Colour) -> Option<Colour> {
 }
 
 impl Wrap {
-    /// The colours behind a page. Those of its songs, each in turn.
-    pub fn palette(&self, sheet: Sheet) -> [Colour; 4] {
+    /// The pictures of its songs, and after them those of its artists. The first of each is
+    /// on show larger.
+    pub fn likenesses(&self) -> [Vec<Likeness>; 2] {
+        let of = |title: &str, artist: &str, singer, i| Likeness {
+            title: title.into(),
+            artist: artist.into(),
+            singer,
+            large: i == 0,
+        };
+        let songs = self.songs.iter().enumerate().map(|(i, (t, _))| of(&t.name, &t.by, false, i));
+        let artists = self.artists.iter().zip(&self.known).enumerate();
+        [songs.collect(), artists.map(|(i, ((t, _), song))| of(song, &t.name, true, i)).collect()]
+    }
+
+    /// The colours behind a page: what flows behind its songs while they play, each in
+    /// turn. `pictured` has those of the pictures that came for the songs and artists.
+    pub fn palette(
+        &self,
+        sheet: Sheet,
+        pictured: impl Fn(bool, usize) -> Option<[Colour; 4]>,
+    ) -> [Colour; 4] {
         let i = sheet as usize;
-        let all = if sheet == Sheet::Artists { &self.artists } else { &self.songs };
+        let singer = sheet == Sheet::Artists;
+        let all = if singer { &self.artists } else { &self.songs };
         let at = if matches!(sheet, Sheet::Song | Sheet::Artists) { 0 } else { i };
+        // a song has its own, and an artist only that of a song
+        let which = at % all.len().max(1);
+        let flow = self.flows[singer as usize].get(which).copied().flatten();
+        let pictured = pictured(singer, which);
+        if let Some(c) = if singer { pictured.or(flow) } else { flow.or(pictured) } {
+            return c;
+        }
+        // from before that was written down
         let of = |i: usize| {
             let own = all.get(i % all.len().max(1)).and_then(|t| vivid(t.1));
             own.unwrap_or(OWN[i % OWN.len()])
@@ -572,11 +630,30 @@ mod tests {
     /// Monday, December 21, 2026.
     const MONDAY: Day = 20_808;
 
+    #[test]
+    fn it_flows_as_the_songs_did() {
+        let flow = Some([[255, 0, 0], [0, 255, 0], [0, 0, 255], [51, 51, 51]]);
+        let one = Play { flow, ..play(MONDAY, 12, "Sky", "A", 300.0) };
+        assert_eq!(Play::read(one.write().trim_end()), Some(one.clone()));
+        let mut all = vec![one];
+        all.extend((0..5).map(|i| play(MONDAY, 13 + i, &format!("{i}"), "B", 40.0)));
+        let w = some(all).wrap(Span::Week, MONDAY + 7).unwrap();
+        let red = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.2; 3]];
+        assert_eq!(w.palette(Sheet::Song, |_, _| None), red);
+        assert_eq!(w.palette(Sheet::Artists, |_, _| None), red);
+        // the picture of an artist is more like them, and a song's own is what flowed
+        let picture = |_: bool, _: usize| Some([[0.5; 3]; 4]);
+        assert_eq!(w.palette(Sheet::Artists, picture), [[0.5; 3]; 4]);
+        assert_eq!(w.palette(Sheet::Song, picture), red);
+        assert_eq!(w.palette(Sheet::Songs, picture), [[0.5; 3]; 4]);
+    }
+
     fn play(day: Day, hour: i64, title: &str, artist: &str, seconds: f32) -> Play {
         Play {
             at: day * DAY + hour * 3600,
             seconds,
             colour: [200, 40, 90],
+            flow: None,
             app: "Spotify.exe".into(),
             title: title.into(),
             artist: artist.into(),
@@ -693,7 +770,7 @@ mod tests {
             .map(|i| Play { colour: [90; 3], ..play(MONDAY, 12, &format!("{i}"), "A", 90.0) });
         let w = some(all.collect()).wrap(Span::Week, MONDAY).unwrap();
         for s in Sheet::ALL {
-            let [c, ..] = w.palette(s);
+            let [c, ..] = w.palette(s, |_, _| None);
             let (high, low) =
                 (c.iter().copied().fold(0.0, f32::max), c.iter().copied().fold(1.0, f32::min));
             assert!(high - low > 0.2, "{s:?} {c:?}");

@@ -21,8 +21,12 @@ its text from here.
 - **Your week and your month in music.** Switch on *Weekly and monthly wraps* under *Music* and
   the island remembers what you play, only on your PC. Every Monday, and at the start of each
   month, there's a colourful look back waiting: your minutes, your song, your artists racing for
-  first place day by day, your hours, your colours, and what kind of listener you were.
+  first place day by day, your hours, your colours, and what kind of listener you were. The
+  covers and artists are in it too, and each page flows in the colours of its songs, as the
+  player does. The pictures come from Deezer once you open it, and you can switch them off.
 - **Lyrics are kept for 30 days,** so a song you play again has them right away, also offline.
+- **Pictures are there right away.** Covers and artists from the internet are kept for a day, so
+  pages you open again don't load them once more. *Keep pictures for a day* is under *General*.
 - **A big island for every page.** Give *Big island* a shortcut under *Shortcuts*, and whatever
   page is open gets as large as the big player. With a song on the small island, it opens the big
   player right away.

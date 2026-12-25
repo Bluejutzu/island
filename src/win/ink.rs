@@ -46,6 +46,7 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::carry::Picture;
+use super::faces::Face as Likeness;
 use super::next::Coming;
 use super::sound::Volume;
 
@@ -910,6 +911,19 @@ impl PartialEq for File {
     }
 }
 
+/// A cover or an artist in a look back, and how much of it is there already.
+#[derive(Clone, Debug)]
+pub struct Portrait {
+    pub face: Likeness,
+    pub seen: f32,
+}
+
+impl PartialEq for Portrait {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.face.small, &other.face.small) && self.seen == other.seen
+    }
+}
+
 /// A page of a look back.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WrapFace {
@@ -918,6 +932,8 @@ pub struct WrapFace {
     /// `None` while there's too little.
     pub wrap: Option<Arc<Wrap>>,
     pub words: WrapWords,
+    /// The pictures of its songs and artists, as far as there are any.
+    pub faces: [Vec<Option<Portrait>>; 2],
     /// The page before this one, while it leaves, and whether this one comes after it.
     pub old: Option<Leaf>,
     pub on: bool,
@@ -1645,24 +1661,55 @@ impl Ink {
         scene: &Scene,
         middle: f32,
     ) -> Result<()> {
+        let seen = |view: View| {
+            let slot = view.slot();
+            (scene.seen[slot], if scene.view.slot() == slot { scene.age } else { 9.0 })
+        };
         let page = scene.stats.as_ref().filter(|f| f.size.kind == Sort::Artist);
-        let Some(f) = page.filter(|f| f.sheet.is_some()) else { return Ok(()) };
-        let slot = View::Open(Page::Stats(f.size)).slot();
-        let age = if scene.view.slot() == slot { scene.age } else { 9.0 };
-        let see = scene.seen[slot] * ease(DECEL, (age / LETTERS).min(1.0));
-        let kept = |p: &Option<Arc<Picture>>| {
-            let p = p.as_ref()?;
+        if let Some(f) = page.filter(|f| f.sheet.is_some()) {
+            let (see, age) = seen(View::Open(Page::Stats(f.size)));
+            let see = see * ease(DECEL, (age / LETTERS).min(1.0));
+            let zoom = 1.0 + (places::Fit::of(PAGE).zoom - 1.0) * scene.big;
+            let all = [&f.faded, &f.soft].map(Option::as_ref);
+            return self.portrait(t, shape, scene, middle, (all, see, f.size.from, zoom, 0.0));
+        }
+        // the artist someone listened to most, behind all of them
+        let Some(f) = &scene.wrap else { return Ok(()) };
+        let (see, age) = seen(View::Open(Page::Wrap(f.size)));
+        let there = match (f.sheet, f.old) {
+            (Leaf::Artists, _) => ease(DECEL, ((age - 0.08) / 0.6).clamp(0.0, 1.0)),
+            (_, Some(Leaf::Artists)) => 1.0 - (age / 0.3).min(1.0),
+            _ => 0.0,
+        };
+        let Some(Some(p)) = f.faces[1].first() else { return Ok(()) };
+        let zoom = 1.0 + (places::Fit::of(places::BACK).zoom - 1.0) * scene.big;
+        let all = [&p.face.large, &p.face.soft].map(Option::as_ref);
+        self.portrait(t, shape, scene, middle, (all, see * there * p.seen, 0.0, zoom, 0.34))
+    }
+
+    /// Somebody across the top of the island: the picture that fades to both sides and the
+    /// blurred one, how much of it is seen, how far the page is down, how large it is, and
+    /// how much darker than usual.
+    fn portrait(
+        &self,
+        t: &ID2D1RenderTarget,
+        shape: &ID2D1Geometry,
+        scene: &Scene,
+        middle: f32,
+        (all, see, from, zoom, dark): ([Option<&Arc<Picture>>; 2], f32, f32, f32, f32),
+    ) -> Result<()> {
+        let kept = |p: Option<&Arc<Picture>>| {
+            let p = p?;
             self.pictures.iter().find(|(o, _)| Arc::ptr_eq(o, p))
         };
-        let (Some((p, sharp)), Some((q, soft))) = (kept(&f.faded), kept(&f.soft)) else {
+        let (Some((p, sharp)), Some((q, soft))) = (kept(all[0]), kept(all[1])) else {
             return Ok(());
         };
         if see <= 0.0 {
             return Ok(());
         }
         let Pose { width, gap, .. } = scene.pose;
-        let zoom = 1.0 + (places::Fit::of(PAGE).zoom - 1.0) * scene.big;
-        let foot = (BANNER - f.size.from).max(STRIP);
+        let foot = (BANNER - from).max(STRIP);
         let part = ((BANNER - foot) / (BANNER - STRIP)).clamp(0.0, 1.0);
         let (foot, high) = (foot * zoom, BANNER * zoom);
         // faces are in the upper half
@@ -1695,7 +1742,8 @@ impl Ink {
                 t.FillGeometry(shape, &picture_brush(t, sharp, to(p), clear)?, &fades);
             }
             // what's written on it can be read on any picture
-            let shade = [(0.0, mix(0.2, 0.4)), (0.3, mix(0.1, 0.4)), (0.7, 0.4), (1.0, 0.0)];
+            let (top, upper) = (mix(0.2, 0.4) + dark, mix(0.1, 0.4) + dark);
+            let shade = [(0.0, top), (0.3, upper), (0.7, 0.4 + dark / 2.0), (1.0, 0.0)];
             t.FillGeometry(shape, &down(full(BLACK), shade)?, None);
         }
         Ok(())
@@ -1727,7 +1775,9 @@ impl Ink {
             RowIcon::Photo(p) => p.as_ref(),
             _ => None,
         });
-        let files = files.chain(page).chain(rows);
+        let faces = scene.wrap.iter().flat_map(|w| w.faces.iter().flatten().flatten());
+        let faces = faces.flat_map(|p| p.face.all());
+        let files = files.chain(page).chain(rows).chain(faces);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -2600,6 +2650,29 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// A picture that fills a shape, turned around its middle.
+    fn portrait(&self, p: &Arc<Picture>, r: D2D_RECT_F, radius: f32, turned: f32, see: f32) {
+        let have = self.ink.pictures.iter().find(|(have, _)| Arc::ptr_eq(have, p));
+        let Some((_, bitmap)) = have.filter(|_| see > 0.0) else { return };
+        let (w, h) = (p.width as f32, p.height as f32);
+        let by = ((r.right - r.left) / w).max((r.bottom - r.top) / h);
+        let (sin, cos) = (turned * std::f32::consts::TAU).sin_cos();
+        let (c, s) = (cos * by, sin * by);
+        let (x, y) = ((r.left + r.right) / 2.0, (r.top + r.bottom) / 2.0);
+        let to = Matrix3x2 {
+            m11: c,
+            m12: s,
+            m21: -s,
+            m22: c,
+            m31: x - (w * c - h * s) / 2.0,
+            m32: y - (w * s + h * c) / 2.0,
+        };
+        let shape = D2D1_ROUNDED_RECT { rect: r, radiusX: radius, radiusY: radius };
+        if let Ok(brush) = picture_brush(self.t, bitmap, to, self.see * see) {
+            unsafe { self.t.FillRoundedRectangle(&shape, &brush) };
+        }
+    }
+
     /// Part of a circle, for what's left of the time or how far something is.
     fn ring(&self, part: f32, c: Paint, x: f32, y: f32, r: f32) -> Result<()> {
         let whole = D2D1_ELLIPSE { point: Vector2 { x, y }, radiusX: r, radiusY: r };
@@ -3149,8 +3222,15 @@ impl<'a> Pen<'a> {
         (wide * by).min(room)
     }
 
-    /// A record in the colour of a song, as far round as it is by now.
-    fn record(&self, c: [f32; 3], (x, y): (f32, f32), r: f32, turned: f32) {
+    /// A record in the colour of a song or with its cover, as far round as it is by now.
+    fn record(
+        &self,
+        c: [f32; 3],
+        cover: Option<&Portrait>,
+        (x, y): (f32, f32),
+        r: f32,
+        turned: f32,
+    ) {
         self.dot(full(BLACK), x, y, r);
         for i in 1..5 {
             self.circle(thin(WHITE, 0.09), (x, y), r * (0.42 + 0.115 * i as f32), 1.0);
@@ -3167,7 +3247,14 @@ impl<'a> Pen<'a> {
         }
         self.dot(full(shown(c)), x, y, r * 0.4);
         let (sin, cos) = (turned * std::f32::consts::TAU).sin_cos();
-        self.dot(thin(full(BLACK), 0.35), x + sin * r * 0.26, y - cos * r * 0.26, r * 0.05);
+        let seen = cover.map_or(0.0, |p| p.seen);
+        let mark = thin(full(BLACK), 0.35 * (1.0 - seen));
+        self.dot(mark, x + sin * r * 0.26, y - cos * r * 0.26, r * 0.05);
+        if let Some(p) = cover {
+            let half = r * 0.48;
+            let all = rect(x - half, y - half, x + half, y + half);
+            self.portrait(&p.face.small, all, half, turned, p.seen);
+        }
         self.dot(full(BLACK), x, y, r * 0.06);
     }
 
@@ -3175,6 +3262,7 @@ impl<'a> Pen<'a> {
         let soft = thin(WHITE, 0.72);
         let glass = thin(WHITE, 0.13);
         let month = f.size.month;
+        let portrait = |list: usize, i: usize| f.faces[list].get(i).and_then(Option::as_ref);
         let either = |a: &'static str, b: &'static str| if month { b } else { a };
         let head = |s: &mut Self, words: &str| {
             s.arrive(0);
@@ -3202,7 +3290,7 @@ impl<'a> Pen<'a> {
                     self.see = self.seen * (part * 4.0).clamp(0.0, 1.0);
                     let x = x + 170.0 * (1.0 - come);
                     let turned = f.time * 0.12 + 0.2 * i as f32 - (1.0 - come);
-                    self.record(*c, (x, y), r, turned);
+                    self.record(*c, portrait(0, i), (x, y), r, turned);
                 }
                 let all = [either("Your week", "Your month"), "in music"];
                 let all = all.map(say);
@@ -3252,7 +3340,18 @@ impl<'a> Pen<'a> {
                 let come = ease(SPRING, part);
                 self.see = self.seen * (part * 5.0).min(1.0);
                 let turned = f.time * 0.18 - (1.0 - come) * 0.9;
-                self.record(*c, (92.0 - 170.0 * (1.0 - come), 152.0), 66.0, turned);
+                // with a cover, the record comes out from behind that
+                let cover = portrait(0, 0).and_then(|p| Some((p.face.large.as_ref()?, p.seen)));
+                let part = cover.map_or(0.0, |(_, seen)| seen);
+                let to = |a: f32, b: f32| a + (b - a) * part;
+                let out = ease(SPRING, ((self.age - 0.5) / 0.8).clamp(0.0, 1.0));
+                let left = 170.0 * (1.0 - come);
+                let at = (to(92.0, 80.0 + 30.0 * out) - left, 152.0);
+                self.record(*c, portrait(0, 0), at, to(66.0, 54.0), turned);
+                if let Some((p, seen)) = cover {
+                    let r = rect(20.0 - left, 93.0, 138.0 - left, 211.0);
+                    self.portrait(p, r, 12.0, 0.0, seen);
+                }
                 self.arrive_at(0.35);
                 let words = either("Your song of the week", "Your song of the month");
                 self.text(words, &self.ink.texts.artist, soft, rect(180.0, 86.0, 424.0, 108.0));
@@ -3284,6 +3383,9 @@ impl<'a> Pen<'a> {
                     }
                 }
                 let most = (0..list.len()).map(|i| now(i).0).fold(1.0, f32::max);
+                // all of them make room, even if one has no picture
+                let faces = &f.faces[!songs as usize];
+                let room = faces.iter().flatten().map(|p| p.seen).fold(0.0, f32::max);
                 for (i, (t, c)) in list.iter().enumerate() {
                     let (seconds, place) = now(i);
                     // the songs from the last to the first
@@ -3297,6 +3399,15 @@ impl<'a> Pen<'a> {
                     self.rounded(glass, rect(48.0, y, 420.0, y + 32.0), 10.0);
                     let end = 48.0 + 372.0 * part;
                     self.rounded(thin(full(shown(*c)), 0.62), rect(48.0, y, end, y + 32.0), 10.0);
+                    if room > 0.0 {
+                        let (r, round) = (rect(53.0, y + 4.0, 77.0, y + 28.0), [12.0, 6.0]);
+                        let round = round[songs as usize];
+                        self.rounded(thin(WHITE, 0.2 * room), r, round);
+                        if let Some(p) = portrait(!songs as usize, i) {
+                            self.portrait(&p.face.small, r, round, 0.0, p.seen);
+                        }
+                    }
+                    let start = 60.0 + 26.0 * room;
                     let texts = &self.ink.texts;
                     self.own(
                         &(place.round() as usize + 1).to_string(),
@@ -3313,10 +3424,10 @@ impl<'a> Pen<'a> {
                         rect(right - 4.0, y, 409.0, y + 32.0),
                     );
                     let name = texts.width(&t.name, &texts.artist).unwrap_or(0.0) + 2.0;
-                    let r = rect(60.0, y, right - 10.0, y + 32.0);
+                    let r = rect(start, y, right - 10.0, y + 32.0);
                     self.own(&t.name, &texts.artist, WHITE, r);
-                    if 60.0 + name + 60.0 < right && !t.by.is_empty() {
-                        let r = rect(68.0 + name, y + 1.0, right - 10.0, y + 32.0);
+                    if start + name + 60.0 < right && !t.by.is_empty() {
+                        let r = rect(start + 8.0 + name, y + 1.0, right - 10.0, y + 32.0);
                         self.own(&t.by, &texts.time, soft, r);
                     }
                 }
@@ -3424,8 +3535,14 @@ impl<'a> Pen<'a> {
                     for (n, (t, c)) in list.iter().take(3).enumerate() {
                         self.arrive_by(after + 0.2 + 0.08 * n as f32, 20.0);
                         let y = 113.0 + 24.0 * n as f32;
-                        self.dot(full(shown(*c)), left + 19.0, y, 5.0);
-                        let r = rect(left + 33.0, y - 11.0, left + 188.0, y + 11.0);
+                        let p = portrait(i, n);
+                        let part = p.map_or(0.0, |p| p.seen);
+                        self.dot(full(shown(*c)), left + 19.0, y, 5.0 + 4.0 * part);
+                        if let Some(p) = p {
+                            let r = rect(left + 9.0, y - 10.0, left + 29.0, y + 10.0);
+                            self.portrait(&p.face.small, r, [5.0, 10.0][i], 0.0, p.seen);
+                        }
+                        let r = rect(left + 33.0 + 4.0 * part, y - 11.0, left + 188.0, y + 11.0);
                         self.own(&t.name, &self.ink.texts.artist, WHITE, r);
                     }
                 }

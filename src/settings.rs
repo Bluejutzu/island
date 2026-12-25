@@ -487,8 +487,12 @@ pub struct Settings {
     pub keeps_loads: bool,
     /// The words of songs stay on this PC for a while.
     pub keeps_words: bool,
+    /// The same for pictures from the internet, for a day.
+    pub keeps_pictures: bool,
     /// Every song that plays is written down, for a look back at the week and the month.
     pub wraps: bool,
+    /// Whether those have pictures, which come from Deezer.
+    pub wrap_pictures: bool,
     pub behind: After,
     pub code: Code,
     /// How long a call takes, with a button for the microphone.
@@ -670,7 +674,9 @@ impl Default for Settings {
             loads: true,
             keeps_loads: false,
             keeps_words: true,
+            keeps_pictures: true,
             wraps: false,
+            wrap_pictures: true,
             behind: After::default(),
             code: Code::default(),
             in_call: true,
@@ -877,7 +883,9 @@ impl Settings {
                 "in call" => s.in_call = value != "hide",
                 "listening" => s.listening = value == "count",
                 "lyrics kept" => s.keeps_words = value != "off",
+                "pictures kept" => s.keeps_pictures = value != "off",
                 "wraps" => s.wraps = value == "on",
+                "wrap pictures" => s.wrap_pictures = value != "off",
                 "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
                 "player" => s.extras = Extras::parse(value),
                 "guide" => s.guided = value == "seen",
@@ -1062,6 +1070,7 @@ impl Settings {
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
+        let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
         let downloaded = if self.keeps_loads { "shelf" } else { "folder" };
         let (behind, in_call) = (self.behind.word(), shows(self.in_call));
         let code = self.code.word();
@@ -1165,7 +1174,9 @@ impl Settings {
              # in call: show how long a call takes, or hide\nin call = {in_call}\n\n\
              # listening: count which songs play, only on this PC, or off\nlistening = {listening}\n\n\
              # wraps: write down every song for a wrap of the week and the month, on or off\nwraps = {wraps}\n\n\
+             # wrap pictures: covers and artists in it, which come from Deezer, on or off\nwrap pictures = {pictures}\n\n\
              # lyrics kept: keep the lyrics of songs on this PC for 30 days, on or off\nlyrics kept = {words}\n\n\
+             # pictures kept: keep covers and artists from the internet for a day, on or off\npictures kept = {images}\n\n\
              # ahead: minutes before a meeting it counts down, 0 to 30\nahead = {ahead:.0}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
@@ -1432,7 +1443,9 @@ mod tests {
             loads: false,
             keeps_loads: true,
             keeps_words: false,
+            keeps_pictures: false,
             wraps: true,
+            wrap_pictures: false,
             behind: After::Show,
             code: Code::Hsl,
             in_call: false,

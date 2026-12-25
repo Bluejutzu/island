@@ -5539,7 +5539,10 @@ impl App {
                     }
                 }
             }
-            Event::Stats => self.hear_stats(),
+            Event::Stats => {
+                self.hear_stats();
+                self.hear_faces();
+            }
             Event::Next => self.hear_next(),
             Event::Loads => self.hear_loads(),
             Event::Calendar => self.hear_calendars(),

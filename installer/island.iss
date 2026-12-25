@@ -54,8 +54,10 @@ Filename: "{app}\island.exe"; Description: "Start Island"; Flags: nowait postins
 Filename: "{app}\island.exe"; Parameters: "{code:Greeting}"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
-; only what the updater downloaded
+; only what can be downloaded again
 Type: filesandordirs; Name: "{localappdata}\Island\update"
+Type: filesandordirs; Name: "{localappdata}\Island\lyrics"
+Type: filesandordirs; Name: "{localappdata}\Island\pictures"
 Type: dirifempty; Name: "{localappdata}\Island"
 
 [Code]

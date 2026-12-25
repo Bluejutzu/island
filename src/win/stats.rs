@@ -16,6 +16,7 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::Result;
 
 use super::carry::Picture;
+use super::images;
 use super::update::{TOO_MANY, get};
 use super::window::STATS_MESSAGE;
 
@@ -86,8 +87,7 @@ impl Finder {
                     let small = s.entries().map(|e| e.picture.clone());
                     let _ = icons.send((goal.clone(), small.filter(|a| !a.is_empty()).collect()));
                     if !s.picture.is_empty()
-                        && let Ok(data) = get(&s.picture, MOST)
-                        && let Ok(p) = read(&data)
+                        && let Ok(p) = images::load(&s.picture, read)
                     {
                         let (soft, faded) = (p.soft(), p.faded());
                         say(&goal, Found::Picture(Arc::new(p), Arc::new(soft), Arc::new(faded)));
@@ -123,7 +123,7 @@ fn see_icons(window: isize, wanted: Receiver<(Goal, Vec<String>)>, tell: Sender<
             }
             let have = kept.iter().find(|(a, _)| *a == address).map(|(_, p)| p.clone());
             let new = || {
-                let p = Arc::new(read(&get(&address, MOST).ok()?).ok()?);
+                let p = Arc::new(images::load(&address, read).ok()?);
                 Some((p, true))
             };
             let Some((p, new)) = have.map(|p| (p, false)).or_else(new) else { continue };
@@ -142,6 +142,11 @@ fn see_icons(window: isize, wanted: Receiver<(Goal, Vec<String>)>, tell: Sender<
 }
 
 pub fn read(data: &[u8]) -> Result<Picture> {
+    sized(data, SIDE)
+}
+
+/// The same, with no side longer than this.
+pub fn sized(data: &[u8], side: u32) -> Result<Picture> {
     unsafe {
         let images: IWICImagingFactory =
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
@@ -156,7 +161,7 @@ pub fn read(data: &[u8]) -> Result<Picture> {
         let (mut width, mut height) = (0, 0);
         frame.GetSize(&mut width, &mut height)?;
         let most = width.max(height).max(1);
-        let fit = |v: u32| (v as u64 * SIDE.min(most) as u64 / most as u64).max(1) as u32;
+        let fit = |v: u32| (v as u64 * side.min(most) as u64 / most as u64).max(1) as u32;
         (width, height) = (fit(width), fit(height));
         let scaler = images.CreateBitmapScaler()?;
         scaler.Initialize(&frame, width, height, WICBitmapInterpolationModeFant)?;
