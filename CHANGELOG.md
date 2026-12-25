@@ -5,6 +5,13 @@ its text from here.
 
 ## Next
 
+- **Settings with room to breathe.** Each setting has a line of its own that says what it
+  does, on larger pages that scroll. Dropdowns, counters and sliders replace the rows of
+  tabs, and what doesn't matter right now is dimmed.
+- **As many bars as you like.** Pick any number from 3 to 8 instead of few or many.
+- **Your song in the preview.** The pages for the player and its lyrics now show the lyrics
+  of the song that plays, when the island already has them.
+
 ## 0.3.1
 
 - **Throwing it away feels right.** The island now moves as fast as your hand. Throw it hard

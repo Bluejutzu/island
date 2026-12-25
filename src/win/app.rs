@@ -22,7 +22,7 @@ use island::live::User;
 use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Moment, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
-use island::panel::{Act, Dial, Menu, Part, ROUNDS, Toggle, minutes, stepped, stepped_round};
+use island::panel::{Act, Dial, Menu, Part, Pick, ROUNDS, Toggle, minutes, stepped, stepped_round};
 use island::places::{
     self, APPS, Button, GOING, Hit, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
 };
@@ -1547,7 +1547,7 @@ impl App {
             // one moment of it, when nothing should move
             let still = Dance::still();
             let (steps, time) = if self.motion { (&self.steps, time) } else { (&still, 0.4) };
-            let (few, many) = self.settings.bars.amount.counts();
+            let (few, many) = self.settings.bars.counts();
             // the place below the buttons is three times as wide
             let many = if self.settings.foot == Spot::Bars { many * 5 / 2 } else { many };
             let turns = self.settings.cover == Shape::Record && self.motion;
@@ -3935,8 +3935,8 @@ impl App {
             starts: self.starts,
             keys_taken: self.keys_taken,
             screen: match self.screens.iter().position(|s| s.name == self.screen.name) {
-                _ if self.settings.follows => self.screens.len().min(4),
-                at => at.unwrap_or(0),
+                _ if self.settings.follows => 0,
+                at => at.map_or(1, |i| i + 1),
             },
             screens: self.screens.clone(),
             palette: self.palettes[1],
@@ -3947,6 +3947,12 @@ impl App {
             ],
             // names stand still there
             playing: playing.map(|p| Playing { slides: [None; 3], ..p }),
+            verse: self.lyrics().zip(self.listening.last()).filter(|_| self.previews()).map(
+                |(l, s)| {
+                    let time = (s.position(self.now()) + self.settings.early) as f64;
+                    Verse::new(l, l.moment(l.with_words(time)), self.settings.sung)
+                },
+            ),
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
             updates: self.updater.able != Able::Store,
@@ -4070,13 +4076,18 @@ impl App {
         };
         match part {
             Part::Look(look) => self.change(|s| s.look = look),
-            Part::Screen(i) => {
-                if let Some(name) = self.screens.get(i).map(|s| s.name.clone()) {
+            Part::Pick(Pick::Screen, 0) => self.change(|s| (s.screen, s.follows) = (None, true)),
+            Part::Pick(Pick::Screen, i) => {
+                if let Some(name) = self.screens.get(i - 1).map(|s| s.name.clone()) {
                     self.change(|s| (s.screen, s.follows) = (Some(name), false));
                     self.find_screen()?;
                 }
             }
-            Part::Follow => self.change(|s| (s.screen, s.follows) = (None, true)),
+            Part::Pick(Pick::Hides, i) => self.tuck_in(i == 1),
+            Part::Pick(Pick::Titles, i) => {
+                self.change(|s| Pick::Titles.set(s, i));
+                self.song_since = self.now();
+            }
             // so they reach the window
             Part::NoKeys(d) => self.change(|s| s.keys.set(d, None)),
             Part::Reset => {
@@ -4084,26 +4095,14 @@ impl App {
                 self.find_screen()?;
             }
             Part::Report => others::report(),
-            Part::Colours(c) => self.change(|s| s.colours = c),
-            Part::Paused(how) => self.change(|s| s.paused = how),
-            Part::Hides(hides) => self.tuck_in(hides),
-            Part::Turns(how) => self.change(|s| s.turns = how),
-            Part::Titles(when) => {
-                self.change(|s| s.titles.when = when);
-                self.song_since = self.now();
-            }
-            Part::Updates(how) => self.change(|s| s.updates = how),
             Part::Check => self.get_update(),
             Part::News if self.updater.able == Able::Source => {
                 others::open(&format!("{}/latest", island::update::RELEASES));
             }
             Part::News => others::open(&Newest::page(Version::this())),
-            Part::Own(on) => self.change(|s| s.own_volume = on),
-            Part::Amount(amount) => self.change(|s| s.bars.amount = amount),
-            Part::Below(on) => self.change(|s| s.bars.below = on),
-            Part::Who(who) => {
+            Part::Pick(Pick::Who, i) => {
                 let known = self.apps.clone();
-                self.change(|s| s.apps.choose(who, &known));
+                self.change(|s| s.apps.choose(Who::ALL[i], &known));
             }
             Part::Fold => self.change(|s| s.sidebar = !s.sidebar),
             Part::Site(i) => others::open([LRCLIB, LASTWAVE][i]),
@@ -4119,6 +4118,8 @@ impl App {
             }
             // the window sees to those itself
             Part::Keys(_)
+            | Part::Open(_)
+            | Part::Step(..)
             | Part::Back
             | Part::Connect
             | Part::Log

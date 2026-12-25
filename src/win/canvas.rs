@@ -533,7 +533,7 @@ mod tests {
     use island::marks::{Logo, Mark};
     use island::places::{self, Area, Button, Chat, Hit, Layout, Slider, Small, Step, Tab};
     use island::power::Power;
-    use island::settings::{Amount, Extras, Look, Tabs};
+    use island::settings::{Extras, Look, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
     use island::talk::Question;
@@ -963,12 +963,12 @@ mod tests {
             p.slides = wide.map(|wide| (wide > 180.0).then_some(Slide { wide, gone }));
             if open { player(edge, p, volume(62, false)) } else { compact(edge, p) }
         };
-        let bars_as = |open: bool, amount: Amount| {
+        let bars_as = |open: bool, count: u8| {
             let mut p = song.clone();
-            let (few, many) = amount.counts();
+            let (few, many) = Bars { count, ..Bars::default() }.counts();
             (p.bars, p.wave) = (spread(&p.wave, few), spread(&p.wave, many));
             let s = if open { player(edge, p, volume(62, false)) } else { compact(edge, p) };
-            let below = amount == Amount::Many;
+            let below = count > 5;
             Scene { bars: Bars { below, ..s.bars }, ..s }
         };
         let task_face = |title: &str, state, about: &str, mark: Option<Mark>| {
@@ -1253,10 +1253,10 @@ mod tests {
             ("compact-gliding-on", gliding(false, 90.0)),
             ("compact-gliding-round", gliding(false, 400.0)),
             ("player-gliding", gliding(true, 90.0)),
-            ("compact-few", bars_as(false, Amount::Few)),
-            ("compact-many", bars_as(false, Amount::Many)),
-            ("player-few", bars_as(true, Amount::Few)),
-            ("player-many", bars_as(true, Amount::Many)),
+            ("compact-few", bars_as(false, 3)),
+            ("compact-many", bars_as(false, 8)),
+            ("player-few", bars_as(true, 3)),
+            ("player-many", bars_as(true, 8)),
             ("note-caps", note("Caps Lock is on", Icon::Caps(true))),
             ("note-caps-off", note("Caps Lock is off", Icon::Caps(false))),
             ("controls-muted", controls(Some((true, None)), false, None, &[])),

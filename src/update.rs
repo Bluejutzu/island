@@ -26,6 +26,11 @@ pub enum Updates {
     Off,
 }
 
+impl Updates {
+    pub const ALL: &[Self] = &[Self::Alone, Self::Tell, Self::Off];
+    pub const NAMES: &[&str] = &["Install them", "Tell me", "Never look"];
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Version(pub u32, pub u32, pub u32);
 

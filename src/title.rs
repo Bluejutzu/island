@@ -19,6 +19,11 @@ pub enum When {
     Every,
 }
 
+impl When {
+    pub const ALL: &[Self] = &[Self::Never, Self::Once, Self::Every];
+    pub const NAMES: &[&str] = &["Stay put", "Glide by once", "Again and again"];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Titles {
     pub when: When,

@@ -144,6 +144,19 @@ impl Lyrics {
         self.lines.get(i).map_or("", |l| &l.words)
     }
 
+    /// That time, or that of the next words if nothing is sung then. For where
+    /// there should always be something to look at.
+    pub fn with_words(&self, time: f64) -> f64 {
+        let blank = |i: usize| self.words(i).trim().is_empty();
+        let now = self.moment(time).line();
+        if now.is_some_and(|i| !blank(i)) {
+            return time;
+        }
+        let mut all = (0..self.lines.len()).filter(|i| !blank(*i));
+        let next = all.clone().find(|i| now.is_none_or(|n| *i > n)).or_else(|| all.next_back());
+        next.map_or(time, |i| self.lines[i].at + 0.5)
+    }
+
     pub fn moment(&self, time: f64) -> Moment {
         let time = time + EARLY;
         let i = self.lines.partition_point(|l| l.at <= time);
@@ -430,6 +443,21 @@ mod tests {
     fn wanted(from: Lines, how: Sung) -> Wanted {
         let title = "Pothole (feat. Jaden Smith) - Remastered 2019";
         Wanted::new(title, "Tyler, The Creator", 200.4, from, how)
+    }
+
+    #[test]
+    fn there_are_always_words_to_show() {
+        let l = Lyrics::parse("[00:10.00]One\n[00:14.00]\n[00:30.00]Two\n[00:34.00]").unwrap();
+        let shows = |time| {
+            let line = l.moment(l.with_words(time)).line().unwrap();
+            l.words(line).to_owned()
+        };
+        for (time, words) in
+            [(0.0, "One"), (12.0, "One"), (20.0, "Two"), (31.0, "Two"), (90.0, "Two")]
+        {
+            assert_eq!(shows(time), words, "{time}");
+        }
+        assert_eq!(l.with_words(12.0), 12.0);
     }
 
     #[test]
