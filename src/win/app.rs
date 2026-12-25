@@ -3079,7 +3079,12 @@ impl App {
                 let uses = !off || holds || self.typing.is_some() || self.menu.is_some();
                 let since = self.big_since.filter(|_| !uses).map_or(now, |b| b.0);
                 self.big_since = Some((since, false));
-                uses || now - since < long as f64
+                let stays = uses || now - since < long as f64;
+                if !stays {
+                    // a pointer that lies still doesn't leave, but the time is up
+                    self.brain.close();
+                }
+                stays
             }
         };
         let click = matches!(big, Some((Closes::Click, _)));
