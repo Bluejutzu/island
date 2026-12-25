@@ -7,7 +7,7 @@ param(
   [string]$Player = "target\release\examples\fake_player.exe",
   [string]$Pictures = "pictures",
   # only this one; the build tries all of them at once, each on a machine of its own
-  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more")][string]$Part = ""
+  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more", "stress")][string]$Part = ""
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
