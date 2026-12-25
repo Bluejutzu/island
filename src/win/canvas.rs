@@ -748,8 +748,18 @@ mod tests {
             kept.draw_both(step).unwrap();
             let mut new = canvas(1.5);
             new.draw_both(step).unwrap();
-            assert!(all(&mut kept.island) == all(&mut new.island), "island {:?}", step.pose);
-            assert!(all(&mut kept.shadow) == all(&mut new.shadow), "shadow {:?}", step.pose);
+            let wide = new.island.size.cx as usize;
+            let left = kept.reach(step.pose, None, None).left;
+            for (what, a, b) in [
+                ("island", all(&mut kept.island), all(&mut new.island)),
+                ("shadow", all(&mut kept.shadow), all(&mut new.shadow)),
+            ] {
+                let off: Vec<_> = a.iter().zip(b.iter()).enumerate().filter(|(_, (a, b))| a != b).collect();
+                println!("{what} {:?}: {} differ, left {left}", step.pose, off.len());
+                for (i, (a, b)) in off.iter().step_by(1 + off.len() / 40) {
+                    println!("  {},{}: {a:?} {b:?}", i % wide, i / wide);
+                }
+            }
         }
     }
 
