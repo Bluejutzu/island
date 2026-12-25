@@ -109,9 +109,11 @@ try {
   $before = Asked "v0.0.2/Island-Setup.exe"
   Restart-Island
   $middle = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width / 2
-  $click = { [Mouse]::Click($middle, 20); Start-Sleep 1; (Asked "v0.0.2/Island-Setup.exe") -gt $before }
+  # each click gets time to work, as another one on the next note would restart it
+  $asked = { (Asked "v0.0.2/Island-Setup.exe") -gt $before }
+  $click = { [Mouse]::Click($middle, 20); Wait-For 5 $asked }
   Start-Sleep 14
-  Check "a click on the note gets it" (Wait-For 25 $click) "$((Asked 'v0.0.2/Island-Setup.exe') - $before) downloads"
+  Check "a click on the note gets it" (Wait-For 6 $click) "$((Asked 'v0.0.2/Island-Setup.exe') - $before) downloads"
   Start-Sleep 6
   Check "and it waits to be restarted" ((Installed) -eq "island 0.0.1" -and (Running) -eq 1) "$(Installed), $(Running) running"
   Shot "update-waits"
