@@ -131,7 +131,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
                  Lyrics lives, if the first doesn’t know when each word is sung. Nothing else \
                  goes along, but both see your IP address, as any site does. You can choose only \
-                 one of them under Player, Lyrics. The words are never saved.",
+                 one of them under Music › Lyrics. The words are never saved.",
             ),
             item(
                 Sign::Words,

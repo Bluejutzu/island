@@ -5,6 +5,14 @@ its text from here.
 
 ## Next
 
+- **Settings you find your way around in.** They're sorted by where you'd look: everything
+  about how the island looks and sits is under *Look*, such as whether a second island is
+  joined to the first, and everything about songs is under *Music*.
+- **Search the settings.** Type anywhere in the window, "joined" or "autostart" for example,
+  and what you find can be changed right there.
+- **Controls that explain themselves.** Switches say On or Off, sliders say what their ends
+  mean, shapes and styles come with pictures, and whatever does nothing right now says why.
+  What resets or deletes everything is red.
 - **Lyrics go line by line again.** On the small island the next line no longer waits behind
   the one that's sung, as that made fast songs look choppy. The extra width and the room for
   adlibs stay.

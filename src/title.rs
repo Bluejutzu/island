@@ -21,7 +21,7 @@ pub enum When {
 
 impl When {
     pub const ALL: &[Self] = &[Self::Never, Self::Once, Self::Every];
-    pub const NAMES: &[&str] = &["Stay put", "Glide by once", "Again and again"];
+    pub const NAMES: &[&str] = &["End in dots", "Glide by once", "Glide again and again"];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

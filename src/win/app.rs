@@ -5181,7 +5181,6 @@ impl App {
     /// Does what was asked for in the settings window.
     /// Does what someone chose in the settings, and shows what became of it.
     fn grant(&mut self, wish: Wish) -> Result<()> {
-        let section = self.settings_window.as_ref().map(SettingsWindow::section);
         let (dial, part) = match &wish {
             Wish::Dial(d, _) | Wish::Step(d, _) | Wish::Set(d) => (Some(*d), None),
             Wish::Click(
@@ -5195,6 +5194,7 @@ impl App {
             Wish::Places(_) => (None, None),
             _ => return self.fulfil(wish),
         };
+        let section = self.settings_window.as_ref().map(|s| s.page_of(dial, part));
         self.fulfil(wish)?;
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
@@ -5448,7 +5448,7 @@ impl App {
             }
             Part::Pick(p, i) => self.change(|s| p.choose(s, i)),
             Part::UsualPick(p) => self.change(|s| p.set(s, p.of(&Settings::default()))),
-            Part::Section(_) | Part::Tab(_) => {}
+            Part::Section(_) | Part::Tab(_) | Part::Go(_) => {}
         }
         Ok(())
     }

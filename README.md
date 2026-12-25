@@ -77,7 +77,7 @@ around* in the settings does that again.
   takes you back, the cross to the player. Each page links to
   [where it's from](#where-the-numbers-come-from).
 - **Lyrics** that light up word by word, line by line, or show one big word at a time. Put
-  them on the small island or in the player, under *Settings › Player › Lyrics*. They come
+  them on the small island or in the player, under *Settings › Music › Lyrics*. They come
   from [lrclib.net](https://lrclib.net) and [Lastwave Lyrics](https://clashgram.org).
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
@@ -118,8 +118,8 @@ around* in the settings does that again.
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
-  whoever needs you, or joins the first with the song's colours flowing across. *Going on*
-  lists them all. A click there goes to the window.
+  whoever needs you, or joins the first with the song's colours flowing across (*Settings ›
+  Look › Side islands*). The *Going on* page lists them all. A click there goes to the window.
 - **Claude Code and Codex** show whose turn it is: working, waiting for you, done or
   stopped by an error. Then a page opens with what you asked, the answer, the time it
   took, the steps, and how many files and lines changed. While they work it shows what
@@ -338,7 +338,7 @@ or something that's done, unless you turn that off under *Hiding* in the setting
 files on it, bring it back first.
 
 It disappears into the edge while a full-screen game, film or presentation is in front
-(except over the apps you pick under *Look › Hiding*),
+(except over the apps you pick under *Hiding* in the settings),
 comes back afterwards, and doesn't animate if animation effects are turned off in Windows.
 
 If it ever has to stop, it starts again by itself and writes down why, in `island.log` in
@@ -347,7 +347,7 @@ If it ever has to stop, it starts again by itself and writes down why, in `islan
 ### The next song
 
 Windows doesn't tell apps what plays next, but Spotify does if you connect it: turn on *Show
-the next song* under *Settings › Player › Songs*, click *Connect* and say yes in your browser.
+the next song* under *Settings › Music › Songs*, click *Connect* and say yes in your browser.
 
 Until Spotify has allowed the island for everyone, that only works for a few people who were
 added by hand. If it doesn't let you in, make an app of your own there. That takes Spotify
@@ -408,7 +408,7 @@ if you [connect it](#the-next-song), or from the list of songs on the album at D
 
 Lyrics come from [lrclib.net](https://lrclib.net) and
 [Lastwave Lyrics](https://clashgram.org). The island isn't affiliated with any of them, nor with
-Spotify or Genius. You find the same links in the settings under *Player* and *Weather*.
+Spotify or Genius. You find the same links in the settings under *Music* and *Weather*.
 
 ## The island command
 
