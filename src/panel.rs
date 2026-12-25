@@ -921,14 +921,18 @@ impl Pick {
         picked!(self, s, K, at => K::ALL.iter().position(|o| *o == at).unwrap_or(0))
     }
 
-    pub fn set(self, s: &mut Settings, i: usize) {
-        // who wants to see the weather wants it on, except when it's only reset
+    /// Someone wants this one. Who picks the weather for a place wants it on as well.
+    pub fn choose(self, s: &mut Settings, i: usize) {
         let sky = match self {
             Self::Card1 | Self::Card2 | Self::Card3 | Self::Card4 => Card::ALL[i] == Card::Weather,
             Self::Left | Self::Right => Lip::ALL[i] == Lip::Weather,
             _ => false,
         };
-        s.weather |= sky && i != self.of(&Settings::default());
+        s.weather |= sky;
+        self.set(s, i);
+    }
+
+    pub fn set(self, s: &mut Settings, i: usize) {
         match self {
             Self::Accent => s.accent = Accent::ALL[i],
             Self::Tabs => s.tabs = Tabs::ALL[i],
@@ -2562,6 +2566,21 @@ mod tests {
             (1440, 1440, 1380),
         ] {
             assert_eq!((stepped(from, true), stepped(from, false)), (up, down), "{from}");
+        }
+    }
+
+    /// Even where the weather is what's there at first.
+    #[test]
+    fn who_picks_the_weather_gets_it() {
+        let sky = Card::ALL.iter().position(|c| *c == Card::Weather).unwrap();
+        for p in [Pick::Card1, Pick::Card2, Pick::Card3, Pick::Card4] {
+            let mut s = Settings { weather: false, ..Settings::default() };
+            p.set(&mut s, sky); // only reset
+            assert!(!s.weather);
+            p.choose(&mut s, 0);
+            assert!(!s.weather);
+            p.choose(&mut s, sky);
+            assert!(s.weather && p.of(&s) == sky);
         }
     }
 }

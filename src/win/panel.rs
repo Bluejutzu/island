@@ -1187,9 +1187,7 @@ impl SettingsWindow {
                 self.turn_page(0.0);
             }
             Part::Usual(d) => return Some(Wish::Step(d, d.usual())),
-            Part::UsualPick(p) => {
-                return Some(Wish::Click(Part::Pick(p, p.of(&Settings::default()))));
-            }
+            Part::UsualPick(p) => return Some(Wish::Click(Part::UsualPick(p))),
             Part::Clear | Part::Reset | Part::Delete if self.sure.is_none() => self.sure = Some(p),
             Part::Clear | Part::Reset | Part::Delete => {
                 self.sure = None;

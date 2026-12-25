@@ -124,6 +124,8 @@ function Open-Settings { Move-To $middle 6; Click "right"; Start-Sleep -Millisec
 function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
 # folds out what there is to pick in the row at $y, and picks the $i-th
 function Pick-Setting($y, $i, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y + 48 + 34 * $i) $ms }
+# the same for one that has no room for its list below, with this many choices
+function Pick-Above($y, $i, $many, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y - 14 - 34 * ($many - $i)) $ms }
 function Say { & $Command @args | Out-Null; $LASTEXITCODE }
 function Trying($name) { -not $Part -or $Part -eq $name }
 
@@ -523,8 +525,8 @@ try {
     In-Settings 60 74 1300; In-Settings 816 34 1300; Picture "26i-settings-overview" 700
     Pick-Setting 271 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
     Pick-Setting 271 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
-    Pick-Setting 508 1 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
-    Pick-Setting 508 0 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
+    Pick-Above 508 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
+    Pick-Above 508 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
     In-Settings 912 34 1300; Picture "26e-settings-hiding" 700
     In-Settings 500 502 900; Picture "26ea-settings-stays-over" 700
     Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"

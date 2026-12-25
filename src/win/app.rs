@@ -2824,11 +2824,17 @@ impl App {
             match self.second().filter(|_| going) {
                 _ if shoved || far && self.settings.swipe => {}
                 _ if beside == Some(Second::Restart) => self.get_update(),
-                _ if let Some(Second::Always(what)) = beside => self.open(match what {
-                    Pinned::Time(_) | Pinned::Day(_) => Tab::Clock,
-                    Pinned::Weather(_) => Tab::Weather,
-                    Pinned::Battery(..) => Tab::Controls,
-                }),
+                _ if let Some(Second::Always(what)) = beside => {
+                    let tab = match what {
+                        Pinned::Time(_) | Pinned::Day(_) => Tab::Clock,
+                        Pinned::Weather(_) => Tab::Weather,
+                        Pinned::Battery(..) => Tab::Controls,
+                    };
+                    if tab == Tab::Weather {
+                        self.place = 0; // the one it shows
+                    }
+                    self.open(tab);
+                }
                 Some(second) => self.unfold(second),
                 None => match self.main() {
                     Some(main) => self.unfold(main),
@@ -5034,8 +5040,7 @@ impl App {
             | Part::Here
             | Part::Usual(_)
             | Part::Leaves(_)
-            | Part::Stays(_)
-            | Part::UsualPick(_) => {}
+            | Part::Stays(_) => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
@@ -5079,7 +5084,8 @@ impl App {
                 }
                 others::open(&self.store.path.to_string_lossy());
             }
-            Part::Pick(p, i) => self.change(|s| p.set(s, i)),
+            Part::Pick(p, i) => self.change(|s| p.choose(s, i)),
+            Part::UsualPick(p) => self.change(|s| p.set(s, p.of(&Settings::default()))),
             Part::Section(_) | Part::Tab(_) => {}
         }
         Ok(())
