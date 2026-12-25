@@ -769,8 +769,10 @@ impl App {
         };
         let settings = base.with(profile);
         let mut history = store.read_history();
-        if let Ok(days) = base.kept.word().parse() {
-            history.keep(days, unix());
+        if let Ok(days) = base.kept.word().parse()
+            && history.keep(days, unix())
+        {
+            store.write_history(&history);
         }
         let screen = find_screen(&settings, None).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
@@ -4823,6 +4825,8 @@ impl App {
         }
         if let Some(s) = self.store.read_if_changed() {
             self.base = s;
+            // what came before isn't what someone wrote into the file
+            self.undo.clear();
             let wanted = self.wants_profile().unwrap_or(self.profile);
             self.use_profile(wanted)?;
         }

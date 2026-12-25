@@ -7,6 +7,8 @@ const DAY: i64 = 86_400;
 /// More than anyone's calendar has. A broken one mustn't keep the PC busy.
 const EVENTS: usize = 20_000;
 const ROUNDS: usize = 4_000;
+/// Days that have to be counted from the first one on, which is 54 years of them.
+const COUNTED: usize = 20_000;
 /// How many calendars someone can add.
 pub const CALENDARS: usize = 8;
 
@@ -410,7 +412,8 @@ impl Rule {
             Every::Year => ahead / 366 - 2,
         };
         let (mut out, mut left) = (Vec::new(), self.count.unwrap_or(usize::MAX));
-        for n in (skip.max(0)..).take(ROUNDS) {
+        let daily = matches!(self.every, Every::Day) && self.count.is_some();
+        for n in (skip.max(0)..).take(if daily { COUNTED } else { ROUNDS }) {
             for d in self.period(day, n) {
                 let wall = d * DAY + time;
                 if wall < start {
@@ -826,6 +829,12 @@ mod tests {
         // for years, and still quick
         let old = rule("19900101T080000", "FREQ=DAILY", "20260301T000000", "20260303T000000");
         assert_eq!(old, ["0301 0800", "0302 0800"]);
+        let counted = |many: &str| {
+            let r = format!("FREQ=DAILY;COUNT={many}");
+            rule("20140101T080000", &r, "20260301T000000", "20260303T000000")
+        };
+        assert_eq!(counted("5000"), ["0301 0800", "0302 0800"]);
+        assert_eq!(counted("4443"), ["0301 0800"]);
         let never = rule(
             "20200101T080000",
             "FREQ=MONTHLY;BYMONTHDAY=31;BYMONTH=2",
