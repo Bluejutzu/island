@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.1
+
 - **Throwing it away feels right.** The island now moves as fast as your hand. Throw it hard
   and it splats, push it gently and it sinks into the edge. It never stays bent halfway any
   more. A small handle below the island shows where to take it.
