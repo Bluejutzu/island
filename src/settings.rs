@@ -8,6 +8,7 @@ use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
 use crate::tuck::AFTER;
 use crate::update::Updates;
+use crate::weather::{Degrees, Near, Place};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Look {
@@ -379,6 +380,15 @@ pub struct Settings {
     pub place: f32,
     /// The time shows while nothing else does.
     pub clock: bool,
+    /// The weather has a page, for these places in this order.
+    pub weather: bool,
+    pub places: Vec<Place>,
+    pub near: Near,
+    pub degrees: Degrees,
+    /// It's on the small island while nothing else is.
+    pub sky: bool,
+    /// Say so before it rains.
+    pub rain: bool,
     /// The keys that open it, and those that do other things.
     pub keys: Shortcuts,
     pub accent: Accent,
@@ -468,6 +478,12 @@ impl Default for Settings {
             size: 1.0,
             place: 0.5,
             clock: false,
+            weather: false,
+            places: vec![Place::Here],
+            near: Near::default(),
+            degrees: Degrees::default(),
+            sky: false,
+            rain: true,
             keys: Shortcuts::default(),
             accent: Accent::default(),
             from: From::default(),
@@ -629,6 +645,12 @@ impl Settings {
                 }
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
+                "weather" => s.weather = value == "show",
+                "places" => s.places = Place::list(value),
+                "near" => s.near = Near::read(value).unwrap_or(s.near),
+                "degrees" => s.degrees = Degrees::read(value).unwrap_or(s.degrees),
+                "sky" => s.sky = value == "show",
+                "rain" => s.rain = value != "hide",
                 "clock" if value == "show" => s.clock = true,
                 "clock" if value == "hide" => s.clock = false,
                 "shortcut" => s.keys.read(Deed::Open.word(), value, &mut keyed),
@@ -703,6 +725,9 @@ impl Settings {
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
         let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
+        let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
+        let (places, near) = (Place::write(&self.places), self.near.word());
+        let degrees = self.degrees.word();
         let accents = Accent::ALL.iter().map(|a| a.word()).collect::<Vec<_>>().join(", ");
         let shortcut = self.keys.of(Deed::Open).map_or("off".into(), Shortcut::write);
         let keys = self.keys.write();
@@ -711,6 +736,12 @@ impl Settings {
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
+             # weather: show a page with it, or hide\nweather = {weather}\n\n\
+             # places: here, or two numbers and a name, with ; between them\nplaces = {places}\n\n\
+             # near: what is told of where you are: only the town, or exact\nnear = {near}\n\n\
+             # degrees: windows, celsius or fahrenheit\ndegrees = {degrees}\n\n\
+             # sky: show the weather while nothing else does, or hide\nsky = {sky}\n\n\
+             # rain: show a note before it starts, or hide\nrain = {rain}\n\n\
              # shortcut: the keys that open it, such as Ctrl + Alt + F9, or off\nshortcut = {shortcut}\n\n\
              # keys: the same for everything else, each only once\n{keys}\n\
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
@@ -901,6 +932,7 @@ impl Extras {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::weather::At;
 
     /// Nobody chose to do without what wasn't there yet.
     #[test]
@@ -964,6 +996,15 @@ mod tests {
             size: 1.25,
             place: 0.0,
             clock: true,
+            weather: true,
+            places: vec![
+                Place::Set { at: At { lat: 48.14, lon: 11.58 }, name: "At home".into() },
+                Place::Here,
+            ],
+            near: Near::Exact,
+            degrees: Degrees::Fahrenheit,
+            sky: true,
+            rain: false,
             keys: {
                 let mut keys = Shortcuts::default();
                 keys.set(Deed::Open, Shortcut::parse("Ctrl + Alt + F9"));

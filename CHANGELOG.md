@@ -20,6 +20,10 @@ its text from here.
   song: its streams on Spotify, release date, guests and album, and a description. Go on to
   the album and its songs, or to an artist with a banner and their most popular songs. One
   arrow takes you back, and every page links to where its numbers are from.
+- **The weather**, if you turn it on: now, the next hours and the next days, for where you
+  are and up to eight places you name and put in order. It can sit on the small island and
+  tell you before it rains. Your PC works out which town you're in, and only that is told to
+  Open-Meteo, who make the forecast.
 - **The tabs show below a chat too.** They were missing on that page.
 
 ## 0.3.1

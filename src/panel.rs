@@ -14,6 +14,7 @@ use crate::stats::Source;
 use crate::title::When;
 use crate::tuck::AFTER;
 use crate::update::Updates;
+use crate::weather::{Degrees, Near, PLACES, Place};
 
 /// What the menu does.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -199,6 +200,7 @@ pub enum Section {
     Bars,
     Activity,
     Shelf,
+    Weather,
     Apps,
     History,
     General,
@@ -209,7 +211,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Look,
         Self::Hiding,
         Self::Player,
@@ -220,6 +222,7 @@ impl Section {
         Self::Bars,
         Self::Activity,
         Self::Shelf,
+        Self::Weather,
         Self::Apps,
         Self::History,
         Self::General,
@@ -231,7 +234,7 @@ impl Section {
     /// Those with a name of their own in the sidebar, a little apart by what
     /// they're for.
     pub const SIDE: [&[Self]; 3] = [
-        &[Self::Look, Self::Player, Self::Activity, Self::Shelf],
+        &[Self::Look, Self::Player, Self::Activity, Self::Shelf, Self::Weather],
         &[Self::Apps, Self::History],
         &[Self::General, Self::Keys, Self::Updates, Self::Privacy],
     ];
@@ -296,6 +299,7 @@ impl Section {
             Self::Apps => "Apps",
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
+            Self::Weather => "Weather",
             Self::General => "General",
             Self::Keys => "Shortcuts",
             Self::Mouse => "Keys and mouse",
@@ -353,11 +357,15 @@ pub enum Toggle {
     Within,
     /// What's called out in a song, in the player.
     Calls,
+    /// The weather has a page, is on the small island, and warns of rain.
+    Weather,
+    Sky,
+    Rain,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 19;
+    const EXTRAS: usize = 22;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -382,6 +390,9 @@ impl Toggle {
             Self::Along => s.small.contains(&Thing::Words),
             Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Calls => s.calls,
+            Self::Weather => s.weather,
+            Self::Sky => s.sky,
+            Self::Rain => s.rain,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -401,6 +412,9 @@ impl Toggle {
             Self::Second => &mut s.second,
             Self::Swipe => &mut s.swipe,
             Self::Calls => &mut s.calls,
+            Self::Weather => &mut s.weather,
+            Self::Sky => &mut s.sky,
+            Self::Rain => &mut s.rain,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -433,6 +447,9 @@ impl Toggle {
             Self::Along,
             Self::Within,
             Self::Calls,
+            Self::Weather,
+            Self::Sky,
+            Self::Rain,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -458,6 +475,9 @@ impl Toggle {
             Self::Along => 16,
             Self::Within => 17,
             Self::Calls => 18,
+            Self::Weather => 19,
+            Self::Sky => 20,
+            Self::Rain => 21,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -586,6 +606,9 @@ pub enum Pick {
     Adlibs,
     /// Stars for rude words.
     Censor,
+    /// How exactly it's told where the PC is, and in which degrees.
+    Near,
+    Degrees,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -650,6 +673,16 @@ macro_rules! picked {
             Pick::Censor => {
                 type $kind = Censor;
                 let $at = $s.censor;
+                $do
+            }
+            Pick::Near => {
+                type $kind = Near;
+                let $at = $s.near;
+                $do
+            }
+            Pick::Degrees => {
+                type $kind = Degrees;
+                let $at = $s.degrees;
                 $do
             }
             Pick::Sung => {
@@ -752,7 +785,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 33] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -784,6 +817,8 @@ impl Pick {
         Self::Who,
         Self::Adlibs,
         Self::Censor,
+        Self::Near,
+        Self::Degrees,
     ];
 
     pub fn names(self) -> &'static [&'static str] {
@@ -822,6 +857,8 @@ impl Pick {
             Self::Who => s.apps.who = Who::ALL[i],
             Self::Adlibs => s.adlibs = Adlibs::ALL[i],
             Self::Censor => s.censor = Censor::ALL[i],
+            Self::Near => s.near = Near::ALL[i],
+            Self::Degrees => s.degrees = Degrees::ALL[i],
             Self::Colours => s.colours = Colours::ALL[i],
             Self::Paused => s.paused = Paused::ALL[i],
             Self::Turns => s.turns = Turns::ALL[i],
@@ -1015,6 +1052,20 @@ pub enum Part {
     /// Goes to the history, and shows where all files are.
     Log,
     Files,
+    /// One of the places to have the weather of: to name it, to drag it to
+    /// another line, and to take it off.
+    Place(usize),
+    Grip(usize),
+    Unplace(usize),
+    /// Towns to look for, one that was found, and wherever the PC is.
+    Find,
+    Found(usize),
+    Here,
+    /// Where Windows is told who may know that.
+    Location,
+    /// Who knows the weather, and where the names of towns are from.
+    Forecasts,
+    Towns,
 }
 
 /// What's open on a page with a list.
@@ -1048,6 +1099,11 @@ pub struct Counts {
     pub keyed: [bool; Deed::COUNT],
     /// How far the list was scrolled.
     pub scroll: f32,
+    /// Places to have the weather of, whether one is where the PC is, and what
+    /// was found of others.
+    pub places: usize,
+    pub here: bool,
+    pub found: usize,
     /// The Microsoft Store sees to the updates.
     pub store: bool,
     /// What's folded out.
@@ -1076,6 +1132,10 @@ pub enum Line {
     /// Which keys do what while it's open.
     Known,
     Note(&'static str),
+    /// A place to have the weather of, where to look for others, and those.
+    Place(usize),
+    Find,
+    Found(usize),
 }
 
 impl Line {
@@ -1089,6 +1149,8 @@ impl Line {
             Self::Timers | Self::Rounds => 92.0,
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
+            Self::Place(_) => 52.0,
+            Self::Find | Self::Found(_) => 44.0,
         }
     }
 
@@ -1096,6 +1158,8 @@ impl Line {
     fn gap(self) -> f32 {
         match self {
             Self::Head(_) | Self::Note(_) => 0.0,
+            Self::Found(_) => 2.0,
+            Self::Place(_) => 6.0,
             _ => 8.0,
         }
     }
@@ -1286,6 +1350,41 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("A round of focus, in minutes"),
             Line::Rounds,
         ],
+        Section::Weather => {
+            let mut list = vec![
+                toggle(Toggle::Weather, "Show the weather", "On a page of its own, by the hour"),
+                Head("Places, in your order"),
+            ];
+            list.extend((0..n.places).map(Line::Place));
+            if n.places < PLACES {
+                list.push(Line::Find);
+                list.extend((0..n.found).map(Line::Found));
+                if !n.here && n.found == 0 {
+                    list.push(Do(Part::Here));
+                }
+            }
+            list.extend([
+                Head("Where you are"),
+                pick(
+                    Pick::Near,
+                    "What the island tells",
+                    "The town is found on your PC. Precise is to a kilometre",
+                ),
+                Do(Part::Location),
+                Head("How it shows"),
+                toggle(
+                    Toggle::Sky,
+                    "On the small island",
+                    "While nothing else is going on, beside the time",
+                ),
+                toggle(Toggle::Rain, "Tell me before it rains", "At the first place, once"),
+                pick(Pick::Degrees, "Degrees", ""),
+                Head("Where it comes from"),
+                Do(Part::Forecasts),
+                Do(Part::Towns),
+            ]);
+            list
+        }
         Section::General => vec![
             toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
             toggle(Toggle::Caps, "Show Caps Lock", "A short note when it goes on or off"),
@@ -1363,6 +1462,12 @@ pub fn value(row: Area) -> Area {
     Area { left, top: row.top + 10.0, right: row.right - 12.0, bottom: row.bottom - 10.0 }
 }
 
+/// Which line a place gets that's dragged to this height.
+pub fn dropped(n: &Counts, y: f32) -> usize {
+    let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom + 3.0 < y;
+    laid(Section::Weather, n).iter().filter(|l| above(l)).count().min(n.places.saturating_sub(1))
+}
+
 /// The buttons beside a number.
 pub fn steps(row: Area) -> [Area; 2] {
     let (right, y) = (value(row).right, row.middle().1);
@@ -1401,6 +1506,11 @@ pub fn matters(row: Line, s: &Settings) -> bool {
         Line::Toggle(Toggle::Said, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => Toggle::Chats.of(s),
+        Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => {
+            s.weather && s.places.contains(&Place::Here)
+        }
+        Line::Pick(Pick::Degrees, ..) | Line::Toggle(Toggle::Sky | Toggle::Rain, ..) => s.weather,
+        Line::Place(_) | Line::Find | Line::Found(_) | Line::Do(Part::Here) => s.weather,
         Line::Pick(Pick::Adlibs, ..) => Toggle::Along.of(s),
         Line::Toggle(Toggle::Calls, ..) => Toggle::Within.of(s),
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
@@ -1620,6 +1730,16 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                         put(Part::More(i), area(x + 3.0, top, x + 35.0, top + 32.0));
                     }
                 }
+                Line::Place(i) => {
+                    let (left, right) = (a.left + 44.0, a.right - 44.0);
+                    if n.places > 1 {
+                        put(Part::Grip(i), Area { right: left, ..a });
+                    }
+                    put(Part::Place(i), Area { left, right, ..a });
+                    put(Part::Unplace(i), Area { left: right, ..a });
+                }
+                Line::Find => put(Part::Find, a),
+                Line::Found(i) => put(Part::Found(i), a),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}
             }
         }
@@ -1827,6 +1947,15 @@ mod tests {
     }
 
     #[test]
+    fn places_can_be_dragged_to_any_line() {
+        let n = Counts { places: 3, room: Room::default(), ..Counts::default() };
+        let rows = laid(Section::Weather, &n);
+        let at = |i| rows.iter().find(|(r, _)| *r == Line::Place(i)).unwrap().1.middle().1;
+        assert_eq!([0, 1, 2].map(|i| dropped(&n, at(i))), [0, 1, 2]);
+        assert_eq!((dropped(&n, -50.0), dropped(&n, 9e3)), (0, 2));
+    }
+
+    #[test]
     fn the_settings_fit_and_can_be_hit() {
         for section in Section::ALL {
             for (screens, timers, mine, cards) in
@@ -1858,6 +1987,9 @@ mod tests {
                             entries: cards,
                             opened,
                             words: 900.0,
+                            places: timers.min(PLACES),
+                            here: timers > 4,
+                            found: screens % 4,
                             store: screens == 1,
                             keyed: [screens < 4; Deed::COUNT],
                             open: None,

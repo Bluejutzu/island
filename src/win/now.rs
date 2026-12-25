@@ -26,6 +26,27 @@ pub fn until_next() -> Duration {
     Duration::from_millis(60_000_u64.saturating_sub(gone) + 20)
 }
 
+/// An hour of any day, without minutes.
+pub fn hour(h: u8) -> String {
+    let t = SYSTEMTIME {
+        wYear: 2026,
+        wMonth: 1,
+        wDay: 1,
+        wHour: h.min(23) as u16,
+        ..Default::default()
+    };
+    let mut out = [0; 40];
+    let none = PCWSTR::null();
+    unsafe { GetTimeFormatEx(none, TIME_NOMINUTESORSECONDS, Some(&t), none, Some(&mut out)) };
+    from_wide(&out)
+}
+
+/// The short name of a day.
+pub fn weekday([year, month, day]: [u16; 3]) -> String {
+    let t = SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..Default::default() };
+    date(&t, ENUM_DATE_FORMATS_FLAGS(0), w!("ddd"))
+}
+
 fn clock(t: &SYSTEMTIME) -> String {
     let mut out = [0; 40];
     let none = PCWSTR::null();
@@ -58,6 +79,8 @@ mod tests {
         assert!(time.contains("05") && (time.contains("14") || time.contains('2')), "{time}");
         assert!(date(&t, DATE_LONGDATE, PCWSTR::null()).contains("2026"));
         assert!(date(&t, ENUM_DATE_FORMATS_FLAGS(0), w!("ddd d")).ends_with("25"));
+        assert!(hour(14).contains("14") || hour(14).contains('2'), "{}", hour(14));
+        assert!(!weekday([2026, 12, 25]).is_empty());
         assert!(until_next() <= Duration::from_millis(60_020));
     }
 }
