@@ -539,6 +539,12 @@ try {
     In-Settings 944 98; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5, 10, 25") "settings file"
     Pump 4800
     In-Settings 60 434 1300; Picture "26-settings-general" 700
+    $words = Look-At ($corner.X + 240) ($corner.Y + 190) 300 40
+    Pick-Setting 146 2 1200; Check "it speaks German" ((Settings) -match "language = deutsch") "settings file"
+    Check "right away" ([Win]::Differ($words, (Look-At ($corner.X + 240) ($corner.Y + 190) 300 40)) -gt 200) "the row below"
+    Check "its title too" ([Win]::Front() -eq "Einstellungen der Insel") ([Win]::Front())
+    Picture "26-settings-german" 700
+    Pick-Setting 146 0 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
     In-Settings 60 216 1300; Picture "26a-settings-chats" 700
     In-Settings 300 146; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 146; Check "and come back" ((Settings) -match "chats = show") "settings file"

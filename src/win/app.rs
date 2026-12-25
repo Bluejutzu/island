@@ -20,6 +20,7 @@ use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
 use island::history::{self, Entry, History, Id, Kind};
 use island::keys::{Deed, Shortcut, Way, towards};
+use island::lang::Speech;
 use island::large::{self, Verses};
 use island::live::User;
 use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
@@ -39,7 +40,7 @@ use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
     Accent, Adlibs, After, Black, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle,
-    Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
+    Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -55,6 +56,7 @@ use island::tuck::{self, Tuck, pulled_down};
 use island::update::{Able, Newest, Status, Updates, Version};
 use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::System::Power::{
@@ -721,6 +723,13 @@ fn find_screen(settings: &Settings, now: Option<&Screen>) -> Option<Screen> {
     Some(screen)
 }
 
+/// Speaks what these settings say from now on. Returns whether that's another
+/// language.
+fn speak(settings: &Settings) -> bool {
+    let windows = Speech::of(unsafe { GetUserDefaultUILanguage() });
+    settings.tongue.speech(windows).speak(settings.tongue != Tongue::Windows)
+}
+
 fn wants_motion(settings: &Settings) -> bool {
     match settings.motion {
         Motion::Windows => screens::wants_motion(),
@@ -768,6 +777,7 @@ impl App {
             _ => None,
         };
         let settings = base.with(profile);
+        speak(&settings);
         let mut history = store.read_history();
         if let Ok(days) = base.kept.word().parse()
             && history.keep(days, unix())
@@ -3527,6 +3537,11 @@ impl App {
 
     /// Passes on what others have to know about the settings.
     fn follow_settings(&mut self) {
+        if speak(&self.settings)
+            && let Some(s) = &self.settings_window
+        {
+            s.name();
+        }
         self.listen();
         self.see_motion();
         self.watch_screenshots();
@@ -4635,8 +4650,11 @@ impl App {
             }
         } else if self.settings.updates != Updates::Off && seen && self.notice.is_none() {
             self.updater.told = Some(v);
-            let what = if self.updater.able == Able::Installed { "install" } else { "get" };
-            let words = format!("Island {v} is ready, click to {what} it");
+            let words = if self.updater.able == Able::Installed {
+                format!("Island {v} is ready, click to install it")
+            } else {
+                format!("Island {v} is ready, click to get it")
+            };
             self.say(words, Icon::Update, Tap::Update, None);
         }
     }

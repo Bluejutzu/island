@@ -5,13 +5,14 @@ use crate::apps::{Kind, Who};
 use crate::calendar::CALENDARS;
 use crate::history::Which;
 use crate::keys::Deed;
+use crate::lang::say;
 use crate::places::{Area, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra,
     From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next, OVER,
     PACE, Paint, Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing,
-    Turns, WIDE, Wheel,
+    Tongue, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -843,6 +844,7 @@ pub enum Pick {
     Profile,
     Motion,
     Kept,
+    Tongue,
     /// What a hidden browser does after its download.
     Behind,
 }
@@ -1061,6 +1063,11 @@ macro_rules! picked {
                 let $at = $s.motion;
                 $do
             }
+            Pick::Tongue => {
+                type $kind = Tongue;
+                let $at = $s.tongue;
+                $do
+            }
             Pick::Behind => {
                 type $kind = After;
                 let $at = $s.behind;
@@ -1081,7 +1088,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1127,6 +1134,7 @@ impl Pick {
         Self::Motion,
         Self::Kept,
         Self::Behind,
+        Self::Tongue,
     ];
 
     pub fn names(self) -> &'static [&'static str] {
@@ -1215,6 +1223,7 @@ impl Pick {
             Self::Motion => s.motion = Motion::ALL[i],
             Self::Kept => s.kept = Kept::ALL[i],
             Self::Behind => s.behind = After::ALL[i],
+            Self::Tongue => s.tongue = Tongue::ALL[i],
         }
     }
 }
@@ -1749,6 +1758,10 @@ impl Line {
             Self::Do(Part::NewProfile) | Self::Pick(Pick::Profile, ..) => {
                 "gaming work game automatic mode preset"
             }
+            Self::Pick(Pick::Tongue, ..) => {
+                "language translate english german deutsch sprache spanish español idioma french \
+                 français langue"
+            }
             Self::Pick(Pick::Motion, ..) => "animation reduce accessibility",
             Self::Toggle(Toggle::Texts, ..) => "accessibility font bigger letters zoom",
             Self::Toggle(Toggle::Notebook, ..) => "todo to-do reminder list remember write",
@@ -1823,7 +1836,10 @@ impl Hits {
         for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
             let page = Line::Go(s, s.tab(), s.about());
             let path = s.path();
-            all.push((points(&[(&path, 5), (s.more(), 4), (s.about(), 1)]), s, page));
+            let own = say(&path);
+            let texts =
+                [(&*path, 5), (&own, 5), (s.more(), 4), (s.about(), 1), (&say(s.about()), 1)];
+            all.push((points(&texts), s, page));
             let mut head = "";
             for row in rows(s, &plain) {
                 match row {
@@ -1836,7 +1852,17 @@ impl Hits {
                             Line::Pick(p, ..) | Line::Show(p, ..) => p.names().join(" "),
                             _ => String::new(),
                         };
+                        let own = match row {
+                            Line::Pick(p, ..) | Line::Show(p, ..) => {
+                                p.names().iter().map(|n| say(n)).collect::<Vec<_>>().join(" ")
+                            }
+                            _ => String::new(),
+                        };
                         let texts = [
+                            (&*say(name), 6),
+                            (&*say(head), 2),
+                            (&*say(about), 1),
+                            (&own, 3),
                             (name, 6),
                             (row.more(), 4),
                             (&names, 3),
@@ -2333,6 +2359,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
         }
         Section::General => vec![
             Head("Windows"),
+            pick(Pick::Tongue, "Language", "Of the island and these settings"),
             toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
             toggle(Toggle::Mixer, "A volume for each app", "On the page with the controls"),
             Head("Easier to see"),

@@ -127,6 +127,8 @@ around* in the settings does that again.
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
   from button to button and <kbd>Enter</kbd> presses one. 39 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
+- **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
+  under *Settings › General*.
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
@@ -258,6 +260,7 @@ with a password in it is too.
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
+| `language`    | `windows` to go by that, `english`, `deutsch`, `español` or `français` | windows |
 | `look`        | `edge` or `floating`                                     | edge         |
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |

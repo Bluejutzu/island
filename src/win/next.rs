@@ -11,6 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use island::lang::say;
 use island::next::*;
 use island::song::{Colour, Cover, Song, shades};
 use windows::Win32::Foundation::{HLOCAL, HWND, LPARAM, LocalFree, WPARAM};
@@ -234,6 +235,7 @@ fn answer(mut s: TcpStream, state: &str) -> Option<Result<String, ()>> {
         Some(Err(())) => ("200 OK", "Alright, nothing was connected. You can close this page."),
         None => ("404 Not Found", "There’s nothing here."),
     };
+    let words = say(words);
     let page = format!(
         "<!doctype html><meta charset=utf-8><title>Island</title>\
          <body style=\"margin:0;height:100vh;display:grid;place-items:center;background:#0b0b0c;\

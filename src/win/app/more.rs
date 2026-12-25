@@ -333,7 +333,7 @@ impl App {
             Pane::Loads => match m.loads.list.get(i) {
                 Some(l) => {
                     let part = ((self.now() - l.began) / 60.0).fract() as f32;
-                    let end = if m.behind.is_some() { "Show" } else { "Background" };
+                    let end = if m.behind.is_some() { "Show" } else { "Hide browser" };
                     let icon = RowIcon::Ring((part * 60.0).floor() / 60.0);
                     Some(RowFace { end, ..row(icon, l.title().into(), l.about()) })
                 }
@@ -663,7 +663,7 @@ impl App {
             self.tasks.end(CALL);
             if now - since > CALLED && self.settings.in_call {
                 let long = island::song::clock((now - since) as f32);
-                let words = format!("{long} in {}", u.name);
+                let words = format!("A call of {long} in {}", u.name);
                 self.say_for(Some(Logo::App(u.app)), words, Icon::Words, Tap::Nothing);
             }
         }

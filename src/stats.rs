@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 
 use crate::genius;
+use crate::lang::{self, Speech};
 use crate::lyrics::encoded;
 
 /// How many songs and albums the page of an artist lists.
@@ -641,10 +642,16 @@ fn beginning(all: &str) -> String {
 /// 1,733,900,827
 pub fn grouped(n: u64) -> String {
     let digits = n.to_string();
+    // as it's written there
+    let thousands = match Speech::now() {
+        Speech::English => ',',
+        Speech::German | Speech::Spanish => '.',
+        Speech::French => '\u{a0}',
+    };
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
+            out.push(thousands);
         }
         out.push(c);
     }
@@ -653,17 +660,28 @@ pub fn grouped(n: u64) -> String {
 
 /// 1.73B
 pub fn short(n: u64) -> String {
+    let speech = Speech::now();
+    let units = match speech {
+        Speech::English => ["K", "M", "B"],
+        Speech::German => [" Tsd.", " Mio.", " Mrd."],
+        Speech::Spanish => [" mil", " M", " mil M"],
+        Speech::French => [" k", " M", " Md"],
+    };
     let (by, unit) = match n {
         0..1_000 => return n.to_string(),
-        1_000..1_000_000 => (1e3, "K"),
-        1_000_000..1_000_000_000 => (1e6, "M"),
-        _ => (1e9, "B"),
+        1_000..1_000_000 => (1e3, units[0]),
+        1_000_000..1_000_000_000 => (1e6, units[1]),
+        _ => (1e9, units[2]),
     };
     // never rounded up to the next unit
     let v = n as f64 / by;
     let places = if v < 10.0 { 2 } else { u32::from(v < 100.0) };
     let most = 10f64.powi(places as i32);
-    format!("{:.*}{unit}", places as usize, (v * most).floor() / most)
+    let number = format!("{:.*}", places as usize, (v * most).floor() / most);
+    match speech {
+        Speech::English => number + unit,
+        _ => number.replace('.', ",") + unit,
+    }
 }
 
 fn long(seconds: u64) -> String {
@@ -677,12 +695,10 @@ fn long(seconds: u64) -> String {
 
 /// 25 Dec 2020
 fn day(date: &str) -> String {
-    const MONTHS: [&str; 12] =
-        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let mut parts = date.split('-').map(|p| p.parse::<usize>().unwrap_or(0));
     let (year, month, day) = (parts.next(), parts.next(), parts.next());
-    match (year, month.and_then(|m| MONTHS.get(m.checked_sub(1)?)), day) {
-        (Some(y), Some(m), Some(d)) if y > 0 && d > 0 => format!("{d} {m} {y}"),
+    match (year, month.and_then(|m| Some(lang::date(day?, m.checked_sub(1)?))), day) {
+        (Some(y), Some(date), Some(d)) if y > 0 && d > 0 => format!("{date} {y}"),
         _ => String::new(),
     }
 }

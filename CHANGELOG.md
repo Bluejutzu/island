@@ -37,6 +37,9 @@ its text from here.
   password manager are skipped, and it's all gone when the island quits.
 - **Your week in music.** The songs and artists you listened to most, counted on your PC only.
   Off until you want it, under *Music › Songs*.
+- **It speaks your language.** German, Spanish and French, next to English. It goes by Windows,
+  or by what you choose at the top of *General*. Found a word that sounds off? Tell us under
+  *Updates*.
 - **Easier to see.** The island and its settings grow along if you made text larger in Windows,
   and you can turn animations off just for the island.
 - **A clearer word from Spotify.** If it only answers with Premium, the settings say so.
