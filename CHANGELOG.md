@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.0
+
 - **New icon:** a coral pill with a cover and music bars, like the island while a song plays.
 - **Open source under the MIT licence.** *Settings › Updates* shows it, along with the
   licences of everything the island uses.
