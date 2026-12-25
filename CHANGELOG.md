@@ -11,6 +11,8 @@ its text from here.
 - **Adlibs stop jumping.** Songs with adlibs have no bars beside their lyrics any more, so the
   words have that room. When another adlib follows soon, it's already there instead of the
   place closing and opening again.
+- **See updates come in.** While a new version downloads, the island fills up in green from
+  left to right. Then a small restart button waits beside it until you're ready.
 
 ## 0.3.2
 

@@ -246,7 +246,7 @@ pub struct Area {
 }
 
 impl Area {
-    const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
+    pub const fn new(left: f32, top: f32, right: f32, bottom: f32) -> Self {
         Self { left, top, right, bottom }
     }
 

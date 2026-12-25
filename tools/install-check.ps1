@@ -48,6 +48,24 @@ function Start-Setup($file, $more) {
 function Tamper($path, $at) { $b = [IO.File]::ReadAllBytes($path); $b[$at] = $b[$at] -bxor 1; [IO.File]::WriteAllBytes($path, $b) }
 Add-Type -AssemblyName System.Windows.Forms
 [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 300, 500
+New-Item -ItemType Directory -Force "$root\pictures" | Out-Null
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Threading;
+public static class Mouse {
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, int d, IntPtr e);
+  public static void Click(int x, int y) {
+    SetCursorPos(x, y); Thread.Sleep(150);
+    mouse_event(2, 0, 0, 0, IntPtr.Zero); Thread.Sleep(60); mouse_event(4, 0, 0, 0, IntPtr.Zero);
+    Thread.Sleep(100); SetCursorPos(300, 500);
+  }
+}
+"@
+function Shot($name) {
+  $b = New-Object Drawing.Bitmap 1024, 200; $g = [Drawing.Graphics]::FromImage($b)
+  $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$root\pictures\$name.png")
+}
 
 try {
   $settings = "$env:APPDATA\Island\settings.txt"
@@ -86,6 +104,18 @@ try {
   Check "but doesn't install a changed one" ((Installed) -eq "island 0.0.1" -and (Running) -eq 1) "$(Installed), $(Running) running"
 
   Copy-Item "$work\2\Island-Setup.exe" "$site\download\v0.0.2" -Force
+  # someone who wants to be asked: one click gets it, and it waits for the restart
+  Set-Content $settings "guide = seen`nupdates = tell`nnotes = 10"
+  $before = Asked "v0.0.2/Island-Setup.exe"
+  Restart-Island
+  $middle = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width / 2
+  $click = { [Mouse]::Click($middle, 20); Start-Sleep 1; (Asked "v0.0.2/Island-Setup.exe") -gt $before }
+  Start-Sleep 14
+  Check "a click on the note gets it" (Wait-For 25 $click) "$((Asked 'v0.0.2/Island-Setup.exe') - $before) downloads"
+  Start-Sleep 6
+  Check "and it waits to be restarted" ((Installed) -eq "island 0.0.1" -and (Running) -eq 1) "$(Installed), $(Running) running"
+  Shot "update-waits"
+  Set-Content $settings "guide = seen`nupdates = auto"
   Restart-Island
   Check "it installs a genuine one by itself" (Wait-For 60 { (Installed) -eq "island 0.0.2" }) (Installed)
   Check "and comes back" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"

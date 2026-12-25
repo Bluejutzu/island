@@ -12,7 +12,7 @@ use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side};
-use island::brain::{IDLE, MORE, SIDE, SKY};
+use island::brain::{IDLE, MORE, SKY};
 use island::call::Call;
 use island::clip::Clip;
 use island::ease::Glide;
@@ -72,7 +72,7 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    Icon, LinkFace, NAMED, Note, Playing, Scene, Second, ShelfFace, SkyFace, StatsFace, Turn,
+    Icon, LinkFace, NAME, NAMED, Note, Playing, Scene, Second, ShelfFace, SkyFace, StatsFace, Turn,
     Voices, WeatherFace,
 };
 use super::light::Light;
@@ -108,7 +108,6 @@ const PROGRESS: Duration = Duration::from_millis(100);
 /// The same for words that light up.
 const SINGS: Duration = Duration::from_millis(16);
 /// The widest island for the name of a song, in units.
-const NAME: f32 = 220.0;
 /// How long what was changed in the settings stays open, in seconds.
 const PREVIEW: f64 = 4.0;
 const NAMES: Duration = Duration::from_millis(25);
@@ -327,6 +326,8 @@ struct Glides {
     act: Glide,
     /// The handle to throw it by, and the pointer on that.
     handle: [Glide; 2],
+    /// How much of a new version is here, and whether that shows.
+    load: [Glide; 2],
     /// The first line of a chat's answer.
     line: Glide,
     /// How far down the page of a song is scrolled.
@@ -372,6 +373,7 @@ impl Glides {
             turn,
             act,
             handle,
+            load,
             line,
             page,
         } = self;
@@ -380,6 +382,7 @@ impl Glides {
             .chain(switches)
             .chain(links)
             .chain(handle)
+            .chain(load)
     }
 }
 
@@ -731,6 +734,7 @@ impl App {
             gadget_news: super::gadgets::start(window),
             glides: Glides {
                 handle: [resting(0.0); 2],
+                load: [resting(0.0); 2],
                 tab: resting(0.0),
                 strip: resting(0.0),
                 step: resting(0.0),
@@ -1031,7 +1035,8 @@ impl App {
                 (title, about.into(), f.text.clone())
             }
             Second::Task(f, _) => (f.title.clone(), f.about.clone(), f.text.clone()),
-            Second::Name(name, ..) => (name.clone(), String::new(), String::new()),
+            // these are never on the list
+            Second::Name(..) | Second::Restart => return None,
         };
         Some(GoingFace { what, title, about, text })
     }
@@ -1635,11 +1640,7 @@ impl App {
             pose = away(self.settings.look, pose);
         }
         self.see_name(view, playing);
-        let second = match self.name_beside() {
-            Some(Second::Name(_, wide, _)) => Some((wide + 2.0 * NAMED).clamp(72.0, NAME)),
-            _ => self.second().map(|_| SIDE),
-        };
-        let second = second.map(|wide| (self.settings.pair, wide));
+        let second = self.next_to_it().map(|s| (self.settings.pair, s.wide()));
         let small = self.brain.small;
         self.body.aim(pose, art(view, pose, small), side(pose, view, second, small));
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
@@ -1664,6 +1665,24 @@ impl App {
         let s = &self.settings;
         if view.tab().is_some() {
             self.glides.strip.aim(self.brain.tabs() as u8 as f32);
+        }
+        let [part, shows] = &mut self.glides.load;
+        match self.updater.status {
+            Status::Loading(_, here) => {
+                part.aim(here as f32 / 100.0);
+                shows.aim(1.0);
+            }
+            // it's full for a moment before it goes
+            Status::Ready(_) => {
+                part.aim(1.0);
+                shows.aim((part.now() < 1.0) as u8 as f32);
+            }
+            _ => {
+                shows.aim(0.0);
+                if shows.now() <= 0.0 {
+                    *part = Glide::resting(0.0);
+                }
+            }
         }
         let [handle, on] = &mut self.glides.handle;
         handle.aim((self.handle != Reach::Far && !self.away) as u8 as f32);
@@ -1758,6 +1777,14 @@ impl App {
         let wide = self.lengths[0];
         let gone = title::once(if wide > room { wide + 18.0 } else { wide }, room, time)?;
         Some(if self.motion { step(gone, 8.0) } else { 0.0 })
+    }
+
+    /// What belongs on the island beside this one right now.
+    fn next_to_it(&self) -> Option<Second> {
+        let going = || self.second().and_then(|a| self.second_of(&a));
+        let ready = matches!(self.updater.status, Status::Ready(_));
+        let restart = || (ready && self.guide.is_none()).then_some(Second::Restart);
+        self.name_beside().or_else(going).or_else(restart)
     }
 
     fn name_beside(&self) -> Option<Second> {
@@ -2129,6 +2156,7 @@ impl App {
             player: Layout::of(None, false, set, true),
             bare: set.tabs == Tabs::Hidden,
             handle: self.glides.handle.each_ref().map(|g| g.now()).into(),
+            load: self.glides.load.each_ref().map(|g| g.now()).into(),
             bent: self.slime.splash(self.body.now(), SPREAD),
             level: self.level,
             own: self.own.filter(|_| level || player).and_then(|i| self.face(i)),
@@ -2298,8 +2326,7 @@ impl App {
 
     /// Remembers what's in the middle and beside it, for when that goes.
     fn see_beside(&mut self) {
-        let name = self.name_beside();
-        if let Some(new) = name.or_else(|| self.second().and_then(|a| self.second_of(&a))) {
+        if let Some(new) = self.next_to_it() {
             self.beside = Some(new);
         } else if !self.body.side().out() {
             self.beside = None;
@@ -2707,8 +2734,10 @@ impl App {
             let moved = screens::pointer().map_or(0, |(x, _)| x - p.from) as f32;
             let far = p.far || moved.abs() / self.screen.scale > DRAG;
             self.glides.pulled.aim(0.0);
+            let beside = self.beside.clone().filter(|_| p.beside);
             match self.second().filter(|_| p.beside && self.named.0.is_none()) {
                 _ if shoved || far && self.settings.swipe => {}
+                _ if beside == Some(Second::Restart) => self.get_update(),
                 Some(second) => self.unfold(second),
                 None => match self.main() {
                     Some(main) => self.unfold(main),
@@ -3853,11 +3882,22 @@ impl App {
             (Able::Source, _) => format!("{}/latest", island::update::RELEASES),
             (Able::Store, _) => package::page(),
             (Able::Loose, Status::Found(v)) => Newest::page(v),
-            (Able::Installed, Status::Found(_)) => return self.updater.load(),
-            (_, Status::Looking | Status::Loading(_)) => return,
+            (Able::Installed, Status::Found(v)) => {
+                self.say(format!("Getting Island {v}"), Icon::Update, Tap::Nothing, None);
+                return self.updater.load();
+            }
+            (_, Status::Ready(_)) => return self.restart(),
+            (_, Status::Looking | Status::Loading(..)) => return,
             _ => return self.updater.look(),
         };
         others::open(&page);
+    }
+
+    /// Makes way for the version that's here, which starts by itself.
+    fn restart(&mut self) {
+        if let Err(e) = self.updater.install() {
+            super::tell(&format!("Couldn't start the installer.\n\n{e}"));
+        }
     }
 
     /// Nobody would miss it for a moment.
@@ -3880,6 +3920,13 @@ impl App {
             let v = Version::this();
             let tap = Tap::Link(Newest::page(v));
             self.say(format!("Updated to {v}, click for what’s new"), Icon::Update, tap, None);
+        }
+        if let Status::Ready(_) = self.updater.status
+            && self.settings.updates == Updates::Alone
+            && (seen || self.settings.hides && !self.shown)
+            && self.is_idle()
+        {
+            return self.restart();
         }
         let Status::Found(v) = self.updater.status else { return };
         if self.updater.told == Some(v) {
@@ -4345,9 +4392,14 @@ impl App {
             Event::Command => self.hear_commands()?,
             Event::Update => {
                 if self.updater.hear()
-                    && let Err(e) = self.updater.install()
+                    && let Status::Ready(v) = self.updater.status
                 {
-                    super::tell(&format!("Couldn't start the installer.\n\n{e}"));
+                    // whoever wants them installed gets that as soon as they're idle
+                    if self.settings.updates != Updates::Alone {
+                        let words = format!("Island {v} is here, click to restart");
+                        self.say(words, Icon::Restart, Tap::Update, None);
+                    }
+                    self.see_update();
                 }
             }
             Event::Words => {

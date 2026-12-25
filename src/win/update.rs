@@ -5,6 +5,8 @@ use std::io::{self, Read};
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use std::{env, thread};
@@ -38,6 +40,8 @@ pub struct Updater {
     pub able: Able,
     newest: Option<Newest>,
     ready: Option<(PathBuf, File)>,
+    /// How many percent of it are here.
+    part: Arc<AtomicU8>,
     next: Instant,
     /// Said so, or tried to install it, already.
     pub told: Option<Version>,
@@ -72,6 +76,7 @@ impl Updater {
             able,
             newest: None,
             ready: None,
+            part: Arc::default(),
             next: Instant::now() + AFTER_START,
             told: None,
             window: window.0 as isize,
@@ -82,7 +87,7 @@ impl Updater {
 
     /// Whether it's time to look by itself.
     pub fn is_due(&self) -> bool {
-        let busy = matches!(self.status, Status::Looking | Status::Loading(_));
+        let busy = matches!(self.status, Status::Looking | Status::Loading(..) | Status::Ready(_));
         !matches!(self.able, Able::Source | Able::Store) && !busy && Instant::now() >= self.next
     }
 
@@ -104,12 +109,27 @@ impl Updater {
     /// Downloads the one that was found.
     pub fn load(&mut self) {
         let Some(n) = self.newest.clone() else { return };
-        self.status = Status::Loading(n.version);
-        self.spawn(move || News::Ready(load(&n)));
+        self.part.store(0, Relaxed);
+        self.status = Status::Loading(n.version, 0);
+        let (part, window) = (self.part.clone(), self.window);
+        self.spawn(move || {
+            News::Ready(load(&n, |bytes| {
+                let now = (bytes * 100 / n.size.max(1)).min(100) as u8;
+                if part.swap(now, Relaxed) != now {
+                    let window = HWND(window as *mut _);
+                    let none = (WPARAM(0), LPARAM(0));
+                    let _ = unsafe { PostMessageW(Some(window), UPDATE_MESSAGE, none.0, none.1) };
+                }
+            }))
+        });
     }
 
-    /// True when the installer is there.
+    /// True once, when the installer is there.
     pub fn hear(&mut self) -> bool {
+        if let Status::Loading(_, part) = &mut self.status {
+            *part = self.part.load(Relaxed);
+        }
+        let before = self.ready.is_some();
         for news in self.news.try_iter() {
             match news {
                 News::Newest(None) => {
@@ -125,10 +145,14 @@ impl Updater {
                     self.status = Status::Failed;
                     self.next = Instant::now() + SOONER;
                 }
-                News::Ready(setup) => self.ready = setup,
+                News::Ready(setup) => {
+                    self.ready = setup;
+                    self.status =
+                        self.newest.as_ref().map_or(Status::Failed, |n| Status::Ready(n.version));
+                }
             }
         }
-        self.ready.is_some()
+        self.ready.is_some() && !before
     }
 
     /// Hands over to the installer, which asks this copy to quit when it's ready
@@ -148,8 +172,8 @@ fn look() -> Result<Option<Newest>> {
     }))
 }
 
-fn load(n: &Newest) -> Option<(PathBuf, File)> {
-    let bytes = get(&n.address(), n.size).ok()?;
+fn load(n: &Newest, tell: impl FnMut(usize)) -> Option<(PathBuf, File)> {
+    let bytes = get_and_tell(&n.address(), n.size, tell).ok()?;
     let path = folder().join(SETUP);
     fs::create_dir_all(folder()).ok()?;
     fs::write(&path, bytes).ok()?;
@@ -190,6 +214,11 @@ pub const TOO_MANY: HRESULT = HRESULT(0x8019_01AD_u32 as i32);
 
 /// Downloads something no larger than `most`.
 pub fn get(address: &str, most: usize) -> Result<Vec<u8>> {
+    get_and_tell(address, most, |_| {})
+}
+
+/// The same, and says how many bytes are there after each part.
+fn get_and_tell(address: &str, most: usize, mut tell: impl FnMut(usize)) -> Result<Vec<u8>> {
     let failed = || windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL);
     let (kind, rest) = address.split_once("://").ok_or_else(failed)?;
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
@@ -226,6 +255,7 @@ pub fn get(address: &str, most: usize) -> Result<Vec<u8>> {
             if out.len() > most {
                 return Err(failed());
             }
+            tell(out.len());
         }
     }
 }

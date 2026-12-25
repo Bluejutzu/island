@@ -48,3 +48,9 @@ jobs:
           key: installer-checks-${{ hashFiles('Cargo.lock') }}
           restore-keys: installer-checks-
       - run: tools/install-check.ps1 -Kind checks
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-installer
+          path: pictures
+          if-no-files-found: ignore

@@ -532,7 +532,7 @@ mod tests {
     use crate::win::ink::*;
     use crate::win::sound::Volume;
     use island::adlibs::Heard;
-    use island::brain::{Brain, IDLE, MORE, Main, Notice, SIDE, SKY, Signals, View, art, side};
+    use island::brain::{Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
     use island::flow::Flow;
     use island::lyrics::Lyrics;
     use island::marks::{Logo, Mark};
@@ -703,15 +703,8 @@ mod tests {
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
         let art = art(view, pose, scene.small);
-        let side = side(
-            pose,
-            view,
-            scene.second.as_ref().map(|s| match s {
-                Second::Name(_, wide, _) => (scene.pair, (wide + 2.0 * NAMED).min(220.0)),
-                _ => (scene.pair, SIDE),
-            }),
-            scene.small,
-        );
+        let side =
+            side(pose, view, scene.second.as_ref().map(|s| (scene.pair, s.wide())), scene.small);
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         Scene { view, pose, art, side, seen, tab, level, ..scene }
@@ -1155,6 +1148,10 @@ mod tests {
             let open = Scene { bars, ..player(edge, p, volume(62, false)) };
             (Scene { bars, ..s }, open)
         };
+        let loading = |s: Scene, part: f32| Scene { load: (part, 1.0), ..s };
+        let waits = |look, playing: Option<Playing>| {
+            settle(look, None, None, Scene { playing, second: Some(Second::Restart), ..empty(LIP) })
+        };
         let grabbed = |s: Scene, on: f32| Scene { handle: (1.0, on), ..s };
         let bare_tabs = {
             let (playing, volume) = (Some(song.clone()), volume(62, false));
@@ -1447,6 +1444,20 @@ mod tests {
             ("note-done", note("Backup is done", Icon::Ended(true))),
             ("note-failed", note("cargo build failed", Icon::Ended(false))),
             ("note-words", note("Dinner is ready", Icon::Words)),
+            ("load-lip", loading(empty(LIP), 0.4)),
+            (
+                "load-idle",
+                loading(settle(edge, None, None, Scene { now: now(), ..empty(LIP) }), 0.65),
+            ),
+            ("load-song", loading(compact(edge, song.clone()), 0.3)),
+            ("load-song-float", loading(compact(float, song.clone()), 0.8)),
+            ("load-note", loading(note("Getting Island 1.3.0", Icon::Update), 0.08)),
+            ("load-full", loading(compact(edge, song.clone()), 1.0)),
+            ("restart", waits(edge, Some(song.clone()))),
+            ("restart-joined", joined(waits(edge, Some(song.clone())), edge)),
+            ("restart-lip", waits(edge, None)),
+            ("restart-lip-float", waits(float, None)),
+            ("note-restart", note("Island 1.3.0 is here, click to restart", Icon::Restart)),
             ("note-update", note("Island 1.3.0 is ready, click to install", Icon::Update)),
             ("guide-1", guide(Step::Welcome, 0.0, 9.0)),
             ("guide-1-arriving", guide(Step::Welcome, 0.0, 0.3)),
