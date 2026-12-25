@@ -5,6 +5,7 @@ use crate::apps::{Apps, Who};
 use crate::keys::{Deed, Shortcut, Shortcuts};
 use crate::motion::Feel;
 use crate::next::is_client;
+use crate::profiles::{PROFILES, Profile, Uses};
 use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
 use crate::tuck::AFTER;
@@ -82,6 +83,23 @@ choice! {
         Going = "going", "Going on";
         Shelf = "shelf", "Shelf";
         Batteries = "batteries", "Batteries";
+    }
+}
+choice! {
+    /// Whether things glide, or are simply there.
+    Motion {
+        Windows = "windows", "Like Windows";
+        Full = "full", "Always";
+        Less = "less", "Never";
+    }
+}
+choice! {
+    /// How long the history goes back.
+    Kept {
+        All = "all", "Until you clear it";
+        Quarter = "90", "Three months";
+        Month = "30", "A month";
+        Week = "7", "A week";
     }
 }
 choice! {
@@ -485,6 +503,13 @@ pub struct Settings {
     pub notes: f32,
     /// Minutes of work and of a break.
     pub focus: [u32; 2],
+    /// Other looks and rules for some apps, and which one is in use.
+    pub profiles: Vec<Profile>,
+    pub uses: Uses,
+    pub motion: Motion,
+    /// As large as Windows makes text.
+    pub texts: bool,
+    pub kept: Kept,
 }
 
 /// The most seconds lyrics can come earlier or later.
@@ -592,6 +617,11 @@ impl Default for Settings {
             middle: Middle::default(),
             notes: 3.5,
             focus: [25, 5],
+            profiles: Profile::usual(),
+            uses: Uses::default(),
+            motion: Motion::default(),
+            texts: true,
+            kept: Kept::default(),
         }
     }
 }
@@ -599,7 +629,14 @@ impl Default for Settings {
 impl Settings {
     pub fn parse(text: &str) -> Self {
         let mut s = Self::default();
-        let mut keyed = Vec::new();
+        s.take(text);
+        s
+    }
+
+    /// Changes whatever these lines are about.
+    pub fn take(&mut self, text: &str) {
+        let s = self;
+        let (mut keyed, mut uses) = (Vec::new(), None);
         for line in text.trim_start_matches('\u{feff}').lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             let value = value.trim();
@@ -764,12 +801,32 @@ impl Settings {
                 "clock" if value == "hide" => s.clock = false,
                 "shortcut" => s.keys.read(Deed::Open.word(), value, &mut keyed),
                 n if n.starts_with("keys ") => s.keys.read(n[5..].trim(), value, &mut keyed),
+                "motion" => s.motion = Motion::read(value).unwrap_or(s.motion),
+                "texts" => s.texts = value != "usual",
+                "kept" => s.kept = Kept::read(value).unwrap_or(s.kept),
+                // the file has all there are, or none any more
+                "profile" => {
+                    s.profiles.clear();
+                    uses = Some(value);
+                }
+                n if n.starts_with("profile ") => {
+                    let new = Profile::read(&n[8..], value);
+                    let new = new.filter(|n| s.profiles.iter().all(|p| p.name != n.name));
+                    s.profiles.extend(new.filter(|_| s.profiles.len() < PROFILES));
+                }
                 "screen" if value == "pointer" => s.follows = true,
                 "screen" if !value.is_empty() => s.screen = Some(value.to_owned()),
                 _ => {}
             }
         }
-        s
+        if let Some(name) = uses {
+            let one = |name| s.profiles.iter().position(|p| p.name == name).map(Uses::One);
+            s.uses = match name {
+                "none" => Uses::None,
+                "by app" => Uses::ByApp,
+                name => one(name).unwrap_or_default(),
+            };
+        }
     }
 
     pub fn write(&self) -> String {
@@ -849,6 +906,16 @@ impl Settings {
         let accents = Accent::ALL.iter().map(|a| a.word()).collect::<Vec<_>>().join(", ");
         let shortcut = self.keys.of(Deed::Open).map_or("off".into(), Shortcut::write);
         let keys = self.keys.write();
+        let texts = if self.texts { "windows" } else { "usual" };
+        let (motion, kept) = (self.motion.word(), self.kept.word());
+        let uses = match self.uses {
+            Uses::None => "none",
+            Uses::ByApp => "by app",
+            Uses::One(i) => self.profiles.get(i).map_or("none", |p| &p.name),
+        };
+        let profiles = self.profiles.iter();
+        let profiles: String =
+            profiles.map(|p| format!("profile {} = {}\n", p.name, p.write())).collect();
         format!(
             "# look: edge or floating\nlook = {look}\n\n\
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
@@ -949,7 +1016,12 @@ impl Settings {
              # wheel: changes the volume, goes to other songs, or nothing\nwheel = {}\n\n\
              # middle: a click with that button: pause, next, mute or nothing\nmiddle = {}\n\n\
              # notes: how many seconds a few words show, 1.5 to 10\nnotes = {:.1}\n\n\
-             # focus: minutes of work and of a break\nfocus = {}, {}\n",
+             # focus: minutes of work and of a break\nfocus = {}, {}\n\n\
+             # motion: like windows has it, full or less\nmotion = {motion}\n\n\
+             # texts: as large as windows makes them, or usual\ntexts = {texts}\n\n\
+             # kept: days the history goes back, 7, 30 or 90, or all\nkept = {kept}\n\n\
+             # profile: none, by app, or the name of one. Each has its apps, then |, and then\n\
+             # what's different while it's in use\nprofile = {uses}\n{profiles}",
             self.feel.bounce,
             self.feel.length,
             self.titles.every,
@@ -1207,6 +1279,11 @@ mod tests {
             middle: Middle::Mute,
             notes: 6.5,
             focus: [50, 10],
+            profiles: Profile::usual()[1..].to_vec(),
+            uses: Uses::One(1),
+            motion: Motion::Less,
+            texts: false,
+            kept: Kept::Month,
         };
         assert_eq!(Settings::parse(&s.write()), s);
         assert_eq!(Settings::parse(&s.write().replace('\n', "\r\n")), s);

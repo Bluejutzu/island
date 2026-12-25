@@ -18,6 +18,15 @@ its text from here.
 - **Lyrics go line by line again.** On the small island the next line no longer waits behind
   the one that's sung, as that made fast songs look choppy. The extra width and the room for
   adlibs stay.
+- **Undo.** After every change in the settings, *Undo* waits at the lower edge for a moment.
+  Ctrl and Z goes back further, even after *Reset all*.
+- **Profiles.** Another look and other rules for hiding while you play, work or listen to
+  music. Pick one under *Look › Profiles*, or let the island go by the app you're in.
+- **Send your look to a friend.** Copy it as one line, or save it as a file. They paste it and
+  their island looks like yours. Nothing about you is in it.
+- **Search the history**, and choose how long it goes back under *General*.
+- **Easier to see.** The island and its settings grow along if you made text larger in Windows,
+  and you can turn animations off just for the island.
 - **A clearer word from Spotify.** If it only answers with Premium, the settings say so.
 
 ## 0.3.3

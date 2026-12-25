@@ -5,10 +5,11 @@ use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows::Win32::System::Registry::*;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{QUNS_PRESENTATION_MODE, SHQueryUserNotificationState};
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::BOOL;
+use windows::core::{BOOL, w};
 
 use super::from_wide;
 use super::over::program_of;
@@ -188,6 +189,19 @@ pub fn power() -> Option<Power> {
     // 128 stands for no battery, 255 for not knowing
     let there = s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100 && s.ACLineStatus <= 1;
     there.then_some(Power { percent: s.BatteryLifePercent, plugged: s.ACLineStatus == 1 })
+}
+
+/// How much larger someone made text in Windows' accessibility settings. More than
+/// this wouldn't fit on a screen.
+pub fn text_scale() -> f32 {
+    let (mut percent, mut size) = (100_u32, 4_u32);
+    let out = Some((&raw mut percent).cast());
+    let key = w!("Software\\Microsoft\\Accessibility");
+    let name = w!("TextScaleFactor");
+    let size = Some(&raw mut size);
+    let _ =
+        unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, out, size) };
+    (percent as f32 / 100.0).clamp(1.0, 1.75)
 }
 
 /// "Animation effects" in Windows' accessibility settings.

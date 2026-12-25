@@ -215,6 +215,18 @@ names of the pages in. The settings are kept in a text file, which *General* ope
 Saving that applies it straight away too. Starting the island a second time opens them as
 well.
 
+Changed something by accident? *Undo* comes up at the lower edge after every change, and
+Ctrl and Z goes back further, even after *Reset all*.
+
+**Profiles** (*Look › Profiles*) give the island another look and other rules for hiding while
+you play, work or listen to music. Choose one there, or let it go by the app you're in. While
+one is in use, whatever you change about the look and hiding is kept in it, and everything
+else stays the same for all of them.
+
+**Share how it looks** on the same page: *Copy* gives you a line to send to anyone, who only
+has to copy it and click *Paste*. It's in plain words, such as `island-look look=floating;
+cover=record #1a2b`, so you see that nothing about you is in it. It also works as a file.
+
 **Apps** is a directory of what works with the island. Type to search it, and add or
 take off an app with the button on its card. A click on the card shows what that app
 may do and what it did lately. Claude Code and Codex are connected there too, or while
@@ -226,9 +238,10 @@ the island ever saved, except for your own files.
 
 **History** lists which apps used the island: what they showed or asked, in which folder,
 which permission that took, through which programs it came, and what you answered. It
-also says who used the microphone and the camera, and for how long. It holds the last
-300 things, never leaves your PC (`history.txt`, next to the settings), and can be cleared
-there or turned off under *General*. Commands are in it the way they were asked, so one
+also says who used the microphone and the camera, and for how long. Type to search it. It
+holds the last 2000 things, never leaves your PC (`history.txt`, next to the settings), and
+can be cleared there. Under *General* you turn it off, or have older entries deleted after a
+week, a month or three. Commands are in it the way they were asked, so one
 with a password in it is too.
 
 | Name          | What it does                                             | Default      |
@@ -311,6 +324,11 @@ with a password in it is too.
 | `keys …`      | The keys for something else, such as `keys play = Ctrl + Alt + P`: see [shortcuts](#shortcuts) | off |
 | `throws`      | Whether you can throw it at the edge to get rid of it: `on` or `off` | on |
 | `history`     | `keep` a list of the apps that used it, or `off`         | keep         |
+| `kept`        | Days that list goes back: `7`, `30`, `90` or `all`       | all          |
+| `motion`      | Animations like in `windows`, `full` or `less`           | windows      |
+| `texts`       | As large as `windows` makes text for you, or `usual`     | windows      |
+| `profile`     | `none`, `by app`, or the name of one                     | none         |
+| `profile …`   | One of them: its apps, a `\|`, and what's different with it, as in `profile Work = Code.exe \| clock=show` | three to start with |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` for dots that turn into tabs at the bottom edge, `hidden` for tabs without the dots, or `always` | hover |

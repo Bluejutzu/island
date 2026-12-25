@@ -17,8 +17,11 @@ use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
+use island::profiles::{APPS, Profile, Uses};
 use island::settings::Next as Upcoming;
-use island::settings::{Accent, Black, Censor, Colours, Drawn, From, Lines, Look, Settings};
+use island::settings::{
+    Accent, Black, Censor, Colours, Drawn, From, Lines, Look, Settings, same_app,
+};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -519,6 +522,7 @@ impl MenuWindow {
                                 }
                             }
                             Act::ShowAgain => sign::SHOW,
+                            Act::Profile(_) => sign::LOOK,
                             Act::Settings => sign::GEAR,
                             Act::Quit => sign::POWER,
                             Act::Open => sign::OPEN,
@@ -594,8 +598,13 @@ pub struct Facts {
     pub spotify: next::Link,
     /// The programs the island stays over, and others that run: their files and
     /// what they're called.
+    ///
+    /// On the page with the profiles they're those of the one that's folded out.
     pub over: Vec<(String, String)>,
     pub running: Vec<(String, String)>,
+    /// What was just changed, and whether that can be taken back or done again.
+    pub bar: Option<(String, Option<bool>)>,
+    pub profile: Option<usize>,
 }
 
 impl Facts {
@@ -620,6 +629,9 @@ impl Facts {
             all.extend(self.screens.iter().enumerate().map(|(i, s)| {
                 format!("Screen {}{}", i + 1, if s.main { ", the main one" } else { "" })
             }));
+        }
+        if p == Pick::Profile {
+            all.extend(self.settings.profiles.iter().map(|p| p.name.clone()));
         }
         all
     }
@@ -654,6 +666,10 @@ pub enum Wish {
     Connect(Agent),
     /// These are the places to have the weather of from now on.
     Places(Vec<Place>),
+    /// These are the profiles from now on, with this one in use.
+    Profiles(Vec<Profile>, Uses),
+    /// Someone wants to pick the file of an app for this profile.
+    BrowseFor(usize),
     Close,
 }
 
@@ -672,15 +688,29 @@ struct Marks {
     switches: [Glide; Toggle::COUNT],
     /// Of the app that's open.
     flip: Glide,
+    /// How far what was just changed is out.
+    bar: Glide,
 }
 
 impl Marks {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
-        let Self { section, tab, home: _, picks, look, kind, which, side, scroll, switches, flip } =
-            self;
+        let Self {
+            section,
+            tab,
+            home: _,
+            picks,
+            look,
+            kind,
+            which,
+            side,
+            scroll,
+            switches,
+            flip,
+            bar,
+        } = self;
         [section, look]
             .into_iter()
-            .chain([kind, which, side, scroll, flip, tab])
+            .chain([kind, which, side, scroll, flip, tab, bar])
             .chain(switches)
             .chain(picks)
     }
@@ -728,6 +758,8 @@ struct Lists {
     found: Vec<(String, &'static str, At)>,
     names: Option<(usize, String)>,
     pulled: f32,
+    /// The profile that's folded out.
+    profile: Option<usize>,
 }
 
 impl Lists {
@@ -757,7 +789,10 @@ impl Lists {
         f: &'a Facts,
     ) -> impl Iterator<Item = &'a (Id, Entry)> {
         let card = self.card(f).filter(|_| section == Section::Apps);
-        let fits = move |e: &Entry| card.map_or(self.which.fits(e.kind), |c| c.name == e.who);
+        let has = |e: &Entry| self.words.is_empty() || e.has(&self.words);
+        let fits = move |e: &Entry| {
+            card.map_or_else(|| self.which.fits(e.kind) && has(e), |c| c.name == e.who)
+        };
         f.history.iter().filter(move |(_, e)| fits(e))
     }
 
@@ -788,6 +823,10 @@ impl Lists {
             words: 0.0,
             scroll,
             store: !f.updates,
+            profiles: f.settings.profiles.len(),
+            profile: self.profile,
+            with: if section == Section::Profiles { f.over.len() } else { 0 },
+            undo: f.bar.as_ref().and_then(|b| b.1),
             open: None,
             hits: Hits::default(),
             keyed: Deed::ALL
@@ -875,6 +914,8 @@ pub struct SettingsWindow {
     flowed: f32,
     last: Instant,
     seen: Option<Facts>,
+    /// What was just changed, also while that goes away.
+    bar: (String, Option<bool>),
     motion: bool,
     dirty: bool,
 }
@@ -926,6 +967,7 @@ impl SettingsWindow {
             scroll: rest(0.0),
             switches: [rest(0.0); Toggle::COUNT],
             flip: rest(0.0),
+            bar: rest(0.0),
         };
         marks.aim(Section::Look, facts);
         marks.all().for_each(Glide::jump);
@@ -948,6 +990,7 @@ impl SettingsWindow {
             flowed: 20.0,
             last: Instant::now(),
             seen: None,
+            bar: Default::default(),
             motion,
             dirty: true,
         };
@@ -961,6 +1004,15 @@ impl SettingsWindow {
 
     pub fn section(&self) -> Section {
         self.section
+    }
+
+    /// Which profile is folded out.
+    pub fn profile(&self) -> Option<usize> {
+        self.lists.profile
+    }
+
+    pub fn moves(&mut self, motion: bool) {
+        self.motion = motion;
     }
 
     pub fn shows_player(&self) -> bool {
@@ -993,9 +1045,39 @@ impl SettingsWindow {
         })
     }
 
-    /// Done with a new name for a place.
+    /// The profiles and which one is in use, also here until everyone knows.
+    fn set_profiles(&mut self, how: impl FnOnce(&mut Vec<Profile>, &mut Uses)) -> Option<Wish> {
+        let s = &mut self.seen.as_mut()?.settings;
+        how(&mut s.profiles, &mut s.uses);
+        Some(Wish::Profiles(s.profiles.clone(), s.uses))
+    }
+
+    /// Puts an app into the profile that's folded out, or takes it out.
+    fn set_app(&mut self, file: String, on: bool) -> Option<Wish> {
+        let i = self.lists.profile?;
+        self.set_profiles(|all, _| {
+            let Some(p) = all.get_mut(i) else { return };
+            p.apps.retain(|a| !same_app(a, &file));
+            if on && p.apps.len() < APPS {
+                p.apps.push(file);
+            }
+        })
+    }
+
+    /// Done with a new name for a profile or a place.
     fn name_place(&mut self) -> Option<Wish> {
         let (i, new) = self.lists.names.take()?;
+        if self.section == Section::Profiles {
+            let new = Profile::named(new.trim()).trim_end().to_owned();
+            let all = &self.seen.as_ref()?.settings.profiles;
+            let free = all.iter().enumerate().all(|(j, p)| j == i || p.name != new);
+            let new = Some(new).filter(|n| !n.is_empty() && free)?;
+            return self.set_profiles(|all, _| {
+                if let Some(p) = all.get_mut(i) {
+                    p.name = new;
+                }
+            });
+        }
         let new = Place::named(new.trim());
         self.set_places(|all| {
             if let Some(Place::Set { name, .. }) = all.get_mut(i).filter(|_| !new.is_empty()) {
@@ -1149,6 +1231,53 @@ impl SettingsWindow {
                 self.focus = None;
                 return f.running.get(i).map(|(file, _)| Wish::Over(file.clone(), true));
             }
+            Part::Profile(i) => {
+                let open = self.lists.profile != Some(i);
+                self.lists.profile = open.then_some(i);
+            }
+            Part::Rename => {
+                let i = self.lists.profile?;
+                let name = f.settings.profiles.get(i)?.name.clone();
+                self.lists.names = Some((i, name));
+                self.scroll_by(-1e6);
+            }
+            Part::Unprofile if self.sure.is_none() => self.sure = Some(p),
+            Part::Unprofile => {
+                self.sure = None;
+                self.focus = None;
+                let i = self.lists.profile.take()?;
+                return self.set_profiles(|all, uses| {
+                    if i < all.len() {
+                        all.remove(i);
+                    }
+                    *uses = match *uses {
+                        Uses::One(j) if j == i => Uses::None,
+                        Uses::One(j) if j > i => Uses::One(j - 1),
+                        other => other,
+                    };
+                });
+            }
+            Part::NewProfile => {
+                let i = f.settings.profiles.len();
+                let is = |n: &String| f.settings.profiles.iter().any(|p| p.name == *n);
+                let name = (1..).map(|n| format!("Profile {n}")).find(|n| !is(n))?;
+                self.lists.profile = Some(i);
+                self.lists.names = Some((i, name.clone()));
+                return self.set_profiles(|all, _| {
+                    all.push(Profile { name, ..Profile::default() });
+                });
+            }
+            Part::Without(i) => {
+                self.focus = None;
+                let file = f.over.get(i)?.0.clone();
+                return self.set_app(file, false);
+            }
+            Part::With(i) => {
+                self.focus = None;
+                let file = f.running.get(i)?.0.clone();
+                return self.set_app(file, true);
+            }
+            Part::BrowseFor => return self.lists.profile.map(Wish::BrowseFor),
             Part::Here => return self.set_places(|all| all.push(Place::Here)),
             Part::Unplace(i) => {
                 self.focus = None;
@@ -1329,6 +1458,9 @@ impl SettingsWindow {
         if self.section == Section::Apps {
             return self.click(Part::Card(0));
         }
+        if self.section == Section::History {
+            return self.click(Part::Entry(0));
+        }
         let n = self.counts(self.seen.as_ref()?);
         let to = rows(self.section, &n).into_iter().find_map(|row| match row {
             Line::Crumb(s) | Line::Go(s, ..) => Some(s),
@@ -1341,6 +1473,7 @@ impl SettingsWindow {
         self.dirty = true;
         let lists = match self.section {
             Section::Apps => self.lists.card.is_none(),
+            Section::History => self.lists.entry.is_none(),
             s => s == Section::Find,
         };
         const FIND: Touch = Touch::Part(Part::Find);
@@ -1399,11 +1532,10 @@ impl SettingsWindow {
                 }
                 match self.held {
                     // a click anywhere else is done with a name
-                    held if self
-                        .lists
-                        .names
-                        .as_ref()
-                        .is_some_and(|(i, _)| held != Some(Touch::Part(Part::Place(*i)))) =>
+                    held if self.lists.names.as_ref().is_some_and(|(i, _)| {
+                        let own = [Part::Place(*i), Part::Profile(*i)].map(Touch::Part);
+                        held.is_none_or(|h| !own.contains(&h))
+                    }) =>
                     {
                         self.name_place()
                     }
@@ -1492,6 +1624,11 @@ impl SettingsWindow {
                 match VIRTUAL_KEY(k) {
                     // Alt and F4 and such are for Windows
                     _ if held.alt => {}
+                    VK_Z | VK_Y if held.ctrl => {
+                        let again = VIRTUAL_KEY(k) == VK_Y || held.shift;
+                        let part = if again { Part::Redo } else { Part::Undo };
+                        return Ok(Some(Wish::Click(part)));
+                    }
                     VK_F if held.ctrl => _ = self.click(Part::Section(Section::Find)),
                     VK_TAB if held.ctrl => self.beside(held.shift),
                     VK_TAB => self.go_on(held.shift),
@@ -1608,6 +1745,10 @@ impl SettingsWindow {
         if let Some(c) = self.lists.card(facts) {
             self.marks.flip.aim(c.on as u8 as f32);
         }
+        if let Some(bar) = &facts.bar {
+            self.bar = bar.clone();
+        }
+        self.marks.bar.aim(facts.bar.is_some() as u8 as f32);
         if !self.motion {
             self.marks.all().for_each(Glide::jump);
         }
@@ -1650,6 +1791,7 @@ impl SettingsWindow {
 
     fn draw(&mut self, f: &Facts) -> Result<()> {
         let frame = Frame {
+            bar: &self.bar,
             section: self.section,
             lists: &self.lists,
             sure: self.sure,
@@ -1732,6 +1874,7 @@ impl Drop for SettingsWindow {
 
 /// One picture of the settings window.
 struct Frame<'a> {
+    bar: &'a (String, Option<bool>),
     section: Section,
     lists: &'a Lists,
     sure: Option<Part>,
@@ -2107,10 +2250,39 @@ impl Frame<'_> {
                 ink.preview_words(t, at, rect(-half, -21.0, half, 21.0), &v)?;
             }
         }
+        self.changed(&Pen::new(ink, t, world, 9.0)?);
         if let Some((p, a)) = self.open() {
             self.folded(&Pen::new(ink, t, world, 9.0)?, f, p, a);
         }
         Ok(())
+    }
+
+    /// What was just changed, which comes up from the lower edge.
+    fn changed(&self, pen: &Pen) {
+        let out = self.marks.bar.now().clamp(0.0, 1.0);
+        if out <= 0.01 {
+            return;
+        }
+        let down = (1.0 - out) * 74.0;
+        let [all, button] =
+            bar(self.n.room).map(|a| Area { top: a.top + down, bottom: a.bottom + down, ..a });
+        for i in 1..=5 {
+            let by = i as f32 * 2.0;
+            let r = rect(all.left - by, all.top - by + 4.0, all.right + by, all.bottom + by + 4.0);
+            pen.rounded([0.0, 0.0, 0.0, 0.07], r, 14.0 + by);
+        }
+        pen.rounded([0.19, 0.19, 0.215, 1.0], of(all), 14.0);
+        pen.line_box(of(all), 14.0, 1.0, GROOVE);
+        let texts = &pen.ink.texts;
+        let (words, back) = self.bar;
+        let right = if back.is_some() { button.left - 8.0 } else { all.right - 16.0 };
+        pen.text(words, &texts.artist, WHITE, rect(all.left + 18.0, all.top, right, all.bottom));
+        if let Some(again) = back {
+            let over = self.over(if *again { Part::Redo } else { Part::Undo });
+            pen.rounded(if over { pen.tint() } else { LIT }, of(button), 10.0);
+            let word = if *again { "Redo" } else { "Undo" };
+            pen.text(word, &texts.label, if over { DARK } else { WHITE }, of(button));
+        }
     }
 
     fn open(&self) -> Option<(Pick, Area)> {
@@ -2324,7 +2496,7 @@ impl Frame<'_> {
                 }
                 let b = button(a);
                 self.says(pen, a, left, b.left - 10.0, &name, lacks.unwrap_or(about));
-                if p == Part::Reset {
+                if matches!(p, Part::Reset | Part::Unprofile) {
                     self.danger(pen, p, b, go);
                     return;
                 }
@@ -2447,17 +2619,56 @@ impl Frame<'_> {
                     pen.sign(sign::CROSS, false, GREY, a.right - 24.0, y);
                 }
             }
-            Line::Over(i) | Line::Runs(i) => {
-                let on = matches!(row, Line::Over(_));
+            Line::Profile(i) => {
+                let Some(p) = set.profiles.get(i) else { return };
+                let over = self.over(Part::Profile(i));
+                back(over);
+                let (right, c) = (a.right - 44.0, if over { WHITE } else { GREY });
+                let (x, up) = (a.right - 24.0, if self.n.profile == Some(i) { -2.5 } else { 2.5 });
+                pen.line((x - 5.0, y - up), (x, y + up), 1.8, c);
+                pen.line((x, y + up), (x + 5.0, y - up), 1.8, c);
+                if let Some((_, name)) = self.lists.names.as_ref().filter(|(n, _)| *n == i) {
+                    pen.line_box(of(a), 14.0, 1.4, pen.tint());
+                    pen.text(
+                        name,
+                        &texts.small_title,
+                        WHITE,
+                        rect(left, y - 12.0, right, y + 11.0),
+                    );
+                    let x = (left + pen.ink.measure(name) + 1.0).min(right);
+                    pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
+                    return;
+                }
+                let right = if f.profile == Some(i) {
+                    let r = rect(right - 70.0, y - 12.0, right, y + 12.0);
+                    pen.rounded(thin(pen.tint(), 0.22), r, 12.0);
+                    pen.text("In use", &texts.label, pen.tint(), r);
+                    r.left - 10.0
+                } else {
+                    right
+                };
+                self.says(pen, a, left, right, &p.name, &p.about());
+            }
+            Line::Over(i) | Line::Runs(i) | Line::With(i) | Line::RunsFor(i) => {
+                let on = matches!(row, Line::Over(_) | Line::With(_));
                 let all = if on { &f.over } else { &f.running };
                 let Some((file, name)) = all.get(i) else { return };
-                let over = self.over(if on { Part::Leaves(i) } else { Part::Stays(i) });
+                // those of a profile stand a little further in
+                let own = matches!(row, Line::With(_) | Line::RunsFor(_));
+                let a = Area { left: a.left + if own { 16.0 } else { 0.0 }, ..a };
+                let over = self.over(match row {
+                    Line::Over(_) => Part::Leaves(i),
+                    Line::Runs(_) => Part::Stays(i),
+                    Line::With(_) => Part::Without(i),
+                    _ => Part::With(i),
+                });
+                let c = thin(WHITE, if own && !on && !over { 0.62 } else { 1.0 });
                 back(over && !on);
                 // without a picture there's still a sign
                 let _ = tile(pen, f, file, sign::APPS, a.left + 29.0, y, 32.0);
                 let left = a.left + 58.0;
                 let r = rect(left, y - 12.0, a.right - 230.0, y + 11.0);
-                pen.text(name, &texts.small_title, WHITE, r);
+                pen.text(name, &texts.small_title, c, r);
                 let short = file.rsplit('\\').next().unwrap_or(file);
                 let r = rect(a.right - 230.0, y - 12.0, a.right - 46.0, y + 11.0);
                 pen.text(short, &texts.time_right, GREY, r);
@@ -2640,6 +2851,22 @@ impl Frame<'_> {
             }
             Part::Towns => ("GeoNames", "The names of towns, in a list on your PC", "Visit"),
             Part::Browse => ("Another app", "Pick the file of its program", "Browse"),
+            Part::BrowseFor => {
+                ("An app that isn’t running", "Pick the file of its program", "Browse")
+            }
+            Part::Rename => ("Name", "What this profile is called", "Rename"),
+            Part::Unprofile => (
+                "Delete this profile",
+                "Your usual look and hiding stay as they are",
+                if self.sure == Some(p) { "Sure?" } else { "Delete" },
+            ),
+            Part::NewProfile => ("New profile", "Another look for some of your apps", "Add"),
+            Part::CopyLook => ("Send your look as a code", "Paste it into any chat", "Copy"),
+            Part::PasteLook => ("Use a look from a code", "Copy the code first, then", "Paste"),
+            Part::SaveLook => ("Save your look as a file", "To keep it, or to send it", "Save"),
+            Part::OpenLook => {
+                ("Use a look from a file", "The one you saved, or a friend’s", "Open")
+            }
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (
@@ -3002,6 +3229,7 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         let all = Which::ALL.map(Part::Which);
         let cells: Vec<_> = all.iter().filter_map(|p| place(*p)).collect();
+        self.search(pen, place(Part::Search), "Look for an app, a folder or a command");
         let names = ["Everything", "Questions", "Shown", "Mic, camera"];
         pen.choices(&cells, &names, self.marks.which.now(), |i| self.over(all[i]));
         if let Some(a) = place(Part::Clear).filter(|_| !f.history.is_empty()) {
@@ -3014,6 +3242,8 @@ impl Frame<'_> {
                 "The history is off. You can turn it on under General."
             } else if f.history.is_empty() {
                 "Nobody was here yet. Whoever shows or asks something is listed from now on."
+            } else if !self.lists.words.is_empty() {
+                "Nothing in the history has these words."
             } else {
                 "Nothing like that happened yet."
             };
@@ -3391,6 +3621,8 @@ mod tests {
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
             here: Some("Porto".into()),
+            bar: None,
+            profile: None,
             spotify: next::Link::Off,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
@@ -3409,7 +3641,9 @@ mod tests {
             std::fs::write(to, crate::win::canvas::as_file(&mut [sheet], [0xD8, 0xC8, 0xC0]))
                 .unwrap();
         };
-        let main = |timer, on| Menu::main(&[1, 5, 10, 25], timer, on, on, on);
+        let some = ["None", "Gaming", "Work", "Music"].map(|n| (Uses::None, n.to_string()));
+        let some = &some[..];
+        let main = |timer, on| Menu::main(&[1, 5, 10, 25], timer, on, on, on, some);
         let menus = [
             ("menu", main(false, false)),
             ("menu-timer", main(true, true)),
@@ -3476,6 +3710,19 @@ mod tests {
         s.scroll_by(1e6);
         show(&mut s, &then, "songs-next");
         s.scroll_by(-1e6);
+        // a profile with its apps, and what was just changed
+        let mut uses = facts();
+        uses.settings.uses = Uses::One(1);
+        uses.profile = Some(1);
+        uses.bar = Some(("Size changed in Work".into(), Some(false)));
+        s.section = Section::Profiles;
+        s.lists.profile = Some(1);
+        show(&mut s, &uses, "profiles-open");
+        s.lists.profile = None;
+        s.lists.words = "npm".into();
+        s.section = Section::History;
+        show(&mut s, &f, "history-found");
+        s.lists = Lists::default();
         // places to be moved about, and others to be found
         let mut sky = facts();
         let (porto, sydney) = (search("porto", 1)[0].at, search("sydney", 1)[0].at);
@@ -3744,7 +3991,7 @@ mod tests {
         let part = |p| Some(Touch::Part(p));
         act(&f, &[]);
         assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Tab(Section::Look)));
-        assert_eq!(act(&f, &[(VK_TAB, ""); 4]).2, part(Part::Look(Look::Edge)));
+        assert_eq!(act(&f, &[(VK_TAB, ""); 5]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
         let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
@@ -3753,7 +4000,7 @@ mod tests {
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 8];
+        let back = [(VK_TAB, "shift"); 9];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
@@ -3903,9 +4150,44 @@ mod tests {
     }
 
     #[test]
+    fn profiles_and_changes_are_a_click_away() {
+        let mut f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        let names = |w: &Option<Wish>| match w {
+            Some(Wish::Profiles(all, uses)) => {
+                (all.iter().map(|p| p.name.clone()).collect::<Vec<_>>().join(" "), *uses)
+            }
+            other => panic!("{other:?}"),
+        };
+        s.click(Part::Tab(Section::Profiles));
+        f.settings.uses = Uses::One(2);
+        s.frame(&f).unwrap();
+        // a new one gets its name right away
+        assert_eq!(names(&s.click(Part::NewProfile)).0, "Gaming Work Music Profile 1");
+        s.handle(Event::Typed('\u{8}')).unwrap();
+        s.handle(Event::Typed('X')).unwrap();
+        let named = s.handle(press(VK_RETURN.0)).unwrap();
+        assert_eq!(names(&named).0, "Gaming Work Music Profile X");
+        // apps come and go, and the one in use stays that
+        s.frame(&f).unwrap();
+        s.lists.profile = Some(0);
+        match s.click(Part::With(0)) {
+            Some(Wish::Profiles(all, _)) => assert_eq!(all[0].apps.len(), 2),
+            other => panic!("{other:?}"),
+        }
+        s.frame(&f).unwrap();
+        assert_eq!(s.click(Part::Unprofile), None);
+        assert_eq!(names(&s.click(Part::Unprofile)), ("Work Music".into(), Uses::One(1)));
+        let undo = Shortcut { win: false, ctrl: true, alt: false, shift: false, key: VK_Z.0 };
+        let wish = s.handle(Event::Key(VK_Z.0, undo)).unwrap();
+        assert_eq!(wish, Some(Wish::Click(Part::Undo)));
+    }
+
+    #[test]
     fn a_menu_answers_once() {
         let mut m =
-            MenuWindow::open(Menu::main(&[5], false, false, false, false), PEACH, false).unwrap();
+            MenuWindow::open(Menu::main(&[5], false, false, false, false, &[]), PEACH, false)
+                .unwrap();
         m.handle(press(VK_DOWN.0));
         assert_eq!(m.handle(press(VK_RETURN.0)), Some(Act::Timer(5)));
         assert_eq!(m.handle(press(VK_RETURN.0)), None);

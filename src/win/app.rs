@@ -27,17 +27,19 @@ use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::next::{CLIENT, Order, is_client};
 use island::panel::{
-    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, stepped, stepped_round,
+    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, name_of, stepped,
+    stepped_round,
 };
 use island::places::{
     self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
 };
 use island::power::Power;
+use island::profiles::{self, Profile, Steps, Uses, code, decode};
 use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Adlibs, Black, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Names,
-    OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
+    Accent, Adlibs, Black, Card, Censor, Colours, Extra, From, Hears, Lip, Look, Middle, Motion,
+    Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -84,7 +86,7 @@ use super::media::{Ask, Media};
 use super::next::{self, Coming, Scout};
 use super::now;
 use super::others::{self, Bmux};
-use super::over::{self, Picker};
+use super::over::{self, For, Picker};
 use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::pipe::{self, News, Whence};
@@ -114,6 +116,8 @@ const SINGS: Duration = Duration::from_millis(16);
 /// The widest island for the name of a song, in units.
 /// How long what was changed in the settings stays open, in seconds.
 const PREVIEW: f64 = 4.0;
+/// How long it can be taken back with a click. Ctrl and Z do later as well.
+const UNDOES: Duration = Duration::from_secs(7);
 const NAMES: Duration = Duration::from_millis(25);
 
 /// How long a new song shows when songs are hidden otherwise, in seconds.
@@ -602,6 +606,16 @@ struct App {
     screenshots: Option<Screenshots>,
     settings: Settings,
     settings_window: Option<SettingsWindow>,
+    /// The settings without what a profile changes, as they're in the file, and
+    /// which profile that is. Another has to be wanted for a moment first.
+    base: Settings,
+    profile: Option<usize>,
+    wanted: (Option<usize>, u8),
+    /// How the settings were before, and what was changed last, until when.
+    undo: Steps,
+    changed: Option<(String, Option<bool>, Instant)>,
+    /// What the change that's about to be saved is called.
+    named_change: Option<String>,
     shelf: Shelf,
     shown: bool,
     /// When this song came up.
@@ -691,8 +705,19 @@ fn find_screen(settings: &Settings, now: Option<&Screen>) -> Option<Screen> {
         _ => screens::pick(settings.screen.as_deref()),
     }?;
     screen.scale *= settings.size;
+    if settings.texts {
+        screen.scale *= screens::text_scale();
+    }
     screen.place = settings.place;
     Some(screen)
+}
+
+fn wants_motion(settings: &Settings) -> bool {
+    match settings.motion {
+        Motion::Windows => screens::wants_motion(),
+        Motion::Full => true,
+        Motion::Less => false,
+    }
 }
 
 /// Waits for it. Without a compositor that may not wait at all.
@@ -728,8 +753,16 @@ fn units_of(colours: Colours) -> f32 {
 impl App {
     fn new(updated: bool) -> Result<Self> {
         let mut store = Store::new();
-        let settings = store.read_if_changed().unwrap_or_default();
-        let history = store.read_history();
+        let base = store.read_if_changed().unwrap_or_default();
+        let profile = match base.uses {
+            Uses::One(i) => Some(i),
+            _ => None,
+        };
+        let settings = base.with(profile);
+        let mut history = store.read_history();
+        if let Ok(days) = base.kept.word().parse() {
+            history.keep(days, unix());
+        }
         let screen = find_screen(&settings, None).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
         let window = windows.island;
@@ -859,7 +892,7 @@ impl App {
             media: Media::start(window, started, settings.apps.clone()),
             menu: None,
             handle: Reach::Far,
-            motion: screens::wants_motion(),
+            motion: wants_motion(&settings),
             notice: None,
             own: None,
             peeks_until: 0.0,
@@ -883,6 +916,12 @@ impl App {
             screenshots: settings.screenshots.then(Screenshots::new).flatten(),
             settings,
             settings_window: None,
+            base,
+            profile,
+            wanted: (profile, 0),
+            undo: Steps::default(),
+            changed: None,
+            named_change: None,
             shelf: store.read_shelf(),
             shown: false,
             song_since: 0.0,
@@ -3402,6 +3441,7 @@ impl App {
     /// Passes on what others have to know about the settings.
     fn follow_settings(&mut self) {
         self.listen();
+        self.see_motion();
         self.watch_screenshots();
         self.listening.lingers = self.settings.paused.for_long();
         self.tasks.stays = self.settings.stays as f64 * 60.0;
@@ -3425,6 +3465,96 @@ impl App {
         if !self.settings.throws && !self.slime.is_off() {
             self.hand = None;
             self.slime.let_go();
+        }
+    }
+
+    fn see_motion(&mut self) {
+        self.motion = wants_motion(&self.settings);
+        if let Some(s) = &mut self.settings_window {
+            s.moves(self.motion);
+        }
+    }
+
+    /// Uses these settings from now on, which come without any profile.
+    fn put(&mut self, base: Settings) -> Result<()> {
+        self.base = base;
+        let wanted = self.wants_profile().unwrap_or(self.profile);
+        self.use_profile(wanted)?;
+        if let Err(e) = self.store.write(&self.base) {
+            super::tell(&format!("Couldn't save the settings.\n\n{e}"));
+        }
+        Ok(())
+    }
+
+    fn use_profile(&mut self, profile: Option<usize>) -> Result<()> {
+        self.profile = profile.filter(|i| *i < self.base.profiles.len());
+        self.wanted = (self.profile, 0);
+        self.settings = self.base.with(self.profile);
+        self.follow_settings();
+        self.find_screen()
+    }
+
+    /// The profile it should be, or nothing if it's still open, as with the
+    /// island's own windows in front.
+    fn wants_profile(&self) -> Option<Option<usize>> {
+        match self.base.uses {
+            Uses::None => Some(None),
+            Uses::One(i) => Some(Some(i)),
+            Uses::ByApp => {
+                let app = over::program_of(unsafe { GetForegroundWindow() })?;
+                let own = std::env::current_exe().ok()?;
+                let is_own = same_app(&app, &own.to_string_lossy());
+                (!is_own).then(|| self.base.profile_for(&app))
+            }
+        }
+    }
+
+    /// Someone may have gone to another app. Going through a few of them changes
+    /// nothing.
+    fn see_profile(&mut self) -> Result<()> {
+        const LOOKS: u8 = 3;
+        let Some(wanted) = self.wants_profile() else { return Ok(()) };
+        self.wanted =
+            if self.wanted.0 == wanted { (wanted, self.wanted.1 + 1) } else { (wanted, 1) };
+        if wanted == self.profile {
+            self.wanted.1 = 0;
+        } else if self.wanted.1 >= LOOKS && self.held.is_none() {
+            self.use_profile(wanted)?;
+        }
+        Ok(())
+    }
+
+    /// One change back, or that once more.
+    fn step_back(&mut self, again: bool) -> Result<()> {
+        let to = if again { self.undo.redo(&self.base) } else { self.undo.undo(&self.base) };
+        let Some(to) = to else {
+            let words =
+                if again { "There’s nothing to redo" } else { "There’s nothing to undo" };
+            self.tell_of_change(words.into(), None);
+            return Ok(());
+        };
+        // these are no change of their own
+        let own = (self.base.sidebar, self.base.guided);
+        self.put(Settings { sidebar: own.0, guided: own.1, ..to })?;
+        let words = if again { "Changed again" } else { "Taken back" };
+        self.tell_of_change(words.into(), Some(!again));
+        Ok(())
+    }
+
+    /// At the lower edge of the settings window.
+    fn tell_of_change(&mut self, words: String, back: Option<bool>) {
+        self.changed = Some((words, back, Instant::now() + UNDOES));
+    }
+
+    /// The look out of a code, or word that it isn't one.
+    fn use_look(&mut self, code: &str) {
+        match decode(code, &self.settings) {
+            Some(new) => {
+                self.named_change = Some("The look is another one now".into());
+                self.change(|s| *s = new);
+                let _ = self.find_screen();
+            }
+            None => self.tell_of_change("That isn’t a whole look".into(), None),
         }
     }
 
@@ -3898,7 +4028,9 @@ impl App {
             && let Some(there) = there
         {
             let to = Screen {
-                scale: there.scale * self.settings.size,
+                scale: there.scale
+                    * self.settings.size
+                    * if self.settings.texts { screens::text_scale() } else { 1.0 },
                 place: self.settings.place,
                 ..there
             };
@@ -4575,9 +4707,13 @@ impl App {
             self.paused_until = None;
         }
         if let Some(s) = self.store.read_if_changed() {
-            self.settings = s;
-            self.follow_settings();
-            self.find_screen()?;
+            self.base = s;
+            let wanted = self.wants_profile().unwrap_or(self.profile);
+            self.use_profile(wanted)?;
+        }
+        self.see_profile()?;
+        if self.changed.as_ref().is_some_and(|(_, _, until)| Instant::now() >= *until) {
+            self.changed = None;
         }
         if self.settings_window.is_some() {
             self.screens = screens::all();
@@ -4870,8 +5006,30 @@ impl App {
             Event::Next => self.hear_next(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
-                for file in self.picker.picked.try_iter().collect::<Vec<_>>() {
-                    self.stay_over(file, true);
+                for (what, file) in self.picker.picked.try_iter().collect::<Vec<_>>() {
+                    match what {
+                        For::Over => self.stay_over(file, true),
+                        For::Profile(i) => {
+                            let mut base = self.base.clone();
+                            if let Some(p) = base.profiles.get_mut(i)
+                                && p.apps.len() < profiles::APPS
+                                && !p.apps.iter().any(|a| same_app(a, &file))
+                            {
+                                p.apps.push(file);
+                                self.put(base)?;
+                            }
+                        }
+                        For::Look => {
+                            let code = std::fs::read(&file).unwrap_or_default();
+                            self.use_look(&String::from_utf8_lossy(&code));
+                        }
+                        For::Save(code) => {
+                            let done = std::fs::write(&file, code).is_ok();
+                            let words =
+                                if done { "Your look is saved" } else { "That didn’t work" };
+                            self.tell_of_change(words.into(), None);
+                        }
+                    }
                 }
             }
             Event::Volume => self.hear_volume(),
@@ -4918,7 +5076,7 @@ impl App {
             Event::TrayLost => self.tray.add(),
             Event::ScreensChanged => self.find_screen()?,
             Event::SettingsChanged => {
-                self.motion = screens::wants_motion();
+                self.see_motion();
                 self.windows_accent = store::accent().map_or(PEACH, lifted);
                 self.find_screen()?;
             }
@@ -4965,7 +5123,14 @@ impl App {
         let hidden = self.paused_until.is_some();
         let timer = self.timer.is_some();
         let s = &self.settings;
-        let menu = Menu::main(&s.timers, timer, self.awake, hidden, s.hides);
+        // only for those who use them
+        let name = |(i, p): (usize, &Profile)| (Uses::One(i), p.name.clone());
+        let mut profiles = Vec::new();
+        if s.uses != Uses::None {
+            profiles = vec![(Uses::None, "None".into()), (Uses::ByApp, "By app".into())];
+            profiles.extend(s.profiles.iter().enumerate().map(name));
+        }
+        let menu = Menu::main(&s.timers, timer, self.awake, hidden, s.hides, &profiles);
         self.show_menu(menu, None)
     }
 
@@ -5033,15 +5198,22 @@ impl App {
     fn programs(&mut self) -> [Vec<(String, String)>; 2] {
         const RUNNING: usize = 6;
         const FRESH: Duration = Duration::from_secs(2);
-        let shows = self.settings_window.as_ref().map(SettingsWindow::section);
-        if shows != Some(Section::Hiding) {
+        let window = self.settings_window.as_ref();
+        let own = match window.map(SettingsWindow::section) {
+            Some(Section::Hiding) => Some(self.settings.over.clone()),
+            Some(Section::Profiles) => {
+                let open = window.and_then(SettingsWindow::profile);
+                open.and_then(|i| self.settings.profiles.get(i)).map(|p| p.apps.clone())
+            }
+            _ => None,
+        };
+        let Some(own) = own else {
             self.running = (Vec::new(), None);
             return Default::default();
-        }
+        };
         if self.running.1.is_none_or(|t| t.elapsed() > FRESH) {
             self.running = (over::running(), Some(Instant::now()));
         }
-        let own = self.settings.over.clone();
         let mut others = self.running.0.clone();
         others.retain(|f| !own.iter().any(|o| same_app(o, f)));
         others.truncate(RUNNING);
@@ -5101,6 +5273,8 @@ impl App {
             updates: self.updater.able != Able::Store,
             over,
             running,
+            bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
+            profile: self.profile,
             spotify: self.scout.link,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
@@ -5150,6 +5324,18 @@ impl App {
             Act::StopTimer => self.stop_timer(),
             Act::Awake(on) => self.stay_awake(on),
             Act::Tuck(hides) => self.tuck_in(hides),
+            Act::Profile(uses) => {
+                let words = match uses {
+                    Uses::None => "No profile any more".into(),
+                    Uses::ByApp => "The profile goes by the app".into(),
+                    Uses::One(i) => {
+                        let name = self.base.profiles.get(i).map_or("", |p| &p.name);
+                        format!("{name} is on")
+                    }
+                };
+                self.put(Settings { uses, ..self.base.clone() })?;
+                self.say(words, Icon::Look, Tap::Nothing, None);
+            }
             Act::Hide => {
                 self.paused_until = Some(Instant::now() + PAUSE);
                 self.look_around()?;
@@ -5194,14 +5380,28 @@ impl App {
                 | Part::UsualTimes(_)),
             ) => (None, Some(*p)),
             Wish::Places(_) => (None, None),
+            Wish::Click(p @ (Part::UsualPick(_) | Part::NoKeys(_))) => {
+                self.named_change = name_of(None, Some(*p)).map(|n| self.names_change(n));
+                return self.fulfil(wish);
+            }
             _ => return self.fulfil(wish),
         };
+        // a bar that's dragged is saved once it's let go
+        self.named_change = name_of(dial, part).map(|n| self.names_change(n));
         let section = self.settings_window.as_ref().map(|s| s.page_of(dial, part));
         self.fulfil(wish)?;
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
         }
         Ok(())
+    }
+
+    /// What it says about a change, and where that went.
+    fn names_change(&self, name: &str) -> String {
+        match self.profile.and_then(|i| self.base.profiles.get(i)) {
+            Some(p) => format!("{name}, changed in {}", p.name),
+            None => format!("{name}, changed"),
+        }
     }
 
     /// Opens what was just changed, for a while.
@@ -5321,6 +5521,19 @@ impl App {
                 self.stay_over(file, on);
                 return Ok(());
             }
+            Wish::Profiles(profiles, uses) => {
+                let before = self.base.clone();
+                self.put(Settings { profiles, uses, ..before.clone() })?;
+                self.undo.note(before);
+                self.tell_of_change("Your profiles are changed".into(), Some(false));
+                return Ok(());
+            }
+            Wish::BrowseFor(i) => {
+                if let Some(s) = &self.settings_window {
+                    self.picker.ask(For::Profile(i), s.window);
+                }
+                return Ok(());
+            }
             Wish::Places(all) => {
                 self.change(|s| s.places = all);
                 return Ok(());
@@ -5336,6 +5549,39 @@ impl App {
                     self.find_screen()?;
                 }
             }
+            Part::Pick(p @ Pick::Profile, i) => {
+                let before = self.base.clone();
+                let mut base = before.clone();
+                p.set(&mut base, i);
+                self.put(base)?;
+                self.undo.note(before);
+            }
+            Part::UsualPick(p @ Pick::Profile) => {
+                self.fulfil(Wish::Click(Part::Pick(p, 0)))?;
+            }
+            Part::Undo => self.step_back(false)?,
+            Part::Redo => self.step_back(true)?,
+            Part::CopyLook => {
+                others::copy_words(self.windows.island, &code(&self.settings));
+                self.tell_of_change("Copied. Paste it wherever you like".into(), None);
+            }
+            Part::PasteLook => {
+                let code = others::pasted(self.windows.island).unwrap_or_default();
+                self.use_look(&code);
+            }
+            Part::SaveLook | Part::OpenLook => {
+                let what = match part {
+                    Part::SaveLook => For::Save(code(&self.settings)),
+                    _ => For::Look,
+                };
+                if let Some(s) = &self.settings_window {
+                    self.picker.ask(what, s.window);
+                }
+            }
+            Part::Pick(Pick::Kept, i) => {
+                self.change(|s| Pick::Kept.set(s, i));
+                self.keep_history();
+            }
             Part::Pick(Pick::Hides, i) => self.tuck_in(i == 1),
             Part::Pick(Pick::Titles, i) => {
                 self.change(|s| Pick::Titles.set(s, i));
@@ -5344,6 +5590,9 @@ impl App {
             // so they reach the window
             Part::NoKeys(d) => self.change(|s| s.keys.set(d, None)),
             Part::Reset => {
+                // profiles go as well, and with them whichever was in use
+                self.named_change = Some("Everything is as it came".into());
+                self.profile = None;
                 self.change(|s| *s = Settings { guided: true, ..Settings::default() });
                 self.find_screen()?;
             }
@@ -5362,7 +5611,7 @@ impl App {
             Part::Origin(s) => others::open(s.home()),
             Part::Browse => {
                 if let Some(s) = &self.settings_window {
-                    self.picker.ask(s.window);
+                    self.picker.ask(For::Over, s.window);
                 }
             }
             Part::Location => others::open(LOCATION),
@@ -5403,7 +5652,14 @@ impl App {
             | Part::Here
             | Part::Usual(_)
             | Part::Leaves(_)
-            | Part::Stays(_) => {}
+            | Part::Stays(_)
+            | Part::Profile(_)
+            | Part::Rename
+            | Part::Unprofile
+            | Part::Without(_)
+            | Part::With(_)
+            | Part::BrowseFor
+            | Part::NewProfile => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
@@ -5419,8 +5675,10 @@ impl App {
             Part::Delete => {
                 self.history.clear();
                 self.shelf.clear();
-                self.settings = Settings { guided: true, ..Settings::default() };
-                self.follow_settings();
+                self.base = Settings { guided: true, ..Settings::default() };
+                self.undo.clear();
+                self.changed = None;
+                self.use_profile(None)?;
                 self.find_screen()?;
                 self.see_history();
                 self.links = Agent::ALL.map(store::let_go);
@@ -5455,8 +5713,29 @@ impl App {
         Ok(())
     }
 
+    /// Whatever's too old for the history goes.
+    fn keep_history(&mut self) {
+        if let Ok(days) = self.settings.kept.word().parse()
+            && self.history.keep(days, unix())
+        {
+            self.see_history();
+        }
+    }
+
     fn save(&mut self) {
-        if let Err(e) = self.store.write(&self.settings) {
+        let base = self.settings.without(&self.base, self.profile);
+        self.settings.profiles = base.profiles.clone();
+        let words = self.named_change.take();
+        if Steps::is_one(&self.base, &base) {
+            self.undo.note(std::mem::replace(&mut self.base, base));
+            if self.settings_window.is_some() {
+                let words = words.unwrap_or_else(|| "Changed".into());
+                self.tell_of_change(words, Some(false));
+            }
+        } else {
+            self.base = base;
+        }
+        if let Err(e) = self.store.write(&self.base) {
             super::tell(&format!("Couldn't save the settings.\n\n{e}"));
         }
     }

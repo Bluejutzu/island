@@ -5,10 +5,12 @@ use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::keys::Deed;
 use crate::places::{Area, Tab, Track};
+use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
     Accent, Adlibs, BARS, Black, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand,
-    Hears, LETTERS, Lines, Lip, Look, Middle, NOTES, Names, Next, OVER, PACE, Paint, Pair, Paused,
-    ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
+    Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next, OVER, PACE, Paint,
+    Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE,
+    Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -27,6 +29,8 @@ pub enum Act {
     ShowAgain,
     /// Only show it when the pointer rests at the edge, or always.
     Tuck(bool),
+    /// Another profile is in use from now on.
+    Profile(Uses),
     Settings,
     Quit,
     Open,
@@ -79,7 +83,15 @@ impl Menu {
         Self { rows: list, height: y + EDGE }
     }
 
-    pub fn main(timers: &[u32], timer: bool, awake: bool, hidden: bool, tucks: bool) -> Self {
+    /// With `profiles` to switch between, if anyone does that.
+    pub fn main(
+        timers: &[u32],
+        timer: bool,
+        awake: bool,
+        hidden: bool,
+        tucks: bool,
+        profiles: &[(Uses, String)],
+    ) -> Self {
         let item = |a, words| vec![Row::Item(a, words)];
         let mut rows = if timer {
             vec![item(Act::StopTimer, "Stop the timer")]
@@ -101,6 +113,15 @@ impl Menu {
         } else {
             item(Act::Hide, "Hide for an hour")
         });
+        if !profiles.is_empty() {
+            rows.push(vec![Row::Line]);
+            rows.push(vec![Row::Title("Profile")]);
+            for some in profiles.chunks(3) {
+                rows.push(
+                    some.iter().map(|(u, n)| Row::Chip(Act::Profile(*u), n.clone())).collect(),
+                );
+            }
+        }
         rows.push(vec![Row::Line]);
         rows.push(item(Act::Settings, "Settings"));
         rows.push(item(Act::Quit, "Quit"));
@@ -198,6 +219,8 @@ pub enum Section {
     /// What's beside the island, and how the two sit together.
     Beside,
     Overview,
+    /// Other looks for some apps, and looks to send to others.
+    Profiles,
     Hiding,
     Player,
     Songs,
@@ -217,12 +240,13 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Find,
         Self::Look,
         Self::Small,
         Self::Beside,
         Self::Overview,
+        Self::Profiles,
         Self::Hiding,
         Self::Player,
         Self::Songs,
@@ -252,7 +276,7 @@ impl Section {
     /// Whose name it's under.
     pub fn home(self) -> Self {
         match self {
-            Self::Small | Self::Beside | Self::Overview => Self::Look,
+            Self::Small | Self::Beside | Self::Overview | Self::Profiles => Self::Look,
             Self::Songs | Self::Lyrics | Self::Colours | Self::Bars => Self::Player,
             Self::Mouse => Self::Keys,
             other => other,
@@ -262,7 +286,7 @@ impl Section {
     /// All pages under the same name, if there's more than this one.
     pub fn tabs(self) -> &'static [Self] {
         match self.home() {
-            Self::Look => &[Self::Look, Self::Small, Self::Beside, Self::Overview],
+            Self::Look => &[Self::Look, Self::Small, Self::Beside, Self::Overview, Self::Profiles],
             Self::Player => &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars],
             Self::Keys => &[Self::Keys, Self::Mouse],
             _ => &[],
@@ -318,6 +342,7 @@ impl Section {
             Self::Small => "Small island",
             Self::Beside => "Side islands",
             Self::Overview => "Overview",
+            Self::Profiles => "Profiles",
             Self::Player => "Player",
             Self::Songs => "Songs",
             Self::Lyrics => "Lyrics",
@@ -345,6 +370,7 @@ impl Section {
             Self::Small => "What’s on it while it’s closed, and how wide it is",
             Self::Beside => "A second island, joined or apart, and what’s always beside it",
             Self::Overview => "The cards it opens with, and the buttons of the pages",
+            Self::Profiles => "Another look for games, work or music, and sharing yours",
             Self::Hiding => "When it’s out of sight, and what it does in full screen",
             Self::Player => "Buttons, cover, stats and the big player",
             Self::Songs => "New and paused songs, long titles, and the next song",
@@ -369,6 +395,7 @@ impl Section {
         match self {
             Self::Beside => "two second lip connected merged",
             Self::Hiding => "hide fullscreen",
+            Self::Profiles => "share export import code theme preset gaming switch friend",
             Self::Chats => "ai agents",
             Self::Apps => "programs block allow browser spotify chatgpt permissions",
             Self::History => "log who accessed permissions",
@@ -433,11 +460,13 @@ pub enum Toggle {
     Weather,
     Sky,
     Rain,
+    /// As large as Windows makes text.
+    Texts,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 28;
+    const EXTRAS: usize = 29;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -471,6 +500,7 @@ impl Toggle {
             Self::Aside => s.aside,
             Self::Sky => s.sky,
             Self::Rain => s.rain,
+            Self::Texts => s.texts,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -498,6 +528,7 @@ impl Toggle {
             Self::Aside => &mut s.aside,
             Self::Sky => &mut s.sky,
             Self::Rain => &mut s.rain,
+            Self::Texts => &mut s.texts,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -540,6 +571,7 @@ impl Toggle {
             Self::Big,
             Self::Keeps,
             Self::Aside,
+            Self::Texts,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -574,6 +606,7 @@ impl Toggle {
             Self::Big => 25,
             Self::Keeps => 26,
             Self::Aside => 27,
+            Self::Texts => 28,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -679,6 +712,15 @@ impl Goes {
     const NAMES: &[&str] = &["Goes with you"];
 }
 
+/// The profiles follow after these two.
+#[derive(Clone, Copy, PartialEq)]
+struct Using;
+
+impl Using {
+    const ALL: &[Self] = &[Self];
+    const NAMES: &[&str] = &["None", "By the app you’re in"];
+}
+
 /// One of a few that fold out, for settings that need no more than that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
@@ -737,6 +779,10 @@ pub enum Pick {
     /// What's always beside the island.
     Left,
     Right,
+    /// Which of the profiles is in use.
+    Profile,
+    Motion,
+    Kept,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -943,6 +989,21 @@ macro_rules! picked {
                 let $at = $s.updates;
                 $do
             }
+            Pick::Profile => {
+                type $kind = Using;
+                let $at = Using;
+                $do
+            }
+            Pick::Motion => {
+                type $kind = Motion;
+                let $at = $s.motion;
+                $do
+            }
+            Pick::Kept => {
+                type $kind = Kept;
+                let $at = $s.kept;
+                $do
+            }
             Pick::Who => {
                 type $kind = Who;
                 let $at = $s.apps.who;
@@ -953,7 +1014,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 44] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -995,6 +1056,9 @@ impl Pick {
         Self::Card4,
         Self::Left,
         Self::Right,
+        Self::Profile,
+        Self::Motion,
+        Self::Kept,
     ];
 
     pub fn names(self) -> &'static [&'static str] {
@@ -1004,6 +1068,13 @@ impl Pick {
 
     /// Which one it is.
     pub fn of(self, s: &Settings) -> usize {
+        if self == Self::Profile {
+            return match s.uses {
+                Uses::None => 0,
+                Uses::ByApp => 1,
+                Uses::One(i) => i + 2,
+            };
+        }
         picked!(self, s, K, at => K::ALL.iter().position(|o| *o == at).unwrap_or(0))
     }
 
@@ -1062,6 +1133,15 @@ impl Pick {
             Self::Own => s.own_volume = Own::ALL[i].0,
             Self::Below => s.bars.below = Below::ALL[i].0,
             Self::Updates => s.updates = Updates::ALL[i],
+            Self::Profile => {
+                s.uses = match i {
+                    0 => Uses::None,
+                    1 => Uses::ByApp,
+                    _ => Uses::One(i - 2),
+                }
+            }
+            Self::Motion => s.motion = Motion::ALL[i],
+            Self::Kept => s.kept = Kept::ALL[i],
         }
     }
 }
@@ -1328,6 +1408,23 @@ pub enum Part {
     Spotify,
     Dashboard,
     Address,
+    /// Takes back the last change, or that.
+    Undo,
+    Redo,
+    /// One of the profiles: folds out, has another name or goes. Then one of its
+    /// apps to take out, one that runs to put in, and the file of another.
+    Profile(usize),
+    Rename,
+    Unprofile,
+    Without(usize),
+    With(usize),
+    BrowseFor,
+    NewProfile,
+    /// The look as a code or a file, for others or from them.
+    CopyLook,
+    PasteLook,
+    SaveLook,
+    OpenLook,
     /// Who knows the weather, and where the names of towns are from.
     Forecasts,
     Towns,
@@ -1375,6 +1472,12 @@ pub struct Counts {
     /// Programs the island stays over, and those that could be.
     pub over: usize,
     pub running: usize,
+    /// The profiles, which of them is folded out, and the apps of that one.
+    pub profiles: usize,
+    pub profile: Option<usize>,
+    pub with: usize,
+    /// The last change can be taken back, or done again.
+    pub undo: Option<bool>,
     /// The Microsoft Store sees to the updates.
     pub store: bool,
     /// What was found on all pages.
@@ -1418,6 +1521,10 @@ pub enum Line {
     Over(usize),
     Runs(usize),
     Found(usize),
+    /// A profile, and under the one that's folded out its apps and those that run.
+    Profile(usize),
+    With(usize),
+    RunsFor(usize),
 }
 
 impl Line {
@@ -1431,7 +1538,9 @@ impl Line {
             Self::Timers | Self::Rounds => 92.0,
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
+            Self::Profile(_) => ROW,
             Self::Place(_) | Self::Over(_) | Self::Runs(_) => 52.0,
+            Self::With(_) | Self::RunsFor(_) => 46.0,
             Self::Find | Self::Found(_) => 46.0,
         }
     }
@@ -1456,6 +1565,11 @@ impl Line {
             Self::Timers => ("Timers", "Minutes to choose from"),
             Self::Rounds => ("Focus", "Minutes of work and of a break"),
             Self::Known => ("Keys once it’s open", ""),
+            Self::Do(Part::NewProfile) => ("New profile", "Another look for some apps"),
+            Self::Do(Part::CopyLook) => ("Send your look as a code", ""),
+            Self::Do(Part::PasteLook) => ("Use a look from a code", ""),
+            Self::Do(Part::SaveLook) => ("Save your look as a file", ""),
+            Self::Do(Part::OpenLook) => ("Use a look from a file", ""),
             Self::Do(Part::Browse) => ("Stay visible over a full-screen app", ""),
             Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next"),
             Self::Do(Part::Dashboard | Part::Address) => ("Your own Spotify app", ""),
@@ -1537,6 +1651,14 @@ impl Line {
             Self::Pick(Pick::Middle, ..) => "mouse wheel button press",
             Self::Do(Part::Reset) => "default restore factory",
             Self::Pick(Pick::Updates, ..) => "automatic install upgrade",
+            Self::Do(Part::CopyLook | Part::SaveLook) => "share export friend theme copy",
+            Self::Do(Part::PasteLook | Part::OpenLook) => "import paste friend theme",
+            Self::Do(Part::NewProfile) | Self::Pick(Pick::Profile, ..) => {
+                "gaming work game automatic mode preset"
+            }
+            Self::Pick(Pick::Motion, ..) => "animation reduce accessibility",
+            Self::Toggle(Toggle::Texts, ..) => "accessibility font bigger letters zoom",
+            Self::Pick(Pick::Kept, ..) => "delete old days log",
             Self::Do(Part::Report) => "bug feedback issue github help",
             _ => "",
         }
@@ -1769,6 +1891,39 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             pick(Pick::Tabs, "Page buttons", "Before you move the pointer down to them"),
         ],
+        Section::Profiles => {
+            let mut list = vec![
+                pick(
+                    Pick::Profile,
+                    "Profile in use",
+                    "What you change about look and hiding is kept in it",
+                ),
+                Head("Your profiles"),
+            ];
+            for i in 0..n.profiles {
+                list.push(Line::Profile(i));
+                if n.profile == Some(i) {
+                    list.extend((0..n.with).map(Line::With));
+                    if n.with < APPS {
+                        list.extend((0..n.running).map(Line::RunsFor));
+                        list.push(Do(Part::BrowseFor));
+                    }
+                    list.extend([Do(Part::Rename), Do(Part::Unprofile)]);
+                }
+            }
+            if n.profiles < PROFILES {
+                list.push(Do(Part::NewProfile));
+            }
+            list.extend([
+                Head("Share how it looks"),
+                Do(Part::CopyLook),
+                Do(Part::PasteLook),
+                Do(Part::SaveLook),
+                Do(Part::OpenLook),
+                Note("It’s only about the look. Nothing about you, your apps or places is in it."),
+            ]);
+            list
+        }
         Section::Hiding => {
             let mut list = vec![
                 Head("When you see it"),
@@ -2005,6 +2160,13 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Windows"),
             toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
             toggle(Toggle::Mixer, "A volume for each app", "On the page with the controls"),
+            Head("Easier to see"),
+            pick(Pick::Motion, "Animations", "Without them, everything is just there"),
+            toggle(
+                Toggle::Texts,
+                "As large as text in Windows",
+                "If you made that larger under Accessibility",
+            ),
             Head("Short notes"),
             toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
             Count(Dial::Notes, "How long notes stay", "For what you plug in, copy, or get done"),
@@ -2019,6 +2181,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Keep a history",
                 "Which apps used the island, and what for. It stays on this PC",
             ),
+            pick(Pick::Kept, "How long it goes back", "Older entries of the history are deleted"),
             Head("Island itself"),
             Do(Part::Guide),
             Do(Part::File),
@@ -2115,6 +2278,7 @@ impl Sample {
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
             (_, _, Some(Part::Pick(Pick::Left | Pick::Right | Pick::Next, _))) => Small,
             (_, _, Some(Part::UsualPick(Pick::Left | Pick::Right))) => Small,
+            (Section::Profiles, ..) => return None,
             (Section::Overview, ..) => Page(Tab::Home),
             (Section::Look, ..)
             | (Section::Player, ..)
@@ -2174,6 +2338,27 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
     }
 }
 
+/// What the setting is called that was just changed.
+pub fn name_of(dial: Option<Dial>, part: Option<Part>) -> Option<&'static str> {
+    let is = |row: &Line| match (*row, part) {
+        (Line::Dial(d, ..) | Line::Count(d, ..), None) => dial == Some(d),
+        (Line::Toggle(t, ..), Some(Part::Toggle(o))) => t == o,
+        (Line::Pick(p, ..) | Line::Show(p, ..), Some(Part::Pick(o, _) | Part::UsualPick(o))) => {
+            p == o
+        }
+        (Line::Accents, Some(Part::Pick(o, _) | Part::UsualPick(o))) => o == Pick::Accent,
+        (Line::Looks, Some(Part::Look(_))) => true,
+        (Line::Timers, Some(Part::Less(i) | Part::More(i))) => i < ROUNDS,
+        (Line::Rounds, Some(Part::Less(i) | Part::More(i))) => i >= ROUNDS,
+        (Line::Timers, Some(Part::UsualTimes(rounds))) => !rounds,
+        (Line::Rounds, Some(Part::UsualTimes(rounds))) => rounds,
+        _ => false,
+    };
+    let n = Counts { screens: 2, ..Counts::default() };
+    let all = Section::ALL.into_iter().filter(|s| *s != Section::Find);
+    all.flat_map(|s| rows(s, &n)).find(is).map(|row| row.says().0)
+}
+
 /// Which line a place gets that's dragged to this height.
 pub fn dropped(n: &Counts, y: f32) -> usize {
     let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom < y;
@@ -2187,6 +2372,15 @@ pub fn steps(row: Area) -> [Area; 2] {
         let left = right - from;
         Area { left, top: y - 16.0, right: left + 32.0, bottom: y + 16.0 }
     })
+}
+
+/// What was just changed, at the lower edge, and its button.
+pub fn bar(room: Room) -> [Area; 2] {
+    let middle = (room.aside() + room.wide) / 2.0;
+    let bottom = room.high - 18.0;
+    let all = Area { left: middle - 190.0, top: bottom - 46.0, right: middle + 190.0, bottom };
+    let (top, bottom) = (all.top + 7.0, all.bottom - 7.0);
+    [all, Area { left: all.right - 89.0, right: all.right - 7.0, top, bottom }]
 }
 
 /// At the end of a row with something to do.
@@ -2228,6 +2422,7 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
             (s.next != Next::Never, "Only if the next song shows")
         }
+        Line::Pick(Pick::Kept, ..) => (s.history, "Needs the history to be on"),
         Line::Show(Pick::Pair, ..) => (sides, "Needs something beside the island"),
         Line::Pick(Pick::Own, ..) => {
             (s.wheel == Wheel::Volume, "Only if scrolling changes the volume")
@@ -2265,7 +2460,12 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
 
 /// How many there are to pick from.
 pub fn many(p: Pick, n: &Counts) -> usize {
-    p.names().len() + if p == Pick::Screen { n.screens } else { 0 }
+    let more = match p {
+        Pick::Screen => n.screens,
+        Pick::Profile => n.profiles,
+        _ => 0,
+    };
+    p.names().len() + more
 }
 
 /// Beside the search on the page with the apps.
@@ -2301,7 +2501,7 @@ pub const KINDS: [Option<Kind>; 5] =
 
 /// Where the lists start.
 pub const CARDS: f32 = 158.0;
-pub const ENTRIES: f32 = 114.0;
+pub const ENTRIES: f32 = 158.0;
 pub const WORDS: f32 = 230.0;
 pub const KEYS: f32 = 104.0;
 const CARD: (f32, f32) = (300.0, 76.0);
@@ -2498,6 +2698,9 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 }
                 Line::Find => put(Part::Find, a),
                 Line::Found(i) => put(Part::Found(i), a),
+                Line::Profile(i) => put(Part::Profile(i), a),
+                Line::RunsFor(i) => put(Part::With(i), a),
+                Line::With(i) => put(Part::Without(i), Area { left: a.right - 44.0, ..a }),
                 Line::Runs(i) => put(Part::Stays(i), a),
                 Line::Over(i) => put(Part::Leaves(i), Area { left: a.right - 44.0, ..a }),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}
@@ -2539,9 +2742,10 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
         }
         Section::History => {
+            list.push((Part::Search, area(start, 66.0, end - 94.0, 102.0)));
             for (i, w) in Which::ALL.into_iter().enumerate() {
                 let left = start + 108.0 * i as f32;
-                list.push((Part::Which(w), area(left, 66.0, left + 108.0, 102.0)));
+                list.push((Part::Which(w), area(left, 112.0, left + 108.0, 144.0)));
             }
             list.push((Part::Clear, area(end - 82.0, 68.0, end, 100.0)));
             for i in 0..n.entries {
@@ -2615,8 +2819,17 @@ pub enum Touch {
     Dial(Dial, f32),
 }
 
+fn back_part(n: &Counts) -> Part {
+    if n.undo == Some(true) { Part::Redo } else { Part::Undo }
+}
+
 pub fn touch(section: Section, n: Counts, x: f32, y: f32) -> Option<Touch> {
     let on = |t: &Track| (t.left - 8.0..=t.right + 8.0).contains(&x) && (y - t.y).abs() <= 13.0;
+    // what lies over everything takes the click
+    if n.undo.is_some() && n.open.is_none() && bar(n.room)[0].holds(x, y, 0.0) {
+        let on = bar(n.room)[1].holds(x, y, 0.0);
+        return on.then(|| Touch::Part(back_part(&n)));
+    }
     if let Some((d, t)) = dials(section, &n).into_iter().find(|(_, t)| on(t)) {
         return Some(Touch::Dial(d, t.along(x)));
     }
@@ -2627,17 +2840,18 @@ pub fn touch(section: Section, n: Counts, x: f32, y: f32) -> Option<Touch> {
 /// Everything the Tab key goes to, first what's on the page and then its name.
 /// Lists are there from end to end, as if nothing was scrolled.
 pub fn stops(section: Section, n: Counts) -> Vec<(Touch, Area)> {
+    let room = n.room;
     let mut n = Counts { scroll: 0.0, ..n };
     if n.opened == Opened::List && n.open.is_none() {
         n.room.high = 1e6;
     }
-    let bar = |t: Track| Area {
+    let around = |t: Track| Area {
         left: t.left - 7.0,
         top: t.y - 11.0,
         right: t.right + 7.0,
         bottom: t.y + 11.0,
     };
-    let dials = dials(section, &n).into_iter().map(|(d, t)| (Touch::Dial(d, 0.0), bar(t)));
+    let dials = dials(section, &n).into_iter().map(|(d, t)| (Touch::Dial(d, 0.0), around(t)));
     let (mut names, mut list): (Vec<_>, Vec<_>) = parts(section, n)
         .into_iter()
         .map(|(p, a)| (Touch::Part(p), a))
@@ -2646,6 +2860,9 @@ pub fn stops(section: Section, n: Counts) -> Vec<(Touch, Area)> {
     list.sort_by_key(|(_, a)| ((a.middle().1 / 12.0) as i32, a.left as i32));
     names.sort_by_key(|(_, a)| a.top as i32);
     list.extend(names);
+    if n.undo.is_some() && n.open.is_none() {
+        list.push((Touch::Part(back_part(&n)), bar(room)[1]));
+    }
     list
 }
 
@@ -2685,9 +2902,10 @@ mod tests {
 
     fn menus() -> Vec<Menu> {
         let mut list = vec![Menu::file(false), Menu::file(true)];
+        let some = ["None", "Gaming", "Work", "Music"].map(|n| (Uses::ByApp, n.to_string()));
         for on in [false, true] {
-            list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on, on, on, on));
-            list.push(Menu::main(&[], on, !on, on, !on));
+            list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on, on, on, on, &some));
+            list.push(Menu::main(&[], on, !on, on, !on, &[]));
         }
         list
     }
@@ -2780,6 +2998,10 @@ mod tests {
                             open: None,
                             scroll: 0.0,
                             room,
+                            profiles: timers.min(PROFILES),
+                            profile: (timers > 4).then_some(1),
+                            with: screens,
+                            undo: None,
                         };
                         let n = Counts { scroll: longest(section, &n) * side, ..n };
                         let list = parts(section, n);
@@ -2933,7 +3155,7 @@ mod tests {
         }
         for p in Pick::ALL {
             // who's connected and which screens there are belongs to the PC
-            if matches!(p, Pick::Screen | Pick::Who) {
+            if matches!(p, Pick::Screen | Pick::Who | Pick::Profile) {
                 continue;
             }
             let mut s = Settings::default();
@@ -2943,6 +3165,32 @@ mod tests {
             p.set(&mut s, at);
             assert_eq!(p.of(&s), at, "{p:?}");
         }
+    }
+
+    #[test]
+    fn a_change_has_a_name() {
+        for d in Dial::ALL {
+            assert!(name_of(Some(d), None).is_some(), "{d:?}");
+        }
+        for p in Pick::ALL.into_iter().filter(|p| *p != Pick::Who) {
+            assert!(name_of(None, Some(Part::Pick(p, 0))).is_some(), "{p:?}");
+        }
+        assert_eq!(name_of(None, Some(Part::More(ROUNDS))), Some("Focus"));
+        assert_eq!(name_of(None, Some(Part::File)), None);
+    }
+
+    /// What lies over the page takes the click, and nothing below it does.
+    #[test]
+    fn a_change_can_be_taken_back() {
+        let n = Counts { undo: Some(false), ..Counts::default() };
+        let [all, button] = bar(n.room);
+        let at = |n, a: Area| touch(Section::Player, n, a.middle().0, a.middle().1);
+        assert_eq!(at(n, button), Some(Touch::Part(Part::Undo)));
+        assert_eq!(touch(Section::Player, n, all.left + 5.0, all.middle().1), None);
+        let again = Counts { undo: Some(true), ..n };
+        assert_eq!(at(again, button), Some(Touch::Part(Part::Redo)));
+        assert!(stops(Section::Player, n).iter().any(|(t, _)| *t == Touch::Part(Part::Undo)));
+        assert_ne!(at(Counts { undo: None, ..n }, button), Some(Touch::Part(Part::Undo)));
     }
 
     #[test]

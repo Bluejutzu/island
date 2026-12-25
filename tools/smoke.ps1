@@ -431,7 +431,15 @@ try {
     $corner = [Win]::Corner()
     Picture "22-settings" 700
     In-Settings 777 127; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
+    In-Settings 773 627; Check "a click takes that back" ((Settings) -match "look = edge") "settings file"
+    Chord 0x11, 0x59; Check "and Ctrl and Y does it again" ((Settings) -match "look = floating") "settings file"
     In-Settings 399 127; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
+    In-Settings 953 34 1300; Picture "23p-settings-profiles" 700
+    Pick-Setting 102 4 1200; Check "a profile can be in use" ((Settings) -match "(?m)^profile = Music") "settings file"
+    In-Settings 513 34 900; In-Settings 777 127 900
+    Check "what you change then is kept in it" ((Settings) -match "(?m)^profile Music = .*look=floating" -and (Settings) -match "(?m)^look = edge") "settings file"
+    In-Settings 953 34 900; Pick-Setting 102 0 1200
+    Check "and everything is as it was without it" ((Settings) -match "(?m)^profile = none" -and (Settings) -match "(?m)^look = edge") "settings file"
     In-Settings 60 190 1300; In-Settings 575 34 1300; Picture "23-settings-songs" 700
     In-Settings 300 276; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
     In-Settings 300 276; Check "and back" ((Settings) -match "song = show") "settings file"
@@ -494,7 +502,7 @@ try {
     Picture "24b-settings-player-moved" 700
     Pick-Setting 366 0; Pick-Setting 426 2
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
-    In-Settings 60 122 1300; In-Settings 685 34 1300; Picture "24c-settings-small" 700
+    In-Settings 60 122 1300; In-Settings 623 34 1300; Picture "24c-settings-small" 700
     Pick-Setting 396 0; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
     Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
@@ -543,10 +551,10 @@ try {
     In-Settings 60 524 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
-    In-Settings 60 122 1300; In-Settings 905 34 1300; Picture "26i-settings-overview" 700
+    In-Settings 60 122 1300; In-Settings 843 34 1300; Picture "26i-settings-overview" 700
     Pick-Setting 266 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
     Pick-Setting 266 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
-    In-Settings 795 34 1300; Picture "26j-settings-side-islands" 700
+    In-Settings 733 34 1300; Picture "26j-settings-side-islands" 700
     Pick-Above 466 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
     Pick-Above 466 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
     # what people call it finds it, and it works right there
@@ -651,7 +659,7 @@ try {
     Pump 500; Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "a shortcut throws it away" 0 4 "Behind"
     Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "and gets it back" 0 4
     Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-    In-Settings 60 422 1300; [Win]::Wheel(-3); Pump 700; In-Settings 897 614; Picture "27c-settings-sure" 700
+    In-Settings 60 422 1300; [Win]::Wheel(-9); Pump 700; In-Settings 897 614; Picture "27c-settings-sure" 700
     Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
     In-Settings 897 614; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
@@ -801,8 +809,8 @@ try {
     Write-Host $history
     Open-Settings; $corner = [Win]::Corner()
     In-Settings 60 374 1300; Picture "31a-settings-history" 768
-    In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
-    In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
+    In-Settings 340 128 900; Picture "31b-settings-history-asked" 768
+    In-Settings 500 242 1200; Picture "31c-settings-history-one" 768
     Press 0x1B; Press 0x1B; Pump 500
     Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
     # and it's all there after a restart, such as for an update
