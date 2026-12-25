@@ -21,7 +21,7 @@ The same is in the settings, under *Privacy*.
 
 ## What goes over the internet, always with HTTPS
 
-- **Updates**: Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click.
+- **Updates**: Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 - **Genius**: Only when you click its button: the song’s title and artist go to genius.com over HTTPS, once to see whether there’s a page for it, and then in your browser.
 - **Links**: A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it.
 - **Nothing else**: Covers come from the player and icons from your apps. The island command reaches the island inside this PC, without any network, and other PCs can’t.

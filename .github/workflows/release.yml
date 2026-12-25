@@ -86,6 +86,19 @@ jobs:
           name: release
           path: dist
           if-no-files-found: error
+      # to hand in at the Partner Center, which signs it; nobody could install it like this
+      - name: Pack it for the Microsoft Store
+        env:
+          ISLAND_STORE_NAME: ${{ vars.ISLAND_STORE_NAME }}
+          ISLAND_STORE_PUBLISHER: ${{ vars.ISLAND_STORE_PUBLISHER }}
+          ISLAND_STORE_PUBLISHER_NAME: ${{ vars.ISLAND_STORE_PUBLISHER_NAME }}
+          ISLAND_STORE_TITLE: ${{ vars.ISLAND_STORE_TITLE }}
+        run: tools/store.ps1 -Version $env:VERSION -To store-package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: microsoft-store
+          path: store-package
+          if-no-files-found: error
   publish:
     needs: [plan, check, package]
     if: needs.plan.outputs.publish == 'true'

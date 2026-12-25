@@ -447,8 +447,7 @@ impl Bmux {
             let made = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |t| t.as_millis());
-            let base = env::var_os("LOCALAPPDATA").map_or_else(env::temp_dir, PathBuf::from);
-            let folder = base.join("Island").join("converted").join(made.to_string());
+            let folder = super::store::aside().join("converted").join(made.to_string());
             let _ = fs::create_dir_all(&folder);
             let _ = Command::new(program)
                 .arg("convert")
