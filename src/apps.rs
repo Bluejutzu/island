@@ -14,6 +14,11 @@ pub enum Who {
     Picked,
 }
 
+impl Who {
+    pub const ALL: &[Self] = &[Self::All, Self::NoBrowsers, Self::Picked];
+    pub const NAMES: &[&str] = &["Every app", "No browsers", "Only picked ones"];
+}
+
 /// Whose songs show.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Apps {

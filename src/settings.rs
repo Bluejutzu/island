@@ -25,25 +25,13 @@ pub enum Colours {
     Off,
 }
 
-/// How many bars dance next to a song.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Amount {
-    Few,
-    #[default]
-    Normal,
-    Many,
+impl Colours {
+    pub const ALL: &[Self] = &[Self::Flow, Self::Still, Self::Off];
+    pub const NAMES: &[&str] = &["Flowing", "Still", "Off"];
 }
 
-impl Amount {
-    /// On the small island, and in the open player.
-    pub fn counts(self) -> (usize, usize) {
-        match self {
-            Self::Few => (3, 9),
-            Self::Normal => (5, 16),
-            Self::Many => (7, 26),
-        }
-    }
-}
+/// The fewest and most bars next to a song on the small island.
+pub const BARS: (u8, u8) = (3, 8);
 
 /// A few to choose from, each with its word in the file and its name in the
 /// settings. The first is how it comes.
@@ -224,7 +212,8 @@ impl Accent {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bars {
-    pub amount: Amount,
+    /// How many there are on the small island. The player has more room.
+    pub count: u8,
     /// They rise from the bottom instead of growing both ways.
     pub below: bool,
     /// How easily they jump, from 0 to 1.
@@ -236,12 +225,20 @@ pub struct Bars {
 impl Default for Bars {
     fn default() -> Self {
         Self {
-            amount: Amount::Normal,
+            count: 5,
             below: false,
             lively: 0.5,
             drawn: Drawn::default(),
             paint: Paint::default(),
         }
+    }
+}
+
+impl Bars {
+    /// On the small island, and in the open player.
+    pub fn counts(self) -> (usize, usize) {
+        let few = self.count.clamp(BARS.0, BARS.1);
+        (few as usize, [9, 13, 16, 21, 26, 30][(few - BARS.0) as usize])
     }
 }
 
@@ -256,6 +253,11 @@ pub enum Turns {
     Quiet,
 }
 
+impl Turns {
+    pub const ALL: &[Self] = &[Self::Open, Self::Note, Self::Quiet];
+    pub const NAMES: &[&str] = &["Opens its page", "A few words", "Nothing"];
+}
+
 /// How long a paused song stays on the island.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Paused {
@@ -266,6 +268,9 @@ pub enum Paused {
 }
 
 impl Paused {
+    pub const ALL: &[Self] = &[Self::Leaves, Self::Lingers, Self::Stays];
+    pub const NAMES: &[&str] = &["Leaves right away", "Waits 8 seconds", "Stays"];
+
     /// In seconds.
     pub fn for_long(self) -> f64 {
         match self {
@@ -527,9 +532,14 @@ impl Settings {
                 "apps" if value == "picked" => s.apps.who = Who::Picked,
                 "with" => s.apps.with = words(value),
                 "without" => s.apps.without = words(value),
-                "bars" if value == "few" => s.bars.amount = Amount::Few,
-                "bars" if value == "normal" => s.bars.amount = Amount::Normal,
-                "bars" if value == "many" => s.bars.amount = Amount::Many,
+                // older ones only had a word for it
+                "bars" if value == "few" => s.bars.count = 3,
+                "bars" if value == "normal" => s.bars.count = 5,
+                "bars" if value == "many" => s.bars.count = 7,
+                "bars" => {
+                    let count = number(BARS.0 as f32, BARS.1 as f32);
+                    s.bars.count = count.map_or(s.bars.count, |n| n.round() as u8);
+                }
                 "rise" if value == "middle" => s.bars.below = false,
                 "rise" if value == "bottom" => s.bars.below = true,
                 "lively" => s.bars.lively = number(0.0, 1.0).unwrap_or(s.bars.lively),
@@ -648,11 +658,7 @@ impl Settings {
             Who::Picked => "picked",
         };
         let (with, without) = (self.apps.with.join(", "), self.apps.without.join(", "));
-        let bars = match self.bars.amount {
-            Amount::Few => "few",
-            Amount::Normal => "normal",
-            Amount::Many => "many",
-        };
+        let bars = self.bars.count;
         let rise = if self.bars.below { "bottom" } else { "middle" };
         let volume = if self.own_volume { "player" } else { "pc" };
         let (mixer, caps) = (shows(self.mixer), shows(self.caps));
@@ -690,7 +696,7 @@ impl Settings {
              # apps: whose songs show: all, no browsers, or picked\napps = {apps}\n\n\
              # with, without: apps that always or never count, whatever apps says\n\
              with = {with}\nwithout = {without}\n\n\
-             # bars: few, normal or many\nbars = {bars}\n\n\
+             # bars: how many on the small island, 3 to 8\nbars = {bars}\n\n\
              # rise: from the middle or the bottom\nrise = {rise}\n\n\
              # lively: how easily the bars jump, 0 to 1\nlively = {:.2}\n\n\
              # volume: what scrolling changes, pc or player\nvolume = {volume}\n\n\
@@ -870,7 +876,7 @@ mod tests {
                 without: vec!["Chrome".into()],
             },
             bars: Bars {
-                amount: Amount::Many,
+                count: 8,
                 below: true,
                 lively: 0.8,
                 drawn: Drawn::Line,

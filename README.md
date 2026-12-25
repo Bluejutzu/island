@@ -166,7 +166,8 @@ there's something on the shelf.
 
 Right-click the island, or its icon near the clock, for its menu: timers,
 keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window of
-their own, where everything applies right away. The button at its top left folds the
+their own, where everything applies right away. The pages about the player show how it
+looks at the top, with the song that plays and its lyrics. The button at its top left folds the
 names of the pages in. The settings are kept in a text file, which *General* opens.
 Saving that applies it straight away too. Starting the island a second time opens them as
 well.
@@ -204,7 +205,7 @@ with a password in it is too.
 | `paused`      | A song you pause can `leave`, `linger` for 8 seconds or `stay` | linger |
 | `apps`        | Whose songs show: `all`, `no browsers` or `picked`       | all          |
 | `with`, `without` | Apps that always or never count, such as `Spotify.exe` | none       |
-| `bars`        | `few`, `normal` or `many`                                | normal       |
+| `bars`        | How many on the small island, from 3 to 8                | 5            |
 | `rise`        | Bars grow from the `middle` or the `bottom`              | middle       |
 | `lively`      | How easily they jump, from 0 to 1                        | 0.50         |
 | `volume`      | What scrolling changes: `pc`, or `player` for the app that plays | pc   |
