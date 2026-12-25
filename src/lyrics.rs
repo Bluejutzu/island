@@ -237,6 +237,12 @@ impl Wanted {
         Self { title, artist, length, from, lines: how == Sung::Line }
     }
 
+    /// Whether it's the same version of the same song, whatever was asked for.
+    pub fn is_same_song(&self, other: &Self) -> bool {
+        let near = (self.length - other.length).abs() < 2.0;
+        near && self.title == other.title && self.artist == other.artist
+    }
+
     /// Asks one after the other until there's nothing better to find.
     pub fn find(&self, mut get: impl FnMut(Page, &str) -> Option<Vec<u8>>) -> Option<Lyrics> {
         let pages: &[Page] = match self.from {
@@ -245,13 +251,14 @@ impl Wanted {
             Lines::Lastwave => &[Page::Lastwave],
         };
         let mut best: Option<Lyrics> = None;
+        // Lastwave knows what's on the last page as well, which is a long one
+        let mut known = false;
         for page in pages {
-            // Lastwave knows what's on the last page as well, which is a long one
-            let known = *page == Page::All && self.from == Lines::Both;
             if best.as_ref().is_some_and(|l| known || self.is_enough(l)) {
                 break;
             }
             let found = get(*page, &self.address(*page)).and_then(|p| self.read(*page, &p));
+            known = *page == Page::Lastwave && found.is_some();
             if let Some(l) = found
                 && (best.is_none() || l.has_beats())
             {
@@ -503,10 +510,19 @@ mod tests {
         };
         let (one, all, other) = (Page::One, Page::All, Page::Lastwave);
         assert_eq!(asked(Lines::Both, Sung::Line, Some(lines)), [one]);
-        assert_eq!(asked(Lines::Both, Sung::Word, Some(lines)), [one, other]);
+        // Lastwave doesn't know it, so there may be another version
+        assert_eq!(asked(Lines::Both, Sung::Word, Some(lines)), [one, other, all]);
         assert_eq!(asked(Lines::Both, Sung::Word, None), [one, other, all]);
         assert_eq!(asked(Lines::Lrclib, Sung::One, Some(lines)), [one, all]);
         assert_eq!(asked(Lines::Lastwave, Sung::Word, Some(lines)), [other]);
+    }
+
+    #[test]
+    fn another_cut_is_another_song() {
+        let w = wanted(Lines::Both, Sung::Word);
+        let other = |length| Wanted { length, lines: true, ..w.clone() };
+        assert!(w.is_same_song(&other(w.length + 1.0)) && !w.is_same_song(&other(w.length + 9.0)));
+        assert!(!w.is_same_song(&Wanted { title: "Else".into(), ..w.clone() }));
     }
 
     #[test]

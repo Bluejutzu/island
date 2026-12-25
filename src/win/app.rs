@@ -62,7 +62,7 @@ use windows::core::{Error, Result, w};
 use super::canvas::{Canvas, SPREAD};
 use super::carry::{self, Picture, Pictures};
 use super::crash;
-use super::hear::Hearing;
+use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
     Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn, Verse,
@@ -1071,14 +1071,12 @@ impl App {
         let (from, how) = (self.settings.lines, self.settings.sung);
         let wanted = Wanted::new(&s.title, &s.artist, length, from, how);
         let same = |(w, _): &(Wanted, _)| {
-            let near = (w.length - length).abs() < 2.0;
-            near && *w == Wanted { length: w.length, ..wanted.clone() }
+            w.is_same_song(&wanted) && *w == Wanted { length: w.length, ..wanted.clone() }
         };
         if !self.words.as_ref().is_some_and(same) {
             self.lookup.ask(wanted.clone());
-            // those that are there stay until others are found
-            let old = self.words.take();
-            let old = old.filter(|(w, _)| w.title == wanted.title && w.artist == wanted.artist);
+            // those that are there stay until others are found, unless it's another version
+            let old = self.words.take().filter(|(w, _)| w.is_same_song(&wanted));
             self.words = Some((wanted, old.and_then(|(_, l)| l)));
         }
     }
@@ -1256,7 +1254,7 @@ impl App {
     /// Lets the bars follow only the app with the song, so a call doesn't move them.
     fn hear_player(&mut self) {
         if self.settings.hears == Hears::Everything {
-            return self.hearing.only(None);
+            return self.hearing.listen_to(Whom::Everyone);
         }
         // it may have made no sound yet when it was looked for last
         let old = if self.player_voice().is_some() { VOICES_LAST } else { VOICES };
@@ -1267,7 +1265,7 @@ impl App {
             self.voices_at = Some(Instant::now());
             self.see_voices();
         }
-        self.hearing.only(self.player_voice());
+        self.hearing.listen_to(self.player_voice().map_or(Whom::Nobody, Whom::One));
     }
 
     /// The process that makes the sound of the app with the song.
