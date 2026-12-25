@@ -225,28 +225,47 @@ fn is_browser(file: &str) -> bool {
     .any(|b| same_app(file, b))
 }
 
-/// Its windows, those of all its profiles.
-fn windows_of(file: &str) -> Vec<isize> {
-    struct Search<'a>(&'a str, Vec<isize>);
-    extern "system" fn each(window: HWND, search: LPARAM) -> BOOL {
-        let search = unsafe { &mut *(search.0 as *mut Search) };
-        let ordinary = unsafe {
-            IsWindowVisible(window).as_bool()
-                && GetWindow(window, GW_OWNER).unwrap_or_default().is_invalid()
-                && GetWindowTextLengthW(window) > 0
-        };
-        let mut id = 0;
-        unsafe { GetWindowThreadProcessId(window, Some(&mut id)) };
-        let same =
-            || file_of(id).is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(search.0));
-        if ordinary && same() {
-            search.1.push(window.0 as isize);
+/// The windows of a browser that can be seen, those of all its profiles.
+#[derive(Debug, Default)]
+struct Seen {
+    own: Vec<isize>,
+    /// What belongs to one of them, such as the little list of its downloads.
+    small: Vec<isize>,
+    /// Whether it asks something in one of Windows' own.
+    asks: bool,
+}
+
+impl Seen {
+    fn of(file: &str) -> Self {
+        struct Search<'a>(&'a str, Seen);
+        extern "system" fn each(window: HWND, search: LPARAM) -> BOOL {
+            let Search(file, seen) = unsafe { &mut *(search.0 as *mut Search) };
+            if !unsafe { IsWindowVisible(window) }.as_bool() {
+                return true.into();
+            }
+            let owned = unsafe { !GetWindow(window, GW_OWNER).unwrap_or_default().is_invalid() };
+            if !owned && unsafe { GetWindowTextLengthW(window) } == 0 {
+                return true.into();
+            }
+            let mut id = 0;
+            unsafe { GetWindowThreadProcessId(window, Some(&mut id)) };
+            if !file_of(id).is_some_and(|f| f.to_string_lossy().eq_ignore_ascii_case(file)) {
+                return true.into();
+            }
+            if owned {
+                let mut class = [0; 16];
+                let n = unsafe { GetClassNameW(window, &mut class) } as usize;
+                seen.asks |= String::from_utf16_lossy(&class[..n]) == "#32770";
+                seen.small.push(window.0 as isize);
+            } else {
+                seen.own.push(window.0 as isize);
+            }
+            true.into()
         }
-        true.into()
+        let mut search = Search(file, Self::default());
+        let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut search as isize)) };
+        search.1
     }
-    let mut search = Search(file, Vec::new());
-    let _ = unsafe { EnumWindows(Some(each), LPARAM(&raw mut search as isize)) };
-    search.1
 }
 
 /// A browser that's out of sight. It comes back when this is dropped.
@@ -255,6 +274,7 @@ pub struct Behind {
     pub name: String,
     file: String,
     windows: Vec<isize>,
+    small: Vec<isize>,
     /// Which ones they are, for the next island if this one is stopped.
     note: PathBuf,
 }
@@ -262,28 +282,36 @@ pub struct Behind {
 impl Behind {
     /// Hides all windows of this browser.
     pub fn hide(file: &str, note: PathBuf) -> Option<Self> {
-        let windows = windows_of(file);
+        let Seen { own: windows, small, .. } = Seen::of(file);
         if windows.is_empty() || !is_browser(file) {
             return None;
         }
-        let new = Self { name: name_of(file), file: file.into(), windows, note };
+        let new = Self { name: name_of(file), file: file.into(), windows, small, note };
         // written down first, so nobody ever loses their windows
-        let lines: String = new.windows.iter().map(|w| format!("{w}\t{}\n", new.file)).collect();
+        let all = new.windows.iter().chain(&new.small);
+        let lines: String = all.map(|w| format!("{w}\t{}\n", new.file)).collect();
         let _ = fs::create_dir_all(new.note.parent()?);
         fs::write(&new.note, lines).ok()?;
-        for w in &new.windows {
-            let _ = unsafe { ShowWindowAsync(HWND(*w as *mut _), SW_HIDE) };
-        }
+        // the small ones first, or they stand there on their own for a moment
+        new.small.iter().chain(&new.windows).for_each(|w| hide(*w));
         Some(new)
     }
 
-    /// Someone opened it again, so it isn't behind any more.
-    pub fn is_back(&self) -> bool {
-        self.windows.is_empty() || !windows_of(&self.file).is_empty()
+    /// Whether someone opened it again or it asks something, so it isn't behind any
+    /// more. What only pops up, such as a note about a download, goes out of sight too.
+    pub fn is_back(&mut self) -> bool {
+        let seen = Seen::of(&self.file);
+        if self.windows.is_empty() || !seen.own.is_empty() || seen.asks {
+            return true;
+        }
+        seen.small.iter().for_each(|w| hide(*w));
+        self.small.extend(seen.small);
+        false
     }
 
     /// What it was hidden for is done.
     pub fn close(mut self) {
+        self.small.clear(); // they go with the others
         for w in std::mem::take(&mut self.windows) {
             let w = HWND(w as *mut _);
             unsafe {
@@ -297,9 +325,13 @@ impl Behind {
 
 impl Drop for Behind {
     fn drop(&mut self) {
-        self.windows.iter().for_each(|w| show(*w));
+        self.windows.iter().chain(&self.small).for_each(|w| show(*w));
         let _ = fs::remove_file(&self.note);
     }
+}
+
+fn hide(window: isize) {
+    let _ = unsafe { ShowWindowAsync(HWND(window as *mut _), SW_HIDE) };
 }
 
 fn show(window: isize) {

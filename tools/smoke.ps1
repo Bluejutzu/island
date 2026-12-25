@@ -27,6 +27,11 @@ public static class Win {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  delegate bool Each(IntPtr h, IntPtr p);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr p);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint id);
+  public static int Seen(int[] of) { int n = 0; EnumWindows((h, p) => { uint id; GetWindowThreadProcessId(h, out id); if (IsWindowVisible(h) && Array.IndexOf(of, (int)id) >= 0) n++; return true; }, IntPtr.Zero); return n; }
   public static bool There(string n) { var h = FindWindow(null, n); return h != IntPtr.Zero && IsWindowVisible(h); }
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathName(string s, StringBuilder l, uint n);
@@ -874,17 +879,22 @@ try {
     Pump 3500; Picture "36-download"; Shows "a download shows on the island" -70 20
     Pump 2500; Picture "36a-download-offer"
     $open = Browsers
+    $window = (Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
     Set-Island "keys downloads" "Ctrl + Alt + D" 800; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36b-downloads"
     Click-At 146 63 1500; Picture "36c-download-hidden" 700
     Check "its browser can go out of sight" ($open -gt 0 -and (Browsers) -eq 0) "$open windows, then $(Browsers)"
+    # with everything that belongs to it, such as its little list of downloads
+    $all = [Win]::Seen(@(Get-Process msedge).Id)
+    Check "and nothing of it stays" ($all -eq 0) "$all windows"
     $size = { (Get-ChildItem (Split-Path $film) -Filter *.crdownload | Measure-Object Length -Sum).Sum }
     $had = & $size; Pump 3000; $has = & $size
     Check "and goes on downloading" ($has -gt $had) "$had, then $has bytes"
     Press 0x1B; Move-To $middle 600 1200; Picture "36d-download-goes-on"
     Until { Test-Path $film } 60; Pump 1500; Picture "36e-download-done"
     Check "until all of it is there" ((Get-Item $film -ErrorAction SilentlyContinue).Length -eq 200 * 65536) "$((Get-Item $film -ErrorAction SilentlyContinue).Length) bytes"
-    Until { @(Get-Process msedge -ErrorAction SilentlyContinue).Count -eq 0 }
-    Check "then the browser closes" (@(Get-Process msedge -ErrorAction SilentlyContinue).Count -eq 0) "$(@(Get-Process msedge -ErrorAction SilentlyContinue).Count) processes"
+    # Edge itself goes on without a window, as it likes to
+    Until { -not [Win]::IsWindow($window) }
+    Check "then the browser closes" ($window -ne 0 -and -not [Win]::IsWindow($window)) "window $window"
     Pump 3000; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36f-downloads-recent"
     Press 0x1B; Move-To $middle 600 800
     # waiting for it to stop could take forever, as it waits for someone itself
