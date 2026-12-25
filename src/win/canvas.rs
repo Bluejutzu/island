@@ -711,6 +711,13 @@ mod tests {
         sheet.pixels().to_vec()
     }
 
+    /// The same picture. The edge of a cover may be rounded one step up or down, as it's
+    /// drawn from another corner.
+    fn alike(a: &mut Sheet, b: &mut Sheet) -> bool {
+        let near = |(a, b): (&[u8; 4], &[u8; 4])| a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 1);
+        all(a).iter().zip(&all(b)).all(near)
+    }
+
     #[test]
     fn the_player_shows_its_parts() {
         for scale in [1.0, 1.5] {
@@ -748,7 +755,7 @@ mod tests {
             kept.draw_both(step).unwrap();
             let mut new = canvas(1.5);
             new.draw_both(step).unwrap();
-            assert!(all(&mut kept.island) == all(&mut new.island), "island {:?}", step.pose);
+            assert!(alike(&mut kept.island, &mut new.island), "island {:?}", step.pose);
             assert!(all(&mut kept.shadow) == all(&mut new.shadow), "shadow {:?}", step.pose);
         }
     }

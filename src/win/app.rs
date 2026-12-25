@@ -3723,7 +3723,7 @@ impl App {
         logos.iter().for_each(|l| self.find_icon(l.clone()));
         let picture = |l: String| self.icon(&l).map(|p| (l, Emblem::Picture(p)));
         let pictures = logos.into_iter().filter_map(picture).collect();
-        let playing = self.previews().then(|| self.playing(false, true)).flatten();
+        let playing = self.previews().then(|| self.playing(true, true)).flatten();
         Facts {
             cards,
             pictures,
