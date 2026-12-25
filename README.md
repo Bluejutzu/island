@@ -274,7 +274,6 @@ with a password in it is too.
 | `adlibs`      | On the small island in their `line`, where the `bars` are, or `hide` | line |
 | `calls`       | `hide` leaves them out of the open player                | show         |
 | `gives`       | Songs with adlibs have no bars beside their lyrics: `on` or `off` | on  |
-| `ahead`       | `show` the start of the next line behind the one that's sung, or `hide` | show |
 | `censor`      | Stars for rude words: `off`, `full`, `partial` (f\*\*\*) or `lean` (f\*\*k) | off |
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
 | `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |

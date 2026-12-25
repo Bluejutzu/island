@@ -461,8 +461,6 @@ pub struct Settings {
     pub calls: bool,
     /// A song with them has no bars, and its words have the room.
     pub gives: bool,
-    /// The start of the next line is behind the one that's sung.
-    pub ahead: bool,
     pub censor: Censor,
     pub lines: Lines,
     /// Seconds they come earlier than the player says, or later below 0.
@@ -576,7 +574,6 @@ impl Default for Settings {
             adlibs: Adlibs::default(),
             calls: true,
             gives: true,
-            ahead: true,
             censor: Censor::default(),
             lines: Lines::default(),
             early: 0.0,
@@ -711,7 +708,6 @@ impl Settings {
                 "adlibs" => s.adlibs = Adlibs::read(value).unwrap_or(s.adlibs),
                 "calls" => s.calls = value != "hide",
                 "gives" => s.gives = value != "off",
-                "ahead" => s.ahead = value != "hide",
                 "censor" => s.censor = Censor::read(value).unwrap_or(s.censor),
                 "lyrics" => s.lines = Lines::read(value).unwrap_or(s.lines),
                 "next" => s.next = Next::read(value).unwrap_or(s.next),
@@ -804,7 +800,7 @@ impl Settings {
         let showing = if self.hides { "hover" } else { "always" };
         let after = self.after;
         let calls = if self.calls { "show" } else { "hide" };
-        let (gives, ahead) = (if self.gives { "on" } else { "off" }, shows(self.ahead));
+        let gives = if self.gives { "on" } else { "off" };
         let comes = if self.comes { "on" } else { "off" };
         let throws = if self.throws { "on" } else { "off" };
         let swipe = if self.swipe { "on" } else { "off" };
@@ -940,8 +936,6 @@ impl Settings {
              # calls: the same in the open player, show or hide\ncalls = {calls}\n\n\
              # gives: on for no bars in a song with those, so its lyrics have the room, or off\n\
              gives = {gives}\n\n\
-             # ahead: show the start of the next line behind the one that's sung, or hide\n\
-             ahead = {ahead}\n\n\
              # censor: stars for rude words in lyrics: off, full, partial or lean\ncensor = {}\n\n\
              # lyrics: ask lrclib, lastwave or both for them\nlyrics = {}\n\n\
              # early: seconds lyrics come earlier, or later below 0\nearly = {:.1}\n\n\
@@ -1196,7 +1190,6 @@ mod tests {
             adlibs: Adlibs::Apart,
             calls: false,
             gives: false,
-            ahead: false,
             censor: Censor::Lean,
             lines: Lines::Lastwave,
             early: -0.4,

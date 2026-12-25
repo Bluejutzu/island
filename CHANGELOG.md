@@ -5,6 +5,11 @@ its text from here.
 
 ## Next
 
+- **Lyrics go line by line again.** On the small island the next line no longer waits behind
+  the one that's sung, as that made fast songs look choppy. The extra width and the room for
+  adlibs stay.
+- **A clearer word from Spotify.** If it only answers with Premium, the settings say so.
+
 ## 0.3.3
 
 - **Read ahead in fast songs.** On the small island the next line now waits right behind the

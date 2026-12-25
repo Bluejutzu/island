@@ -505,13 +505,11 @@ try {
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
     [Win]::Wheel(-2); Pump 700
     Pick-Setting 273 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    In-Settings 300 405; Check "the next line can stay away" ((Settings) -match "ahead = hide") "settings file"
-    In-Settings 300 405; Check "and come back behind the first" ((Settings) -match "ahead = show") "settings file"
-    Pick-Setting 509 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    In-Settings 300 575; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
-    In-Settings 300 575; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
+    Pick-Setting 443 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    In-Settings 300 509; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
+    In-Settings 300 509; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
     [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-2); Pump 700
-    Pick-Setting 273 0; Pick-Setting 509 0; [Win]::Wheel(9); Pump 700
+    Pick-Setting 273 0; Pick-Setting 443 0; [Win]::Wheel(9); Pump 700
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 231; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
