@@ -1,11 +1,15 @@
 //! What time it is, written the way Windows is set to.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::time::Duration;
 
+use island::calendar::days;
 use island::lang::Speech;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::*;
-use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
+use windows::Win32::System::Time::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 use super::from_wide;
@@ -58,6 +62,56 @@ pub fn day(t: &SYSTEMTIME) -> String {
     date(t, ENUM_DATE_FORMATS_FLAGS(0), w!("ddd d"))
 }
 
+/// People here write 3,5 and not 3.5.
+pub fn writes_commas() -> bool {
+    let mut out = [0u16; 8];
+    unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SDECIMAL, Some(&mut out)) };
+    out[0] == u16::from(b',')
+}
+
+/// What a clock shows in one of Windows' time zones.
+pub fn there(zone: &str) -> Option<SYSTEMTIME> {
+    thread_local! {
+        static KNOWN: RefCell<HashMap<String, Option<DYNAMIC_TIME_ZONE_INFORMATION>>> =
+            RefCell::default();
+    }
+    let known = KNOWN.with_borrow_mut(|known| {
+        *known.entry(zone.into()).or_insert_with(|| {
+            (0..).map_while(nth_zone).find(|z| from_wide(&z.TimeZoneKeyName) == zone)
+        })
+    })?;
+    let (utc, mut out) = (unsafe { GetSystemTime() }, SYSTEMTIME::default());
+    // when its summer begins isn't the same every year
+    let mut rules = TIME_ZONE_INFORMATION::default();
+    unsafe {
+        GetTimeZoneInformationForYear(utc.wYear, Some(&known), &mut rules).ok()?;
+        SystemTimeToTzSpecificLocalTime(Some(&rules), &utc, &mut out).ok()?;
+    }
+    Some(out)
+}
+
+fn nth_zone(i: u32) -> Option<DYNAMIC_TIME_ZONE_INFORMATION> {
+    let mut out = DYNAMIC_TIME_ZONE_INFORMATION::default();
+    (unsafe { EnumDynamicTimeZoneInformation(i, &mut out) } == 0).then_some(out)
+}
+
+/// How many days it's ahead of here there.
+pub fn days_ahead(there: &SYSTEMTIME) -> i64 {
+    let day = |t: &SYSTEMTIME| days(t.wYear as i64, t.wMonth as i64, t.wDay as i64);
+    day(there) - day(&unsafe { GetLocalTime() })
+}
+
+/// The time there, with the day if that's another one.
+pub fn clock_there(zone: &str) -> Option<String> {
+    let there = there(zone)?;
+    let time = clock(&there);
+    Some(match days_ahead(&there) {
+        0 => time,
+        1.. => format!("Tomorrow, {time}"),
+        _ => format!("Yesterday, {time}"),
+    })
+}
+
 pub fn clock(t: &SYSTEMTIME) -> String {
     let mut out = [0; 40];
     let none = PCWSTR::null();
@@ -94,5 +148,17 @@ mod tests {
         assert!(hour(14).contains("14") || hour(14).contains('2'), "{}", hour(14));
         assert!(!weekday([2026, 12, 25]).is_empty());
         assert!(until_next() <= Duration::from_millis(60_020));
+    }
+
+    #[test]
+    fn knows_the_time_in_other_towns() {
+        let hours = |zone| {
+            let t = there(zone).unwrap();
+            days(t.wYear as i64, t.wMonth as i64, t.wDay as i64) * 24 + t.wHour as i64
+        };
+        // neither has a summer time
+        assert_eq!(hours("Tokyo Standard Time") - hours("UTC"), 9);
+        assert!([4, 5].contains(&(hours("UTC") - hours("Eastern Standard Time"))));
+        assert!(there("Nowhere Standard Time").is_none());
     }
 }

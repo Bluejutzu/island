@@ -1,5 +1,6 @@
 pub mod app;
 mod calendars;
+mod calls;
 mod canvas;
 mod carry;
 pub mod crash;
@@ -17,6 +18,7 @@ mod over;
 mod package;
 mod panel;
 mod pipe;
+mod pipette;
 mod screens;
 mod sound;
 mod stats;

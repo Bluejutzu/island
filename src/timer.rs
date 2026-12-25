@@ -66,6 +66,21 @@ impl Timer {
         parse(text).map(|(label, seconds)| Self::start(label, seconds, now))
     }
 
+    /// Whether it can only be about one: `focus`, `timer 5`, `tea 5 min`. Someone who types
+    /// `eggs 12` may as well have a list in mind.
+    pub fn is_meant(text: &str) -> bool {
+        let words: Vec<_> = text.split_whitespace().map(str::to_lowercase).collect();
+        let named =
+            words.iter().any(|w| w == "timer") || words.first().is_some_and(|w| w == "focus");
+        let number = |w: &str| w.parse::<f64>().is_ok();
+        let timed = |w: &String| {
+            let split = w.find(|c: char| c.is_alphabetic()).unwrap_or(w.len());
+            number(&w[..split]) && unit(&w[split..]).is_some()
+        };
+        let apart = words.windows(2).any(|w| number(&w[0]) && unit(&w[1]).is_some());
+        words.len() <= 4 && (named || apart || words.iter().any(timed))
+    }
+
     pub fn focus(work: u32, rest: u32, now: f64) -> Self {
         Self::round(Rounds { work, rest, round: 1, resting: false }, now)
     }
@@ -292,6 +307,16 @@ mod tests {
         assert!(t.ring(400.0) && !t.ring(401.0) && t.rang());
         assert_eq!((t.face(450.0).text.as_str(), t.face(450.0).part), ("0:00", 0.0));
         assert_eq!((t.face(450.0).label.as_str(), t.changes_in(450.0)), ("Time’s up", None));
+    }
+
+    #[test]
+    fn knows_what_is_surely_one() {
+        for text in ["focus", "focus 50 10", "timer 5", "tea 5 min", "5min", "1h 30m"] {
+            assert!(Timer::is_meant(text) && Timer::read(text, [25, 5], 0.0).is_some(), "{text}");
+        }
+        for text in ["eggs 12", "12", "call Sam", "a talk of 5 min or so with Sam"] {
+            assert!(!Timer::is_meant(text), "{text}");
+        }
     }
 
     #[test]

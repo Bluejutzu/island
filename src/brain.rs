@@ -4,8 +4,8 @@
 use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
-    self, BARE, Board, Cards, Chat, HINT, Layout, Page, Panes, Slider, Small, Stats, Step, TABS,
-    Tab, Weather,
+    self, BARE, Board, Cards, Chat, HINT, Layout, Page, Panes, Quick, Slider, Small, Stats, Step,
+    TABS, Tab, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -51,13 +51,15 @@ pub enum View {
     Call(f32, bool),
     /// It asks something.
     Asks(Asking),
+    /// Something to type into, wherever someone is.
+    Quick(Quick),
     Open(Page),
     /// The first run.
     Guide(Step),
 }
 
 impl View {
-    pub const COUNT: usize = 24;
+    pub const COUNT: usize = 25;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -86,6 +88,7 @@ impl View {
             Self::Open(Page::Large(_)) => 21,
             Self::Open(Page::Board(_)) => 22,
             Self::Call(..) => 23,
+            Self::Quick(_) => 24,
         }
     }
 
@@ -142,6 +145,7 @@ pub struct Signals {
     pub notice: Option<Notice>,
     pub guide: Option<Step>,
     pub asks: Option<Asking>,
+    pub quick: Option<Quick>,
     /// Files in sight on the shelf.
     pub shelf: usize,
     /// The list that's on that page instead of files, and what else there is.
@@ -350,6 +354,10 @@ impl Brain {
         if s.dropping {
             return View::Open(Page::Shelf(s.shelf, s.panes));
         }
+        // whoever types gets to finish that
+        if let Some(q) = s.quick {
+            return View::Quick(q);
+        }
         if s.rang {
             return View::Rang;
         }
@@ -394,6 +402,7 @@ impl Brain {
                 (width + 10.0 * on, 40.0, 18.0, 14.0)
             }
             View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
+            View::Quick(q) => (places::WIDTH, q.height(), 28.0, 22.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
             View::Open(page @ Page::Large(_)) => (page.width(), page.height(), 40.0, 24.0),
             View::Open(page) => {
@@ -799,6 +808,7 @@ mod tests {
         all.push(View::Open(Page::Large(l)));
         all.push(View::Open(Page::Board(Board::default())));
         all.push(View::Call(170.0, true));
+        all.push(View::Quick(Quick::default()));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

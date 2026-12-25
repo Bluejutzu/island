@@ -161,6 +161,10 @@ pub enum Button {
     Clear,
     Microphone,
     Awake,
+    /// What came of something typed.
+    Found(usize),
+    /// Picks a colour from the screen.
+    Colour,
     /// Mutes one app.
     App(usize),
     Tab(Tab),
@@ -877,6 +881,40 @@ impl Board {
 pub const JOIN: f32 = 84.0;
 pub const MUTE: f32 = 32.0;
 
+/// What some keys bring up to type into.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Quick {
+    /// How many of them what's typed takes.
+    pub lines: usize,
+    /// The first thing that came of it is an answer, and gets more room.
+    pub large: bool,
+    /// How many there are.
+    pub items: usize,
+}
+
+const ANSWER: f32 = 74.0;
+const ITEM: f32 = 38.0;
+
+impl Quick {
+    /// Down to where the typed words end.
+    pub fn typed(self) -> f32 {
+        if self.lines > 1 { 28.0 + LINE * self.lines as f32 } else { 54.0 }
+    }
+
+    pub fn height(self) -> f32 {
+        let below =
+            self.items.checked_sub(1).map_or(24.0, |last| self.item(last).bottom - self.typed());
+        self.typed() + below + 12.0
+    }
+
+    pub fn item(self, i: usize) -> Area {
+        let first = if self.large { ANSWER + 4.0 } else { ITEM };
+        let top = self.typed() + if i == 0 { 0.0 } else { first + ITEM * (i - 1) as f32 };
+        let high = if i == 0 && self.large { ANSWER } else { ITEM };
+        Area::new(12.0, top, WIDTH - 12.0, top + high)
+    }
+}
+
 /// What the open island can show, above its tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
@@ -1086,6 +1124,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             return vec![(Button::Microphone, Area::new(wide - 37.0, 5.0, wide - 7.0, 35.0))];
         }
         View::Guide(step) => return step.buttons(),
+        View::Quick(q) => return (0..q.items).map(|i| (Button::Found(i), q.item(i))).collect(),
         View::Asks(a) => {
             let (n, foot) = (a.answers.max(1) as f32, asks_height(a) - 14.0);
             let wide = (WIDTH - 40.0 - 10.0 * (n - 1.0)) / n;
@@ -1247,10 +1286,11 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
             let (top, bottom) = (page.chips(), page.chips() + 42.0);
             if microphone {
-                list.push((Button::Microphone, Area::new(20.0, top, 215.0, bottom)));
+                list.push((Button::Microphone, Area::new(20.0, top, 196.0, bottom)));
             }
-            let left = if microphone { 225.0 } else { 20.0 };
-            list.push((Button::Awake, Area::new(left, top, 420.0, bottom)));
+            let left = if microphone { 204.0 } else { 20.0 };
+            list.push((Button::Awake, Area::new(left, top, 370.0, bottom)));
+            list.push((Button::Colour, Area::new(378.0, top, 420.0, bottom)));
         }
     }
     list
@@ -1449,6 +1489,9 @@ mod tests {
         for (lines, answers) in [(0, 1), (1, 2), (3, 3), (LINES, 4)] {
             list.push(View::Asks(Asking { lines, answers }));
         }
+        for (lines, large, items) in [(0, false, 0), (1, true, 2), (1, false, 4), (12, false, 1)] {
+            list.push(View::Quick(Quick { lines, large, items }));
+        }
         list.push(View::Open(Page::Nothing));
         list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], |_| false, true))));
         let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
@@ -1547,6 +1590,7 @@ mod tests {
                 View::Open(page) => (WIDTH, page.height() + TABS),
                 View::Guide(step) => (WIDTH, step.height()),
                 View::Asks(asking) => (WIDTH, asks_height(asking)),
+                View::Quick(q) => (WIDTH, q.height()),
                 _ => (350.0, 92.0),
             };
             let list = buttons(view);

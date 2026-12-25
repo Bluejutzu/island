@@ -48,6 +48,8 @@ pub struct Town {
     pub land: &'static str,
     pub at: At,
     pub people: f32,
+    /// What Windows calls its time zone.
+    pub zone: &'static str,
     /// What else it's called, with a line between them.
     others: &'static str,
 }
@@ -57,17 +59,18 @@ static TOWNS: &[u8] = include_bytes!("../data/towns.bin");
 
 /// All of them, the largest first.
 fn towns() -> impl Iterator<Item = Town> {
-    let end = TOWNS.iter().position(|b| *b == b'\n').unwrap_or(TOWNS.len());
     let words = |b: &'static [u8]| std::str::from_utf8(b).unwrap_or_default();
-    let lands: Vec<&str> = words(&TOWNS[..end]).split('\t').collect();
-    let mut rest = TOWNS.get(end + 1..).unwrap_or_default();
+    let mut lines = TOWNS.splitn(3, |b| *b == b'\n');
+    let mut line = || lines.next().unwrap_or_default();
+    let [lands, zones] = [line(), line()].map(|l| words(l).split('\t').collect::<Vec<_>>());
+    let mut rest = line();
     std::iter::from_fn(move || {
         let mut take = |n: usize| {
             let (now, later) = rest.split_at_checked(n)?;
             rest = later;
             Some(now)
         };
-        let head = take(8)?;
+        let head = take(9)?;
         let two = |i: usize| [head[i], head[i + 1]];
         let degrees = |i| i16::from_le_bytes(two(i)) as f32 / 100.0;
         let name = words(take(head[7] as usize)?);
@@ -77,6 +80,7 @@ fn towns() -> impl Iterator<Item = Town> {
             land: lands.get(u16::from_le_bytes(two(4)) as usize).copied().unwrap_or_default(),
             at: At { lat: degrees(0), lon: degrees(2) },
             people: (head[6] as f32 / 8.0).exp2(),
+            zone: zones.get(head[8] as usize).copied().unwrap_or_default(),
             others: words(take(more)?),
         })
     })
@@ -559,6 +563,11 @@ mod tests {
         assert_eq!(first("springfield, ill"), Some(("Springfield", "Illinois")));
         assert_eq!(first("Paris, Texas"), Some(("Paris", "Texas")));
         assert_eq!(first("東京"), None);
+        let zone = |words| search(words, 1).first().map_or("", |t| t.zone);
+        assert_eq!(zone("tokyo"), "Tokyo Standard Time");
+        assert_eq!(zone("kolkata"), "India Standard Time");
+        assert_eq!(zone("new york city"), "Eastern Standard Time");
+        assert!(towns().all(|t| !t.zone.is_empty()));
         assert!(search("", 5).is_empty() && search(", germany", 5).is_empty());
         assert_eq!(search("san", 5).len(), 5);
     }

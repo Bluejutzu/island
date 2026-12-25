@@ -28,6 +28,7 @@ use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
 use island::update::Version;
 use island::weather::{At, NAME, PLACES, Place, land, search, town};
+use island::zones::{CITIES, City};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -43,6 +44,7 @@ use windows_numerics::Matrix3x2;
 use super::canvas::{Sheet, draw, properties};
 use super::ink::*;
 use super::next;
+use super::now;
 use super::others;
 use super::screens::{self, Screen};
 use super::sound::Volume;
@@ -276,6 +278,7 @@ impl Easel {
 }
 
 mod sign {
+    pub const PIPETTE: char = '\u{EF3C}';
     pub const CALENDAR: char = '\u{E787}';
     pub const CLOCK: char = '\u{E916}';
     pub const KEYS: char = '\u{E765}';
@@ -517,6 +520,7 @@ impl MenuWindow {
                         let sign = match act {
                             Act::StopTimer | Act::Timer(_) => sign::CLOCK,
                             Act::Awake(_) => sign::CUP,
+                            Act::Colour => sign::PIPETTE,
                             Act::Hide => sign::CLOCK,
                             Act::Tuck(hides) => {
                                 if *hides {
@@ -672,6 +676,8 @@ pub enum Wish {
     Connect(Agent),
     /// These are the places to have the weather of from now on.
     Places(Vec<Place>),
+    /// And these the towns with a clock on the overview.
+    Clocks(Vec<City>),
     /// These are the profiles from now on, with this one in use.
     Profiles(Vec<Profile>, Uses),
     /// Someone wants to pick the file of an app for this profile.
@@ -761,7 +767,9 @@ struct Lists {
     entry: Option<Id>,
     /// Places that fit the words, a new name for one there is, and how high the
     /// one is held that's dragged to another line.
-    found: Vec<(String, &'static str, At)>,
+    found: Vec<(String, &'static str, At, &'static str)>,
+    /// Someone clicked where to look for a town.
+    finds: bool,
     names: Option<(usize, String)>,
     pulled: f32,
     /// The profile that's folded out.
@@ -772,10 +780,12 @@ impl Lists {
     /// Where to have the weather of, by its name or two numbers.
     fn find_places(&mut self) {
         let point = At::parse(&self.words).map(|at| {
-            let name = town(at).map_or("There", |t| t.name);
-            (name.into(), land(at), at)
+            let near = town(at);
+            let (name, zone) = near.map_or(("There", ""), |t| (t.name, t.zone));
+            (name.into(), land(at), at, zone)
         });
-        let towns = search(&self.words, 5).into_iter().map(|t| (t.name.into(), t.land, t.at));
+        let towns =
+            search(&self.words, 5).into_iter().map(|t| (t.name.into(), t.land, t.at, t.zone));
         self.found = point.into_iter().chain(towns).collect();
     }
 
@@ -827,6 +837,7 @@ impl Lists {
             here: f.settings.places.contains(&Place::Here),
             found: self.found.len(),
             calendars: f.calendars.len(),
+            clocks: f.settings.clocks.len(),
             words: 0.0,
             scroll,
             store: !f.updates,
@@ -1048,6 +1059,14 @@ impl SettingsWindow {
         (*all != before).then(|| Wish::Places(all.clone()))
     }
 
+    /// The same with the towns that have a clock.
+    fn set_clocks(&mut self, how: impl FnOnce(&mut Vec<City>)) -> Option<Wish> {
+        let all = &mut self.seen.as_mut()?.settings.clocks;
+        let before = all.clone();
+        how(all);
+        (*all != before).then(|| Wish::Clocks(all.clone()))
+    }
+
     fn move_place(&mut self, from: usize, to: usize) -> Option<Wish> {
         self.set_places(|all| {
             if from < all.len() && to < all.len() {
@@ -1223,11 +1242,20 @@ impl SettingsWindow {
             Part::Find => {
                 self.lists.words.clear();
                 self.lists.found.clear();
+                self.lists.finds = true;
             }
             Part::Found(i) => {
-                let (name, _, at) = self.lists.found.get(i)?.clone();
+                let (name, _, at, zone) = self.lists.found.get(i)?.clone();
                 (self.lists.words, self.lists.found) = Default::default();
-                self.focus = None;
+                (self.focus, self.lists.finds) = (None, false);
+                if self.section == Section::Overview {
+                    let city = City { name, zone: zone.into() };
+                    return self.set_clocks(|all| {
+                        if !city.zone.is_empty() && !all.contains(&city) {
+                            all.push(city);
+                        }
+                    });
+                }
                 let there = |p: &Place| matches!(p, Place::Set { at: o, .. } if *o == at);
                 return self.set_places(|all| {
                     if !all.iter().any(there) {
@@ -1291,6 +1319,14 @@ impl SettingsWindow {
             }
             Part::BrowseFor => return self.lists.profile.map(Wish::BrowseFor),
             Part::Here => return self.set_places(|all| all.push(Place::Here)),
+            Part::Unclock(i) => {
+                self.focus = None;
+                return self.set_clocks(|all| {
+                    if i < all.len() {
+                        all.remove(i);
+                    }
+                });
+            }
             Part::Unplace(i) => {
                 self.focus = None;
                 return self.set_places(|all| {
@@ -1489,8 +1525,17 @@ impl SettingsWindow {
             s => s == Section::Find,
         };
         const FIND: Touch = Touch::Part(Part::Find);
-        let few = self.seen.as_ref().is_some_and(|f| f.settings.places.len() < PLACES);
-        let finds = self.section == Section::Weather && self.open.is_none() && few;
+        let seen = self.seen.as_ref().map(|f| &f.settings);
+        let finds = self.open.is_none()
+            && match self.section {
+                Section::Weather => seen.is_some_and(|s| s.places.len() < PLACES),
+                // there, someone who types may as well look for a setting
+                Section::Overview => {
+                    let asked = self.lists.finds || self.focus == Some(FIND);
+                    asked && seen.is_some_and(|s| s.clocks.len() < CITIES)
+                }
+                _ => false,
+            };
         Ok(match e {
             Event::Grab(by) => {
                 let (mut window, mut inside) = (NO_AREA, NO_AREA);
@@ -1597,7 +1642,9 @@ impl SettingsWindow {
                 // to where they are
                 if let Some(f) = &self.seen {
                     let n = Counts { scroll: 0.0, ..self.counts(f) };
-                    let line = laid(self.section, &n).into_iter().find(|(l, _)| *l == Line::Find);
+                    let line = laid(self.section, &n)
+                        .into_iter()
+                        .find(|(l, _)| matches!(l, Line::Find(_)));
                     let top = line.map_or(0.0, |(_, a)| a.top - upper(self.section));
                     let now = self.marks.scroll.to();
                     self.marks.scroll.aim(now.clamp((top - 220.0).max(0.0), top));
@@ -2162,7 +2209,7 @@ impl Frame<'_> {
                 match boxes.last_mut().filter(|b| (b.bottom - a.top).abs() < 0.5) {
                     Some(b) => {
                         b.bottom = a.bottom;
-                        let left = a.left + if *row == Line::Find { 0.0 } else { 18.0 };
+                        let left = a.left + if matches!(row, Line::Find(_)) { 0.0 } else { 18.0 };
                         let thin = rect(left, a.top - 0.5, a.right - 18.0, a.top + 0.5);
                         pen.rounded([1.0, 1.0, 1.0, 0.07], thin, 0.0);
                     }
@@ -2627,13 +2674,29 @@ impl Frame<'_> {
                 pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
                 self.says(pen, a, a.left + 46.0, a.right - 48.0, name, about);
             }
-            Line::Find => {
+            Line::City(i) => {
+                let Some(c) = set.clocks.get(i) else { return };
+                back(false);
+                pen.sign(sign::CLOCK, false, GREY, a.left + 23.0, y);
+                let cross = if self.over(Part::Unclock(i)) { WHITE } else { GREY };
+                pen.sign(sign::CROSS, false, cross, a.right - 24.0, y);
+                let time = now::clock_there(&c.zone).unwrap_or_default();
+                self.says(pen, a, a.left + 46.0, a.right - 48.0, &c.name, &time);
+            }
+            Line::Find(_) => {
                 back(self.over(Part::Find));
                 pen.sign(sign::SEARCH, false, GREY, a.left + 23.0, y);
                 let (left, words) = (a.left + 46.0, &self.lists.words);
                 let r = rect(left, a.top, a.right - 40.0, a.bottom);
+                if self.lists.finds {
+                    pen.line_box(of(a), 14.0, 1.4, pen.tint());
+                }
                 if words.is_empty() {
-                    pen.text("Type a town to add it", &texts.artist, GREY, r);
+                    let hint = rect(r.left + 5.0, r.top, r.right, r.bottom);
+                    pen.text("Type a town to add it", &texts.artist, GREY, hint);
+                    if self.lists.finds {
+                        pen.line((left, y - 9.0), (left, y + 9.0), 1.4, pen.tint());
+                    }
                 } else {
                     pen.own(words, &texts.artist, WHITE, r);
                     let x = (left + pen.ink.wide(words) + 1.0).min(r.right);
@@ -2698,8 +2761,8 @@ impl Frame<'_> {
                     pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
                 }
             }
-            Line::Found(i) => {
-                let Some((name, land, _)) = self.lists.found.get(i) else { return };
+            Line::Found(_, i) => {
+                let Some((name, land, ..)) = self.lists.found.get(i) else { return };
                 let over = self.over(Part::Found(i));
                 back(over);
                 let r = rect(a.left + 46.0, a.top, a.right - 230.0, a.bottom);
@@ -2885,6 +2948,7 @@ impl Frame<'_> {
                 ("Use a look from a file", "The one you saved, or a friend’s", "Open")
             }
             Part::Calendar => ("Add a calendar", "Copy its link first, then", "Paste"),
+            Part::Colour => ("Pick a colour", "From anywhere on the screen, and copy it", "Pick"),
             Part::Week => ("Your week", "The songs and artists you listened to most", "Show"),
             Part::Unweek => ("Delete what was counted", "The songs of the last month", "Delete"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
@@ -3763,6 +3827,12 @@ mod tests {
         s.held = Some(Touch::Part(Part::Grip(1)));
         show(&mut s, &sky, "weather-dragged");
         s.held = None;
+        s.lists = Lists { words: "san".into(), finds: true, ..Lists::default() };
+        s.lists.find_places();
+        s.section = Section::Overview;
+        sky.settings.clocks = City::list("Tokyo = Tokyo Standard Time; Porto = GMT Standard Time");
+        show(&mut s, &sky, "overview-found");
+        s.lists = Lists::default();
         // lyrics everywhere, with what's called out in its own place
         let mut sings = facts();
         sings.settings.small = [Thing::Cover, Thing::Words, Thing::Bars];
@@ -3994,6 +4064,31 @@ mod tests {
         let (x, y) = at[3].unwrap();
         act(&mut f, vec![Event::Down(x, y), Event::Up(x, y)]);
         assert_eq!(names(&f), ["here"]);
+    }
+
+    #[test]
+    fn a_town_gets_a_clock() {
+        let mut f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.section = Section::Overview;
+        s.frame(&f).unwrap();
+        let n = s.counts(&f);
+        let there = parts(s.section, n).into_iter().find(|(p, _)| *p == Part::Find);
+        let (x, y) = there.map(|(_, a)| a.middle()).unwrap();
+        assert_eq!(s.click(Part::Find), None);
+        for c in "tokyo".chars() {
+            assert_eq!(s.handle(Event::Typed(c)).unwrap(), None);
+        }
+        assert_eq!((s.section, s.lists.words.as_str()), (Section::Overview, "tokyo"));
+        let tokyo = City::list("Tokyo = Tokyo Standard Time");
+        assert_eq!(s.click(Part::Found(0)), Some(Wish::Clocks(tokyo.clone())));
+        f.settings.clocks = tokyo;
+        s.frame(&f).unwrap();
+        assert_eq!(s.click(Part::Unclock(0)), Some(Wish::Clocks(Vec::new())));
+        // without a click there, letters look for a setting
+        assert!(x > 0.0 && y > 0.0);
+        s.handle(Event::Typed('j')).unwrap();
+        assert_eq!(s.section, Section::Find);
     }
 
     #[test]

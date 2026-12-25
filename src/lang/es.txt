@@ -526,8 +526,8 @@ Deja sitio cuando pasa una segunda cosa
 The next song
 La siguiente canción
 
-It can wait beside the island too, under Songs
-También puede esperar junto a la isla, en Canciones
+When it shows, here and in the big player, is under Songs
+Cuándo aparece, aquí y en el reproductor grande, está en Canciones
 
 Cards on the overview
 Tarjetas del resumen
@@ -772,8 +772,8 @@ Siguiente canción
 Show the next song
 Mostrar la siguiente canción
 
-Beside the island. Click it to go there
-Junto a la isla. Haz clic para ir a ella
+Beside the island and in the big player. Click it to go there
+Junto a la isla y en el reproductor grande. Haz clic para ir a ella
 
 How early it shows
 Cuándo aparece
@@ -964,8 +964,8 @@ Mostrar llamadas
 How long you’re in one, and a button for your microphone
 Cuánto llevas, y un botón para tu micrófono
 
-In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram and Signal.
-En Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram y Signal.
+In Discord, Teams, Zoom, your browser or any other app that calls.
+En Discord, Teams, Zoom, tu navegador o cualquier otra app para llamadas.
 
 More about chats
 Más sobre los chats
@@ -3286,8 +3286,8 @@ Lo que suena
 Microphone and camera
 Micrófono y cámara
 
-Which app is using them, from the list Windows keeps. The island never listens or watches itself.
-Qué app los usa, según la lista que lleva Windows. La isla nunca escucha ni mira por sí misma.
+Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. The island never listens or watches itself.
+Qué app los usa, según la lista que lleva Windows, y qué apps tienen abierto un micrófono o un altavoz, para saber si estás en una llamada. La isla nunca escucha ni mira por sí misma.
 
 What you copy
 Lo que copias
@@ -3295,8 +3295,8 @@ Lo que copias
 Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 Solo para detectar enlaces y colores, si está activado. No se guarda nada, y lo que los gestores de contraseñas marcan como secreto no se lee.
 
-The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
-Los archivos de tu carpeta de capturas, para poner las nuevas en el estante, si está activado.
+The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour, a picture of the screen, which is gone once you’ve picked it.
+Los archivos de tu carpeta de capturas, para poner las nuevas en el estante, si está activado. Y cuando eliges un color, una imagen de la pantalla, que desaparece en cuanto lo has elegido.
 
 Claude Code, Codex and your terminal
 Claude Code, Codex y tu terminal
@@ -3499,8 +3499,8 @@ El ratón, si algo llena la pantalla, qué programa es o está delante si usas p
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Las últimas 2000 veces que una app usó la isla, o hasta donde elijas: cuál, qué quería, en qué carpeta, y qué resultó. A veces también una canción, y quién usó el micrófono o la cámara. Los comandos aparecen tal como se pidieron, con las contraseñas que lleven. Puedes vaciarlo, o desactivarlo en General.
 
-Your quick notes, until you tick them off. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
-Tus notas rápidas, hasta que las marques. Los enlaces de tus calendarios, cifrados para tu cuenta de Windows, pero no lo que hay en ellos. Y solo si lo activas, qué canciones sonaron cada día y cuánto tiempo, durante un mes. Lo que copiaste solo se conserva mientras la isla está abierta, y solo si lo activas. Se salta lo que un gestor de contraseñas marca como secreto.
+Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
+Tus notas rápidas y recordatorios, hasta que los marques. Los últimos 8 colores que elegiste. Los enlaces de tus calendarios, cifrados para tu cuenta de Windows, pero no lo que hay en ellos. Y solo si lo activas, qué canciones sonaron cada día y cuánto tiempo, durante un mes. Lo que copiaste solo se conserva mientras la isla está abierta, y solo si lo activas. Se salta lo que un gestor de contraseñas marca como secreto.
 
 Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 Las imágenes que conviertes con bmux y una actualización en camino, en tus datos de aplicación locales. Una entrada para iniciarse con Windows. Si la isla tiene que pararse, la razón y la hora están en island.log, que se queda ahí. Y si conectas Claude Code o Codex, sus hooks en sus propios ajustes, junto a una copia de los de antes.
@@ -3531,3 +3531,111 @@ y {} más
 
 Hide browser
 Ocultar
+
+A note, or call Sam at 6
+Una nota, o llamar a Sam a las 6
+
+{} is copied
+{} está copiado
+
+In 10 min
+En 10 min
+
+Reminder
+Recordatorio
+
+Yesterday
+Ayer
+
+Every day
+Todos los días
+
+On weekdays
+Entre semana
+
+Every Monday
+Todos los lunes
+
+Every Tuesday
+Todos los martes
+
+Every Wednesday
+Todos los miércoles
+
+Every Thursday
+Todos los jueves
+
+Every Friday
+Todos los viernes
+
+Every Saturday
+Todos los sábados
+
+Every Sunday
+Todos los domingos
+
+World clocks
+Relojes del mundo
+
+World clocks, on a card
+Relojes del mundo, en una tarjeta
+
+Pick a colour
+Elegir un color
+
+From anywhere on the screen
+De cualquier parte de la pantalla
+
+From anywhere on the screen, and copy it
+De cualquier parte de la pantalla, y copiarlo
+
+Colours from the screen
+Colores de la pantalla
+
+Copied as
+Se copian como
+
+The last ones stay under Copied on the shelf
+Los últimos se quedan en Copiado, en el estante
+
+From the screen
+De la pantalla
+
+Pick
+Elegir
+
+Quick bar
+Barra rápida
+
+Works things out, runs them, or keeps a note
+Calcula, ejecuta o guarda una nota
+
+Type anything
+Escribe lo que sea
+
+12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6
+12*8, 5 km en millas, hora en Tokio, té 5 min, cita a las 6
+
+Remind me
+Recuérdamelo
+
+Keep it as a note
+Guardarlo como nota
+
+It’s on your notes
+Está en tus notas
+
+There are too many notes
+Hay demasiadas notas
+
+The note is copied
+La nota está copiada
+
+In a call, microphone off
+En una llamada, micrófono apagado
+
+Ctrl + Enter
+Ctrl + Intro
+
+Start it
+Iniciar

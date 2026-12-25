@@ -47,8 +47,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Microphone,
                 "Microphone and camera",
-                "Which app is using them, from the list Windows keeps. The island never listens \
-                 or watches itself.",
+                "Which app is using them, from the list Windows keeps, and which apps have a \
+                 microphone or a speaker open, to tell when you’re in a call. The island never \
+                 listens or watches itself.",
             ),
             item(
                 Sign::Copy,
@@ -60,7 +61,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Photo,
                 "New screenshots",
                 "The files in your screenshots folder, so new ones can go on the shelf, if that’s \
-                 switched on.",
+                 switched on. And when you pick a colour, a picture of the screen, which is gone \
+                 once you’ve picked it.",
             ),
             item(
                 Sign::Chat,
@@ -107,7 +109,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shelf,
                 "Notes, calendars and your listening",
-                "Your quick notes, until you tick them off. The links of your calendars, \
+                "Your quick notes and reminders, until you tick them off. The last 8 colours you \
+                 picked. The links of your calendars, \
                  encrypted for your Windows account, but not what’s in them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
                  What you copied is only kept while the island runs, and only if you switch that \

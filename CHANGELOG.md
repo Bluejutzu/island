@@ -5,6 +5,22 @@ its text from here.
 
 ## Next
 
+- **A quick bar.** Press Ctrl + K anywhere and type. `12*8`, `5 km in miles`, `time in Tokyo`:
+  the answer is there while you type, and Enter copies it. `tea 5 min` starts a timer, "next
+  song" skips one. Anything longer becomes a note, and Ctrl + Enter keeps whatever you typed.
+  Does another app of yours need Ctrl + K? Pick other keys under *Shortcuts*.
+- **Calls get their own island.** Join one in Discord, Teams, your browser or any other app,
+  and it shows beside your song: the app's icon, whether your microphone is on, and how long
+  you've been in there. Click the microphone to mute yourself. Discord calls that didn't show
+  up before should now, even if you join muted.
+- **Reminders.** "Call Sam at 6", "trash every Monday at 9" or "stretch in 20 minutes": write it
+  as a note and the island tells you when it's time. Not now? Put it off for 10 minutes.
+- **Pick a colour from the screen.** A magnifier follows the pointer, a click copies the colour as
+  hex, RGB or HSL. The last few stay on the shelf.
+- **World clocks.** A card on the overview with the time in up to three other towns.
+- **Next up in the big player** now follows your setting: never, near the end or always. Before,
+  it was there from the start of every song.
+
 ## 0.3.4
 
 - **Settings you find your way around in.** They're sorted by where you'd look: everything
