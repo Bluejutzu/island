@@ -9,11 +9,7 @@ if ($PSVersionTable.PSEdition -eq "Core") { Import-Module Appx -UseWindowsPowerS
 $work = Join-Path $env:RUNNER_TEMP ("store-" + [guid]::NewGuid())
 New-Item -ItemType Directory $work, $Pictures -Force | Out-Null
 $Pictures = (Resolve-Path $Pictures).Path
-$failed = 0
-function Check($what, $ok, $saw) {
-  if (-not $ok) { $script:failed++ }
-  Write-Host ("{0}  {1}  ({2})" -f $(if ($ok) { "ok    " } else { "FAILED" }), $what, $saw)
-}
+. "$PSScriptRoot\checks.ps1"
 function Wait-For($seconds, $what) { foreach ($i in 1..($seconds * 4)) { if (& $what) { return $true }; Start-Sleep -Milliseconds 250 }; $false }
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @"
@@ -51,9 +47,11 @@ Export-Certificate -Cert $certificate -FilePath "$work\test.cer" | Out-Null
 $trusted = Import-Certificate -FilePath "$work\test.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople"
 $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1).FullName
 foreach ($v in "0.0.1", "0.0.2") {
-  & "$PSScriptRoot\store.ps1" -Version $v -To "$work\$v" -Programs $Programs -Name "Island.Test" -Publisher $who
-  & $signtool sign /q /fd SHA256 /sha1 $certificate.Thumbprint "$work\$v\Island.msix"
-  if ($LASTEXITCODE -ne 0) { throw "couldn't sign it" }
+  Step "packs version $v" {
+    & "$PSScriptRoot\store.ps1" -Version $v -To "$work\$v" -Programs $Programs -Name "Island.Test" -Publisher $who
+    & $signtool sign /q /fd SHA256 /sha1 $certificate.Thumbprint "$work\$v\Island.msix"
+    if ($LASTEXITCODE -ne 0) { throw "couldn't sign it" }
+  }
 }
 
 function Package { Get-AppxPackage Island.Test }
@@ -62,6 +60,7 @@ $command = "$env:LOCALAPPDATA\Microsoft\WindowsApps\island.exe"
 $usual = "$env:APPDATA\Island"
 $kept = "$work\kept"
 if (Test-Path $usual) { Move-Item $usual $kept }
+Start-Checks "Store package"
 try {
   # as if the other one was there before
   New-Item -ItemType Directory $usual | Out-Null
@@ -119,6 +118,7 @@ try {
   Check "it goes away again" (Wait-For 20 { -not (Package) -and (Running) -eq 0 }) "$(Running) running"
   Check "with all it kept" (Wait-For 10 { -not (Test-Path $own) }) $own
 } finally {
+  $failed = Stop-Checks
   if (Package) { Remove-AppxPackage (Package).PackageFullName }
   Remove-Item $usual -Recurse -Force -ErrorAction SilentlyContinue
   if (Test-Path $kept) { Move-Item $kept $usual }

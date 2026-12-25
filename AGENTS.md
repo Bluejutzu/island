@@ -68,6 +68,11 @@ quit their island first. GitHub runs it for every pull request, in the parts `fi
 It clicks on fixed positions. **A new row in the settings moves everything below it**, by 60 for
 most rows, so go through the clicks on that page in `smoke.ps1` as well.
 
+What it prints comes from `tools/checks.ps1`, which the checks for the installer and the Store
+use too. It reads the names of all checks from the script, so a new `Check "it does this" $ok $saw`
+is counted by itself. `$saw` is what was there instead, so make it say enough to find out why it
+failed. Failures and the slowest checks are in the summary of the run on GitHub.
+
 ## Adding a setting
 
 Everything new can be changed by the user, or switched off. A setting needs all of these, and

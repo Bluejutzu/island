@@ -7,19 +7,16 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 $work = Join-Path $env:RUNNER_TEMP ("install-" + [guid]::NewGuid())
 New-Item -ItemType Directory $work | Out-Null
-$failed = 0
-function Check($what, $ok, $saw) {
-  if (-not $ok) { $script:failed++ }
-  Write-Host ("{0}  {1}  ({2})" -f $(if ($ok) { "ok    " } else { "FAILED" }), $what, $saw)
-}
+. "$PSScriptRoot\checks.ps1"
 
 # the oldest PowerShell there is has to do
-powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\keys.ps1" -To "$work\keys"
-if ($LASTEXITCODE -ne 0) { throw "no keys" }
+Step "makes keys, only for this" {
+  powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\keys.ps1" -To "$work\keys"
+  if ($LASTEXITCODE -ne 0) { throw "no keys" }
+}
 foreach ($f in Get-ChildItem "$work\keys") { Set-Item "env:$($f.BaseName)" (Get-Content $f -Raw) }
 $env:ISLAND_RELEASES = "http://localhost:8377"
-& "$PSScriptRoot\package.ps1" -Version 0.0.1 -To "$work\1" -Kind $Kind
-& "$PSScriptRoot\package.ps1" -Version 0.0.2 -To "$work\2" -Kind $Kind
+foreach ($v in 1, 2) { Step "builds version 0.0.$v" { & "$PSScriptRoot\package.ps1" -Version "0.0.$v" -To "$work\$v" -Kind $Kind } }
 
 $site = "$work\site"
 New-Item -ItemType Directory "$site\latest\download", "$site\download\v0.0.2", "$site\download\v0.0.9" | Out-Null
@@ -67,6 +64,7 @@ function Shot($name) {
   $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$root\pictures\$name.png")
 }
 
+Start-Checks "Installer"
 try {
   $settings = "$env:APPDATA\Island\settings.txt"
   New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
@@ -135,6 +133,7 @@ try {
   Check "and from the start of Windows" (-not (Get-ItemProperty $run).Island) (Get-ItemProperty $run).Island
   Check "but keeps the settings" (Test-Path $settings) $settings
 } finally {
+  $failed = Stop-Checks
   Get-Content "$work\setup.txt" -Tail 25 -ErrorAction SilentlyContinue
   Get-Content "$work\log.txt" -ErrorAction SilentlyContinue
   Get-Process island -ErrorAction SilentlyContinue | Where-Object Path -EQ "$app\island.exe" | Stop-Process
