@@ -515,10 +515,6 @@ pub struct Verse {
     /// How far along that line is.
     pub along: f32,
     pub how: Sung,
-    /// The line before that had times for its words as well.
-    pub before: bool,
-    /// The next one starts right behind it, where there's only one row.
-    pub ahead: bool,
 }
 
 impl Verse {
@@ -532,7 +528,7 @@ impl Verse {
         let how = if l.has_beats() { how } else { Sung::Line };
         let known = how != Sung::Line;
         Self {
-            lines: (0..4).map(line).collect(),
+            lines: (0..3).map(line).collect(),
             from: step(first - m.at, 40.0),
             now: (m.at.ceil() - first) as usize,
             sung: m.sung.filter(|_| known).map(|s| step(s, 10.0)),
@@ -542,10 +538,6 @@ impl Verse {
             }),
             along: if m.sung.is_some() && known { 0.0 } else { step(m.along, 240.0) },
             how,
-            before: known
-                && first >= 0.0
-                && l.lines.get(first as usize).is_some_and(|l| !l.beats.is_empty()),
-            ahead: false,
         }
     }
 
@@ -622,9 +614,8 @@ impl Voices {
                 sung: step(whole(c.sung, all), 10.0),
             }
         });
-        let small = verse(&h.small.words).map(|v| Verse { ahead: s.ahead, ..v });
         let open = place.map(|p| Self::room(p, motion));
-        Self { player: verse(&h.player.words), small, call, open }
+        Self { player: verse(&h.player.words), small: verse(&h.small.words), call, open }
     }
 
     pub fn room(p: Place, motion: bool) -> (f32, usize) {
@@ -3665,9 +3656,6 @@ impl<'a> Pen<'a> {
             Rows::Two { centred } => (middle - VERSE / 2.0, centred),
         };
         let one = v.how == Sung::One;
-        if v.ahead && rows == Rows::One && !one && self.tape(v, r)? {
-            return Ok(());
-        }
         for (words, from, now) in v.around() {
             let beats = now && v.sung.is_some();
             let see = match rows {
@@ -3751,73 +3739,6 @@ impl<'a> Pen<'a> {
         let end = lit.map(|x| left + x * (wide + SOFT) / wide);
         self.glow(words, format, c, r, (left, wide), end);
         Ok(())
-    }
-
-    /// The lines of a song one behind the other, so there's always something to
-    /// read ahead. `false` where nobody sings, or hasn't until now.
-    fn tape(&mut self, v: &Verse, r: D2D_RECT_F) -> Result<bool> {
-        /// Between two lines.
-        const GAP: f32 = 20.0;
-        /// How bright the ones that come next are.
-        const NEXT: f32 = 0.28;
-        let line = |i: usize| v.lines.get(i).map_or("", String::as_str);
-        let last = v.now.checked_sub(1).map(line);
-        // from 0 to 1 while a line comes up
-        let come = 1.0 - (v.from + v.now as f32).clamp(0.0, 1.0);
-        if line(v.now).is_empty() || last.is_some_and(str::is_empty) && come < 1.0 {
-            return Ok(false);
-        }
-        let format = &self.ink.texts.small_title;
-        let texts = &self.ink.texts;
-        let wide =
-            |words: &str| Ok::<f32, windows::core::Error>(texts.width(words, format)?.max(1.0));
-        let room = r.right - r.left;
-        // how far a line has gone to the left. The word that's sung stays near
-        // the start, as nobody has to read those before it
-        let gone = |i: usize, lit: Option<f32>, along: f32| -> Result<f32> {
-            let (long, next) = (wide(line(i))?, line(i + 1));
-            let over = (long - room).max(0.0);
-            Ok(match lit {
-                Some(x) if next.is_empty() => (x - room * 0.45).clamp(0.0, over),
-                Some(x) => (x - room * 0.26).max(0.0),
-                None => {
-                    let peek =
-                        if next.is_empty() { 0.0 } else { GAP + wide(next)?.min(room * 0.4) };
-                    (long + peek - room).max(0.0) * ((along - 0.15) / 0.7).clamp(0.0, 1.0)
-                }
-            })
-        };
-        let words = line(v.now);
-        let lit = v.sung.map(|n| texts.until(words, n, format)).transpose()?;
-        let mut left = r.left;
-        let seen = self.see;
-        if let Some(last) = last {
-            // it goes out of the way, with the new one right behind it
-            let long = wide(last)?;
-            let end = gone(v.now - 1, v.before.then_some(long), 1.0)?;
-            let from = r.left - end + long + GAP;
-            left = from + (r.left - from) * come;
-            self.see = seen * (1.0 - come);
-            self.glow(last, format, WHITE, r, (left - GAP - long, long), None);
-        }
-        let long = wide(words)?;
-        left -= gone(v.now, lit, v.along)?;
-        // it's as bright as it was while it waited, and lights up from there
-        let dim = if lit.is_some() { NEXT / DIM } else { NEXT };
-        self.see = seen * (dim + (1.0 - dim) * come);
-        let end = lit.map(|x| left + x * (long + SOFT) / long);
-        self.glow(words, format, WHITE, r, (left, long), end);
-        self.see = seen;
-        let mut left = left + long + GAP;
-        for i in v.now + 1..v.now + 3 {
-            if line(i).is_empty() || left >= r.right {
-                break;
-            }
-            let long = wide(line(i))?;
-            self.glow(line(i), format, thin(WHITE, NEXT), r, (left, long), None);
-            left += long + GAP;
-        }
-        Ok(true)
     }
 
     /// A line of words that starts at `left` and is `wide`, which can be further

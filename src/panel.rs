@@ -362,9 +362,8 @@ pub enum Toggle {
     Within,
     /// What's called out in a song, in the player.
     Calls,
-    /// The bars leave their place to that, and the start of the next line shows.
+    /// The bars leave their place to that.
     Gives,
-    Ahead,
     /// A song that's sung right away has its name beside it.
     Intro,
     /// About the big player.
@@ -379,7 +378,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 29;
+    const EXTRAS: usize = 28;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -406,7 +405,6 @@ impl Toggle {
             Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Calls => s.calls,
             Self::Gives => s.gives,
-            Self::Ahead => s.ahead,
             Self::Weather => s.weather,
             Self::Intro => s.intro,
             Self::Big => s.big,
@@ -434,7 +432,6 @@ impl Toggle {
             Self::Swipe => &mut s.swipe,
             Self::Calls => &mut s.calls,
             Self::Gives => &mut s.gives,
-            Self::Ahead => &mut s.ahead,
             Self::Weather => &mut s.weather,
             Self::Intro => &mut s.intro,
             Self::Big => &mut s.big,
@@ -480,7 +477,6 @@ impl Toggle {
             Self::Rain,
             Self::Intro,
             Self::Gives,
-            Self::Ahead,
             Self::Home,
             Self::Big,
             Self::Keeps,
@@ -515,11 +511,10 @@ impl Toggle {
             Self::Rain => 21,
             Self::Intro => 22,
             Self::Gives => 23,
-            Self::Ahead => 24,
-            Self::Home => 25,
-            Self::Big => 26,
-            Self::Keeps => 27,
-            Self::Aside => 28,
+            Self::Home => 24,
+            Self::Big => 25,
+            Self::Keeps => 26,
+            Self::Aside => 27,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1540,11 +1535,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Show the name beside them",
                 "Once, when a song is sung before you can read it",
             ),
-            toggle(
-                Toggle::Ahead,
-                "Show what comes next",
-                "The start of the next line, behind the one that’s sung",
-            ),
             Head("Adlibs, such as (yeah)"),
             pick(
                 Pick::Adlibs,
@@ -1754,11 +1744,7 @@ impl Sample {
             (_, Some(Dial::Letters), _) => Self::Large,
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Keeps | Toggle::Aside))) => Self::Large,
             (_, Some(Dial::Bars), _) | (Section::Small, ..) => Small,
-            (
-                _,
-                _,
-                Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives | Toggle::Ahead)),
-            ) => Small,
+            (_, _, Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives))) => Small,
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
             (_, _, Some(Part::Pick(Pick::Left | Pick::Right | Pick::Next, _))) => Small,
             (_, _, Some(Part::UsualPick(Pick::Left | Pick::Right))) => Small,
@@ -1870,8 +1856,6 @@ pub fn matters(row: Line, s: &Settings) -> bool {
         Line::Pick(Pick::Adlibs, ..) | Line::Toggle(Toggle::Intro, ..) => Toggle::Along.of(s),
         Line::Toggle(Toggle::Calls, ..) => Toggle::Within.of(s),
         Line::Toggle(Toggle::Gives, ..) => Toggle::Along.of(s) && s.adlibs == Adlibs::Apart,
-        // one word at a time has nothing beside it
-        Line::Toggle(Toggle::Ahead, ..) => Toggle::Along.of(s) && s.sung != Sung::One,
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
             words
         }
