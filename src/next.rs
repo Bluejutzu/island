@@ -120,6 +120,17 @@ pub fn same(a: &str, b: &str) -> bool {
 }
 
 /// Whether that's how the number of someone's app at Spotify looks.
+/// Why Spotify doesn't answer someone who's signed in, as far as it says so. `ours` is
+/// the island's own app.
+pub fn refused(page: &[u8], ours: bool) -> &'static str {
+    let said = String::from_utf8_lossy(page).to_lowercase();
+    match (ours, said.contains("registered")) {
+        (true, true) => "Spotify only lets a few people in so far. Use your own app below",
+        (true, false) => "Spotify turned the island down. An app of your own may work",
+        _ => "Spotify only answers with Premium, and whom you added to your app",
+    }
+}
+
 pub fn is_client(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
@@ -291,6 +302,11 @@ mod tests {
         let to = asks(id, "hash", "word");
         assert!(to.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8898%2Fisland&"), "{to}");
         assert!(BACK.contains(&PORT.to_string()) && is_client(CLIENT));
+        // it only blames the list of people if that's what Spotify says
+        let list = b"User not registered in the Developer Dashboard";
+        assert!(refused(list, true).contains("a few people"));
+        assert!(!refused(b"Premium required", true).contains("a few people"));
+        assert_eq!(refused(list, false), refused(b"", false));
         assert!(with_code(id, "c", "s").ends_with("&code_verifier=s"));
         assert!(with_token(id, "a/b").contains("refresh_token=a%2Fb&"));
     }
