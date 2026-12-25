@@ -46,13 +46,14 @@ impl Timer {
     }
 
     /// What was typed: `focus`, `focus 50 10`, or anything `parse` knows.
-    pub fn read(text: &str, now: f64) -> Option<Self> {
+    /// `usual` are the minutes of work and of a break when none are named.
+    pub fn read(text: &str, usual: [u32; 2], now: f64) -> Option<Self> {
         let mut words = text.split_whitespace();
         if words.next().is_some_and(|w| w.eq_ignore_ascii_case("focus")) {
             let numbers: Option<Vec<u32>> = words.map(|w| w.parse().ok()).collect();
             let fits = |n: &u32| (1..=180).contains(n);
             match numbers.as_deref() {
-                Some([]) => return Some(Self::focus(25, 5, now)),
+                Some([]) => return Some(Self::focus(usual[0], usual[1], now)),
                 Some([work]) if fits(work) => {
                     return Some(Self::focus(*work, (work / 5).max(1), now));
                 }
@@ -295,7 +296,7 @@ mod tests {
 
     #[test]
     fn focus_goes_round() {
-        let mut t = Timer::read("focus", 0.0).unwrap();
+        let mut t = Timer::read("focus", [25, 5], 0.0).unwrap();
         let mut now = 0.0;
         let mut told = Vec::new();
         for _ in 0..8 {
@@ -308,12 +309,12 @@ mod tests {
         }
         assert_eq!(told[..3], ["Break, 5 min", "Back to it, round 2", "Break, 5 min"]);
         assert_eq!(told[6..], ["Long break, 15 min", "Back to it, round 5"]);
-        let left = |text| Timer::read(text, 0.0).unwrap().left(0.0).unwrap() / 60.0;
+        let left = |text| Timer::read(text, [25, 5], 0.0).unwrap().left(0.0).unwrap() / 60.0;
         assert_eq!((left("Focus 50"), left("focus 45 15"), left("tea 5")), (50.0, 45.0, 5.0));
         // more words make it an ordinary one
-        let t = Timer::read("focus on taxes 30", 0.0).unwrap();
+        let t = Timer::read("focus on taxes 30", [25, 5], 0.0).unwrap();
         assert!(t.rounds.is_none() && t.left(0.0) == Some(1800.0));
-        assert_eq!(Timer::read("focus on it", 0.0), None);
+        assert_eq!(Timer::read("focus on it", [25, 5], 0.0), None);
     }
 
     #[test]

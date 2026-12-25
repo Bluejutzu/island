@@ -28,6 +28,8 @@ pub struct Now {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tuck {
     out: bool,
+    /// The pointer brought it out, rather than something it had to say.
+    called: bool,
     /// Since when the pointer rests, and where.
     rests: Option<(f64, (f32, f32))>,
     /// Not until the pointer was somewhere else.
@@ -57,13 +59,18 @@ impl Tuck {
             let still = |p: &(f32, f32)| (p.0 - n.at.0).hypot(p.1 - n.at.1) <= STILL;
             match self.rests.filter(|(_, p)| still(p)) {
                 Some((since, _)) if now - since >= after => {
-                    *self = Self { out: true, ..Self::default() };
+                    *self = Self { out: true, called: true, ..Self::default() };
                 }
                 Some(_) => {}
                 None => self.rests = Some((now, n.at)),
             }
         }
         self.out
+    }
+
+    /// It's out because someone wanted to see it.
+    pub fn was_called(&self) -> bool {
+        self.out && self.called
     }
 
     /// Hides it now, even with the pointer on it.
@@ -77,26 +84,9 @@ impl Tuck {
     }
 }
 
-/// Where the pill was dragged to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Pushed {
-    /// Into the edge.
-    Up,
-    Down,
-}
-
-/// `from` is where the drag began, `to` where it is now, both from the top edge.
-pub fn pushed(from: (f32, f32), to: (f32, f32)) -> Option<Pushed> {
-    let (x, y) = ((to.0 - from.0).abs(), to.1 - from.1);
-    if y.abs() < 2.0 * x {
-        return None;
-    }
-    match y {
-        // there's hardly any room above it, so the edge itself is what counts
-        y if y <= -9.0 && to.1 <= EDGE => Some(Pushed::Up),
-        y if y >= 26.0 => Some(Pushed::Down),
-        _ => None,
-    }
+/// Whether the pill was pulled down to keep it there, after going that far.
+pub fn pulled_down(across: f32, down: f32) -> bool {
+    down >= 26.0 && down >= 2.0 * across.abs()
 }
 
 #[cfg(test)]
@@ -112,7 +102,7 @@ mod tests {
         let mut t = Tuck::default();
         assert!(!t.look(at(20.0, 0.0), 0.8, 0.0));
         assert!(!t.look(at(24.0, 1.0), 0.8, 0.7) && t.is_close());
-        assert!(t.look(at(24.0, 1.0), 0.8, 0.8));
+        assert!(t.look(at(24.0, 1.0), 0.8, 0.8) && t.was_called());
         // stays while someone is there, even beside it, and a moment longer
         assert!(t.look(at(105.0, 0.0), 0.8, 1.0) && t.look(at(105.0, 0.0), 0.8, 4.0));
         let near = Now { near: true, ..at(24.0, 20.0) };
@@ -150,7 +140,7 @@ mod tests {
     fn it_goes_when_told_and_comes_when_needed() {
         let mut t = Tuck::default();
         let needed = Now { needed: true, ..at(0.0, 500.0) };
-        assert!(t.look(needed, 0.8, 0.0) && t.look(needed, 0.8, 60.0));
+        assert!(t.look(needed, 0.8, 0.0) && t.look(needed, 0.8, 60.0) && !t.was_called());
         t.look(at(0.0, 500.0), 0.8, 61.0);
         assert!(!t.look(at(0.0, 500.0), 0.8, 62.0));
         t.look(needed, 0.8, 63.0);
@@ -160,16 +150,7 @@ mod tests {
     }
 
     #[test]
-    fn a_push_is_not_a_swipe_or_a_click() {
-        assert_eq!(pushed((0.0, 20.0), (2.0, 1.0)), Some(Pushed::Up));
-        assert_eq!(pushed((0.0, 20.0), (4.0, 48.0)), Some(Pushed::Down));
-        for (from, to) in [
-            ((0., 20.), (30., 1.)),
-            ((0., 20.), (0., 10.)),
-            ((0., 5.), (0., 0.)),
-            ((0., 20.), (0., 30.)),
-        ] {
-            assert_eq!(pushed(from, to), None, "{from:?} to {to:?}");
-        }
+    fn a_pull_is_not_a_swipe() {
+        assert!(pulled_down(4.0, 28.0) && !pulled_down(20.0, 28.0) && !pulled_down(0.0, 10.0));
     }
 }

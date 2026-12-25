@@ -219,6 +219,19 @@ fn command() -> Program {
     Program::Named("island")
 }
 
+/// The colour someone chose for Windows.
+pub fn accent() -> Option<[f32; 3]> {
+    let (mut c, mut size) = (0u32, 4);
+    let out = Some((&raw mut c).cast());
+    let key = w!("Software\\Microsoft\\Windows\\DWM");
+    let name = w!("AccentColor");
+    unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, out, Some(&mut size))
+    }
+    .is_ok()
+    .then(|| [c, c >> 8, c >> 16].map(|v| (v & 255) as f32 / 255.0))
+}
+
 pub fn starts_with_windows() -> bool {
     if package::family().is_some() {
         return package::starts_with_windows();

@@ -9,12 +9,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
+use island::lyrics::introduction;
 use island::update::{self, Able, KEY, Newest, SETUP, Status, Version, read, unhex};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Security::Cryptography::*;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{HSTRING, Result, w};
+use windows::core::{HRESULT, HSTRING, Result, w};
 
 use super::others::Web;
 use super::package;
@@ -184,8 +185,11 @@ fn is_genuine(key: &[u8; 64], what: &[u8], signature: &[u8; 64]) -> bool {
     }
 }
 
+/// Whoever was asked wants to be left alone for a while.
+pub const TOO_MANY: HRESULT = HRESULT(0x8019_01AD_u32 as i32);
+
 /// Downloads something no larger than `most`.
-fn get(address: &str, most: usize) -> Result<Vec<u8>> {
+pub fn get(address: &str, most: usize) -> Result<Vec<u8>> {
     let failed = || windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL);
     let (kind, rest) = address.split_once("://").ok_or_else(failed)?;
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
@@ -196,7 +200,8 @@ fn get(address: &str, most: usize) -> Result<Vec<u8>> {
     };
     unsafe {
         let how = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
-        let all = Web::new(WinHttpOpen(w!("Island"), how, None, None, 0))?;
+        let name = introduction(address);
+        let all = Web::new(WinHttpOpen(&HSTRING::from(name), how, None, None, 0))?;
         WinHttpSetTimeouts(all.0, 10_000, 10_000, 10_000, 30_000)?;
         let site = Web::new(WinHttpConnect(all.0, &HSTRING::from(host), port, 0))?;
         let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
@@ -204,8 +209,10 @@ fn get(address: &str, most: usize) -> Result<Vec<u8>> {
         let page = Web::new(WinHttpOpenRequest(site.0, w!("GET"), &path, None, None, none, flags))?;
         WinHttpSendRequest(page.0, None, None, 0, 0, 0)?;
         WinHttpReceiveResponse(page.0, std::ptr::null_mut())?;
-        if page.status()? != 200 {
-            return Err(failed());
+        match page.status()? {
+            200 => {}
+            429 => return Err(windows::core::Error::from_hresult(TOO_MANY)),
+            _ => return Err(failed()),
         }
         let mut out = Vec::new();
         loop {

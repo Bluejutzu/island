@@ -6,6 +6,7 @@ mod gadgets;
 mod hear;
 mod ink;
 mod light;
+mod lyrics;
 mod media;
 mod now;
 mod others;

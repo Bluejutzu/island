@@ -351,23 +351,23 @@ try {
   Picture "22-settings" 700
   In-Settings 750 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
   In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-  In-Settings 60 108 1300; Picture "23-settings-songs" 700
+  In-Settings 60 108 1300; In-Settings 536 34 1300; Picture "23-settings-songs" 700
   In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
   In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
   In-Settings 800 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
   In-Settings 568 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
-  In-Settings 60 142 1300; Picture "23e-settings-titles" 700
+  In-Settings 710 34 1300; Picture "23e-settings-titles" 700
   In-Settings 800 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
   Picture "23f-settings-titles-gliding" 700
   In-Settings 260 208; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
   In-Settings 568 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
-  In-Settings 60 176 1300; Picture "23a-settings-colours" 700
+  In-Settings 797 34 1300; Picture "23a-settings-colours" 700
   In-Settings 616 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-  In-Settings 60 210 1300; Picture "23b-settings-bars" 700
+  In-Settings 884 34 1300; Picture "23b-settings-bars" 700
   In-Settings 800 208; In-Settings 750 258; Picture "23c-settings-bars-many" 700
   Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
   In-Settings 568 208; In-Settings 300 258
-  In-Settings 60 312 1300; Picture "23d-settings-apps" 700
+  In-Settings 60 224 1300; Picture "23d-settings-apps" 700
   In-Settings 532 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
   In-Settings 532 230; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
   [Win]::Wheel(-4); Pump 900; Picture "23g-settings-apps-scrolled" 768; [Win]::Wheel(9); Pump 700
@@ -394,20 +394,36 @@ try {
   }
   $less = Pull-Edge -120; Picture "23l-settings-smaller" 768; $more = Pull-Edge 120
   Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
-  In-Settings 60 244 1300; Picture "24-settings-player" 700
+  In-Settings 60 108 1300; Picture "24-settings-player" 700
   In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
   Picture "24a-settings-player-less" 700
   In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-  In-Settings 60 380 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 414 1300; Picture "26-settings-general" 700
-  In-Settings 60 278 1300; Picture "26a-settings-going-on" 700
+  In-Settings 620 402; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
+  In-Settings 415 444; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
+  Picture "24b-settings-player-moved" 700
+  In-Settings 415 402; In-Settings 825 444
+  Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
+  In-Settings 449 34 1300; Picture "24c-settings-small" 700
+  In-Settings 363 300; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
+  Picture "24d-settings-small-turned" 700
+  In-Settings 363 208; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
+  In-Settings 623 34 1300; Picture "24e-settings-lyrics" 700
+  In-Settings 808 208 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+  Picture "24f-settings-lyrics-one" 700
+  In-Settings 328 208; In-Settings 386 260
+  Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
+  In-Settings 386 260; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
+  Set-Island "wide" "270"
+  In-Settings 60 176 1300; Picture "25-settings-shelf" 700
+  In-Settings 60 306 1300; Picture "26-settings-general" 700
+  In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
   In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
   In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
-  In-Settings 60 550 1300; Picture "26b-settings-privacy" 768
+  In-Settings 60 374 1300; Picture "26b-settings-privacy" 768
   [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
   In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
-  In-Settings 60 482 1300; Picture "26e-settings-hiding" 700
-  In-Settings 60 516 1300; Picture "27-settings-updates" 700
+  In-Settings 60 74 1300; In-Settings 880 34 1300; Picture "26e-settings-hiding" 700
+  In-Settings 60 340 1300; Picture "27-settings-updates" 700
   In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
   In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
@@ -468,11 +484,11 @@ try {
 
   # other keys, and back to how it came
   Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-  In-Settings 60 448 1300
+  In-Settings 60 306 1300; In-Settings 880 34 1300
   In-Settings 823 89; Picture "27a-settings-keys" 700
   Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
   Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-  In-Settings 60 414 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
+  In-Settings 784 34 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
   Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
   In-Settings 868 474; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
   Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
@@ -619,7 +635,7 @@ try {
   Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
   Write-Host $history
   Open-Settings; $corner = [Win]::Corner()
-  In-Settings 60 346 1300; Picture "31a-settings-history" 768
+  In-Settings 60 258 1300; Picture "31a-settings-history" 768
   In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
   In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
   Press 0x1B; Press 0x1B; Pump 500
@@ -665,11 +681,14 @@ try {
   Pump 2500; Shows "and it hides again after that" 0 4 "Behind"
   Set-Island "shows" "always"; Shows "it can stay as well" 0 4
   Move-To $middle 18 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
-  Move-To $middle 8 100; Move-To $middle 0 200; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-  Pump 900; Picture "34b-pushed" 120
-  Check "pushing it into the edge hides it" ((Settings) -match "shows = hover") "settings file"
-  Pump 4000; Shows "once it has said how to get it back" 0 4 "Behind"
-  Set-Island "shows" "always"; Move-To $middle 600
+  Move-To $middle 8 100; Move-To $middle 0 120; Picture "34b-thrown" 120; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+  Move-To $middle 600 1800; Picture "34c-gone" 120
+  Shows "thrown at the edge it's gone" 0 4 "Behind"
+  Check "until someone calls it, not for good" ((Settings) -match "shows = always") "settings file"
+  Busy "sleeps while it's gone" 100
+  Move-To $middle 0 1100; Picture "34d-together" 120; Pump 900
+  Shows "resting at the edge calls it back" 0 4
+  Move-To $middle 600 1500; Shows "and it stays then" 0 4
 
   Busy "still sleeps after all that" 100
   $island.Refresh()

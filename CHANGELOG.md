@@ -16,6 +16,20 @@ its text from here.
 - **Open it from the keyboard.** Win + Alt + I brings the island up wherever you are, and
   Tab, the arrows and Enter do the rest. Pick other keys under *Settings › Keyboard*. The
   settings work without a mouse now, too.
+- **Lyrics that light up word by word**, like singing along. Or line by line, or one big
+  word at a time. They go on the small island or in the player, and come from lrclib.net
+  and Lastwave Lyrics with the real time of each word.
+- **Put things where you want them.** Cover, title, lyrics, bars and time can swap places
+  on the small island, which can be wider now. In the player you choose what's in the
+  corner and at the bottom, and which side the cover is on.
+- **Throw it away.** Take the island by its lower edge and throw it up: it splats against
+  the edge of the screen and is gone. Rest the pointer up there and it pulls itself together.
+- **The bars only hear your music.** A call or a game no longer moves them.
+- **Two islands, joined.** The second one can grow out of the first, with the song's colours
+  flowing across. *Settings › Going on* has it.
+- **More to choose:** covers as a record that turns, bars as dots or a line, your own accent
+  colour, and what the wheel and the middle button do.
+- **A tidier sidebar.** Everything about songs is under *Player* now.
 - **Focus.** 25 minutes of work, 5 of rest, and round again, with a longer break every
   fourth time. Type `focus 50 10` for your own rhythm.
 - **The right size, in the right place.** Make the island larger or smaller, move it left

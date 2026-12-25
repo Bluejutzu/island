@@ -3,7 +3,7 @@
 //! so what you see is what you hit.
 
 use crate::brain::{Asking, View};
-use crate::settings::{Extra, Extras};
+use crate::settings::{self, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
 
 /// Every open page is this wide, so the tabs stay where they are.
 pub const WIDTH: f32 = 440.0;
@@ -13,6 +13,9 @@ pub const TABS: f32 = 38.0;
 pub const HINT: f32 = 16.0;
 /// What the row with the progress bar takes up, when there is one.
 const ROW: f32 = 34.0;
+/// What's below the player's buttons, and how far apart the lines of a song are.
+const WORDS: f32 = 50.0;
+pub const VERSE: f32 = 21.0;
 /// Files next to each other on the shelf.
 pub const SHOWN: usize = 5;
 /// The most timers to choose from that fit in a row.
@@ -239,25 +242,170 @@ impl Track {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// What's on the small island from left to right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Small {
+    pub things: [Thing; 3],
+    pub wide: f32,
+}
+
+impl Default for Small {
+    fn default() -> Self {
+        Self { things: settings::SMALL, wide: WIDE.0 }
+    }
+}
+
+impl Small {
+    /// `words` when those of the song are known.
+    pub fn new(s: &Settings, words: bool) -> Self {
+        let titled = s.small.contains(&Thing::Title);
+        let things = s.small.map(|t| match t {
+            Thing::Bars if !s.extras.has(Extra::Bars) => Thing::Nothing,
+            // not every song has them, and an empty island says nothing
+            Thing::Words if !words && titled => Thing::Nothing,
+            Thing::Words if !words => Thing::Title,
+            t => t,
+        });
+        Self { things, wide: s.wide }
+    }
+
+    /// How wide it always is. The others share what's left.
+    fn fixed(t: Thing) -> Option<f32> {
+        match t {
+            Thing::Cover => Some(28.0),
+            Thing::Bars => Some(27.0),
+            Thing::Time => Some(40.0),
+            Thing::Title | Thing::Words => None,
+            Thing::Nothing => Some(0.0),
+        }
+    }
+
+    /// Where each of them starts and ends.
+    pub fn spans(self) -> [(f32, f32); 3] {
+        let edge = |t: Option<&Thing>| if t == Some(&Thing::Cover) { 8.0 } else { 14.0 };
+        let there: Vec<_> = self.things.iter().filter(|t| **t != Thing::Nothing).collect();
+        let (left, right) = (edge(there.first().copied()), edge(there.last().copied()));
+        let gap = |a: Thing, b: Thing| {
+            let covers = a == Thing::Cover || b == Thing::Cover;
+            if covers { 10.0 } else { 12.0 }
+        };
+        let gaps: f32 = there.windows(2).map(|w| gap(*w[0], *w[1])).sum();
+        let taken: f32 = there.iter().filter_map(|t| Self::fixed(**t)).sum();
+        // a line is longer than a name
+        let share = |t: Thing| match t {
+            Thing::Title => 1.0,
+            Thing::Words => 1.8,
+            _ => 0.0,
+        };
+        let shares: f32 = there.iter().map(|t| share(**t)).sum();
+        let rest = self.wide - left - right - gaps - taken;
+        let mut x = left;
+        let mut last = None;
+        let mut spans = [(0.0, 0.0); 3];
+        for (i, t) in self.things.into_iter().enumerate() {
+            let wide = Self::fixed(t).unwrap_or(rest * share(t) / shares);
+            if t == Thing::Nothing {
+                spans[i] = (x, x);
+                continue;
+            }
+            x += last.map_or(0.0, |l| gap(l, t));
+            if shares == 0.0 {
+                // each stays on its own side
+                x = [left, (self.wide - wide) / 2.0, self.wide - right - wide][i];
+            }
+            spans[i] = (x, x + wide);
+            x += wide;
+            last = Some(t);
+        }
+        spans
+    }
+
+    pub fn of(self, t: Thing) -> Option<(f32, f32)> {
+        let i = self.things.iter().position(|o| *o == t)?;
+        Some(self.spans()[i])
+    }
+
+    /// Where the title goes, also while the words of the song take a break.
+    pub fn title(self) -> Option<(f32, f32)> {
+        self.of(Thing::Title).or(self.of(Thing::Words))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Layout {
     /// Of the song in seconds, or `None` when the player doesn't say.
     pub length: Option<f32>,
     /// There is a volume to change.
     pub volume: bool,
     pub extras: Extras,
+    /// Its words are known.
+    pub words: bool,
+    /// What should be there, if there is any.
+    pub corner: Spot,
+    pub foot: Spot,
+    pub hand: Hand,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        let (corner, foot, hand) = (Spot::Bars, Spot::Nothing, Hand::Left);
+        Self {
+            length: None,
+            volume: false,
+            extras: Extras::default(),
+            words: false,
+            corner,
+            foot,
+            hand,
+        }
+    }
 }
 
 impl Layout {
     /// Without what nobody wants to see.
     pub fn new(length: Option<f32>, volume: bool, extras: Extras) -> Self {
         let length = length.filter(|_| extras.has(Extra::Progress));
-        Self { length, volume: volume && extras.has(Extra::Volume), extras }
+        let volume = volume && extras.has(Extra::Volume);
+        Self { length, volume, extras, ..Self::default() }
+    }
+
+    /// `words` when those of the song are known.
+    pub fn of(length: Option<f32>, volume: bool, s: &Settings, words: bool) -> Self {
+        let (corner, foot, hand) = (s.corner, s.foot, s.hand);
+        Self { words, corner, foot, hand, ..Self::new(length, volume, s.extras) }
+    }
+
+    fn there(self, s: Spot) -> Spot {
+        match s {
+            Spot::Bars if !self.extras.has(Extra::Bars) => Spot::Nothing,
+            Spot::Words if !self.words => Spot::Nothing,
+            s => s,
+        }
+    }
+
+    /// What's next to the title, above the volume.
+    pub fn corner(self) -> Spot {
+        self.there(self.corner)
+    }
+
+    /// What's below the buttons.
+    pub fn foot(self) -> Spot {
+        self.there(self.foot)
+    }
+
+    /// How far everything next to the cover moves when that is on the right.
+    pub fn aside(self) -> f32 {
+        if self.hand == Hand::Right { -88.0 } else { 0.0 }
+    }
+
+    /// Where the cover starts.
+    pub fn cover(self) -> f32 {
+        if self.hand == Hand::Right { WIDTH - 92.0 } else { 20.0 }
     }
 
     /// The middle height of the bars and of the volume, which share the right side.
     pub fn right(self) -> (f32, f32) {
-        match (self.extras.has(Extra::Bars), self.volume) {
+        match (self.corner() != Spot::Nothing, self.volume) {
             (true, true) => (42.0, 79.0),
             _ => (56.0, 56.0),
         }
@@ -265,14 +413,20 @@ impl Layout {
 
     /// Where the title and artist start and end.
     pub fn names(self) -> (f32, f32) {
-        let taken = self.extras.has(Extra::Bars) || self.volume;
-        (108.0, if taken { 296.0 } else { WIDTH - 20.0 })
+        let right = match self.corner() {
+            Spot::Words => 226.0,
+            Spot::Bars => 296.0,
+            Spot::Nothing if self.volume => 296.0,
+            Spot::Nothing => WIDTH - 20.0,
+        };
+        (108.0 + self.aside(), right + self.aside())
     }
-}
 
-/// The same for the title on the small island.
-pub fn small_names(bars: bool) -> (f32, f32) {
-    (46.0, if bars { 217.0 } else { 256.0 })
+    /// The same for what's in the corner.
+    pub fn beside(self) -> (f32, f32) {
+        let left = if self.corner() == Spot::Words { 240.0 } else { 310.0 };
+        (left + self.aside(), WIDTH - 20.0 + self.aside())
+    }
 }
 
 /// What there is to show of a chat: how many lines, or steps.
@@ -367,8 +521,10 @@ impl Page {
     /// Without the tabs.
     pub fn height(self) -> f32 {
         match self {
-            Self::Player(l) if l.length.is_some() => 184.0,
-            Self::Player(_) => 184.0 - ROW,
+            Self::Player(l) => {
+                let row = if l.length.is_some() { ROW } else { 0.0 };
+                150.0 + row + if l.foot() == Spot::Nothing { 0.0 } else { WORDS }
+            }
             Self::Nothing | Self::Going(0) => 78.0,
             Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
@@ -440,12 +596,12 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         Tab::ALL.into_iter().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
     match page {
         Page::Player(l) => {
-            let y = page.height() - 32.0;
+            let y = Page::Player(Layout { foot: Spot::Nothing, ..l }).height() - 32.0;
             list.extend([
                 (Button::Previous, Area::around(160.0, y, 22.0)),
                 (Button::Toggle, Area::around(220.0, y, 24.0)),
                 (Button::Next, Area::around(280.0, y, 22.0)),
-                (Button::Cover, Area::new(20.0, 20.0, 92.0, 92.0)),
+                (Button::Cover, Area::new(l.cover(), 20.0, l.cover() + 72.0, 92.0)),
             ]);
             if l.extras.has(Extra::Modes) {
                 list.push((Button::Shuffle, Area::around(104.0, y, 18.0)));
@@ -455,8 +611,8 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Genius, Area::around(411.0, y, 18.0)));
             }
             if l.volume {
-                let (_, y) = l.right();
-                list.push((Button::Mute, Area::new(306.0, y - 11.0, 328.0, y + 11.0)));
+                let ((_, y), x) = (l.right(), l.aside());
+                list.push((Button::Mute, Area::new(306.0 + x, y - 11.0, 328.0 + x, y + 11.0)));
             }
         }
         Page::Nothing => {}
@@ -534,7 +690,8 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
                 list.push((Slider::Progress, track));
             }
             if l.volume {
-                list.push((Slider::Volume, Track { left: 332.0, right: 420.0, y: l.right().1 }));
+                let (x, y) = (l.aside(), l.right().1);
+                list.push((Slider::Volume, Track { left: 332.0 + x, right: 420.0 + x, y }));
             }
             list
         }
@@ -612,12 +769,59 @@ mod tests {
         assert!(area(none, Button::Toggle).is_some() && tracks(none).is_empty());
     }
 
+    #[test]
+    fn everything_on_the_small_island_has_its_place() {
+        let small = |things, wide| Small { things, wide };
+        // as it always was
+        assert_eq!(Small::default().spans(), [(8.0, 36.0), (46.0, 217.0), (229.0, 256.0)]);
+        let none = [Thing::Cover, Thing::Title, Thing::Nothing];
+        assert_eq!(small(none, 270.0).spans()[1], (46.0, 256.0));
+        for a in Thing::ALL.iter().copied() {
+            for b in Thing::ALL.iter().copied() {
+                for c in Thing::ALL.iter().copied() {
+                    let s = small([a, b, c], 300.0);
+                    let there =
+                        s.things.iter().zip(s.spans()).filter(|(t, _)| **t != Thing::Nothing);
+                    let there: Vec<_> = there.map(|(_, span)| span).collect();
+                    assert!(there.iter().all(|(l, r)| *l >= 8.0 && *r <= 292.01 && r - l > 26.0));
+                    assert!(there.windows(2).all(|w| w[1].0 >= w[0].1 + 9.9), "{s:?} {there:?}");
+                }
+            }
+        }
+        // a song without words shows what it's called
+        let words = |small| Settings { small, ..Settings::default() };
+        let s = words([Thing::Cover, Thing::Words, Thing::Bars]);
+        assert_eq!(Small::new(&s, true).things[1], Thing::Words);
+        assert_eq!(Small::new(&s, false).things[1], Thing::Title);
+        let s = words([Thing::Words, Thing::Cover, Thing::Title]);
+        assert_eq!(Small::new(&s, false).things[0], Thing::Nothing);
+    }
+
+    #[test]
+    fn nothing_in_the_player_overlaps() {
+        for (corner, hand) in
+            [(Spot::Words, Hand::Left), (Spot::Words, Hand::Right), (Spot::Bars, Hand::Right)]
+        {
+            let l = Layout { words: true, volume: true, corner, hand, ..Layout::default() };
+            let ((a, b), (c, d), cover) = (l.names(), l.beside(), l.cover());
+            assert!(b - a > 100.0 && c > b && d - c >= 110.0);
+            assert!(d <= cover || a >= cover + 72.0 && d <= WIDTH - 20.0);
+        }
+    }
+
     fn views() -> Vec<View> {
         let mut list = vec![View::Rang];
         for on in [false, true] {
             for length in [None, Some(200.0), Some(9000.0)] {
                 for extras in [Extras::default(), Extras::NONE] {
-                    list.push(View::Open(Page::Player(Layout { length, volume: on, extras })));
+                    for (corner, foot, hand) in [
+                        (Spot::Bars, Spot::Words, Hand::Left),
+                        (Spot::Words, Spot::Bars, Hand::Right),
+                    ] {
+                        let volume = on;
+                        let l = Layout { length, volume, extras, words: on, corner, foot, hand };
+                        list.push(View::Open(Page::Player(l)));
+                    }
                 }
             }
             for (light, gadgets, apps) in [(false, true, 0), (true, false, 1), (true, true, APPS)] {

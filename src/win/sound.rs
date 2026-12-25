@@ -33,7 +33,9 @@ impl Volume {
 pub struct Voice {
     pub path: String,
     pub name: String,
-    active: bool,
+    pub active: bool,
+    /// Whose sound it is, the one that can be heard if there are more.
+    pub process: u32,
     places: Vec<ISimpleAudioVolume>,
 }
 
@@ -221,7 +223,7 @@ impl Sound {
                 match at.map(|at| &mut list[at]) {
                     // the one that can be heard goes first
                     Some(v) if active && !v.active => {
-                        v.active = true;
+                        (v.active, v.process) = (true, process);
                         v.places.insert(0, volume);
                     }
                     Some(v) => v.places.push(volume),
@@ -229,7 +231,7 @@ impl Sound {
                         // asked once for each program, as long as it's around
                         let known = self.voices.iter().find(|v| v.path == path);
                         let name = known.map_or_else(|| others::name_of(&path), |v| v.name.clone());
-                        list.push(Voice { path, name, active, places: vec![volume] });
+                        list.push(Voice { path, name, active, process, places: vec![volume] });
                     }
                 }
             }

@@ -5,7 +5,9 @@ use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::places::{Area, Track};
 use crate::settings::{
-    Amount, Colours, EVERY, Extra, Look, PACE, Paused, SIZES, STAYS, Settings, Turns,
+    Accent, Amount, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines, Look, Middle,
+    NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape, Spot, Sung,
+    Thing, Turns, WIDE, Wheel,
 };
 use crate::title::When;
 use crate::tuck::AFTER;
@@ -179,49 +181,109 @@ impl Room {
     }
 }
 
+/// A page of the settings, in the order of the sidebar. Some share a name there,
+/// and have tabs next to each other instead.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
     #[default]
     Look,
+    Hiding,
+    Player,
+    Small,
     Songs,
+    Lyrics,
     Titles,
     Colours,
     Bars,
-    Player,
     Activity,
+    Shelf,
     Apps,
     History,
-    Shelf,
     General,
     Keys,
-    Hiding,
     Updates,
     Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Look,
+        Self::Hiding,
+        Self::Player,
+        Self::Small,
         Self::Songs,
+        Self::Lyrics,
         Self::Titles,
         Self::Colours,
         Self::Bars,
-        Self::Player,
         Self::Activity,
+        Self::Shelf,
         Self::Apps,
         Self::History,
-        Self::Shelf,
         Self::General,
         Self::Keys,
-        Self::Hiding,
         Self::Updates,
         Self::Privacy,
     ];
+    /// Those with a name of their own in the sidebar, a little apart by what
+    /// they're for.
+    pub const SIDE: [&[Self]; 3] = [
+        &[Self::Look, Self::Player, Self::Activity, Self::Shelf],
+        &[Self::Apps, Self::History],
+        &[Self::General, Self::Updates, Self::Privacy],
+    ];
 
+    /// Whose name it's under.
+    pub fn home(self) -> Self {
+        match self {
+            Self::Hiding => Self::Look,
+            Self::Small | Self::Songs | Self::Lyrics => Self::Player,
+            Self::Titles | Self::Colours | Self::Bars => Self::Player,
+            Self::Keys => Self::General,
+            other => other,
+        }
+    }
+
+    /// All pages under the same name, if there's more than this one.
+    pub fn tabs(self) -> &'static [Self] {
+        match self.home() {
+            Self::Look => &[Self::Look, Self::Hiding],
+            Self::Player => &[
+                Self::Player,
+                Self::Small,
+                Self::Songs,
+                Self::Lyrics,
+                Self::Titles,
+                Self::Colours,
+                Self::Bars,
+            ],
+            Self::General => &[Self::General, Self::Keys],
+            _ => &[],
+        }
+    }
+
+    /// How far down the sidebar its name starts.
+    pub fn top(self) -> f32 {
+        let mut top = 58.0;
+        for group in Self::SIDE {
+            for s in group {
+                if *s == self.home() {
+                    return top;
+                }
+                top += 34.0;
+            }
+            top += 14.0;
+        }
+        top
+    }
+
+    /// In the sidebar, or on its tab.
     pub fn name(self) -> &'static str {
         match self {
             Self::Look => "Look",
+            Self::Small => "Small island",
             Self::Songs => "Songs",
+            Self::Lyrics => "Lyrics",
             Self::Titles => "Long titles",
             Self::Colours => "Colours",
             Self::Bars => "Bars",
@@ -231,10 +293,22 @@ impl Section {
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
-            Self::Keys => "Keyboard",
+            Self::Keys => "Keys, mouse",
             Self::Hiding => "Hiding",
             Self::Updates => "Updates",
             Self::Privacy => "Privacy",
+        }
+    }
+
+    pub fn tab(self) -> &'static str {
+        match self {
+            Self::Look => "Shape",
+            Self::Player => "Open",
+            Self::Small => "Small",
+            Self::Titles => "Titles",
+            Self::Keys => "Keys",
+            Self::General => "Basics",
+            other => other.name(),
         }
     }
 
@@ -267,13 +341,18 @@ pub enum Toggle {
     Said,
     /// It comes out by itself when it needs you.
     Comes,
+    /// Held by its lower edge, it can be thrown away.
+    Throws,
     /// The time shows while nothing else does.
     Clock,
+    /// The words of a song on the small island, and in the player.
+    Along,
+    Within,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 16;
+    const EXTRAS: usize = 19;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -294,7 +373,10 @@ impl Toggle {
             Self::Swipe => s.swipe,
             Self::Said => s.said,
             Self::Comes => s.comes,
+            Self::Throws => s.throws,
             Self::Clock => s.clock,
+            Self::Along => s.small.contains(&Thing::Words),
+            Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -316,7 +398,10 @@ impl Toggle {
             Self::Swipe => &mut s.swipe,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
+            Self::Throws => &mut s.throws,
             Self::Clock => &mut s.clock,
+            Self::Along => return along(s),
+            Self::Within => return within(s),
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -339,7 +424,10 @@ impl Toggle {
             Self::Swipe,
             Self::Said,
             Self::Comes,
+            Self::Throws,
             Self::Clock,
+            Self::Along,
+            Self::Within,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -361,8 +449,243 @@ impl Toggle {
             Self::Swipe => 12,
             Self::Said => 13,
             Self::Comes => 14,
-            Self::Clock => 15,
+            Self::Clock => 16,
+            Self::Throws => 15,
+            Self::Along => 17,
+            Self::Within => 18,
             Self::Extra(e) => Self::EXTRAS + e as usize,
+        }
+    }
+}
+
+/// Puts the words of a song on the small island where the title was, or that
+/// back.
+fn along(s: &mut Settings) {
+    let at = |s: &Settings, t| s.small.iter().position(|o| *o == t);
+    if let Some(i) = at(s, Thing::Words) {
+        let titled = at(s, Thing::Title).is_some();
+        s.small[i] = if titled { Thing::Nothing } else { Thing::Title };
+    } else {
+        put(s, at(s, Thing::Title).unwrap_or(1), Thing::Words);
+    }
+}
+
+/// The same in the player, below its buttons.
+fn within(s: &mut Settings) {
+    if s.foot == Spot::Words {
+        s.foot = Spot::Nothing;
+    } else if s.corner == Spot::Words {
+        s.corner = if s.foot == Spot::Bars { Spot::Nothing } else { Spot::Bars };
+    } else {
+        // the bars move up if they were there
+        spot(s, true, Spot::Words);
+    }
+}
+
+/// What was there goes to where the other one comes from.
+fn put(s: &mut Settings, i: usize, t: Thing) {
+    if t != Thing::Nothing
+        && let Some(from) = s.small.iter().position(|o| *o == t)
+    {
+        s.small[from] = s.small[i];
+    }
+    s.small[i] = t;
+    if t == Thing::Bars && !s.extras.has(Extra::Bars) {
+        s.extras.flip(Extra::Bars);
+    }
+    // a line needs more room than a name
+    if t == Thing::Words {
+        let both = s.small.contains(&Thing::Title);
+        s.wide = s.wide.max(if both { 420.0 } else { 340.0 });
+    }
+}
+
+fn spot(s: &mut Settings, foot: bool, to: Spot) {
+    let (here, there) =
+        if foot { (&mut s.foot, &mut s.corner) } else { (&mut s.corner, &mut s.foot) };
+    if to != Spot::Nothing && *there == to {
+        *there = *here;
+    }
+    *here = to;
+    if to == Spot::Bars && !s.extras.has(Extra::Bars) {
+        s.extras.flip(Extra::Bars);
+    }
+}
+
+/// One of a few next to each other, for settings that need no more than that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    Accent,
+    Cover,
+    Names,
+    /// The small island from left to right.
+    First,
+    Middlemost,
+    Last,
+    Corner,
+    Foot,
+    Hand,
+    Sung,
+    Lines,
+    From,
+    Drawn,
+    Paint,
+    Hears,
+    Pair,
+    Wheel,
+    Middle,
+}
+
+/// Passes `$do` the setting a pick is about.
+macro_rules! picked {
+    ($pick:expr, $s:expr, $kind:ident, $at:ident => $do:expr) => {
+        match $pick {
+            Pick::Accent => {
+                type $kind = Accent;
+                let $at = $s.accent;
+                $do
+            }
+            Pick::Cover => {
+                type $kind = Shape;
+                let $at = $s.cover;
+                $do
+            }
+            Pick::Names => {
+                type $kind = Names;
+                let $at = $s.names;
+                $do
+            }
+            Pick::First => {
+                type $kind = Thing;
+                let $at = $s.small[0];
+                $do
+            }
+            Pick::Middlemost => {
+                type $kind = Thing;
+                let $at = $s.small[1];
+                $do
+            }
+            Pick::Last => {
+                type $kind = Thing;
+                let $at = $s.small[2];
+                $do
+            }
+            Pick::Corner => {
+                type $kind = Spot;
+                let $at = $s.corner;
+                $do
+            }
+            Pick::Foot => {
+                type $kind = Spot;
+                let $at = $s.foot;
+                $do
+            }
+            Pick::Hand => {
+                type $kind = Hand;
+                let $at = $s.hand;
+                $do
+            }
+            Pick::Sung => {
+                type $kind = Sung;
+                let $at = $s.sung;
+                $do
+            }
+            Pick::Lines => {
+                type $kind = Lines;
+                let $at = $s.lines;
+                $do
+            }
+            Pick::From => {
+                type $kind = From;
+                let $at = $s.from;
+                $do
+            }
+            Pick::Drawn => {
+                type $kind = Drawn;
+                let $at = $s.bars.drawn;
+                $do
+            }
+            Pick::Paint => {
+                type $kind = Paint;
+                let $at = $s.bars.paint;
+                $do
+            }
+            Pick::Pair => {
+                type $kind = Pair;
+                let $at = $s.pair;
+                $do
+            }
+            Pick::Hears => {
+                type $kind = Hears;
+                let $at = $s.hears;
+                $do
+            }
+            Pick::Wheel => {
+                type $kind = Wheel;
+                let $at = $s.wheel;
+                $do
+            }
+            Pick::Middle => {
+                type $kind = Middle;
+                let $at = $s.middle;
+                $do
+            }
+        }
+    };
+}
+
+impl Pick {
+    pub const ALL: [Self; 18] = [
+        Self::Accent,
+        Self::Hears,
+        Self::Cover,
+        Self::Names,
+        Self::First,
+        Self::Middlemost,
+        Self::Last,
+        Self::Corner,
+        Self::Foot,
+        Self::Hand,
+        Self::Sung,
+        Self::Lines,
+        Self::From,
+        Self::Drawn,
+        Self::Paint,
+        Self::Pair,
+        Self::Wheel,
+        Self::Middle,
+    ];
+
+    pub fn names(self) -> &'static [&'static str] {
+        let s = Settings::default();
+        picked!(self, s, K, _at => K::NAMES)
+    }
+
+    /// Which one it is.
+    pub fn of(self, s: &Settings) -> usize {
+        picked!(self, s, K, at => K::ALL.iter().position(|o| *o == at).unwrap_or(0))
+    }
+
+    pub fn set(self, s: &mut Settings, i: usize) {
+        match self {
+            Self::Accent => s.accent = Accent::ALL[i],
+            Self::Cover => s.cover = Shape::ALL[i],
+            Self::Names => s.names = Names::ALL[i],
+            Self::First => put(s, 0, Thing::ALL[i]),
+            Self::Middlemost => put(s, 1, Thing::ALL[i]),
+            Self::Last => put(s, 2, Thing::ALL[i]),
+            Self::Corner => spot(s, false, Spot::ALL[i]),
+            Self::Foot => spot(s, true, Spot::ALL[i]),
+            Self::Hand => s.hand = Hand::ALL[i],
+            Self::Sung => s.sung = Sung::ALL[i],
+            Self::Lines => s.lines = Lines::ALL[i],
+            Self::From => s.from = From::ALL[i],
+            Self::Drawn => s.bars.drawn = Drawn::ALL[i],
+            Self::Paint => s.bars.paint = Paint::ALL[i],
+            Self::Pair => s.pair = Pair::ALL[i],
+            Self::Wheel => s.wheel = Wheel::ALL[i],
+            Self::Hears => s.hears = Hears::ALL[i],
+            Self::Middle => s.middle = Middle::ALL[i],
         }
     }
 }
@@ -386,6 +709,12 @@ pub enum Dial {
     /// How large the island is, and where along the edge.
     Size,
     Place,
+    /// Seconds a few words show.
+    Notes,
+    /// Of the small island.
+    Wide,
+    /// Seconds the words of a song come earlier or later.
+    Early,
 }
 
 impl Dial {
@@ -403,6 +732,9 @@ impl Dial {
             Self::After => "After",
             Self::Size => "Size",
             Self::Place => "Place",
+            Self::Notes => "Notes",
+            Self::Wide => "Width",
+            Self::Early => "Timing",
         }
     }
 
@@ -423,6 +755,9 @@ impl Dial {
             Self::After => along(s.after, AFTER),
             Self::Size => along(s.size, SIZES),
             Self::Place => s.place,
+            Self::Notes => along(s.notes, NOTES),
+            Self::Wide => along(s.wide, WIDE),
+            Self::Early => along(s.early, (-EARLY, EARLY)),
         };
         part.clamp(0.0, 1.0)
     }
@@ -446,6 +781,11 @@ impl Dial {
             // the middle is easy to find again
             Self::Place if (part - 0.5).abs() < 0.03 => s.place = 0.5,
             Self::Place => s.place = part,
+            // in halves
+            Self::Notes => s.notes = (along(NOTES) * 2.0).round() / 2.0,
+            Self::Wide => s.wide = along(WIDE).round(),
+            // in tenths, so 0 is easy to find again
+            Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
         }
     }
 }
@@ -458,6 +798,9 @@ const OFTEN: (f32, f32) = (EVERY.0, 120.0);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     Section(Section),
+    /// Another page under the same name.
+    Tab(Section),
+    Pick(Pick, usize),
     Look(Look),
     Screen(usize),
     /// Whichever the pointer is on.
@@ -496,6 +839,7 @@ pub enum Part {
     /// Forgets all of it.
     Clear,
     Toggle(Toggle),
+    /// One of the timers, or a round of work and a break from `ROUNDS` on.
     Less(usize),
     More(usize),
     /// Shows the introduction once more.
@@ -505,6 +849,8 @@ pub enum Part {
     Reset,
     /// The keys that open the island.
     Shortcut,
+    /// Where the words of songs come from.
+    Site(usize),
     /// Tells whoever makes it that something is wrong.
     Report,
     Updates(Updates),
@@ -552,6 +898,9 @@ pub struct Counts {
     pub store: bool,
     pub room: Room,
 }
+
+/// Where the minutes of work and of a break come after those of the timers.
+pub const ROUNDS: usize = 100;
 
 /// What to look for on the page with the apps.
 pub const KINDS: [Option<Kind>; 5] =
@@ -656,13 +1005,10 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
     let Counts { screens, timers, room, .. } = n;
     let (start, end) = room.page(section);
     let area = |left, top, right, bottom| Area { left, top, right, bottom };
-    let mut list: Vec<_> = Section::ALL
+    let mut list: Vec<_> = Section::SIDE
+        .concat()
         .into_iter()
-        .enumerate()
-        .map(|(i, s)| {
-            let top = 58.0 + 34.0 * i as f32;
-            (Part::Section(s), area(14.0, top, room.aside(), top + 32.0))
-        })
+        .map(|s| (Part::Section(s), area(14.0, s.top(), room.aside(), s.top() + 32.0)))
         .collect();
     list.push((Part::Fold, area(14.0, 16.0, 50.0, 48.0)));
     // next to each other on one line
@@ -675,6 +1021,17 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             area(x, top, next - gap, top + high)
         })
     };
+    let pick = |p: Pick, top: f32, left: f32| {
+        let n = p.names().len();
+        (0..n).map(move |i| Part::Pick(p, i)).zip(cells(n, top, 36.0, 0.0, left))
+    };
+    // next to the heading
+    let tabs = section.tabs();
+    let wide = ((end - start - 110.0) / tabs.len().max(1) as f32).min(96.0);
+    list.extend(tabs.iter().enumerate().map(|(i, s)| {
+        let x = |i: usize| end - wide * (tabs.len() - i) as f32;
+        (Part::Tab(*s), area(x(i), 18.0, x(i + 1), 50.0))
+    }));
     let row = |top: f32| area(start, top, end, top + 46.0);
     // a button at the right end of one
     let go = |top: f32| area(end - 112.0, top, end - 10.0, top + 32.0);
@@ -690,9 +1047,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.extend(looks.into_iter().zip(cells(2, 66.0, 104.0, 12.0, start)));
             list.push((Part::Toggle(Toggle::Tabs), row(328.0)));
             list.push((Part::Toggle(Toggle::Clock), row(382.0)));
+            for i in 0..Pick::Accent.names().len() {
+                let left = start + 96.0 + 34.0 * i as f32;
+                list.push((Part::Pick(Pick::Accent, i), area(left, 446.0, left + 34.0, 480.0)));
+            }
             if screens > 1 {
                 let count = screens.min(4);
-                let cells = cells(count + 1, 444.0, 36.0, 0.0, start + 100.0);
+                let cells = cells(count + 1, 494.0, 36.0, 0.0, start + 100.0);
                 let all = (0..count).map(Part::Screen).chain([Part::Follow]);
                 list.extend(all.zip(cells));
             }
@@ -706,6 +1067,21 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             let all = [false, true].map(Part::Own);
             list.extend(all.into_iter().zip(cells(2, 306.0, 36.0, 0.0, start)));
         }
+        Section::Small => {
+            let all = [Pick::First, Pick::Middlemost, Pick::Last, Pick::Names];
+            for (i, p) in all.into_iter().enumerate() {
+                let top = 190.0 + 46.0 * i as f32 + if p == Pick::Names { 14.0 } else { 0.0 };
+                list.extend(pick(p, top, start + 104.0));
+            }
+        }
+        Section::Lyrics => {
+            list.extend(pick(Pick::Sung, 190.0, start));
+            list.push((Part::Toggle(Toggle::Along), half(0, 240.0)));
+            list.push((Part::Toggle(Toggle::Within), half(1, 240.0)));
+            list.extend(pick(Pick::Lines, 326.0, start));
+            list.push((Part::Site(0), go(393.0)));
+            list.push((Part::Site(1), go(447.0)));
+        }
         Section::Titles => {
             let all = [When::Never, When::Once, When::Every].map(Part::Titles);
             list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, start)));
@@ -713,16 +1089,24 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Colours => {
             let all = [Colours::Flow, Colours::Still, Colours::Off].map(Part::Colours);
             list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, start)));
+            list.extend(pick(Pick::From, 378.0, start));
         }
         Section::Bars => {
             let all = [Amount::Few, Amount::Normal, Amount::Many].map(Part::Amount);
             list.extend(all.into_iter().zip(cells(3, 190.0, 36.0, 0.0, start)));
             let all = [false, true].map(Part::Below);
-            list.extend(all.into_iter().zip(cells(2, 240.0, 36.0, 0.0, start)));
+            list.extend(all.into_iter().zip(cells(2, 236.0, 36.0, 0.0, start)));
+            for (i, p) in [Pick::Drawn, Pick::Paint, Pick::Hears].into_iter().enumerate() {
+                list.extend(pick(p, 326.0 + 46.0 * i as f32, start + 104.0));
+            }
         }
         Section::Player => {
             let all = Extra::ALL.map(|e| Part::Toggle(Toggle::Extra(e)));
             list.extend(all.into_iter().enumerate().map(|(i, p)| (p, half(i, 232.0))));
+            let all = [Pick::Corner, Pick::Foot, Pick::Cover, Pick::Hand];
+            for (i, p) in all.into_iter().enumerate() {
+                list.extend(pick(p, 384.0 + 42.0 * i as f32, start + 104.0));
+            }
         }
         Section::Activity => {
             for (i, t) in
@@ -732,6 +1116,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
             let all = [Turns::Open, Turns::Note, Turns::Quiet].map(Part::Turns);
             list.extend(all.into_iter().zip(cells(3, 314.0, 36.0, 0.0, start)));
+            list.extend(pick(Pick::Pair, 460.0, start));
         }
         Section::Privacy => {
             list.push((Part::Log, go(73.0)));
@@ -778,8 +1163,12 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Shelf => {
             list.push((Part::Toggle(Toggle::Screenshots), row(66.0)));
             list.push((Part::Toggle(Toggle::Copied), row(120.0)));
-            for (i, a) in cells(timers.clamp(1, 5), 222.0, 88.0, 10.0, start).enumerate() {
-                if i < timers {
+            let rounds = cells(2, 366.0, 88.0, 10.0, start).enumerate();
+            let rounds = rounds.map(|(i, a)| (ROUNDS + i, a));
+            for (i, a) in
+                cells(timers.clamp(1, 5), 222.0, 88.0, 10.0, start).enumerate().chain(rounds)
+            {
+                if i < timers || i >= ROUNDS {
                     let (middle, top) = ((a.left + a.right) / 2.0, a.bottom - 36.0);
                     list.push((Part::Less(i), area(middle - 31.0, top, middle - 3.0, top + 28.0)));
                     list.push((Part::More(i), area(middle + 3.0, top, middle + 31.0, top + 28.0)));
@@ -796,11 +1185,16 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::File, go(397.0)));
             list.push((Part::Reset, go(451.0)));
         }
-        Section::Keys => list.push((Part::Shortcut, area(end - 200.0, 73.0, end - 10.0, 105.0))),
+        Section::Keys => {
+            list.push((Part::Shortcut, area(end - 200.0, 73.0, end - 10.0, 105.0)));
+            list.extend(pick(Pick::Wheel, 406.0, start));
+            list.extend(pick(Pick::Middle, 486.0, start));
+        }
         Section::Hiding => {
             let all = [false, true].map(Part::Hides);
             list.extend(all.into_iter().zip(cells(2, 66.0, 36.0, 0.0, start)));
             list.push((Part::Toggle(Toggle::Comes), row(160.0)));
+            list.push((Part::Toggle(Toggle::Throws), row(214.0)));
         }
         Section::Updates => {
             list.push((Part::Check, go(73.0)));
@@ -829,10 +1223,13 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
     match section {
         Section::Look => at(208.0, &[Dial::Bounce, Dial::Pace, Dial::Size, Dial::Place]),
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
-        Section::Bars => at(306.0, &[Dial::Lively]),
+        Section::Small => at(406.0, &[Dial::Wide]),
+        Section::Lyrics => at(510.0, &[Dial::Early]),
+        Section::Bars => at(298.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
         Section::Hiding => at(132.0, &[Dial::After]),
         Section::Activity => at(404.0, &[Dial::Stays]),
+        Section::General => at(520.0, &[Dial::Notes]),
         _ => Vec::new(),
     }
 }
@@ -875,6 +1272,19 @@ pub fn stops(section: Section, n: Counts) -> Vec<(Touch, Area)> {
     names.sort_by_key(|(_, a)| a.top as i32);
     list.extend(names);
     list
+}
+
+/// The minutes that part counts.
+pub fn minutes(s: &mut Settings, i: usize) -> Option<&mut u32> {
+    match i.checked_sub(ROUNDS) {
+        Some(i) => s.focus.get_mut(i),
+        None => s.timers.get_mut(i),
+    }
+}
+
+/// The same for a round of work or a break, which don't take all day.
+pub fn stepped_round(minutes: u32, up: bool) -> u32 {
+    stepped(minutes, up).clamp(ROUND.0, ROUND.1)
 }
 
 /// One step up or down for a timer, in steps that fit its size.
@@ -1059,6 +1469,7 @@ mod tests {
             Dial::Glide,
             Dial::Stays,
             Dial::Place,
+            Dial::Wide,
         ]) {
             for part in [0.0, 0.3, 1.0] {
                 d.set(&mut s, part);
@@ -1083,6 +1494,56 @@ mod tests {
             let on = |p| parts(p, Counts::default()).iter().any(|(p, _)| *p == Part::Toggle(t));
             assert_eq!(Section::ALL.into_iter().filter(|p| on(*p)).count(), 1, "{t:?}");
         }
+    }
+
+    #[test]
+    fn everything_to_pick_is_on_a_page_and_kept() {
+        for p in Pick::ALL {
+            let on = |s| {
+                let list = parts(s, Counts::default());
+                list.iter().filter(|(o, _)| matches!(o, Part::Pick(q, _) if *q == p)).count()
+            };
+            let all: Vec<_> = Section::ALL.map(on).into_iter().filter(|n| *n > 0).collect();
+            assert_eq!(all, [p.names().len()], "{p:?}");
+            for i in 0..p.names().len() {
+                let mut s = Settings::default();
+                p.set(&mut s, i);
+                assert_eq!((p.of(&s), p.of(&Settings::parse(&s.write()))), (i, i), "{p:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_is_in_two_places() {
+        let mut s = Settings::default();
+        Pick::First.set(&mut s, Thing::Bars as usize);
+        assert_eq!(s.small, [Thing::Bars, Thing::Title, Thing::Cover]);
+        Toggle::Along.flip(&mut s);
+        assert_eq!((s.small[1], s.wide), (Thing::Words, 340.0));
+        Pick::Last.set(&mut s, Thing::Title as usize);
+        Toggle::Along.flip(&mut s);
+        assert_eq!(s.small, [Thing::Bars, Thing::Nothing, Thing::Title]);
+        // the bars and the words trade places
+        Pick::Corner.set(&mut s, Spot::Words as usize);
+        assert_eq!((s.corner, s.foot), (Spot::Words, Spot::Nothing));
+        Pick::Foot.set(&mut s, Spot::Bars as usize);
+        Pick::Foot.set(&mut s, Spot::Words as usize);
+        assert_eq!((s.corner, s.foot), (Spot::Bars, Spot::Words));
+        // whoever puts them somewhere wants to see them
+        s.extras.flip(Extra::Bars);
+        Pick::Foot.set(&mut s, Spot::Bars as usize);
+        assert!(s.extras.has(Extra::Bars) && s.corner == Spot::Words);
+    }
+
+    #[test]
+    fn every_page_has_a_place_in_the_sidebar() {
+        let side = Section::SIDE.concat();
+        for s in Section::ALL {
+            assert!(side.contains(&s.home()));
+            assert!(s.tabs().is_empty() || s.tabs().contains(&s) && s.tabs()[0] == s.home());
+        }
+        let tops: Vec<_> = side.iter().map(|s| s.top()).collect();
+        assert!(tops.windows(2).all(|w| w[1] - w[0] >= 34.0));
     }
 
     #[test]

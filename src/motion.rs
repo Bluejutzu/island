@@ -27,7 +27,7 @@ impl Spring {
     }
 
     /// `bounce` 0 never overshoots, `length` is the natural period in seconds.
-    fn step(&mut self, dt: f32, bounce: f32, length: f32) {
+    pub fn step(&mut self, dt: f32, bounce: f32, length: f32) {
         let omega = TAU / length;
         let damping = 2.0 * (1.0 - bounce) * omega;
         let mut left = dt;
@@ -91,6 +91,12 @@ pub struct Side {
 impl Side {
     pub fn out(self) -> bool {
         self.x > 1.0
+    }
+
+    /// Its shape once it's joined to `main`, with the same corners.
+    pub fn joined(self, main: Pose) -> Pose {
+        let p = self.pose(main);
+        Pose { radius: main.radius.min(p.height * 0.5), ..p }
     }
 
     /// Its shape, hanging the same way as `main` does.

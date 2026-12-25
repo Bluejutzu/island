@@ -10,11 +10,14 @@ use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
 use island::keys::Shortcut;
+use island::lyrics::Lyrics;
 use island::motion::Pose;
 use island::panel::*;
-use island::places::{Area, Page, WIDTH};
+use island::places::{Area, Layout, Page, Small, WIDTH};
 use island::privacy::{self, Item, Sign};
-use island::settings::{Amount, Colours, Extra, Look, Paused, Settings, Turns};
+use island::settings::{
+    Accent, Amount, Colours, Extra, From, Hears, Lines, Look, Paused, Settings, Thing, Turns,
+};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -252,7 +255,6 @@ mod sign {
     pub const CUP: char = '\u{EC32}';
     pub const HIDE: char = '\u{ED1A}';
     pub const SHOW: char = '\u{E7B3}';
-    pub const KEYS: char = '\u{E765}';
     pub const GEAR: char = '\u{E713}';
     pub const POWER: char = '\u{E7E8}';
     pub const OPEN: char = '\u{E8A7}';
@@ -262,11 +264,7 @@ mod sign {
     pub const LOOK: char = '\u{E771}';
     pub const MUSIC: char = '\u{E8D6}';
     pub const SHELF: char = '\u{E7B8}';
-    pub const PLAYER: char = '\u{E768}';
-    pub const COLOURS: char = '\u{E790}';
-    pub const BARS: char = '\u{E9D9}';
     pub const APPS: char = '\u{E71D}';
-    pub const TITLES: char = '\u{E8D2}';
     pub const UPDATES: char = '\u{E896}';
     pub const HISTORY: char = '\u{E81C}';
     pub const FOLD: char = '\u{E700}';
@@ -290,6 +288,7 @@ pub struct MenuWindow {
     pub window: HWND,
     easel: Easel,
     menu: Menu,
+    accent: Colour,
     at: POINT,
     /// Where it grows from: its corner at the pointer, as a part of its size.
     corner: (f32, f32),
@@ -307,7 +306,7 @@ pub struct MenuWindow {
 
 impl MenuWindow {
     /// At the pointer.
-    pub fn open(menu: Menu, motion: bool) -> Result<Self> {
+    pub fn open(menu: Menu, accent: Colour, motion: bool) -> Result<Self> {
         let (x, y) = screens::pointer().unwrap_or_default();
         let screen = screens::at(x, y);
         let (area, scale) = screen.map_or(([0, 0, 1 << 20, 1 << 20], 1.0), |s| (s.area, s.scale));
@@ -326,6 +325,7 @@ impl MenuWindow {
             window,
             easel,
             menu,
+            accent,
             at,
             corner: (left as u8 as f32, up as u8 as f32),
             opened: Instant::now(),
@@ -444,7 +444,9 @@ impl MenuWindow {
 
     fn draw(&mut self, age: f32) -> Result<()> {
         let (menu, hover, pressed, corner) = (&self.menu, self.hover, self.pressed, self.corner);
+        let accent = self.accent;
         self.easel.draw(|ink, t, scale| {
+            ink.accent = accent;
             let zoom = 0.92 + 0.08 * ease(DECEL, age / OPENS);
             let (wide, high) = (MENU, menu.height);
             let world = then(
@@ -475,7 +477,7 @@ impl MenuWindow {
                         pen.text(words, &pen.ink.texts.time, GREY, r);
                     }
                     Row::Chip(_, words) => {
-                        let c = if over { full(PEACH) } else { TILE };
+                        let c = if over { pen.tint() } else { TILE };
                         pen.rounded(c, r, 10.0);
                         let c = if over { DARK } else { WHITE };
                         pen.text(words, &pen.ink.texts.label, c, r);
@@ -552,6 +554,9 @@ pub struct Facts {
     /// In the order of `Agent::ALL`.
     pub links: [Link; 2],
     pub palette: [Colour; 4],
+    /// Of switches and marks, and what Windows' and the song's would be.
+    pub accent: Colour,
+    pub accents: [Colour; 2],
     /// Only while a page that shows it is open.
     pub playing: Option<Playing>,
     pub volume: Option<Volume>,
@@ -601,7 +606,12 @@ pub enum Wish {
 }
 
 struct Marks {
+    /// How far down the name of the page is.
     section: Glide,
+    /// Which of the pages under that name it is.
+    tab: Glide,
+    home: Section,
+    picks: [Glide; Pick::ALL.len()],
     look: Glide,
     colours: Glide,
     screen: Glide,
@@ -627,6 +637,9 @@ impl Marks {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
         let Self {
             section,
+            tab,
+            home: _,
+            picks,
             look,
             colours,
             screen,
@@ -651,13 +664,22 @@ impl Marks {
             below, who,
         ]
         .into_iter()
-        .chain([kind, which, side, scroll, flip])
+        .chain([kind, which, side, scroll, flip, tab])
         .chain(switches)
+        .chain(picks)
     }
 
     fn aim(&mut self, section: Section, f: &Facts) {
         let s = &f.settings;
-        self.section.aim(section as usize as f32);
+        self.section.aim(section.top());
+        let tab = section.tabs().iter().position(|t| *t == section).unwrap_or(0);
+        self.tab.aim(tab as f32);
+        if std::mem::replace(&mut self.home, section.home()) != section.home() {
+            self.tab.jump(); // those are other tabs
+        }
+        for p in Pick::ALL {
+            self.picks[p as usize].aim(p.of(s) as f32);
+        }
         self.look.aim(s.look as usize as f32);
         self.colours.aim(s.colours as usize as f32);
         self.screen.aim(f.screen as f32);
@@ -809,6 +831,9 @@ impl SettingsWindow {
         let rest = Glide::resting;
         let mut marks = Marks {
             section: rest(0.0),
+            tab: rest(0.0),
+            home: Section::Look,
+            picks: [rest(0.0); Pick::ALL.len()],
             look: rest(0.0),
             colours: rest(0.0),
             screen: rest(0.0),
@@ -860,7 +885,7 @@ impl SettingsWindow {
     }
 
     pub fn shows_player(&self) -> bool {
-        matches!(self.section, Section::Player | Section::Bars)
+        matches!(self.section, Section::Player | Section::Small | Section::Bars)
     }
 
     pub fn to_front(&self) {
@@ -902,6 +927,7 @@ impl SettingsWindow {
         let section = self.section;
         let stays = |t: &Touch| match t {
             Touch::Part(Part::Section(_)) => true,
+            Touch::Part(Part::Tab(t)) => section.home() == t.home(),
             Touch::Part(Part::Kind(_)) => section == Section::Apps,
             Touch::Part(Part::Which(_)) => section == Section::History,
             _ => false,
@@ -947,6 +973,10 @@ impl SettingsWindow {
                 self.lists = Lists::default();
                 self.section = s;
                 self.turn_page(0.0);
+            }
+            Part::Tab(s) => {
+                self.section = s;
+                self.turn_page(56.0);
             }
             Part::Back => _ = self.back(),
             Part::Search => self.look_for(String::new()),
@@ -1241,7 +1271,12 @@ impl SettingsWindow {
             && facts.settings.colours == Colours::Flow;
         // the bars dance even when nothing plays, so there's something to judge
         let glides = self.section == Section::Titles && facts.settings.titles.when != When::Never;
-        let flows = self.motion && (coloured || glides || self.section == Section::Bars);
+        let (set, words) = (&facts.settings, matches!(self.section, Section::Lyrics));
+        let words = words
+            || self.section == Section::Small
+            || self.section == Section::Player && Toggle::Within.of(set);
+        let bars = self.section == Section::Bars;
+        let flows = self.motion && (coloured || glides || words || bars);
         if flows {
             self.flowed = (self.flowed + dt.min(0.1) * facts.settings.speed) % 10_000.0;
         }
@@ -1392,6 +1427,7 @@ impl Frame<'_> {
             let all: Vec<_> = f.pictures.iter().map(|(_, e)| Some(e.clone())).collect();
             ink.collect_icons(t, &all)?;
         }
+        ink.accent = f.accent;
         let mut pen = Pen::new(ink, t, world, 9.0)?;
         let texts = &pen.ink.texts;
         pen.rounded(BACK, rect(-1.0, -1.0, room.wide + 1.0, room.high + 1.0), 0.0);
@@ -1402,35 +1438,28 @@ impl Frame<'_> {
         let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
 
         // the names of the pages
-        if let (Some(a), Some(b)) =
-            (place(Part::Section(Section::Look)), place(Part::Section(Section::Songs)))
-        {
-            let along = (b.top - a.top) * self.marks.section.now();
-            pen.rounded(GROOVE, rect(a.left, a.top + along, a.right, a.bottom + along), 11.0);
+        if let Some(a) = place(Part::Section(Section::Look)) {
+            let top = self.marks.section.now();
+            pen.rounded(GROOVE, rect(a.left, top, a.right, top + a.bottom - a.top), 11.0);
         }
-        for s in Section::ALL {
+        let home = self.section.home();
+        for s in Section::SIDE.concat() {
             let Some(a) = place(Part::Section(s)) else { continue };
-            if self.over(Part::Section(s)) && s != self.section {
+            if self.over(Part::Section(s)) && s != home {
                 pen.rounded(TILE, of(a), 11.0);
             }
             let sign = match s {
                 Section::Look => sign::LOOK,
-                Section::Songs => sign::MUSIC,
-                Section::Titles => sign::TITLES,
-                Section::Colours => sign::COLOURS,
-                Section::Bars => sign::BARS,
-                Section::Player => sign::PLAYER,
                 Section::Activity => sign::GOING,
                 Section::Privacy => sign::PRIVACY,
                 Section::Apps => sign::APPS,
                 Section::History => sign::HISTORY,
                 Section::Shelf => sign::SHELF,
-                Section::General => sign::GEAR,
-                Section::Keys => sign::KEYS,
-                Section::Hiding => sign::HIDE,
                 Section::Updates => sign::UPDATES,
+                Section::General => sign::GEAR,
+                _ => sign::MUSIC,
             };
-            let c = if s == self.section { WHITE } else { GREY };
+            let c = if s == home { WHITE } else { GREY };
             pen.sign(sign, false, c, a.left + 18.0, a.middle().1);
             if names > 0.0 {
                 let r = rect(a.left + 40.0, a.top, a.right - 4.0, a.bottom);
@@ -1450,8 +1479,12 @@ impl Frame<'_> {
 
         if self.n.opened == Opened::List {
             let title = rect(start, 14.0, end, 52.0);
-            pen.text(self.section.name(), &texts.heading, WHITE, title);
+            pen.text(home.name(), &texts.heading, WHITE, title);
         }
+        let tabs = self.section.tabs();
+        let cells: Vec<_> = tabs.iter().filter_map(|s| place(Part::Tab(*s))).collect();
+        let words: Vec<_> = tabs.iter().map(|s| s.tab()).collect();
+        pen.choices(&cells, &words, self.marks.tab.now(), |i| self.over(Part::Tab(tabs[i])));
 
         let toggle = |pen: &Pen, t: Toggle, words: &str, about: &str| {
             let Some(a) = place(Part::Toggle(t)) else { return };
@@ -1482,6 +1515,17 @@ impl Frame<'_> {
         };
         let label = |pen: &Pen, words: &str, y: f32| {
             pen.text(words, &texts.artist, GREY, rect(start + 2.0, y, end, y + 24.0));
+        };
+        let pick = |pen: &Pen, p: Pick| {
+            let all: Vec<_> = (0..p.names().len()).map(|i| Part::Pick(p, i)).collect();
+            choose(pen, &all, p.names(), self.marks.picks[p as usize].now());
+        };
+        // with a word before it
+        let before = |pen: &Pen, words: &str, p: Pick| {
+            let Some(a) = place(Part::Pick(p, 0)) else { return };
+            let y = a.middle().1;
+            let r = rect(start + 2.0, y - 12.0, a.left - 6.0, y + 12.0);
+            pen.text(words, &texts.artist, WHITE, r);
         };
         let small = |pen: &Pen, part: Part, words: &str, on: f32, room: f32| {
             let Some(a) = place(part) else { return };
@@ -1514,7 +1558,7 @@ impl Frame<'_> {
             let below = rect(left, r.top + 23.0, right, r.bottom - 4.0);
             pen.text(about, &texts.time, GREY, below);
             let over = self.over(part);
-            pen.rounded(if over { full(PEACH) } else { GROOVE }, of(a), 11.0);
+            pen.rounded(if over { pen.tint() } else { GROOVE }, of(a), 11.0);
             pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(a));
         };
         let mut shown = 0.0;
@@ -1529,7 +1573,7 @@ impl Frame<'_> {
                     let over = self.over(Part::Look(look));
                     pen.rounded(if over { GROOVE } else { TILE }, of(a), 14.0);
                     let near = 1.0 - (self.marks.look.now() - i as f32).abs().min(1.0);
-                    pen.line_box(of(a), 14.0, 1.6, thin(full(PEACH), near));
+                    pen.line_box(of(a), 14.0, 1.6, thin(pen.tint(), near));
                     pen.small_screen(look, a.middle().0, a.top + 16.0);
                     let r = rect(a.left, a.bottom - 32.0, a.right, a.bottom - 8.0);
                     pen.text(words, &texts.label, WHITE, r);
@@ -1538,6 +1582,38 @@ impl Frame<'_> {
                 toggle(&pen, Toggle::Tabs, "Always show the tabs", about);
                 let about = "On the small island, while nothing else is going on";
                 toggle(&pen, Toggle::Clock, "Show the time", about);
+                before(&pen, "Accent", Pick::Accent);
+                let now = self.marks.picks[Pick::Accent as usize].now();
+                for (i, a) in Accent::ALL.iter().enumerate() {
+                    let part = Part::Pick(Pick::Accent, i);
+                    let Some(at) = place(part) else { continue };
+                    let c = match *a {
+                        Accent::Windows => f.accents[0],
+                        Accent::Song => f.accents[1],
+                        own => own.own().unwrap_or(PEACH),
+                    };
+                    let (x, y) = at.middle();
+                    let round = |r: f32| rect(x - r, y - r, x + r, y + r);
+                    pen.pill(full(c), round(if self.over(part) { 11.0 } else { 9.5 }));
+                    let near = 1.0 - (now - i as f32).abs().min(1.0);
+                    pen.line_box(round(14.0), 14.0, 1.6, thin(WHITE, near));
+                    match a {
+                        Accent::Windows => {
+                            for (x, y) in [(-1.0, -1.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 0.0)]
+                                .map(|(i, j)| (x + 0.5 + 4.5 * i, y + 0.5 + 4.5 * j))
+                            {
+                                pen.rounded(DARK, rect(x, y, x + 3.5, y + 3.5), 0.5);
+                            }
+                        }
+                        Accent::Song => pen.sign(sign::MUSIC, true, DARK, x, y),
+                        _ => {}
+                    }
+                    if i == set.accent as usize {
+                        let left = start + 96.0 + 34.0 * Accent::ALL.len() as f32 + 10.0;
+                        let words = &rect(left, y - 12.0, end, y + 12.0);
+                        pen.text(Accent::NAMES[i], &texts.artist, GREY, *words);
+                    }
+                }
                 if f.screens.len() > 1 {
                     let cells: Vec<_> =
                         (0..f.screens.len()).filter_map(|i| place(Part::Screen(i))).collect();
@@ -1574,6 +1650,45 @@ impl Frame<'_> {
                 choose(&pen, &all, &names, self.marks.own.now());
                 label(&pen, "Scrolling changes the volume of", 280.0);
             }
+            Section::Small => {
+                pen.rounded(full(island::flow::BLACK), area, 18.0);
+                for (p, words) in [
+                    (Pick::First, "Left"),
+                    (Pick::Middlemost, "Middle"),
+                    (Pick::Last, "Right"),
+                    (Pick::Names, "The title"),
+                ] {
+                    before(&pen, words, p);
+                    pick(&pen, p);
+                }
+                let about = if set.small.contains(&Thing::Words) {
+                    "Songs without lyrics show their title instead."
+                } else {
+                    "Put the lyrics here, or how far the song is."
+                };
+                pen.text(about, &texts.time, GREY, rect(start + 2.0, 428.0, end, 450.0));
+            }
+            Section::Lyrics => {
+                pen.rounded(full(island::flow::BLACK), area, 18.0);
+                pick(&pen, Pick::Sung);
+                for (t, words) in
+                    [(Toggle::Along, "On the small island"), (Toggle::Within, "In the open player")]
+                {
+                    small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now(), 0.0);
+                }
+                label(&pen, "Ask for them at", 300.0);
+                pick(&pen, Pick::Lines);
+                let asks = Toggle::Along.of(set) || Toggle::Within.of(set);
+                let about = |who: Lines, own: &'static str| match set.lines {
+                    _ if !asks => "Nothing is asked while they’re off",
+                    l if l == Lines::Both || l == who => own,
+                    _ => "Isn’t asked",
+                };
+                let own = "Gets the title, who sings it and its length. Has the most songs";
+                row(&pen, Part::Site(0), "lrclib.net", about(Lines::Lrclib, own), "Visit");
+                let own = "Gets the same. Knows when each word is sung more often";
+                row(&pen, Part::Site(1), "Lastwave Lyrics", about(Lines::Lastwave, own), "Visit");
+            }
             Section::Titles => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
                 let (words, room) = ("A title that is much too long to fit in here", 171.0);
@@ -1598,10 +1713,16 @@ impl Frame<'_> {
             }
             Section::Colours => {
                 colours(&pen);
-                pen.text("The cover’s colours, behind the song", &texts.label, WHITE, area);
+                let words = match set.from {
+                    From::Cover => "The cover’s colours, behind the song",
+                    From::Accent => "Your accent colour, behind the song",
+                };
+                pen.text(words, &texts.label, WHITE, area);
                 let all = [Colours::Flow, Colours::Still, Colours::Off].map(Part::Colours);
                 let names = ["Flowing", "Still", "Off"];
                 choose(&pen, &all, &names, self.marks.colours.now());
+                pick(&pen, Pick::From);
+                label(&pen, "They come from", 352.0);
             }
             Section::Bars => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
@@ -1612,17 +1733,31 @@ impl Frame<'_> {
                 };
                 let y = area.top + 55.0;
                 let r = rect(start + 36.0, y - 27.0, start + 250.0, y + 27.0);
-                pen.bars(&row, r, set.bars.below, full(accent));
+                let c = pen.bar_tint(set.bars, accent);
+                pen.bars(&row, r, set.bars, c)?;
                 let r = rect(end - 104.0, y - 17.0, end - 52.0, y + 17.0);
-                pen.bars(&spread(&row, small), r, set.bars.below, full(accent));
+                pen.bars(&spread(&row, small), r, set.bars, c)?;
                 let all = [Amount::Few, Amount::Normal, Amount::Many].map(Part::Amount);
                 let names = ["Few", "Some", "Many"];
                 choose(&pen, &all, &names, self.marks.amount.now());
                 let all = [false, true].map(Part::Below);
                 let names = ["From the middle", "From the bottom"];
                 choose(&pen, &all, &names, self.marks.below.now());
-                let about = "Livelier bars also jump to what’s soft in a song.";
-                pen.text(about, &texts.time, GREY, rect(start + 2.0, 322.0, end, 344.0));
+                for (p, words) in [
+                    (Pick::Drawn, "Drawn as"),
+                    (Pick::Paint, "Coloured"),
+                    (Pick::Hears, "They hear"),
+                ] {
+                    before(&pen, words, p);
+                    pick(&pen, p);
+                }
+                let about = match set.hears {
+                    Hears::Player => {
+                        "A call or a game doesn’t move them. Before Windows 10 version 2004, it’s the whole PC."
+                    }
+                    Hears::Everything => "They move to any sound, also to a call or a game.",
+                };
+                pen.text(about, &texts.time, GREY, rect(start + 2.0, 460.0, end, 482.0));
             }
             Section::Activity => {
                 let about = "Claude Code and Codex, once they’re connected under Apps";
@@ -1638,6 +1773,8 @@ impl Frame<'_> {
                 choose(&pen, &all, &names, self.marks.turns.now());
                 label(&pen, "When it’s your turn", 288.0);
                 label(&pen, "How long a chat stays after that", 362.0);
+                pick(&pen, Pick::Pair);
+                label(&pen, "The second island is", 434.0);
             }
             Section::Privacy => self.privacy(&mut pen, &list)?,
             Section::Apps | Section::History => {}
@@ -1655,6 +1792,15 @@ impl Frame<'_> {
                     let t = Toggle::Extra(e);
                     small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now(), 0.0);
                 }
+                for (p, words) in [
+                    (Pick::Corner, "Corner"),
+                    (Pick::Foot, "At the bottom"),
+                    (Pick::Cover, "Cover"),
+                    (Pick::Hand, "Cover side"),
+                ] {
+                    before(&pen, words, p);
+                    pick(&pen, p);
+                }
             }
             Section::Shelf => {
                 let about = "They stay in their folder as well";
@@ -1663,19 +1809,27 @@ impl Frame<'_> {
                 toggle(&pen, Toggle::Copied, "Show copied colours and links", about);
                 let r = rect(start + 2.0, 184.0, end, 214.0);
                 pen.text("Timers to choose from, in minutes", &texts.artist, WHITE, r);
-                for (i, m) in set.timers.iter().take(5).enumerate() {
+                label(&pen, "A round of focus, in minutes", 330.0);
+                let timers = set.timers.iter().take(5).enumerate();
+                let rounds = set.focus.iter().enumerate().map(|(i, m)| (ROUNDS + i, m));
+                for (i, m) in timers.chain(rounds) {
                     let (Some(a), Some(b)) = (place(Part::Less(i)), place(Part::More(i))) else {
                         continue;
                     };
-                    let n = set.timers.len().min(5) as f32;
+                    let n = if i >= ROUNDS { 2 } else { set.timers.len().min(5) } as f32;
                     let half = (end - start - 10.0 * (n - 1.0)) / n / 2.0;
                     let middle = (a.left + b.right) / 2.0;
-                    let r = rect(middle - half, 222.0, middle + half, 310.0);
-                    pen.rounded(TILE, r, 14.0);
-                    let r = rect(middle - half, 230.0, middle + half, 268.0);
-                    pen.text(&m.to_string(), &texts.note, WHITE, r);
+                    let top = a.bottom - 80.0;
+                    pen.rounded(TILE, rect(middle - half, top, middle + half, top + 88.0), 14.0);
+                    let r = rect(middle - half, top + 8.0, middle + half, top + 46.0);
+                    let words = match i {
+                        ROUNDS => format!("{m} of work"),
+                        i if i > ROUNDS => format!("{m} of a break"),
+                        _ => m.to_string(),
+                    };
+                    pen.text(&words, &texts.note, WHITE, r);
                     for (part, a, up) in [(Part::Less(i), a, false), (Part::More(i), b, true)] {
-                        let c = if self.over(part) { full(PEACH) } else { GROOVE };
+                        let c = if self.over(part) { pen.tint() } else { GROOVE };
                         pen.rounded(c, of(a), 9.0);
                         let c = if self.over(part) { DARK } else { WHITE };
                         let (x, y) = a.middle();
@@ -1750,7 +1904,11 @@ impl Frame<'_> {
                     pen.text(words, &texts.artist, GREY, rect(start + 90.0, y, end, y + 28.0));
                 }
                 let about = "On the page with the clock, just type a timer. These windows know the same keys.";
-                pen.text(about, &texts.time, FAINT, rect(start + 2.0, 350.0, end, 374.0));
+                pen.text(about, &texts.time, FAINT, rect(start + 2.0, 346.0, end, 370.0));
+                pick(&pen, Pick::Wheel);
+                label(&pen, "The wheel, on a song", 380.0);
+                pick(&pen, Pick::Middle);
+                label(&pen, "A click with the wheel", 460.0);
             }
             Section::Hiding => {
                 let all = [false, true].map(Part::Hides);
@@ -1758,15 +1916,18 @@ impl Frame<'_> {
                 choose(&pen, &all, &names, self.marks.hides.now());
                 let about = "A question, your turn, a timer, or something that’s done";
                 toggle(&pen, Toggle::Comes, "Come out when it needs you", about);
+                let about =
+                    "Hold it by its lower edge and throw. It splashes at the edge and is gone";
+                toggle(&pen, Toggle::Throws, "Throw it up to get rid of it", about);
                 for (i, words) in [
-                    "To hide it, push it up into the edge, or right-click it.",
                     "To bring it back, rest the pointer at the top edge, where it was.",
-                    "To keep it there, pull it down.",
+                    "To hide it for an hour, right-click it.",
+                    "To always have it there again, pull it down.",
                 ]
                 .into_iter()
                 .enumerate()
                 {
-                    let y = 220.0 + 24.0 * i as f32;
+                    let y = 276.0 + 24.0 * i as f32;
                     pen.text(words, &texts.artist, GREY, rect(start + 2.0, y, end, y + 24.0));
                 }
             }
@@ -1814,7 +1975,17 @@ impl Frame<'_> {
             };
             let after = format!("After {:.1} s", set.after);
             let size = format!("Size {:.0}%", set.size * 100.0);
+            let notes = format!("Notes {:.1} s", set.notes);
+            let wide = format!("Width {:.0}", set.wide);
+            let early = match set.early {
+                0.0 => "On time".to_string(),
+                s if s > 0.0 => format!("{s:.1} s earlier"),
+                s => format!("{:.1} s later", -s),
+            };
             let words = match d {
+                Dial::Wide => &wide,
+                Dial::Early => &early,
+                Dial::Notes => &notes,
                 Dial::After => &after,
                 Dial::Size => &size,
                 Dial::Every => &every,
@@ -1824,13 +1995,13 @@ impl Frame<'_> {
             pen.text(words, &texts.artist, WHITE, r);
             let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
             let over = is(self.held) || (self.held.is_none() && is(self.hover));
-            if d == Dial::Place {
+            if matches!(d, Dial::Place | Dial::Early) {
                 // a place rather than an amount, so nothing fills up
-                pen.groove(track, 0.0, full(PEACH), over);
+                pen.groove(track, 0.0, pen.tint(), over);
                 let x = track.left + (track.right - track.left) * d.of(set);
-                pen.pill(full(PEACH), rect(x - 14.0, track.y - 5.0, x + 14.0, track.y + 5.0));
+                pen.pill(pen.tint(), rect(x - 14.0, track.y - 5.0, x + 14.0, track.y + 5.0));
             } else {
-                pen.groove(track, d.of(set), full(PEACH), over);
+                pen.groove(track, d.of(set), pen.tint(), over);
             }
         }
         match (self.section, self.n.opened) {
@@ -1845,7 +2016,7 @@ impl Frame<'_> {
         pen.settle();
         if let Some(a) = self.focus.and_then(|t| self.ring(t, &list)) {
             let r = rect(a.left - 3.0, a.top - 3.0, a.right + 3.0, a.bottom + 3.0);
-            pen.line_box(r, 14.0, 1.8, full(PEACH));
+            pen.line_box(r, 14.0, 1.8, pen.tint());
         }
         // folded in, the names come out one by one
         if let Some(Touch::Part(Part::Section(s))) = self.hover
@@ -1860,19 +2031,53 @@ impl Frame<'_> {
         }
         pen.settle();
         if shown > 0.0 {
-            let playing =
-                Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set.bars.amount)));
+            let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
             let volume = f.volume.or(Some(Volume { percent: 60, muted: false }));
-            let (extras, below) = (set.extras, set.bars.below);
-            let scene = Scene { playing, volume, extras, below, ..Scene::empty(NO_POSE) };
+            let player = Layout::of(None, false, set, true);
+            let words = Some(self.sung(set));
+            let (extras, bars) = (set.extras, set.bars);
+            let rest = Scene::empty(NO_POSE);
+            let scene = Scene { playing, volume, extras, bars, player, words, ..rest };
             let high =
                 scene.playing.as_ref().map_or(0.0, |p| Page::Player(scene.layout(p)).height());
-            const BY: f32 = 0.8;
-            let left = (area.left + area.right - WIDTH * BY) / 2.0;
-            let top = (area.top + area.bottom - high * BY) / 2.0;
-            ink.preview(t, then(stretch(BY, left, top), world), shown, &scene)?;
+            // also when there is more to it
+            let by = (area.bottom - area.top - 16.0) / high.max(1.0);
+            let by = by.min(0.8);
+            let left = (area.left + area.right - WIDTH * by) / 2.0;
+            let top = (area.top + area.bottom - high * by) / 2.0;
+            ink.preview(t, then(stretch(by, left, top), world), shown, &scene)?;
+        }
+        if self.section == Section::Small {
+            let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
+            let (small, words) = (Small::new(set, true), Some(self.sung(set)));
+            let (extras, bars) = (set.extras, set.bars);
+            let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
+            let by = ((area.right - area.left - 24.0) / small.wide).min(1.25);
+            let (x, y) = ((area.left + area.right) / 2.0, (area.top + area.bottom) / 2.0);
+            // it's black on black without an outline
+            let mut pen = Pen::new(ink, t, world, 9.0)?;
+            let (half, high) = (small.wide * by / 2.0, 20.0 * by);
+            pen.rounded(TILE, rect(x - half, y - high, x + half, y + high), 17.0 * by);
+            pen.settle();
+            let at = then(stretch(by, x - half, y - high), world);
+            ink.preview_small(t, at, &scene)?;
+        }
+        if self.section == Section::Lyrics {
+            let y = (area.top + area.bottom) / 2.0;
+            let by = 1.3;
+            let half = (area.right - area.left - 32.0) / 2.0 / by;
+            let at = then(stretch(by, (area.left + area.right) / 2.0, y), world);
+            ink.preview_words(t, at, rect(-half, -21.0, half, 21.0), &self.sung(set))?;
         }
         Ok(())
+    }
+
+    /// A few words that light up like those of a song.
+    fn sung(&self, set: &Settings) -> Verse {
+        let l = Lyrics::sample();
+        // nothing moves without motion, but one is lit
+        let time = if self.time > 0.0 { self.time % 10.5 } else { 4.0 };
+        Verse::new(&l, l.moment(time), set.sung)
     }
 
     /// Around what the Tab key is at.
@@ -1904,7 +2109,7 @@ impl Frame<'_> {
             } else {
                 pen.text(words, &texts.artist, WHITE, r);
                 let x = (left + pen.ink.measure(words) + 1.0).min(r.right);
-                pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, full(PEACH));
+                pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, pen.tint());
                 pen.sign(sign::CROSS, false, GREY, a.right - 19.0, a.middle().1);
             }
         }
@@ -1965,14 +2170,14 @@ impl Frame<'_> {
             let (over, on) = (self.over(Part::Add(i)), f.is_on(c));
             let (mx, my) = b.middle();
             if on {
-                let back = if over { full(PEACH) } else { thin(full(PEACH), 0.16) };
+                let back = if over { pen.tint() } else { thin(pen.tint(), 0.16) };
                 pen.rounded(back, of(b), 10.0);
-                let c = if over { DARK } else { full(PEACH) };
+                let c = if over { DARK } else { pen.tint() };
                 pen.line((mx - 5.5, my + 0.5), (mx - 1.5, my + 4.5), 1.8, c);
                 pen.line((mx - 1.5, my + 4.5), (mx + 6.0, my - 4.0), 1.8, c);
             } else {
                 if over {
-                    pen.rounded(full(PEACH), of(b), 10.0);
+                    pen.rounded(pen.tint(), of(b), 10.0);
                 } else {
                     pen.line_box(of(b), 10.0, 1.0, GROOVE);
                 }
@@ -2004,14 +2209,14 @@ impl Frame<'_> {
         for (part, sign, words, about, go) in rows {
             let Some((_, a)) = list.iter().find(|(p, _)| *p == part) else { continue };
             pen.rounded(TILE, rect(start, a.top - 7.0, end, a.bottom + 7.0), 13.0);
-            pen.sign(sign, true, full(PEACH), start + 26.0, a.middle().1);
+            pen.sign(sign, true, pen.tint(), start + 26.0, a.middle().1);
             let (left, right) = (start + 52.0, a.left - 8.0);
             let r = rect(left, a.top - 3.0, right, a.top + 18.0);
             pen.text(words, &texts.small_title, WHITE, r);
             let r = rect(left, a.top + 16.0, right, a.bottom + 3.0);
             pen.text(about, &texts.time, GREY, r);
             let over = self.over(part);
-            pen.rounded(if over { full(PEACH) } else { GROOVE }, of(*a), 11.0);
+            pen.rounded(if over { pen.tint() } else { GROOVE }, of(*a), 11.0);
             pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(*a));
         }
         pen.clip(rect(0.0, WORDS - 4.0, self.n.room.wide, self.n.room.high));
@@ -2034,7 +2239,7 @@ impl Frame<'_> {
                     let (x, side) = (start + 18.0, 17.0);
                     let tile = rect(x - side, y + 1.0, x + side, y + 1.0 + 2.0 * side);
                     pen.rounded(TILE, tile, 10.0);
-                    pen.sign(sign_about(item.sign), false, full(PEACH), x, y + 1.0 + side);
+                    pen.sign(sign_about(item.sign), false, pen.tint(), x, y + 1.0 + side);
                     let left = start + ASIDE;
                     let r = rect(left, y, end - 8.0, y + 20.0);
                     pen.text(item.title, &texts.small_title, WHITE, r);
@@ -2151,7 +2356,7 @@ impl Frame<'_> {
             pen.text(about, &texts.time, GREY, rect(x, a.top + 16.0, a.left - 8.0, a.bottom + 3.0));
             if !go.is_empty() {
                 let over = self.over(Part::Connect);
-                pen.rounded(if over { full(PEACH) } else { GROOVE }, of(a), 11.0);
+                pen.rounded(if over { pen.tint() } else { GROOVE }, of(a), 11.0);
                 pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(a));
             }
         }
@@ -2179,7 +2384,7 @@ impl Frame<'_> {
             let sure = self.sure == Some(Part::Clear);
             pen.rounded(
                 if sure {
-                    full(PEACH)
+                    pen.tint()
                 } else if over {
                     GROOVE
                 } else {
@@ -2371,7 +2576,7 @@ fn result(pen: &Pen, e: &Entry, right: f32, y: f32) -> f32 {
     let c = match e.tone() {
         Some(true) => GOOD,
         Some(false) => BAD,
-        None if e.end.is_empty() => full(PEACH),
+        None if e.end.is_empty() => pen.tint(),
         None => WHITE,
     };
     let words = came(e);
@@ -2415,9 +2620,12 @@ fn tile(pen: &Pen, f: &Facts, logo: &str, or: char, x: f32, y: f32, side: f32) -
 }
 
 /// Something to show while nothing plays.
-fn sample(palette: [Colour; 4], amount: Amount) -> Playing {
+fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
     let timeline = Timeline { position: 0.0, at: 0.0, length: 214.0, rate: 1.0, seekable: true };
     Playing {
+        name: "Your song".into(),
+        shape: set.cover,
+        turned: 0.0,
         what: Song {
             title: "Your song".into(),
             artist: "And who sings it".into(),
@@ -2435,8 +2643,8 @@ fn sample(palette: [Colour; 4], amount: Amount) -> Playing {
         },
         position: 74.0,
         part: 74.0 / 214.0,
-        bars: Vec::new(),
-        wave: Dance::still().row(0.4, 1.0, amount.counts().1),
+        bars: Dance::still().small(0.4, 1.0, set.bars.amount.counts().0),
+        wave: Dance::still().row(0.4, 1.0, set.bars.amount.counts().1),
         slides: [None; 3],
         fresh: 1.0,
         badge: None,
@@ -2563,6 +2771,8 @@ mod tests {
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
             keys_taken: false,
+            accent: PEACH,
+            accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
         }
     }
@@ -2584,7 +2794,7 @@ mod tests {
             ("menu-file", Menu::file(true)),
         ];
         for (name, menu) in menus {
-            let mut m = MenuWindow::open(menu, false).unwrap();
+            let mut m = MenuWindow::open(menu, PEACH, false).unwrap();
             m.hover = m.menu.after(None, false);
             m.draw(9.0).unwrap();
             save(name, &mut m.easel.sheet);
@@ -2628,10 +2838,10 @@ mod tests {
         (s.section, s.lists) = (Section::Apps, Lists::default());
         let mut folded = facts();
         folded.settings.sidebar = false;
-        s.hover = Some(Touch::Part(Part::Section(Section::Colours)));
+        s.hover = Some(Touch::Part(Part::Section(Section::Player)));
         show(&mut s, &folded, "folded");
         s.easel.sheet = Sheet::new(SIZE { cx: LEAST.0 as i32, cy: LEAST.1 as i32 }).unwrap();
-        for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
+        for (name, by) in [("narrow", 0.0), ("narrow-scrolled", 300.0), ("narrow-end", 1e6)] {
             s.scroll_by(by);
             show(&mut s, &f, name);
         }
@@ -2655,10 +2865,16 @@ mod tests {
             (down, s.handle(Event::Up(x, y)).unwrap())
         };
         assert_eq!(click(750, 100), (None, Some(Wish::Click(Part::Look(Look::Floating)))));
+        // the player, and its songs
         assert_eq!(click(60, 108), (None, None));
+        assert_eq!(click(536, 34), (None, None));
         assert_eq!(click(300, 90), (None, Some(Wish::Click(Part::Toggle(Toggle::Song)))));
         assert_eq!(click(800, 236), (None, Some(Wish::Click(Part::Paused(Paused::Stays)))));
-        assert_eq!(click(60, 176), (None, None));
+        // what's on the small island, and the colours
+        assert_eq!(click(449, 34), (None, None));
+        let words = Wish::Click(Part::Pick(Pick::Middlemost, 2));
+        assert_eq!(click(569, 254), (None, Some(words)));
+        assert_eq!(click(797, 34), (None, None));
         let (down, up) = click(616, 256);
         assert!(matches!(down, Some(Wish::Dial(Dial::Strength, p)) if (0.4..0.6).contains(&p)));
         assert_eq!(up, Some(Wish::Set(Dial::Strength)));
@@ -2681,14 +2897,15 @@ mod tests {
         };
         let part = |p| Some(Touch::Part(p));
         act(&f, &[]);
-        assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Look(Look::Edge)));
+        assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Tab(Section::Look)));
+        assert_eq!(act(&f, &[(VK_TAB, ""); 2]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
         let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
         assert!(matches!(focus, Some(Touch::Dial(Dial::Pace, _))), "{focus:?}");
         assert!(matches!(wish, Some(Wish::Step(Dial::Pace, p)) if p < Dial::Pace.of(&f.settings)));
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 4];
+        let back = [(VK_TAB, "shift"); 6];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
@@ -2704,7 +2921,9 @@ mod tests {
         // new keys: the first half of them is not enough
         let to = [(VK_TAB, "ctrl"); Section::Keys as usize];
         assert_eq!(act(&f, &to).1, Section::Keys);
-        let (wish, ..) = act(&f, &[(VK_TAB, ""), (VK_RETURN, "")]);
+        // past the two tabs
+        act(&f, &[(VK_TAB, ""); 3]);
+        let (wish, ..) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Shortcut)));
         assert_eq!(act(&f, &[(VK_CONTROL, "ctrl"), (VK_K, "")]).0, None);
         let keys = Shortcut::parse("Ctrl + Alt + K");
@@ -2731,7 +2950,7 @@ mod tests {
             [Event::Down(x, y), Event::Up(x, y)]
         };
         let n = Counts { mine: 5, cards: 50, ..Counts::default() };
-        act(&click((60.0, 312.0)));
+        act(&click((60.0, 224.0)));
         // take off the first, and add it again
         let (wish, ..) = act(&click(add(card(&n, 0)).middle()));
         assert_eq!(wish, Some(Wish::Flip("Spotify.exe".into(), Kind::Music)));
@@ -2754,14 +2973,14 @@ mod tests {
         act(&[press(VK_ESCAPE.0), press(VK_ESCAPE.0)]);
         assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // what was opened further down leads back to there
-        act(&click((60.0, 312.0)));
+        act(&click((60.0, 224.0)));
         act(&[Event::Wheel(-2.0)]);
         let (_, lists, scroll) = act(&click((300.0, 400.0)));
         assert!(lists.card.is_some() && scroll == 0.0);
         let (_, lists, scroll) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((lists.card, scroll), (None, 220.0));
         // the history, and one line of it
-        act(&click((60.0, 346.0)));
+        act(&click((60.0, 258.0)));
         let (_, lists, _) = act(&click((500.0, ENTRIES + 58.0 + 20.0)));
         assert_eq!(lists.entry, Some(2));
         let (_, lists, _) = act(&click((220.0, 34.0)));
@@ -2796,7 +3015,8 @@ mod tests {
 
     #[test]
     fn a_menu_answers_once() {
-        let mut m = MenuWindow::open(Menu::main(&[5], false, false, false, false), false).unwrap();
+        let mut m =
+            MenuWindow::open(Menu::main(&[5], false, false, false, false), PEACH, false).unwrap();
         m.handle(press(VK_DOWN.0));
         assert_eq!(m.handle(press(VK_RETURN.0)), Some(Act::Timer(5)));
         assert_eq!(m.handle(press(VK_RETURN.0)), None);
