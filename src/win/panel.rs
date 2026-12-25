@@ -22,6 +22,7 @@ use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
 use island::update::Version;
+use island::weather::{At, NAME, PLACES, Place, land, search, town};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -290,6 +291,7 @@ mod sign {
     pub const MICROPHONE: char = '\u{E720}';
     pub const CAMERA: char = '\u{E722}';
     pub const GOING: char = '\u{E7C4}';
+    pub const CLOUD: char = '\u{E753}';
     pub const PRIVACY: char = '\u{E72E}';
     pub const SHIELD: char = '\u{EA18}';
     pub const PHOTO: char = '\u{E91B}';
@@ -582,6 +584,9 @@ pub struct Facts {
     pub update: (String, &'static str),
     /// Whether the island sees to them itself.
     pub updates: bool,
+    /// The town Windows says the PC is in, or nothing if it doesn't say. `None`
+    /// until someone asked.
+    pub here: Option<String>,
 }
 
 impl Facts {
@@ -636,6 +641,8 @@ pub enum Wish {
     Flip(String, Kind),
     /// Lets one of them ask on the island, or not any more.
     Connect(Agent),
+    /// These are the places to have the weather of from now on.
+    Places(Vec<Place>),
     Close,
 }
 
@@ -705,9 +712,24 @@ struct Lists {
     which: Which,
     card: Option<(String, Kind)>,
     entry: Option<Id>,
+    /// Places that fit the words, a new name for one there is, and how high the
+    /// one is held that's dragged to another line.
+    found: Vec<(String, &'static str, At)>,
+    names: Option<(usize, String)>,
+    pulled: f32,
 }
 
 impl Lists {
+    /// Where to have the weather of, by its name or two numbers.
+    fn find_places(&mut self) {
+        let point = At::parse(&self.words).map(|at| {
+            let name = town(at).map_or("There", |t| t.name);
+            (name.into(), land(at), at)
+        });
+        let towns = search(&self.words, 5).into_iter().map(|t| (t.name.into(), t.land, t.at));
+        self.found = point.into_iter().chain(towns).collect();
+    }
+
     fn card<'a>(&self, f: &'a Facts) -> Option<&'a Card> {
         let (name, kind) = self.card.as_ref()?;
         f.cards.iter().find(|c| c.name == *name && (c.kind == *kind))
@@ -746,6 +768,9 @@ impl Lists {
             cards: found.len(),
             entries: if section == Section::History { self.entries(section, f).count() } else { 0 },
             opened,
+            places: f.settings.places.len(),
+            here: f.settings.places.contains(&Place::Here),
+            found: self.found.len(),
             words: 0.0,
             scroll,
             store: !f.updates,
@@ -925,6 +950,42 @@ impl SettingsWindow {
         matches!(self.section, Player | Small | Bars | Lyrics)
     }
 
+    /// To this page, if it isn't open already.
+    pub fn go_to(&mut self, section: Section) {
+        if self.section != section {
+            self.click(Part::Section(section));
+        }
+        self.dirty = true;
+    }
+
+    /// The places in this order, also here until everyone knows.
+    fn set_places(&mut self, how: impl FnOnce(&mut Vec<Place>)) -> Option<Wish> {
+        let all = &mut self.seen.as_mut()?.settings.places;
+        let before = all.clone();
+        how(all);
+        (*all != before).then(|| Wish::Places(all.clone()))
+    }
+
+    fn move_place(&mut self, from: usize, to: usize) -> Option<Wish> {
+        self.set_places(|all| {
+            if from < all.len() && to < all.len() {
+                let p = all.remove(from);
+                all.insert(to, p);
+            }
+        })
+    }
+
+    /// Done with a new name for a place.
+    fn name_place(&mut self) -> Option<Wish> {
+        let (i, new) = self.lists.names.take()?;
+        let new = Place::named(new.trim());
+        self.set_places(|all| {
+            if let Some(Place::Set { name, .. }) = all.get_mut(i).filter(|_| !new.is_empty()) {
+                *name = new;
+            }
+        })
+    }
+
     pub fn to_front(&self) {
         unsafe {
             if IsIconic(self.window).as_bool() {
@@ -1036,6 +1097,37 @@ impl SettingsWindow {
             }
             Part::Back => _ = self.back(),
             Part::Search => self.look_for(String::new()),
+            Part::Find => {
+                self.lists.words.clear();
+                self.lists.found.clear();
+            }
+            Part::Found(i) => {
+                let (name, _, at) = self.lists.found.get(i)?.clone();
+                (self.lists.words, self.lists.found) = Default::default();
+                self.focus = None;
+                let there = |p: &Place| matches!(p, Place::Set { at: o, .. } if *o == at);
+                return self.set_places(|all| {
+                    if !all.iter().any(there) {
+                        all.push(Place::Set { at, name });
+                    }
+                });
+            }
+            Part::Here => return self.set_places(|all| all.push(Place::Here)),
+            Part::Unplace(i) => {
+                self.focus = None;
+                return self.set_places(|all| {
+                    if i < all.len() {
+                        all.remove(i);
+                    }
+                });
+            }
+            Part::Place(i) => {
+                // wherever the PC is has the name of the town there
+                if let Some(Place::Set { name, .. }) = f.settings.places.get(i) {
+                    self.lists.names = Some((i, name.clone()));
+                }
+            }
+            Part::Grip(_) => {}
             Part::Kind(k) => {
                 self.lists.kind = k;
                 self.turn_page(CARDS);
@@ -1196,6 +1288,9 @@ impl SettingsWindow {
     pub fn handle(&mut self, e: Event) -> Result<Option<Wish>> {
         self.dirty = true;
         let lists = self.section == Section::Apps && self.lists.card.is_none();
+        const FIND: Touch = Touch::Part(Part::Find);
+        let few = self.seen.as_ref().is_some_and(|f| f.settings.places.len() < PLACES);
+        let finds = self.section == Section::Weather && self.open.is_none() && few;
         Ok(match e {
             Event::Grab(by) => {
                 let (mut window, mut inside) = (NO_AREA, NO_AREA);
@@ -1217,6 +1312,14 @@ impl SettingsWindow {
                 }
                 None
             }
+            Event::Move(_, y) if let Some(Touch::Part(Part::Grip(i))) = self.held => {
+                self.lists.pulled = y as f32 / self.easel.scale;
+                let Some(f) = &self.seen else { return Ok(None) };
+                let to = dropped(&self.counts(f), self.lists.pulled);
+                self.held = Some(Touch::Part(Part::Grip(to)));
+                self.hover = self.held;
+                self.move_place(i, to)
+            }
             Event::Move(x, y) => {
                 self.hover = self.find(x, y);
                 let Some(Touch::Dial(d, _)) = self.held else { return Ok(None) };
@@ -1236,7 +1339,19 @@ impl SettingsWindow {
                     // next to what's folded out
                     self.open = None;
                 }
+                if let Some(Touch::Part(Part::Grip(_))) = self.held {
+                    self.lists.pulled = y as f32 / self.easel.scale;
+                }
                 match self.held {
+                    // a click anywhere else is done with a name
+                    held if self
+                        .lists
+                        .names
+                        .as_ref()
+                        .is_some_and(|(i, _)| held != Some(Touch::Part(Part::Place(*i)))) =>
+                    {
+                        self.name_place()
+                    }
                     Some(Touch::Dial(d, part)) => Some(Wish::Dial(d, part)),
                     _ => None,
                 }
@@ -1250,6 +1365,44 @@ impl SettingsWindow {
             Event::Wheel(by) => {
                 self.open = None;
                 self.scroll_by(by * -110.0);
+                None
+            }
+            Event::Typed(c) if let Some((_, name)) = &mut self.lists.names => {
+                match c {
+                    '\u{8}' => _ = name.pop(),
+                    c if !c.is_control() && name.chars().count() < NAME => name.push(c),
+                    _ => {}
+                }
+                None
+            }
+            Event::Key(k, _) | Event::Again(k, _)
+                if self.lists.names.is_some()
+                    && matches!(VIRTUAL_KEY(k), VK_RETURN | VK_ESCAPE | VK_SPACE | VK_TAB) =>
+            {
+                match VIRTUAL_KEY(k) {
+                    VK_ESCAPE => self.lists.names = None,
+                    VK_SPACE => {}
+                    _ => return Ok(self.name_place()),
+                }
+                None
+            }
+            Event::Behind if self.lists.names.is_some() => self.name_place(),
+            Event::Typed(c) if finds && self.focus.is_none_or(|t| t == FIND || c != ' ') => {
+                let words = &mut self.lists.words;
+                match c {
+                    '\u{8}' => _ = words.pop(),
+                    c if !c.is_control() && words.chars().count() < 40 => words.push(c),
+                    _ => return Ok(None),
+                }
+                self.lists.find_places();
+                // to where they are
+                if let Some(f) = &self.seen {
+                    let n = Counts { scroll: 0.0, ..self.counts(f) };
+                    let line = laid(self.section, &n).into_iter().find(|(l, _)| *l == Line::Find);
+                    let top = line.map_or(0.0, |(_, a)| a.top - upper(self.section));
+                    let now = self.marks.scroll.to();
+                    self.marks.scroll.aim(now.clamp((top - 180.0).max(0.0), top));
+                }
                 None
             }
             // a button that has the focus takes the space bar
@@ -1282,6 +1435,13 @@ impl SettingsWindow {
                                 let found = opens && !self.lists.words.is_empty();
                                 if found { self.click(Part::Card(0)) } else { None }
                             }
+                            Some(FIND) if !self.lists.words.is_empty() => {
+                                if VIRTUAL_KEY(k) == VK_RETURN {
+                                    self.click(Part::Found(0))
+                                } else {
+                                    None
+                                }
+                            }
                             Some(Touch::Part(p)) => self.click(p),
                             _ => None,
                         });
@@ -1296,6 +1456,14 @@ impl SettingsWindow {
                                 let part = (d.of(&f.settings) + by).clamp(0.0, 1.0);
                                 return Ok(Some(Wish::Step(d, part)));
                             }
+                            (Some(Touch::Part(Part::Grip(i))), Some(f))
+                                if matches!(key, VK_UP | VK_DOWN) =>
+                            {
+                                let to = if less { i.saturating_sub(1) } else { i + 1 };
+                                let to = to.min(f.settings.places.len().saturating_sub(1));
+                                self.focus = Some(Touch::Part(Part::Grip(to)));
+                                return Ok(self.move_place(i, to));
+                            }
                             _ => self.go_on(less),
                         }
                     }
@@ -1303,7 +1471,13 @@ impl SettingsWindow {
                     VK_ESCAPE if lists && !self.lists.words.is_empty() => {
                         self.look_for(String::new());
                     }
+                    VK_ESCAPE if finds && !self.lists.words.is_empty() => {
+                        self.click(Part::Find);
+                    }
                     VK_ESCAPE => return Ok(Some(Wish::Close)),
+                    VK_RETURN if finds && !self.lists.found.is_empty() => {
+                        return Ok(self.click(Part::Found(0)));
+                    }
                     VK_RETURN if lists && !self.lists.words.is_empty() => {
                         return Ok(self.click(Part::Card(0)));
                     }
@@ -1614,6 +1788,7 @@ impl Frame<'_> {
                 Section::Apps => sign::APPS,
                 Section::History => sign::HISTORY,
                 Section::Shelf => sign::SHELF,
+                Section::Weather => sign::CLOUD,
                 Section::Updates => sign::UPDATES,
                 Section::General => sign::GEAR,
                 Section::Keys => sign::KEYS,
@@ -1721,12 +1896,28 @@ impl Frame<'_> {
         if !rows.is_empty() {
             let top = upper(self.section);
             pen.clip(rect(0.0, top - 3.0, room.wide, room.high));
+            let held = match self.held {
+                Some(Touch::Part(Part::Grip(i))) => Some(Line::Place(i)),
+                _ => None,
+            };
+            let mut pulled = None;
             for (row, a) in rows {
-                if a.bottom > top - 3.0 && a.top < room.high {
+                if held == Some(row) {
+                    // it's on top of the others
+                    let half = (a.bottom - a.top) / 2.0;
+                    let y = self.lists.pulled;
+                    pulled = Some((row, Area { top: y - half, bottom: y + half, ..a }));
+                    pen.rounded([0.0, 0.0, 0.0, 0.18], of(a), 14.0);
+                } else if a.bottom > top - 3.0 && a.top < room.high {
                     pen.see *= if matters(row, set) { 1.0 } else { 0.4 };
                     self.row(&pen, f, row, a);
                     pen.settle();
                 }
+            }
+            if let Some((row, a)) = pulled {
+                pen.rounded([0.16, 0.16, 0.18, 1.0], of(a), 14.0);
+                self.row(&pen, f, row, a);
+                pen.line_box(of(a), 14.0, 1.6, pen.tint());
             }
             pen.unclip();
             self.scrolled(&pen, top);
@@ -2010,6 +2201,68 @@ impl Frame<'_> {
                     }
                 }
             }
+            Line::Place(i) => {
+                let Some(place) = set.places.get(i) else { return };
+                back(self.over(Part::Place(i)) && *place != Place::Here);
+                if self.n.places > 1 {
+                    let c = if self.over(Part::Grip(i)) { WHITE } else { GREY };
+                    for dy in [-4.5, 0.0, 4.5] {
+                        pen.line((a.left + 17.0, y + dy), (a.left + 29.0, y + dy), 1.6, c);
+                    }
+                }
+                let c = if self.over(Part::Unplace(i)) { WHITE } else { GREY };
+                pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
+                let (left, right) = (a.left + 46.0, a.right - 48.0);
+                let names = self.lists.names.as_ref().filter(|(n, _)| *n == i);
+                if let Some((_, name)) = names {
+                    pen.line_box(of(a), 14.0, 1.4, pen.tint());
+                    let r = rect(left, y - 12.0, right, y + 11.0);
+                    pen.text(name, &texts.small_title, WHITE, r);
+                    let x = (left + pen.ink.measure(name) + 1.0).min(right);
+                    pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
+                    return;
+                }
+                let (name, about) = match place {
+                    Place::Here => {
+                        let about = match f.here.as_deref() {
+                            Some("") => "Windows doesn’t say where that is",
+                            Some(town) => town,
+                            None => "Moves along with your PC",
+                        };
+                        ("Where you are", about)
+                    }
+                    Place::Set { at, name } => (name.as_str(), land(*at)),
+                };
+                self.says(pen, a, left, right, name, about);
+            }
+            Line::Find => {
+                back(self.over(Part::Find));
+                pen.sign(sign::SEARCH, false, GREY, a.left + 23.0, y);
+                let (left, words) = (a.left + 46.0, &self.lists.words);
+                let r = rect(left, a.top, a.right - 40.0, a.bottom);
+                if words.is_empty() {
+                    pen.text("Type a town to add it", &texts.artist, GREY, r);
+                } else {
+                    pen.text(words, &texts.artist, WHITE, r);
+                    let x = (left + pen.ink.measure(words) + 1.0).min(r.right);
+                    pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
+                    pen.sign(sign::CROSS, false, GREY, a.right - 24.0, y);
+                }
+            }
+            Line::Found(i) => {
+                let Some((name, land, _)) = self.lists.found.get(i) else { return };
+                let over = self.over(Part::Found(i));
+                if over {
+                    back(false);
+                }
+                let r = rect(a.left + 46.0, a.top, a.right - 230.0, a.bottom);
+                pen.text(name, &texts.small_title, WHITE, r);
+                let r = rect(a.right - 230.0, a.top, a.right - 46.0, a.bottom);
+                pen.text(land, &texts.time_right, GREY, r);
+                let (x, c) = (a.right - 24.0, if over { pen.tint() } else { GREY });
+                pen.line((x - 5.0, y), (x + 5.0, y), 1.7, c);
+                pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
+            }
             Line::Known => {
                 back(false);
                 for (i, (key, words)) in [
@@ -2080,6 +2333,20 @@ impl Frame<'_> {
                 ("Lastwave Lyrics", site(Lines::Lastwave, own), "Visit")
             }
             Part::Origin(s) => (s.name(), s.about(), "Visit"),
+            Part::Here => ("Where you are", "Moves along with your PC", "Add"),
+            Part::Location => {
+                let no = f.here.as_deref() == Some("");
+                let about = if no {
+                    "It’s off for desktop apps, or Windows can’t tell"
+                } else {
+                    "Windows decides who may know it"
+                };
+                ("Location in Windows", about, "Open")
+            }
+            Part::Forecasts => {
+                ("Open-Meteo", "The forecasts. Gets these places and nothing about you", "Visit")
+            }
+            Part::Towns => ("GeoNames", "The names of towns, in a list on your PC", "Visit"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (
@@ -2819,6 +3086,7 @@ mod tests {
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
+            here: Some("Porto".into()),
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
             accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
@@ -2860,6 +3128,23 @@ mod tests {
             s.hover = parts(section, s.counts(&f)).last().map(|(p, _)| Touch::Part(*p));
             show(&mut s, &f, &format!("{section:?}").to_lowercase());
         }
+        // places to be moved about, and others to be found
+        let mut sky = facts();
+        let (porto, sydney) = (search("porto", 1)[0].at, search("sydney", 1)[0].at);
+        let set = |at, name: &str| Place::Set { at, name: name.into() };
+        sky.settings.places = vec![Place::Here, set(porto, "Grandma"), set(sydney, "Sydney")];
+        sky.settings.weather = true;
+        s.section = Section::Weather;
+        s.hover = None;
+        s.lists.words = "spring".into();
+        s.lists.find_places();
+        show(&mut s, &sky, "weather-found");
+        s.lists = Lists { names: Some((1, "Grandma".into())), ..Lists::default() };
+        show(&mut s, &sky, "weather-named");
+        s.lists = Lists { pulled: 250.0, ..Lists::default() };
+        s.held = Some(Touch::Part(Part::Grip(1)));
+        show(&mut s, &sky, "weather-dragged");
+        s.held = None;
         // lyrics everywhere, with what's called out in its own place
         let mut sings = facts();
         sings.settings.small = [Thing::Cover, Thing::Words, Thing::Bars];
@@ -3013,6 +3298,65 @@ mod tests {
     }
 
     #[test]
+    fn places_are_found_named_and_moved() {
+        let mut f = facts();
+        f.settings.weather = true;
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.section = Section::Weather;
+        s.frame(&f).unwrap();
+        let key = |k: VIRTUAL_KEY| {
+            let none = Shortcut { win: false, ctrl: false, alt: false, shift: false, key: k.0 };
+            Event::Key(k.0, none)
+        };
+        let mut act = |f: &mut Facts, events: Vec<Event>| {
+            for e in events {
+                match s.handle(e).unwrap() {
+                    Some(Wish::Places(all)) => f.settings.places = all,
+                    None => {}
+                    other => panic!("{other:?}"),
+                }
+                s.frame(f).unwrap();
+            }
+            let at = |p: Part| {
+                let n = s.counts(f);
+                let a = parts(s.section, n).into_iter().find(|(o, _)| *o == p);
+                a.map(|(_, a)| (a.middle().0 as i32, a.middle().1 as i32))
+            };
+            [Part::Grip(0), Part::Grip(1), Part::Place(0), Part::Unplace(0)].map(at)
+        };
+        let typed = |w: &str| w.chars().map(Event::Typed).collect::<Vec<_>>();
+        let names = |f: &Facts| -> Vec<String> {
+            let name = |p: &Place| match p {
+                Place::Here => "here".into(),
+                Place::Set { name, .. } => name.clone(),
+            };
+            f.settings.places.iter().map(name).collect()
+        };
+        act(&mut f, typed("sydn"));
+        act(&mut f, vec![key(VK_RETURN)]);
+        assert_eq!(names(&f), ["here", "Sydney"]);
+        // the same one again changes nothing
+        act(&mut f, typed("sydney"));
+        let at = act(&mut f, vec![key(VK_RETURN)]);
+        assert_eq!(names(&f).len(), 2);
+        // pulled past the other one
+        let ((x, y), (_, to)) = (at[0].unwrap(), at[1].unwrap());
+        let drag = [Event::Down(x, y), Event::Move(x, to), Event::Up(x, to)];
+        let at = act(&mut f, drag.into());
+        assert_eq!(names(&f), ["Sydney", "here"]);
+        // with a name of its own
+        let (x, y) = at[2].unwrap();
+        act(&mut f, vec![Event::Down(x, y), Event::Up(x, y)]);
+        act(&mut f, typed(&"\u{8}".repeat(6)));
+        act(&mut f, typed("Mum; dad"));
+        let at = act(&mut f, vec![key(VK_RETURN)]);
+        assert_eq!(names(&f), ["Mum dad", "here"]);
+        let (x, y) = at[3].unwrap();
+        act(&mut f, vec![Event::Down(x, y), Event::Up(x, y)]);
+        assert_eq!(names(&f), ["here"]);
+    }
+
+    #[test]
     fn the_keyboard_is_enough() {
         let mut f = facts();
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
@@ -3123,7 +3467,7 @@ mod tests {
             [Event::Down(x, y), Event::Up(x, y)]
         };
         let n = Counts { mine: 5, cards: 50, ..Counts::default() };
-        act(&click((60.0, 224.0)));
+        act(&click((60.0, Section::Apps.top() + 16.0)));
         // take off the first, and add it again
         let (wish, ..) = act(&click(add(card(&n, 0)).middle()));
         assert_eq!(wish, Some(Wish::Flip("Spotify.exe".into(), Kind::Music)));
@@ -3146,14 +3490,14 @@ mod tests {
         act(&[press(VK_ESCAPE.0), press(VK_ESCAPE.0)]);
         assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // what was opened further down leads back to there
-        act(&click((60.0, 224.0)));
+        act(&click((60.0, Section::Apps.top() + 16.0)));
         act(&[Event::Wheel(-2.0)]);
         let (_, lists, scroll) = act(&click((300.0, 400.0)));
         assert!(lists.card.is_some() && scroll == 0.0);
         let (_, lists, scroll) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((lists.card, scroll), (None, 220.0));
         // the history, and one line of it
-        act(&click((60.0, 258.0)));
+        act(&click((60.0, Section::History.top() + 16.0)));
         let (_, lists, _) = act(&click((500.0, ENTRIES + 58.0 + 20.0)));
         assert_eq!(lists.entry, Some(2));
         let (_, lists, _) = act(&click((220.0, 34.0)));

@@ -2,7 +2,9 @@
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
 use crate::motion::{Art, Pose, Side};
-use crate::places::{self, BARE, Chat, HINT, Layout, Page, Slider, Small, Stats, Step, TABS, Tab};
+use crate::places::{
+    self, BARE, Chat, HINT, Layout, Page, Slider, Small, Stats, Step, TABS, Tab, Weather,
+};
 use crate::settings::{Look, Pair, Tabs, Thing};
 
 /// The pointer starts to matter this close.
@@ -10,6 +12,9 @@ pub const REACH: f32 = 140.0;
 /// How wide the island is while a song plays.
 /// The same for the time.
 pub const IDLE: f32 = 142.0;
+/// The weather alone, and what it adds beside the time.
+pub const SKY: f32 = 92.0;
+pub const MORE: f32 = 62.0;
 /// The same for a timer.
 pub const TIMER: f32 = 124.0;
 /// A slip off the open island gets this long to come back...
@@ -22,8 +27,8 @@ const FAR: f32 = 120.0;
 pub enum View {
     /// The thin lip.
     Rest,
-    /// The time, instead of the lip.
-    Idle,
+    /// The time or the weather instead of the lip, this wide.
+    Idle(f32),
     /// Cover, title and dancing bars.
     Song,
     Timer,
@@ -43,7 +48,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 19;
+    pub const COUNT: usize = 20;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -65,8 +70,9 @@ impl View {
             Self::Task(_) => 14,
             Self::Asks(_) => 15,
             Self::Open(Page::Chat(_)) => 16,
-            Self::Idle => 17,
+            Self::Idle(_) => 17,
             Self::Open(Page::Stats(_)) => 18,
+            Self::Open(Page::Weather(_)) => 19,
         }
     }
 
@@ -131,8 +137,9 @@ pub struct Signals {
     pub apps: usize,
     pub microphone: bool,
     pub gadgets: bool,
-    /// The time shows while nothing else does.
-    pub time: bool,
+    /// The time or the weather shows while nothing else does, this wide.
+    pub idle: Option<f32>,
+    pub weather: Weather,
 }
 
 impl Signals {
@@ -146,6 +153,7 @@ impl Signals {
                 Some(stopwatch) => Page::Running { stopwatch },
                 None => Page::Clock(self.presets),
             },
+            Tab::Weather => Page::Weather(self.weather),
             Tab::Controls => Page::Controls {
                 volume: self.volume,
                 light: self.light,
@@ -328,7 +336,7 @@ impl Brain {
                 Some(Main::Song) => View::Song,
                 Some(Main::Timer) => View::Timer,
                 Some(Main::Task(width)) => View::Task(width),
-                None if s.time => View::Idle,
+                None if let Some(wide) = s.idle => View::Idle(wide),
                 None => View::Rest,
             },
         }
@@ -343,7 +351,7 @@ impl Brain {
                 7.0 + 4.0 * self.near + 2.0 * on,
                 5.0 + 3.0 * self.near,
             ),
-            View::Idle => (IDLE + 10.0 * on, 34.0, 16.0, 12.0),
+            View::Idle(wide) => (wide + 10.0 * on, 34.0, 16.0, 12.0),
             // these only get wider, so what's on them can stay where it is
             View::Song => (self.small.wide + 10.0 * on, 40.0, 18.0, 14.0),
             View::Timer => (TIMER + 10.0 * on, 40.0, 18.0, 14.0),
@@ -716,8 +724,9 @@ mod tests {
         all.push(View::Guide(Step::Welcome));
         all.extend([View::Task(200.0), View::Asks(Asking::default())]);
         all.push(View::Open(Page::Chat(Chat::default())));
-        all.push(View::Idle);
+        all.push(View::Idle(IDLE));
         all.push(View::Open(Page::Stats(Stats::default())));
+        all.push(View::Open(Page::Weather(Weather::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

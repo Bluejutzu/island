@@ -81,6 +81,11 @@ around* in the settings does that again.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
   rude words can turn into stars.
+- **Weather**, once you turn it on under *Settings › Weather*: now, by the hour and for the
+  next days. Add places by typing a town, name them and drag them into order. *Where you are*
+  comes from Windows. The island finds the town on your PC and tells
+  [Open-Meteo](https://open-meteo.com) only that, or where you are to about a kilometre if you
+  choose *Precise*. It can also show beside the time, and say so before it rains.
 - **Your own layout**: cover, title, lyrics, bars and time go where you want them on the
   small island, and the player lets you choose what's in its corner and at the bottom.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
@@ -263,6 +268,12 @@ with a password in it is too.
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` for dots that turn into tabs at the bottom edge, `hidden` for tabs without the dots, or `always` | hover |
+| `weather`     | `show` a page with it, or `hide`                         | hide         |
+| `places`      | `here`, or two numbers and a name such as `38.72 -9.14 Lisbon`, with `;` between them | here |
+| `near`        | What's told of where you are: only the `town`, or `exact` to about a kilometre | town |
+| `degrees`     | As in `windows`, `celsius` or `fahrenheit`               | windows      |
+| `sky`         | `show` the weather while nothing else is going on, or `hide` | hide     |
+| `rain`        | `show` a note before it starts, or `hide`                | show         |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark, the sites for stats only when you open
@@ -303,7 +314,7 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
-- Straight to a page: `page music`, `page going`, `page shelf`, `page clock`, `page controls`
+- Straight to a page: `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `microphone`, `awake`, `brighter`, `darker`
 
@@ -319,9 +330,14 @@ and artists are put together from three places, and each page links to the exact
 - [Wikipedia](https://en.wikipedia.org) has the descriptions, by its authors, under
   [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
+The weather is from [Open-Meteo](https://open-meteo.com), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the names of towns are from a
+list by [GeoNames](https://www.geonames.org), under the same licence, which is part of the
+program. So nobody hears which towns you look for.
+
 Lyrics come from [lrclib.net](https://lrclib.net) and
 [Lastwave Lyrics](https://clashgram.org). The island isn't connected to any of them, nor to
-Spotify or Genius. You find the same links in the settings under *Player*.
+Spotify or Genius. You find the same links in the settings under *Player* and *Weather*.
 
 ## The island command
 

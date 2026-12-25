@@ -25,3 +25,9 @@ dark colours made light. Some have a licence of their own:
             https://icons.getbootstrap.com
 
 The words of the MIT licence are the same for the last two as in LICENSE.
+
+
+The list of towns is from GeoNames, https://www.geonames.org, CC BY 4.0, cut
+down to those with 5000 people or more. The forecasts are from Open-Meteo,
+https://open-meteo.com, CC BY 4.0.
+            https://creativecommons.org/licenses/by/4.0/

@@ -12,6 +12,7 @@ use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side};
+use island::brain::{IDLE, MORE, SKY};
 use island::call::Call;
 use island::clip::Clip;
 use island::ease::Glide;
@@ -23,9 +24,11 @@ use island::live::User;
 use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
-use island::panel::{Act, Dial, Menu, Part, Pick, ROUNDS, Toggle, minutes, stepped, stepped_round};
+use island::panel::{
+    Act, Dial, Menu, Part, Pick, ROUNDS, Section, Toggle, minutes, stepped, stepped_round,
+};
 use island::places::{
-    self, APPS, Button, GOING, Hit, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
+    self, APPS, Button, GOING, Hit, Knows, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
 };
 use island::power::Power;
 use island::roam::Roam;
@@ -45,6 +48,7 @@ use island::timer::Timer;
 use island::title::{REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::update::{Able, Newest, Status, Updates, Version};
+use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
@@ -68,7 +72,8 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, StatsFace, Turn, Voices,
+    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, SkyFace, StatsFace, Turn, Voices,
+    WeatherFace,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -85,6 +90,7 @@ use super::store::{self, Link, Store};
 use super::tray::Tray;
 use super::update::{self, Updater};
 use super::watch::{Privacy, Screenshots};
+use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
 
 const LOOK_AROUND: Duration = Duration::from_millis(500);
@@ -131,6 +137,13 @@ const SHOWS: f64 = 9.0;
 /// The view with it.
 const CHAT: usize = 16;
 const STATS: usize = 18;
+/// How old a forecast can get, and how long until the next try without one.
+const FRESH: f64 = 15.0 * 60.0;
+const AGAIN: f64 = 3.0 * 60.0;
+/// Where Windows is told who may know where the PC is.
+const LOCATION: &str = "ms-settings:privacy-location";
+/// It's said only once in this time that it's going to rain.
+const DRY: f64 = 3.0 * 3600.0;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
 /// Seconds after its start before it tells you of something.
@@ -171,6 +184,16 @@ enum Tap {
     Log,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
+}
+
+/// The weather somewhere, as far as it's known.
+struct Air {
+    place: Place,
+    near: Near,
+    told: Option<Told>,
+    /// When that was asked for, and whether the answer is still to come.
+    asked: f64,
+    waits: bool,
 }
 
 /// A question, and who wants to know.
@@ -478,6 +501,12 @@ struct App {
     chat_from: usize,
     /// The pages of songs, albums and artists, each opened from the one before.
     looked: Vec<Looked>,
+    /// The weather of each place, which of them is looked at, and when it was
+    /// last said that it's going to rain.
+    airs: Vec<Air>,
+    lookout: Lookout,
+    place: usize,
+    rained: Option<f64>,
     finder: Finder,
     /// How wide each task is, and the window it runs in.
     widths: HashMap<String, f32>,
@@ -739,6 +768,10 @@ impl App {
             chat_face: None,
             chat_from: 0,
             looked: Vec::new(),
+            airs: Vec::new(),
+            lookout: Lookout::new(window),
+            place: 0,
+            rained: None,
             finder: Finder::new(window),
             widths: HashMap::new(),
             homes: HashMap::new(),
@@ -898,7 +931,13 @@ impl App {
             apps: if self.settings.mixer { self.voices.len().min(APPS) } else { 0 },
             microphone: self.sound.as_ref().is_some_and(|s| s.microphone_muted().is_some()),
             gadgets: !self.gadgets.is_empty(),
-            time: self.settings.clock,
+            idle: match (self.settings.clock, self.sky().is_some()) {
+                (true, true) => Some(IDLE + MORE),
+                (true, false) => Some(IDLE),
+                (false, true) => Some(SKY),
+                (false, false) => None,
+            },
+            weather: self.weather(),
         }
     }
 
@@ -1116,6 +1155,171 @@ impl App {
         let gone = self.fades.views[STATS].now() <= 0.0;
         if gone && open != Some(Tab::Music) {
             self.looked.clear();
+        }
+    }
+
+    /// What to look at, and what's known of it.
+    fn air(&self, i: usize) -> Option<&Air> {
+        let place = self.settings.places.get(i)?;
+        self.airs.iter().find(|a| a.place == *place && a.near == self.settings.near)
+    }
+
+    fn weather(&self) -> places::Weather {
+        let knows = match self.air(self.place).and_then(|a| a.told.as_ref()) {
+            // nobody said where to look
+            _ if self.settings.places.is_empty() => Knows::Nowhere,
+            None => Knows::Looks,
+            Some(Told::Weather(..)) => Knows::Weather,
+            Some(Told::Nowhere) => Knows::Nowhere,
+            Some(Told::Nothing) => Knows::Nothing,
+        };
+        places::Weather { others: self.settings.places.len() > 1, knows }
+    }
+
+    fn fahrenheit(&self) -> bool {
+        match self.settings.degrees {
+            Degrees::Usual => is_american(),
+            other => other == Degrees::Fahrenheit,
+        }
+    }
+
+    /// The weather for the small island, once it's known and wanted.
+    fn sky(&self) -> Option<SkyFace> {
+        let set = &self.settings;
+        let air = self.air(0).filter(|_| set.weather && set.sky)?;
+        let Some(Told::Weather(f, _)) = &air.told else { return None };
+        Some(SkyFace { code: f.code, day: f.day, warm: degrees(f.warm, self.fahrenheit()) })
+    }
+
+    fn weather_face(&self) -> WeatherFace {
+        let size = self.weather();
+        let told = self.air(self.place).and_then(|a| a.told.as_ref());
+        let (forecast, found) = match told {
+            Some(Told::Weather(f, name)) => (Some(f.clone()), name.clone()),
+            _ => (None, String::new()),
+        };
+        let name = match self.settings.places.get(self.place) {
+            Some(Place::Set { name, .. }) => name.clone(),
+            _ => found,
+        };
+        let name = match size.knows {
+            Knows::Nowhere if self.settings.places.is_empty() => "No place yet".into(),
+            Knows::Nowhere => "Windows doesn’t say where you are".into(),
+            _ if name.is_empty() => "Where you are".into(),
+            _ => name,
+        };
+        let hours = forecast.iter().flat_map(|f| &f.hours).map(|h| now::hour(h.hour)).collect();
+        let days = forecast.iter().flat_map(|f| &f.days).enumerate();
+        let day = |(i, d): (usize, &island::weather::Day)| {
+            if i == 0 { "Today".into() } else { now::weekday(d.date) }
+        };
+        let days = days.map(day).collect();
+        WeatherFace { size, name, forecast, fahrenheit: self.fahrenheit(), hours, days }
+    }
+
+    /// Which place's weather someone wants to know right now.
+    fn wants_weather(&self) -> [Option<usize>; 2] {
+        let set = &self.settings;
+        let looks = self.brain.page_open() == Some(Tab::Weather);
+        [(set.sky || set.rain).then_some(0), looks.then_some(self.place)]
+    }
+
+    /// Seconds until one of them has to be asked for again.
+    fn weather_in(&self) -> Option<f64> {
+        let due = |i: usize| match self.air(i) {
+            _ if i >= self.settings.places.len() => None,
+            None => Some(0.0),
+            Some(a) if a.waits => None,
+            Some(a) => {
+                let wait = if matches!(a.told, Some(Told::Weather(..))) { FRESH } else { AGAIN };
+                Some((a.asked + wait - self.now()).max(0.0))
+            }
+        };
+        let wants = self.wants_weather().into_iter().flatten().filter(|_| self.settings.weather);
+        wants.filter_map(due).min_by(f64::total_cmp)
+    }
+
+    /// Asks for what's missing or old.
+    fn see_weather(&mut self) {
+        let set = &self.settings;
+        Tab::with_weather(set.weather);
+        let places = set.places.len();
+        self.place = self.place.min(places.saturating_sub(1));
+        if !set.weather {
+            self.airs.clear();
+            if self.brain.page_open() == Some(Tab::Weather) {
+                self.brain.close();
+            }
+            return;
+        }
+        let near = set.near;
+        self.airs.retain(|a| a.near == near && set.places.contains(&a.place));
+        if self.weather_in().is_none_or(|s| s > 0.0) {
+            return;
+        }
+        let now = self.now();
+        for i in self.wants_weather().into_iter().flatten() {
+            let Some(place) = self.settings.places.get(i).cloned() else { continue };
+            let good = |a: &&mut Air| a.place == place;
+            if let Some(a) = self.airs.iter_mut().find(good) {
+                let wait = if matches!(a.told, Some(Told::Weather(..))) { FRESH } else { AGAIN };
+                if a.waits || a.asked + wait > now {
+                    continue;
+                }
+                (a.asked, a.waits) = (now, true);
+            } else {
+                let place = place.clone();
+                self.airs.push(Air { place, near, told: None, asked: now, waits: true });
+            }
+            self.lookout.ask(place, near);
+        }
+    }
+
+    fn hear_weather(&mut self) {
+        for ((place, near), told) in self.lookout.found.try_iter().collect::<Vec<_>>() {
+            let now = self.now();
+            let at = self.settings.places.iter().position(|p| *p == place);
+            let looks = at == Some(self.place);
+            let Some(a) = self.airs.iter_mut().find(|a| a.place == place && a.near == near) else {
+                continue;
+            };
+            a.waits = false;
+            let known = matches!(a.told, Some(Told::Weather(..)));
+            // an old forecast is better than none, for a while
+            if !(known && told == Told::Nothing && now - a.asked < 4.0 * FRESH) {
+                a.told = Some(told);
+            }
+            if looks && !known {
+                self.view_since = Instant::now();
+            }
+            if at == Some(0) {
+                self.warn_of_rain();
+            }
+        }
+    }
+
+    /// Says so once when it's about to rain at the first place.
+    fn warn_of_rain(&mut self) {
+        let now = self.now();
+        let quiet = !self.settings.rain || self.rained.is_some_and(|t| now - t < DRY);
+        let words = match self.air(0).and_then(|a| a.told.as_ref()) {
+            Some(Told::Weather(f, _)) if !quiet => f.warns(),
+            _ => None,
+        };
+        // whoever is busy with the island hears of it with the next forecast
+        if let Some(words) = words.filter(|_| self.notice.is_none() && self.guide.is_none()) {
+            self.rained = Some(now);
+            let sky = if words.starts_with("Snow") { Sky::Snow } else { Sky::Rain };
+            self.say(words, Icon::Weather(sky), Tap::Open(Tab::Weather), None);
+        }
+    }
+
+    /// The weather of the place before or after this one.
+    fn go_place(&mut self, next: bool) {
+        let n = self.settings.places.len();
+        if n > 1 {
+            self.place = (self.place + if next { 1 } else { n - 1 }) % n;
+            self.view_since = Instant::now();
         }
     }
 
@@ -1347,6 +1551,7 @@ impl App {
             self.slime.step(dt);
         }
         self.dance(view, playing);
+        self.see_weather();
         self.see_beside();
         self.find_badge();
         self.find_thumbs();
@@ -1608,7 +1813,10 @@ impl App {
         if page || matches!(view, View::Task(_)) || self.body.side().out() {
             within(self.tasks.changes_in(now).unwrap_or(f64::MAX));
         }
-        if matches!(view, View::Idle | View::Open(places::Page::Nothing)) {
+        if let Some(s) = self.weather_in() {
+            within(s.max(1.0));
+        }
+        if matches!(view, View::Idle(_) | View::Open(places::Page::Nothing)) {
             within(now::until_next().as_secs_f64());
         }
         if let Some((_, until)) = self.notice.filter(|(_, until)| now < *until) {
@@ -1799,6 +2007,7 @@ impl App {
             chat,
             idle,
             stats,
+            weather,
         ] = seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
         let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
@@ -1872,6 +2081,8 @@ impl App {
                 icons: l.icons.clone(),
                 looks: l.sheet.is_none(),
             }),
+            weather: weather.then(|| self.weather_face()),
+            sky: self.sky().filter(|_| idle),
             pulled: self.glides.pulled.now(),
             turn: Turn { from: self.turned, left: 1.0 - self.glides.turn.now() },
             acts: {
@@ -1916,7 +2127,7 @@ impl App {
                 apps: (0..self.signals().apps).filter_map(|i| self.face(i)).collect(),
                 batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
             }),
-            now: (idle || nothing).then(now::now),
+            now: (idle && set.clock || nothing).then(now::now),
             ring: self.ring(),
             guide: guide.then(|| Guide {
                 step: self.guide_step,
@@ -2121,7 +2332,7 @@ impl App {
         let free = matches!(hit, None | Some(Hit::Button(Button::Tab(_))));
         let view = match self.view() {
             View::Open(_) => free,
-            View::Song | View::Timer | View::Task(_) | View::Rest | View::Idle => true,
+            View::Song | View::Timer | View::Task(_) | View::Rest | View::Idle(_) => true,
             _ => false,
         };
         view && self.settings.throws && !self.slime.is_off()
@@ -2444,6 +2655,14 @@ impl App {
             Button::Leave => {
                 self.looked.clear();
                 self.turn_page();
+            }
+            Button::Turn(next) => self.go_place(next),
+            Button::Forecasts => others::open(SITE),
+            Button::Allow => others::open(LOCATION),
+            Button::Town => {
+                if let Err(e) = self.show_settings(Section::Weather) {
+                    super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
+                }
             }
             Button::By | Button::Entry(_) | Button::Source(_) => {
                 let Some(sheet) = self.looked.last().and_then(|l| l.sheet.clone().flatten()) else {
@@ -2768,6 +2987,9 @@ impl App {
             Deed::Shelf => Some(Tab::Shelf),
             Deed::Clock => Some(Tab::Clock),
             Deed::Controls => Some(Tab::Controls),
+            Deed::Weather if self.settings.weather => Some(Tab::Weather),
+            // that's where to turn it on
+            Deed::Weather => return self.show_settings(Section::Weather),
             _ => None,
         };
         if page.is_some() {
@@ -2847,8 +3069,8 @@ impl App {
             Deed::Brighter | Deed::Darker => {
                 self.brighter(if d == Deed::Brighter { 1.0 } else { -1.0 });
             }
-            Deed::Open | Deed::Music | Deed::Going | Deed::Shelf | Deed::Clock | Deed::Controls => {
-            }
+            Deed::Open | Deed::Music | Deed::Going | Deed::Shelf | Deed::Clock => {}
+            Deed::Controls | Deed::Weather => {}
         }
         Ok(())
     }
@@ -2959,10 +3181,10 @@ impl App {
             }
             VK_TAB => {
                 if let Some(tab) = view.tab() {
-                    let count = Tab::ALL.len();
+                    let count = Tab::all().len();
                     let by = if shift { count - 1 } else { 1 };
                     self.look_at(None);
-                    self.open(Tab::ALL[(tab as usize + by) % count]);
+                    self.open(Tab::all()[(tab as usize + by) % count]);
                     None
                 } else {
                     let all = self.stops();
@@ -3673,6 +3895,12 @@ impl App {
             // from where it's going, so quick turns add up
             let to = self.glides.page.to() - notches * SCROLLS;
             self.glides.page.aim(to.clamp(0.0, s.most()));
+        } else if view.tab() == Some(Tab::Weather) {
+            // one place for each turn of the wheel
+            if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
+                self.skipped = Some(Instant::now());
+                self.go_place(by < 0);
+            }
         } else if view.tab() == Some(Tab::Going) {
             let most = self.all().len().saturating_sub(GOING);
             self.going_from =
@@ -4025,6 +4253,7 @@ impl App {
                 }
             }
             Event::Stats => self.hear_stats(),
+            Event::Weather => self.hear_weather(),
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
                 self.hearing.device_changed();
@@ -4207,7 +4436,22 @@ impl App {
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
             updates: self.updater.able != Able::Store,
+            here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
+                Some(Told::Weather(_, name)) => Some(name.clone()),
+                Some(Told::Nowhere) => Some(String::new()),
+                _ => None,
+            }),
         }
+    }
+
+    /// On this page.
+    fn show_settings(&mut self, page: Section) -> Result<()> {
+        self.brain.close();
+        self.open_settings()?;
+        if let Some(s) = &mut self.settings_window {
+            s.go_to(page);
+        }
+        Ok(())
     }
 
     fn open_settings(&mut self) -> Result<()> {
@@ -4323,6 +4567,10 @@ impl App {
                 self.connect(agent, self.links[agent as usize] != Link::On);
                 return Ok(());
             }
+            Wish::Places(all) => {
+                self.change(|s| s.places = all);
+                return Ok(());
+            }
             Wish::Click(part) => part,
         };
         match part {
@@ -4358,6 +4606,9 @@ impl App {
             Part::Fold => self.change(|s| s.sidebar = !s.sidebar),
             Part::Site(i) => others::open([LRCLIB, LASTWAVE][i]),
             Part::Origin(s) => others::open(s.home()),
+            Part::Location => others::open(LOCATION),
+            Part::Forecasts => others::open(SITE),
+            Part::Towns => others::open(island::weather::LIST),
             Part::Files => {
                 if !self.store.path.exists() {
                     self.save();
@@ -4381,7 +4632,13 @@ impl App {
             | Part::Add(_)
             | Part::Flip
             | Part::Which(_)
-            | Part::Entry(_) => {}
+            | Part::Entry(_)
+            | Part::Place(_)
+            | Part::Grip(_)
+            | Part::Unplace(_)
+            | Part::Find
+            | Part::Found(_)
+            | Part::Here => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {

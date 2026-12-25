@@ -411,7 +411,7 @@ try {
     In-Settings 932 231; In-Settings 932 231; Pick-Setting 429 1; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
     In-Settings 788 231; In-Settings 788 231; Pick-Setting 429 0
-    In-Settings 60 224 1300; Picture "23d-settings-apps" 700
+    In-Settings 60 258 1300; Picture "23d-settings-apps" 700
     Pick-Setting 84 1; Check "browsers can stay away" ((Settings) -match "apps = no browsers") "settings file"
     Pick-Setting 84 0; Check "and come back" ((Settings) -match "apps = all") "settings file"
     In-Settings 552 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
@@ -470,15 +470,29 @@ try {
     In-Settings 300 231; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
     In-Settings 60 176 1300; Picture "25-settings-shelf" 700
-    In-Settings 60 306 1300; Picture "26-settings-general" 700
+    In-Settings 60 340 1300; Picture "26-settings-general" 700
     In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
     In-Settings 300 139; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 139; Check "and come back" ((Settings) -match "chats = show") "settings file"
-    In-Settings 60 408 1300; Picture "26b-settings-privacy" 768
+    In-Settings 60 210 1300; In-Settings 300 100; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
+    # Windows itself asks whether it may know, which takes the keyboard
+    Pump 2500; Picture "26fa-windows-asks" 768
+    if ([Win]::Front() -notlike "*Island*") { Press 0x1B; Pump 900 }
+    if ([Win]::Front() -notlike "*Island*") { Press 0x0D; Pump 900 }
+    In-Settings 400 258
+    foreach ($k in 0x53, 0x59, 0x44, 0x4E, 0x45) { Press $k }
+    Picture "26f-settings-weather-found" 768
+    Press 0x0D; Pump 500; Check "a town can be added" ((Settings) -match "places = here; -33\.8\d 151\.2\d Sydney") "settings file"
+    Move-To ($corner.X + 239) ($corner.Y + 259) 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
+    foreach ($y in 250, 235, 220, 205) { Move-To ($corner.X + 239) ($corner.Y + $y) 60 }
+    Picture "26g-settings-weather-dragged" 768; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 500
+    Check "and dragged to the front" ((Settings) -match "places = -33\.8\d 151\.2\d Sydney; here") "settings file"
+    Pump 3000; Picture "26h-settings-weather" 768
+    In-Settings 60 442 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
     In-Settings 60 74 1300; In-Settings 912 34 1300; Picture "26e-settings-hiding" 700
-    In-Settings 60 374 1300; Picture "27-settings-updates" 700
+    In-Settings 60 408 1300; Picture "27-settings-updates" 700
     Pick-Setting 233 2; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
     Pick-Setting 233 1; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
     Move-To ($corner.X + 200) ($corner.Y - 12) 200
@@ -539,9 +553,18 @@ try {
     Press 0x1B; Pump 500
     if ([Win]::There("Island settings")) { & $Command settings; Pump 800; Press 0x1B; Pump 500 }
 
+    # the weather, there and of where the PC is
+    Set-Island "keys page weather" "Ctrl + Alt + W"; Set-Island "sky" "show"
+    Set-Island "places" "38.72 -9.13 Lisbon; -33.87 151.21 Sydney"; Set-Island "weather" "show"; Move-To $middle 600 1500
+    Chord 0x11, 0x12, 0x57; Pump 5000; Picture "28-weather"
+    Shows "the weather has a page" 0 200
+    Move-To $middle 40 300; [Win]::Wheel(-1); Pump 5000; Picture "28a-weather-next"
+    Press 0x1B; Move-To $middle 600 2500; Picture "28b-weather-small"
+    Set-Island "weather" "hide"; Set-Island "sky" "hide"; Set-Island "keys page weather" "off"
+
     # other keys, and back to how it came
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 340 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
+    In-Settings 60 374 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
     Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
     In-Settings 810 213; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
     Chord 0x11, 0x12, 0x4B; Picture "27d-settings-keys-taken" 700
@@ -551,7 +574,7 @@ try {
     Pump 500; Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "a shortcut throws it away" 0 4 "Behind"
     Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "and gets it back" 0 4
     Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-    In-Settings 60 306 1300; [Win]::Wheel(-3); Pump 700; In-Settings 897 615; Picture "27c-settings-sure" 700
+    In-Settings 60 340 1300; [Win]::Wheel(-3); Pump 700; In-Settings 897 615; Picture "27c-settings-sure" 700
     Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
     In-Settings 897 615; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
@@ -698,7 +721,7 @@ try {
     Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
     Write-Host $history
     Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 258 1300; Picture "31a-settings-history" 768
+    In-Settings 60 292 1300; Picture "31a-settings-history" 768
     In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
     In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
     Press 0x1B; Press 0x1B; Pump 500

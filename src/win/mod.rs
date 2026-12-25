@@ -20,6 +20,7 @@ mod store;
 mod tray;
 mod update;
 mod watch;
+mod weather;
 mod window;
 
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};

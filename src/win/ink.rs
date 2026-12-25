@@ -9,16 +9,16 @@ use std::sync::Arc;
 use island::adlibs::Heard;
 use island::agents::Agent;
 use island::badge::is_round;
-use island::brain::{Asking, IDLE, View, art, side};
+use island::brain::{Asking, IDLE, MORE, SKY, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, ABOVE, APART, ASKED, Area, BANNER, BARS_WIDE, Button, Chat, DETAIL, Hit, LINE, LINKS,
-    Layout, PAGE, Page, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH,
-    area, track,
+    self, ABOVE, APART, ASKED, Area, BANNER, BARS_WIDE, Button, Chat, DETAIL, Hit, Knows, LINE,
+    LINKS, Layout, PAGE, Page, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE,
+    WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{
@@ -32,6 +32,7 @@ use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
 use island::turn::{Kind, TurnFace};
+use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::DirectWrite::*;
@@ -58,6 +59,8 @@ pub const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
 const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
 /// Genius' own.
 const YELLOW: Paint = [1.0, 1.0, 0.392, 1.0];
+/// Of rain that's likely.
+const RAIN: Paint = [0.45, 0.72, 1.0, 1.0];
 /// Of Spotify, whose streams are counted.
 const SPOTIFY: Paint = [0.118, 0.843, 0.376, 1.0];
 const RED: Paint = [1.0, 0.49, 0.455, 1.0];
@@ -132,6 +135,7 @@ mod sign {
     pub const HELPER: char = '\u{E77B}';
     pub const PLAN: char = '\u{E9D5}';
     pub const STEP: char = '\u{E945}';
+    pub const CLOUD: char = '\u{E753}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -175,6 +179,9 @@ pub struct Scene {
     pub going: Vec<Going>,
     pub chat: Option<ChatFace>,
     pub stats: Option<StatsFace>,
+    pub weather: Option<WeatherFace>,
+    /// The same in short, beside the time or alone.
+    pub sky: Option<SkyFace>,
     pub count: usize,
     /// How far the content was pulled aside, and from where the next one comes in.
     pub pulled: f32,
@@ -243,6 +250,8 @@ impl Scene {
             going: Vec::new(),
             chat: None,
             stats: None,
+            weather: None,
+            sky: None,
             count: 0,
             pulled: 0.0,
             turn: Turn::default(),
@@ -322,6 +331,25 @@ pub struct ChatFace {
     /// How many lines the answer has, and how many of them were scrolled by.
     pub long: usize,
     pub scrolled: f32,
+}
+
+/// The weather somewhere.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WeatherFace {
+    pub size: places::Weather,
+    pub name: String,
+    pub forecast: Option<Forecast>,
+    pub fahrenheit: bool,
+    /// What the hours and days in it are called.
+    pub hours: Vec<String>,
+    pub days: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SkyFace {
+    pub code: u8,
+    pub day: bool,
+    pub warm: String,
 }
 
 /// What's known about a song, an album or an artist.
@@ -574,6 +602,7 @@ pub enum Icon {
     Words,
     Clock,
     Update,
+    Weather(Sky),
 }
 
 impl PartialEq for Icon {
@@ -1424,13 +1453,30 @@ impl<'a> Pen<'a> {
                         self.stats(s, scene)?;
                     }
                 }
+                19 => {
+                    if let Some(w) = &scene.weather {
+                        at(self, WIDTH, Page::Weather(w.size).height());
+                        self.weather(w, scene);
+                    }
+                }
                 17 => {
+                    let time = if scene.now.is_some() { IDLE } else { 0.0 };
+                    let wide = match scene.sky {
+                        Some(_) if time > 0.0 => time + MORE,
+                        Some(_) => SKY,
+                        None => time,
+                    };
+                    at(self, wide, 34.0);
+                    let texts = &self.ink.texts;
                     if let Some(now) = &scene.now {
-                        at(self, IDLE, 34.0);
-                        let texts = &self.ink.texts;
                         let r = rect(18.0, 0.0, IDLE - 18.0, 34.0);
                         self.text(&now.time, &texts.small_title, WHITE, r);
                         self.text(&now.day, &texts.time_right, GREY, r);
+                    }
+                    if let Some(s) = &scene.sky {
+                        self.sky(Sky::of(s.code), s.day, (wide - 57.0, 17.0), 0.9, false);
+                        let r = rect(wide - 44.0, 0.0, wide - 6.0, 34.0);
+                        self.text(&s.warm, &texts.small_title, WHITE, r);
                     }
                 }
                 13 => {
@@ -1458,7 +1504,8 @@ impl<'a> Pen<'a> {
             }
         }
         // the pages, wherever their number is
-        let pages = scene.seen[6..13].iter().chain([&scene.seen[16], &scene.seen[18]]);
+        let pages =
+            scene.seen[6..13].iter().chain([&scene.seen[16], &scene.seen[18], &scene.seen[19]]);
         let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
@@ -1870,6 +1917,7 @@ impl<'a> Pen<'a> {
                 self.line((34.0, 14.0), (22.0, 26.0), 2.4, RED);
             }
             Icon::Words => self.sign(sign::WORDS, true, WHITE, 28.0, 20.0),
+            Icon::Weather(sky) => self.sky(*sky, true, (28.0, 20.0), 1.0, false),
             Icon::Clock => self.sign(sign::CLOCK, true, WHITE, 28.0, 20.0),
             Icon::Update => self.sign(sign::UPDATE, true, self.tint(), 28.0, 20.0),
             Icon::Swatch(c) => {
@@ -2464,6 +2512,172 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// A small picture of the weather, about 20 wide.
+    fn sky(&self, sky: Sky, day: bool, (x, y): (f32, f32), by: f32, tile: bool) {
+        const SUN: Paint = [1.0, 0.78, 0.28, 1.0];
+        const MOON: Paint = [0.85, 0.88, 0.98, 1.0];
+        const CLOUD: Paint = [0.80, 0.83, 0.88, 1.0];
+        const BEHIND: Paint = [0.50, 0.53, 0.60, 1.0];
+        // what it's drawn on
+        let [r, g, b, _] = full(island::flow::BLACK);
+        let lift = |v: f32| if tile { v + (1.0 - v) * TILE[3] } else { v };
+        let night = [lift(r), lift(g), lift(b), 1.0];
+        let at = |dx: f32, dy: f32| (x + dx * by, y + dy * by);
+        let dot = |c: Paint, dx: f32, dy: f32, r: f32| {
+            let (x, y) = at(dx, dy);
+            self.dot(c, x, y, r * by);
+        };
+        let light = |dx: f32, dy: f32, r: f32| {
+            if !day {
+                dot(MOON, dx, dy, r * 1.4);
+                return dot(night, dx + r * 0.75, dy - r * 0.55, r * 1.2);
+            }
+            dot(SUN, dx, dy, r);
+            for i in 0..8 {
+                let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                let ray = |far: f32| at(dx + cos * r * far, dy + sin * r * far);
+                self.line(ray(1.55), ray(2.0), 1.6 * by, SUN);
+            }
+        };
+        // with a little more around it, it cuts itself out of what's behind
+        let cloud = |c: Paint, dx: f32, dy: f32, more: f32| {
+            dot(c, dx - 4.6, dy + 1.4, 3.9 + more);
+            dot(c, dx + 0.4, dy - 1.4, 5.4 + more);
+            dot(c, dx + 5.4, dy + 1.8, 3.6 + more);
+            let ((left, top), (right, bottom)) = (at(dx - 4.6, dy), at(dx + 5.4, dy + 5.4 + more));
+            self.rounded(c, rect(left, top, right, bottom), 0.0);
+        };
+        match sky {
+            Sky::Clear => light(0.0, 0.0, 4.8),
+            Sky::Fair => {
+                light(-3.6, -3.2, 3.7);
+                cloud(night, 1.4, 1.8, 1.4);
+                cloud(CLOUD, 1.4, 1.8, 0.0);
+            }
+            Sky::Cloudy => {
+                cloud(BEHIND, 3.0, -3.4, 0.0);
+                cloud(night, -1.4, 1.2, 1.4);
+                cloud(CLOUD, -1.4, 1.2, 0.0);
+            }
+            Sky::Fog => {
+                cloud(CLOUD, 0.0, -3.4, 0.0);
+                self.line(at(-7.0, 5.4), at(7.0, 5.4), 1.7 * by, BEHIND);
+                self.line(at(-4.6, 8.8), at(4.6, 8.8), 1.7 * by, BEHIND);
+            }
+            Sky::Rain => {
+                cloud(CLOUD, 0.0, -3.4, 0.0);
+                for dx in [-4.4, 0.4, 5.2] {
+                    self.line(at(dx, 4.8), at(dx - 1.6, 8.8), 1.8 * by, RAIN);
+                }
+            }
+            Sky::Snow => {
+                cloud(CLOUD, 0.0, -3.4, 0.0);
+                for (dx, dy) in [(-4.6, 5.4), (0.3, 8.0), (5.0, 5.4)] {
+                    dot(WHITE, dx, dy, 1.35);
+                }
+            }
+            Sky::Storm => {
+                cloud(BEHIND, 0.0, -3.4, 0.0);
+                for (from, to) in [
+                    ((1.8, 1.4), (-1.6, 5.4)),
+                    ((-1.6, 5.4), (1.8, 5.4)),
+                    ((1.8, 5.4), (-1.2, 9.6)),
+                ] {
+                    self.line(at(from.0, from.1), at(to.0, to.1), 1.9 * by, SUN);
+                }
+            }
+        }
+    }
+
+    /// The page with the weather of one place.
+    fn weather(&mut self, w: &WeatherFace, scene: &Scene) {
+        let view = View::Open(Page::Weather(w.size));
+        let high = Page::Weather(w.size).height();
+        for next in [false, true] {
+            let Some(a) = area(view, Button::Turn(next)) else { continue };
+            let ((x, y), over) = (a.middle(), scene.over(Button::Turn(next)));
+            if over {
+                self.rounded(GROOVE, of(a), 10.0);
+            }
+            let (c, by) = (if over { WHITE } else { GREY }, if next { 2.4 } else { -2.4 });
+            self.line((x - by, y - 5.0), (x + by, y), 1.7, c);
+            self.line((x + by, y), (x - by, y + 5.0), 1.7, c);
+        }
+        let end = if w.size.others { 352.0 } else { WIDTH - 20.0 };
+        let Some(f) = &w.forecast else {
+            let texts = &self.ink.texts;
+            if w.size.knows == Knows::Nowhere {
+                self.text(&w.name, &texts.title, WHITE, rect(20.0, 16.0, end, 42.0));
+                let about = "Choose a town, or let desktop apps have your location";
+                self.text(about, &texts.time, GREY, rect(20.0, 44.0, WIDTH - 20.0, 62.0));
+                for (b, words) in
+                    [(Button::Town, "Choose a town"), (Button::Allow, "Windows settings")]
+                {
+                    let Some(a) = area(view, b) else { continue };
+                    let over = scene.over(b);
+                    self.rounded(if over { self.tint() } else { TILE }, of(a), 13.0);
+                    self.text(words, &texts.label, if over { DARK } else { WHITE }, of(a));
+                }
+                return;
+            }
+            self.text(&w.name, &texts.title, WHITE, rect(20.0, 16.0, end, 42.0));
+            let (y, looks) = (high / 2.0, w.size.knows == Knows::Looks);
+            let words = if looks { "Looking at the sky …" } else { "Nobody knows right now" };
+            self.text(words, &texts.hint, GREY, rect(20.0, y - 12.0, 420.0, y + 12.0));
+            if !looks {
+                let r = rect(20.0, y + 10.0, 420.0, y + 32.0);
+                let words = "There may be no internet";
+                self.text(words, &texts.time_middle, thin(WHITE, 0.45), r);
+            }
+            return;
+        };
+        self.arrive(0);
+        self.sky(Sky::of(f.code), f.day, (44.0, 43.0), 1.9, false);
+        let (texts, now) = (&self.ink.texts, degrees(f.warm, w.fahrenheit));
+        let left = 74.0 + texts.width(&now, &texts.huge).unwrap_or(70.0) + 12.0;
+        self.text(&now, &texts.huge, WHITE, rect(74.0, 14.0, left, 72.0));
+        self.text(&w.name, &texts.title, WHITE, rect(left, 19.0, end, 44.0));
+        let warns = f.warns();
+        let feels = degrees(f.feels, w.fahrenheit);
+        let about = match &warns {
+            Some(words) => words.clone(),
+            None => format!("{}, feels like {feels}", says(f.code, f.day)),
+        };
+        let c = if warns.is_some() { RAIN } else { GREY };
+        self.text(&about, &texts.time, c, rect(left, 43.0, WIDTH - 20.0, 61.0));
+
+        self.arrive(1);
+        self.rounded(TILE, rect(16.0, 84.0, 424.0, 166.0), 16.0);
+        let texts = &self.ink.texts;
+        for (i, (h, name)) in f.hours.iter().zip(&w.hours).enumerate() {
+            let x = 20.0 + 400.0 / HOURS as f32 * (i as f32 + 0.5);
+            let line = |top: f32, bottom: f32| rect(x - 28.0, top, x + 28.0, bottom);
+            self.text(name, &texts.time_middle, GREY, line(89.0, 105.0));
+            self.sky(Sky::of(h.code), h.day, (x, 117.0), 0.85, true);
+            // less than that rarely comes
+            if h.wet >= 20 {
+                self.text(&format!("{}%", h.wet), &texts.time_middle, RAIN, line(127.0, 143.0));
+            }
+            self.text(&degrees(h.warm, w.fahrenheit), &texts.label, WHITE, line(142.0, 161.0));
+        }
+        self.arrive(2);
+        self.rounded(TILE, rect(16.0, 174.0, 424.0, 238.0), 16.0);
+        let texts = &self.ink.texts;
+        for (i, (d, name)) in f.days.iter().zip(&w.days).enumerate() {
+            let x = 20.0 + 400.0 / DAYS as f32 * (i as f32 + 0.5);
+            self.text(name, &texts.time_middle, GREY, rect(x - 36.0, 179.0, x + 36.0, 195.0));
+            self.sky(Sky::of(d.code), true, (x - 15.0, 214.0), 0.95, true);
+            let r = rect(x + 3.0, 198.0, x + 38.0, 216.0);
+            self.text(&degrees(d.high, w.fahrenheit), &texts.artist, WHITE, r);
+            let r = rect(x + 3.0, 215.0, x + 38.0, 231.0);
+            self.text(&degrees(d.low, w.fahrenheit), &texts.time, GREY, r);
+        }
+        if let Some(a) = area(view, Button::Forecasts) {
+            let c = if scene.over(Button::Forecasts) { WHITE } else { thin(WHITE, 0.4) };
+            self.text("Open-Meteo", &texts.time_right, c, of(a));
+        }
+    }
+
     fn question(&self, a: &Asked, scene: &Scene) -> Result<()> {
         let (texts, q, view) = (&self.ink.texts, &a.question, View::Asks(a.size()));
         let more = if a.waiting > 0 { 60.0 } else { 0.0 };
@@ -2707,8 +2921,15 @@ impl<'a> Pen<'a> {
         let mark = thin(WHITE, between(0.7, GROOVE[3]) * hint);
         let along = x(scene.tab);
         self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
-        let signs = [sign::MUSIC, sign::GOING, sign::SHELF, sign::CLOCK, sign::CONTROLS];
-        for (i, (t, sign)) in Tab::ALL.into_iter().zip(signs).enumerate() {
+        for (i, t) in Tab::all().iter().copied().enumerate() {
+            let sign = match t {
+                Tab::Music => sign::MUSIC,
+                Tab::Going => sign::GOING,
+                Tab::Shelf => sign::SHELF,
+                Tab::Clock => sign::CLOCK,
+                Tab::Controls => sign::CONTROLS,
+                Tab::Weather => sign::CLOUD,
+            };
             // the marked one is longer, so the others make room for it
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);
             let x = x(i as f32) + room;

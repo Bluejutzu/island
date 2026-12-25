@@ -532,11 +532,11 @@ mod tests {
     use crate::win::ink::*;
     use crate::win::sound::Volume;
     use island::adlibs::Heard;
-    use island::brain::{Brain, Main, Notice, Signals, View, art, side};
+    use island::brain::{Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
     use island::flow::Flow;
     use island::lyrics::Lyrics;
     use island::marks::{Logo, Mark};
-    use island::places::{self, Area, Button, Chat, Hit, Layout, Slider, Small, Step, Tab};
+    use island::places::{self, Area, Button, Chat, Hit, Knows, Layout, Slider, Small, Step, Tab};
     use island::power::Power;
     use island::settings::{Adlibs, Censor, Extras, Look, Settings, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
@@ -547,6 +547,7 @@ mod tests {
     use island::timer::Timer;
     use island::title::Slide;
     use island::turn::{Detail, Kind, Turn as Doings};
+    use island::weather::Forecast;
     use std::sync::Arc;
 
     const OPEN: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
@@ -690,7 +691,13 @@ mod tests {
             apps: scene.controls.as_ref().map_or(0, |c| c.apps.len()),
             microphone: scene.controls.as_ref().is_some_and(|c| c.microphone.is_some()),
             gadgets: scene.controls.as_ref().is_some_and(|c| !c.batteries.is_empty()),
-            time: scene.now.is_some(),
+            idle: match (scene.now.is_some(), scene.sky.is_some()) {
+                (true, true) => Some(IDLE + MORE),
+                (true, false) => Some(IDLE),
+                (false, true) => Some(SKY),
+                (false, false) => None,
+            },
+            weather: scene.weather.as_ref().map(|w| w.size).unwrap_or_default(),
         });
         let pose = brain.pose(look, view);
         let mut seen = [0.0; View::COUNT];
@@ -1216,6 +1223,36 @@ mod tests {
         };
         let by_stats =
             Scene { hover: over(Button::Stats), ..player(edge, song.clone(), volume(62, false)) };
+        let sky = || Some(SkyFace { code: 2, day: false, warm: "14°".into() });
+        let weather = |knows, soon| {
+            let forecast = Forecast { soon, ..Forecast::sample() };
+            let face = WeatherFace {
+                size: places::Weather { others: true, knows },
+                name: if knows == Knows::Nowhere {
+                    "Windows doesn’t say where you are".into()
+                } else {
+                    "Porto".into()
+                },
+                hours: forecast.hours.iter().map(|h| crate::win::now::hour(h.hour)).collect(),
+                days: ["Today", "Sat", "Sun", "Mon", "Tue"].map(String::from).to_vec(),
+                forecast: (knows == Knows::Weather).then_some(forecast),
+                fahrenheit: false,
+            };
+            Tab::with_weather(true);
+            let hover = over(Button::Turn(true));
+            let scene = Scene { weather: Some(face), hover, ..empty(LIP) };
+            let scene = settle(edge, Some(Tab::Weather), None, scene);
+            Tab::with_weather(false);
+            scene
+        };
+        // every sign there is
+        let mut signs = weather(Knows::Weather, None);
+        if let Some(f) = signs.weather.as_mut().and_then(|w| w.forecast.as_mut()) {
+            let codes = [0, 1, 3, 45, 63, 73, 95];
+            f.hours.iter_mut().zip(codes).for_each(|(h, c)| h.code = c);
+            f.days.iter_mut().zip([73, 95, 0, 1, 61]).for_each(|(d, c)| d.code = c);
+            (f.code, f.day) = (1, false);
+        }
         let views = [
             ("player-stats", by_stats),
             ("stats-looks", looks(true)),
@@ -1238,6 +1275,13 @@ mod tests {
             ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
+            ("weather", weather(Knows::Weather, None)),
+            ("weather-warns", weather(Knows::Weather, Some(45))),
+            ("weather-nowhere", weather(Knows::Nowhere, None)),
+            ("weather-nothing", weather(Knows::Nothing, None)),
+            ("weather-signs", signs),
+            ("idle-sky", settle(edge, None, None, Scene { now: now(), sky: sky(), ..empty(LIP) })),
+            ("idle-only-sky", settle(float, None, None, Scene { sky: sky(), ..empty(LIP) })),
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
             ("idle-float", settle(float, None, None, Scene { now: now(), ..empty(LIP) })),
             ("ring", ringed(player(edge, song.clone(), volume(62, false)), Button::Next)),

@@ -93,8 +93,8 @@ try {
   Click-At $middle 6 8; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500
   $corner = [Win]::Corner()
   Check "its settings open" ([Win]::Front() -like "*Island*" -or [Win]::Front() -like "*ettings*") ([Win]::Front())
-  Click-At ($corner.X + 100) ($corner.Y + 340); Picture "store-updates"
-  Click-At ($corner.X + 100) ($corner.Y + 306); Picture "store-general"
+  Click-At ($corner.X + 100) ($corner.Y + 408); Picture "store-updates"
+  Click-At ($corner.X + 100) ($corner.Y + 340); Picture "store-general"
   $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\Island"
   function State { (Get-ItemProperty $task -ErrorAction SilentlyContinue).State }
   Check "it doesn't start with Windows by itself" ((State) -ne 2) "state $(State)"
@@ -104,7 +104,7 @@ try {
   Check "and not any more" (Wait-For 5 { (State) -ne 2 }) "state $(State)"
   $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
   Check "without an entry of its own" (-not (Get-ItemProperty $run -ErrorAction SilentlyContinue).Island) $run
-  Click-At ($corner.X + 100) ($corner.Y + 306)
+  Click-At ($corner.X + 100) ($corner.Y + 340)
   Click-At ($corner.X + 600) ($corner.Y + 142)
   Check "what you change is where others find it" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw) -match "caps = hide" }) "$own\settings.txt"
   Check "and not where the other one keeps it" ((Get-Content "$usual\settings.txt" -Raw) -notmatch "caps") $usual

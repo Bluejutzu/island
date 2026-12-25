@@ -230,6 +230,7 @@ deeds! {
         Shelf = "page shelf", "Shelf", "";
         Clock = "page clock", "Timers", "Type one right away, such as tea 5";
         Controls = "page controls", "Controls", "";
+        Weather = "page weather", "Weather", "";
     }
     "Timers" {
         Focus = "focus", "Start to focus", "Rounds of work with breaks between them";

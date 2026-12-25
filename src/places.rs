@@ -2,6 +2,8 @@
 //! Measured from the top left corner of the island. Drawing uses the same list,
 //! so what you see is what you hit.
 
+use std::cell::Cell;
+
 use crate::brain::{Asking, View};
 use crate::settings::{self, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
 use crate::stats::Kind;
@@ -42,19 +44,36 @@ pub enum Tab {
     Shelf,
     Clock,
     Controls,
+    /// Only for those who want it.
+    Weather,
+}
+
+thread_local! {
+    static WEATHER: Cell<bool> = const { Cell::new(false) };
 }
 
 impl Tab {
-    pub const ALL: [Self; 5] = [Self::Music, Self::Going, Self::Shelf, Self::Clock, Self::Controls];
+    const ALL: [Self; 6] =
+        [Self::Music, Self::Going, Self::Shelf, Self::Clock, Self::Controls, Self::Weather];
+
+    /// Whether there's one for the weather, in everything this thread lays out.
+    pub fn with_weather(on: bool) {
+        WEATHER.set(on);
+    }
+
+    /// Those there are, from left to right.
+    pub fn all() -> &'static [Self] {
+        if WEATHER.get() { &Self::ALL } else { &Self::ALL[..5] }
+    }
 
     /// How far its middle is from that of all of them, when they're `apart`.
     pub fn along(i: f32, apart: f32) -> f32 {
-        (i - (Self::ALL.len() as f32 - 1.0) / 2.0) * apart
+        (i - (Self::all().len() as f32 - 1.0) / 2.0) * apart
     }
 
     /// The one next to it, if there is one.
     pub fn beside(self, by: isize) -> Option<Self> {
-        Self::ALL.get((self as usize).checked_add_signed(by)?).copied()
+        Self::all().get((self as usize).checked_add_signed(by)?).copied()
     }
 }
 
@@ -121,6 +140,12 @@ pub enum Button {
     List,
     Window,
     Forget,
+    /// The weather of the place before or after this one, whoever knows it, and
+    /// what to do about not knowing where that is.
+    Turn(bool),
+    Forecasts,
+    Allow,
+    Town,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -644,6 +669,26 @@ pub enum Page {
         microphone: bool,
         gadgets: bool,
     },
+    Weather(Weather),
+}
+
+/// What's on the page with the weather.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Weather {
+    /// There are other places to go on to.
+    pub others: bool,
+    pub knows: Knows,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Knows {
+    #[default]
+    Looks,
+    Weather,
+    /// Windows doesn't say where the PC is.
+    Nowhere,
+    /// There's no internet, or nobody answers.
+    Nothing,
 }
 
 impl Page {
@@ -654,6 +699,7 @@ impl Page {
             Self::Shelf(_) => Tab::Shelf,
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
+            Self::Weather(_) => Tab::Weather,
         }
     }
 
@@ -672,6 +718,8 @@ impl Page {
             Self::Shelf(_) => 142.0,
             Self::Running { .. } => 88.0,
             Self::Clock(_) => 114.0,
+            Self::Weather(Weather { knows: Knows::Nowhere, .. }) => 132.0,
+            Self::Weather(_) => 262.0,
             Self::Controls { gadgets, .. } => {
                 self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
             }
@@ -733,7 +781,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         _ => return Vec::new(),
     };
     let mut list: Vec<_> =
-        Tab::ALL.into_iter().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
+        Tab::all().iter().copied().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
     match page {
         Page::Player(l) => {
             let y = Page::Player(Layout { foot: Spot::Nothing, ..l }).height() - 32.0;
@@ -810,6 +858,23 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             for i in 0..presets.min(PRESETS) {
                 let left = 20.0 + (wide + 10.0) * i as f32;
                 list.push((Button::Preset(i), Area::new(left, 68.0, left + wide, 104.0)));
+            }
+        }
+        Page::Weather(w) => {
+            if w.others {
+                list.push((Button::Turn(false), Area::new(358.0, 14.0, 390.0, 46.0)));
+                list.push((Button::Turn(true), Area::new(392.0, 14.0, 424.0, 46.0)));
+            }
+            match w.knows {
+                Knows::Weather => {
+                    let y = page.height();
+                    list.push((Button::Forecasts, Area::new(330.0, y - 22.0, 424.0, y - 3.0)));
+                }
+                Knows::Nowhere => {
+                    list.push((Button::Town, Area::new(20.0, 80.0, 215.0, 118.0)));
+                    list.push((Button::Allow, Area::new(225.0, 80.0, 420.0, 118.0)));
+                }
+                Knows::Looks | Knows::Nothing => {}
             }
         }
         Page::Controls { volume, microphone, apps, .. } => {
@@ -1002,6 +1067,11 @@ mod tests {
         }
         list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n))));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
+        for knows in [Knows::Looks, Knows::Weather, Knows::Nowhere, Knows::Nothing] {
+            for others in [false, true] {
+                list.push(View::Open(Page::Weather(Weather { others, knows })));
+            }
+        }
         list
     }
 
@@ -1013,6 +1083,19 @@ mod tests {
                 assert_eq!(hit(view, x, y), Some(Hit::Button(b)), "{view:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_weather_has_a_tab_for_those_who_want_it() {
+        let view = View::Open(Page::Nothing);
+        let x = |t| area(view, Button::Tab(t)).map(|a| a.middle().0);
+        assert_eq!((x(Tab::Shelf), x(Tab::Weather)), (Some(WIDTH / 2.0), None));
+        assert_eq!(Tab::Controls.beside(1), None);
+        Tab::with_weather(true);
+        assert_eq!(x(Tab::Weather), Some(360.0));
+        assert_eq!(Tab::Controls.beside(1), Some(Tab::Weather));
+        everything_fits_on_its_page();
+        Tab::with_weather(false);
     }
 
     #[test]

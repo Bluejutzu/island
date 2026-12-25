@@ -41,3 +41,4 @@ pub mod title;
 pub mod tuck;
 pub mod turn;
 pub mod update;
+pub mod weather;
