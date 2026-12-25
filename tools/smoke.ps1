@@ -702,6 +702,8 @@ try {
     $small = New-Object System.Windows.Forms.Form -Property @{ Text = "Small"; StartPosition = "Manual" }
     $small.SetBounds(40, 300, 360, 240); $small.Show(); $small.Activate(); Pump 2500
     Shows "it stays away while you work beside the film" 0 4 "Film"
+    $film.Text = ""; Pump 2500
+    Shows "and so it does beside a game without a name" 0 4 ""
     $small.Close(); $film.Close(); $behind.Activate(); Pump 2500
     Shows "it comes back after the film" 0 4
     Picture "33-back" 120

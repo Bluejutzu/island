@@ -131,7 +131,6 @@ extern "system" fn each_below(w: HWND, look: LPARAM) -> BOOL {
         IsWindowVisible(w).as_bool()
             && !IsIconic(w).as_bool()
             && GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & ghost.0 == 0
-            && GetWindowTextLengthW(w) > 0
             && !is_cloaked(w)
     };
     if !ordinary && w != look.front {
