@@ -4,9 +4,10 @@
 //! that ignores the mouse altogether. The shadow has the island cut out of it, so
 //! it doesn't matter which of the two ends up in front.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
+use island::keys::Deed;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -47,8 +48,8 @@ pub enum Event {
     /// Any key by Windows' number for it, and whether Shift is held.
     Press(u16, bool),
     KeysLost,
-    /// The keys that open the island were pressed, wherever.
-    Shortcut,
+    /// Keys that do something were pressed, wherever.
+    Shortcut(Deed),
     /// Files are held over the island, or not any more.
     DragOver(bool),
     Dropped(Vec<PathBuf>),
@@ -87,7 +88,23 @@ thread_local! {
     // The window procedure can be called in the middle of almost anything, so it
     // only notes what happened. The main loop does the work.
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
+    static PULLS: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+}
+
+/// Whether the pointer is on the handle, which goes up and down.
+pub fn pulls(on: bool) {
+    if PULLS.replace(on) != on && on {
+        show_pull();
+    }
+}
+
+fn show_pull() {
+    unsafe {
+        if let Ok(arrows) = LoadCursorW(None, IDC_SIZENS) {
+            SetCursor(Some(arrows));
+        }
+    }
 }
 
 pub fn take_events() -> Vec<Event> {
@@ -106,7 +123,7 @@ pub fn note(e: Event) {
                 | Event::Swipe(_)
                 | Event::Key(_)
                 | Event::Press(..)
-                | Event::Shortcut
+                | Event::Shortcut(_)
                 | Event::DragOver(_)
                 | Event::Dropped(_)
         );
@@ -213,7 +230,16 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
             note(Event::Press(w.0 as u16, shift));
         }
-        WM_HOTKEY => note(Event::Shortcut),
+        // they're numbered from 1
+        WM_HOTKEY => {
+            if let Some(d) = w.0.checked_sub(1).and_then(|i| Deed::ALL.get(i)) {
+                note(Event::Shortcut(*d));
+            }
+        }
+        WM_SETCURSOR if l.0 as u16 as u32 == HTCLIENT && PULLS.get() => {
+            show_pull();
+            return LRESULT(1);
+        }
         WM_KILLFOCUS => note(Event::KeysLost),
         // whoever copies may not be done yet, and nobody else can read or write
         // while we do

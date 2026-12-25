@@ -533,7 +533,7 @@ mod tests {
     use island::marks::{Logo, Mark};
     use island::places::{self, Area, Button, Chat, Hit, Layout, Slider, Small, Step, Tab};
     use island::power::Power;
-    use island::settings::{Amount, Extras, Look};
+    use island::settings::{Amount, Extras, Look, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
     use island::talk::Question;
@@ -650,7 +650,12 @@ mod tests {
         brain.small = scene.small;
         if let Some(tab) = open {
             brain.open(tab);
-            brain.reach_for_tabs(0.0, 0.0, scene.strip > 0.0);
+            if scene.strip > 0.0 {
+                brain.hint = Tabs::Always;
+            } else if scene.bare {
+                brain.hint = Tabs::Hidden;
+            }
+            brain.reach_for_tabs(0.0, 0.0);
         }
         let p = scene.playing.as_ref();
         let volume = scene.volume.is_some();
@@ -1107,9 +1112,9 @@ mod tests {
             coloured(s, cover().palette())
         };
         // thrown away, that long ago
-        let thrown = |s: Scene, ago: f32| {
+        let thrown = |s: Scene, ago: f32, force: f32| {
             let mut slime = Slime::default();
-            slime.splat(1.0);
+            slime.splat(1.0, force);
             for _ in 0..(ago * 200.0) as usize {
                 slime.step(0.005);
             }
@@ -1127,6 +1132,12 @@ mod tests {
             let bars = Bars { drawn, paint, ..s.bars };
             let open = Scene { bars, ..player(edge, p, volume(62, false)) };
             (Scene { bars, ..s }, open)
+        };
+        let grabbed = |s: Scene, on: f32| Scene { handle: (1.0, on), ..s };
+        let bare_tabs = {
+            let (playing, volume) = (Some(song.clone()), volume(62, false));
+            let s = Scene { playing, volume, bare: true, ..empty(LIP) };
+            coloured(settle(edge, Some(Tab::Music), None, s), cover().palette())
         };
         let record = shaped(Shape::Record, 40.0, Drawn::Line, BarPaint::Song);
         let round = shaped(Shape::Round, 0.0, Drawn::Dots, BarPaint::White);
@@ -1174,14 +1185,22 @@ mod tests {
             ("compact-words-one", pill([cover_, words, bars_], 270.0, 4.0, Sung::One)),
             ("compact-both", pill([title, cover_, words], 420.0, 4.0, Sung::Word)),
             ("compact-time", pill([bars_, title, time], 270.0, 4.0, Sung::Word)),
-            ("held", held(player(edge, song.clone(), volume(62, false)), 0.3)),
-            ("thrown-1", thrown(player(edge, song.clone(), volume(62, false)), 0.05)),
-            ("thrown-2", thrown(player(edge, song.clone(), volume(62, false)), 0.12)),
-            ("thrown-3", thrown(player(edge, song.clone(), volume(62, false)), 0.22)),
-            ("thrown-4", thrown(player(edge, song.clone(), volume(62, false)), 0.4)),
+            ("held", held(player(edge, song.clone(), volume(62, false)), 1.0)),
+            ("pushed-1", thrown(player(edge, song.clone(), volume(62, false)), 0.15, 0.0)),
+            ("pushed-2", thrown(player(edge, song.clone(), volume(62, false)), 0.4, 0.0)),
+            ("handle", grabbed(player(edge, song.clone(), volume(62, false)), 0.0)),
+            ("handle-tabs", grabbed(tabs.clone(), 1.0)),
+            ("handle-small", grabbed(compact(edge, song.clone()), 1.0)),
+            ("handle-float", grabbed(compact(float, song.clone()), 0.0)),
+            ("handle-lip", grabbed(empty(LIP), 0.0)),
+            ("player-no-dots", bare_tabs),
+            ("thrown-1", thrown(player(edge, song.clone(), volume(62, false)), 0.05, 1.0)),
+            ("thrown-2", thrown(player(edge, song.clone(), volume(62, false)), 0.12, 1.0)),
+            ("thrown-3", thrown(player(edge, song.clone(), volume(62, false)), 0.22, 1.0)),
+            ("thrown-4", thrown(player(edge, song.clone(), volume(62, false)), 0.4, 1.0)),
             (
                 "thrown-small",
-                thrown(joined(with_timer(edge, None, Some(song.clone())), edge), 0.12),
+                thrown(joined(with_timer(edge, None, Some(song.clone())), edge), 0.12, 1.0),
             ),
             ("compact-long", compact(edge, paused.clone())),
             ("compact-off", scene(edge, false, Some(song.clone()))),

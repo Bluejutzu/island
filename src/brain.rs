@@ -2,8 +2,8 @@
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
 use crate::motion::{Art, Pose, Side};
-use crate::places::{self, Chat, HINT, Layout, Page, Slider, Small, Step, TABS, Tab};
-use crate::settings::{Look, Pair, Thing};
+use crate::places::{self, BARE, Chat, HINT, Layout, Page, Slider, Small, Step, TABS, Tab};
+use crate::settings::{Look, Pair, Tabs, Thing};
 
 /// The pointer starts to matter this close.
 pub const REACH: f32 = 140.0;
@@ -176,9 +176,13 @@ impl Signals {
 pub struct Brain {
     /// What's on the small island with a song.
     pub small: Small,
+    /// What there is of the tabs while nobody needs them.
+    pub hint: Tabs,
     open: Option<Tab>,
     near: f32,
     over: bool,
+    /// Something keeps it open, but the pointer is elsewhere.
+    kept: bool,
     far: bool,
     left_at: Option<f64>,
     /// Where the pointer was the last time.
@@ -196,15 +200,18 @@ pub struct Brain {
 impl Brain {
     /// Closed, and as if the pointer had never been there.
     pub fn forget(&mut self) {
-        *self = Self { small: self.small, ..Self::default() };
+        *self = Self { small: self.small, hint: self.hint, ..Self::default() };
     }
 
     pub fn is_open(&self) -> bool {
         self.open.is_some()
     }
 
-    /// `distance` from the pointer at `at` to the shape, 0 when on it.
-    pub fn pointer(&mut self, distance: f32, at: (f32, f32), now: f64) {
+    /// `distance` from the pointer at `at` to the shape, 0 when on it. `keeps` is
+    /// whether something else holds it open, such as the keyboard.
+    pub fn pointer(&mut self, distance: f32, keeps: bool, at: (f32, f32), now: f64) {
+        self.kept = keeps && distance > 0.0;
+        let distance = if keeps { 0.0 } else { distance };
         // Another page can be shorter. That isn't leaving, until the pointer goes
         // further away by itself.
         let moved = (at.0 - self.at.0).hypot(at.1 - self.at.1);
@@ -242,14 +249,14 @@ impl Brain {
     /// The tabs come out when the pointer gets to the bottom of the page, and go
     /// back in when it returns to what's on it. `y` is measured from the top of
     /// the island, `height` is the page's.
-    pub fn reach_for_tabs(&mut self, y: f32, height: f32, always: bool) {
+    pub fn reach_for_tabs(&mut self, y: f32, height: f32) {
         // a little later on the way out than in, so it can't flicker
         let from = height - if self.tabs { 14.0 } else { 8.0 };
         // a taller page takes them away from the pointer, which may want another
         let near = |p: &(f32, f32)| (p.0 - self.at.0).hypot(p.1 - self.at.1) < 24.0;
         self.picked = self.picked.filter(near);
-        let there = self.picked.is_some() || y > from && (self.tabs || self.over);
-        self.tabs = self.open.is_some() && (always || there);
+        let there = self.picked.is_some() || y > from && (self.tabs || self.over) && !self.kept;
+        self.tabs = self.open.is_some() && (self.hint == Tabs::Always || there);
     }
 
     /// The page that's open, whatever else shows over it.
@@ -341,7 +348,11 @@ impl Brain {
             View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
             View::Open(page) => {
-                let strip = if self.tabs { TABS } else { HINT };
+                let strip = match self.hint {
+                    _ if self.tabs => TABS,
+                    Tabs::Hidden => BARE,
+                    _ => HINT,
+                };
                 (places::WIDTH, page.height() + strip, 36.0, 22.0)
             }
             View::Guide(step) => (places::WIDTH, step.height(), 36.0, 22.0),
@@ -431,6 +442,18 @@ pub fn is_full_screen(window: Area, screen: Area, maximised_with_title: bool, cl
     covers && !maximised_with_title && !shell.contains(&class)
 }
 
+/// Whether a window hides most of a screen, and with it whatever is behind.
+pub fn covers_most(window: Area, screen: Area) -> bool {
+    let size = |a: Area| (a[2] - a[0]).max(0) as i64 * (a[3] - a[1]).max(0) as i64;
+    let both = [
+        window[0].max(screen[0]),
+        window[1].max(screen[1]),
+        window[2].min(screen[2]),
+        window[3].min(screen[3]),
+    ];
+    size(both) * 2 > size(screen)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,10 +470,21 @@ mod tests {
     }
 
     #[test]
+    fn a_film_goes_on_behind_a_small_window() {
+        let screen = [-1920, 0, 0, 1080];
+        assert!(covers_most([-1920, 0, 0, 1040], screen) && covers_most(screen, screen));
+        assert!(!covers_most([-900, 100, -300, 500], screen));
+        // most of it is on the other one, or all of it
+        assert!(!covers_most([-400, 0, 1500, 1080], screen));
+        assert!(!covers_most([0, 0, 1920, 1080], screen));
+        assert!(!covers_most([-3000, -900, -2000, -100], screen));
+    }
+
+    #[test]
     fn swells_as_the_pointer_gets_near() {
         let mut b = Brain::default();
         let mut width_at = |d| {
-            b.pointer(d, (0.0, 0.0), 0.0);
+            b.pointer(d, false, (0.0, 0.0), 0.0);
             b.pose(Look::Edge, View::Rest).width
         };
         assert_eq!(width_at(500.0), 104.0);
@@ -502,7 +536,7 @@ mod tests {
     fn hovering_does_not_open_it() {
         let mut b = Brain::default();
         for t in 0..100 {
-            b.pointer(0.0, (0.0, 0.0), t as f64);
+            b.pointer(0.0, false, (0.0, 0.0), t as f64);
         }
         assert!(!b.is_open());
         b.open(Tab::Music);
@@ -513,8 +547,8 @@ mod tests {
     fn hovering_moves_nothing_on_the_pill() {
         let small = Small::default();
         let (mut away, mut on) = (Brain::default(), Brain::default());
-        away.pointer(400.0, (0.0, 0.0), 0.0);
-        on.pointer(0.0, (0.0, 0.0), 0.0);
+        away.pointer(400.0, false, (0.0, 0.0), 0.0);
+        on.pointer(0.0, false, (0.0, 0.0), 0.0);
         for look in [Look::Edge, Look::Floating] {
             let [a, b] = [&away, &on].map(|brain| {
                 let p = brain.pose(look, View::Song);
@@ -533,10 +567,11 @@ mod tests {
         let mut b = Brain::default();
         let page = Page::Nothing;
         let high = |b: &Brain| b.pose(Look::Edge, View::Open(page)).height - page.height();
-        let at = |b: &mut Brain, y: f32, always| {
+        let at = |b: &mut Brain, y: f32, always: bool| {
+            b.hint = if always { Tabs::Always } else { Tabs::Dots };
             let below = (y - b.pose(Look::Edge, View::Open(page)).height).max(0.0);
-            b.pointer(below, (0.0, y), 0.0);
-            b.reach_for_tabs(y, page.height(), always);
+            b.pointer(below, false, (0.0, y), 0.0);
+            b.reach_for_tabs(y, page.height());
             b.tabs()
         };
         // not before it's open
@@ -553,10 +588,10 @@ mod tests {
         // picking one leaves them out until the pointer goes somewhere
         assert!(at(&mut b, page.height() + 10.0, false));
         b.open(Tab::Clock);
-        b.reach_for_tabs(80.0, 200.0, false);
+        b.reach_for_tabs(80.0, 200.0);
         assert!(b.tabs());
-        b.pointer(0.0, (0.0, 20.0), 0.0);
-        b.reach_for_tabs(20.0, 200.0, false);
+        b.pointer(0.0, false, (0.0, 20.0), 0.0);
+        b.reach_for_tabs(20.0, 200.0);
         assert!(!b.tabs());
         b.open(Tab::Music);
         b.close();
@@ -564,28 +599,62 @@ mod tests {
     }
 
     #[test]
+    fn the_tabs_can_be_out_of_sight() {
+        let mut b = Brain { hint: Tabs::Hidden, ..Brain::default() };
+        let page = Page::Nothing;
+        let high = |b: &Brain| b.pose(Look::Edge, View::Open(page)).height - page.height();
+        b.open(Tab::Music);
+        for (y, strip) in [(40.0, BARE), (page.height() + 4.0, TABS), (40.0, BARE)] {
+            b.pointer(0.0, false, (0.0, y), 0.0);
+            b.reach_for_tabs(y, page.height());
+            assert_eq!(high(&b), strip, "{y}");
+        }
+        b.forget();
+        assert_eq!(b.hint, Tabs::Hidden);
+    }
+
+    #[test]
+    fn opening_it_with_the_keyboard_leaves_the_tabs_in() {
+        for hint in [Tabs::Dots, Tabs::Hidden] {
+            let mut b = Brain { hint, ..Brain::default() };
+            b.open(Tab::Music);
+            // the pointer is far below, where someone was working
+            b.pointer(500.0, true, (0.0, 700.0), 0.0);
+            b.reach_for_tabs(700.0, 200.0);
+            assert!(!b.tabs() && b.is_open() && !b.waiting());
+            // until it's really there
+            b.pointer(0.0, true, (0.0, 205.0), 1.0);
+            b.reach_for_tabs(205.0, 200.0);
+            assert!(b.tabs());
+            b.pointer(300.0, true, (0.0, 500.0), 2.0);
+            b.reach_for_tabs(500.0, 200.0);
+            assert!(!b.tabs() && b.is_open());
+        }
+    }
+
+    #[test]
     fn a_shorter_page_does_not_close_it() {
         let mut b = Brain::default();
         b.open(Tab::Music);
-        b.pointer(0.0, (30.0, 199.0), 0.0);
+        b.pointer(0.0, false, (30.0, 199.0), 0.0);
         b.open(Tab::Clock);
         for t in 1..50 {
-            b.pointer(57.0, (30.0, 199.0), t as f64);
+            b.pointer(57.0, false, (30.0, 199.0), t as f64);
         }
         assert!(b.is_open());
         // on its way back in, and out again for real
-        b.pointer(20.0, (30.0, 162.0), 50.0);
-        b.pointer(0.0, (30.0, 100.0), 51.0);
-        b.pointer(30.0, (30.0, 172.0), 52.0);
+        b.pointer(20.0, false, (30.0, 162.0), 50.0);
+        b.pointer(0.0, false, (30.0, 100.0), 51.0);
+        b.pointer(30.0, false, (30.0, 172.0), 52.0);
         assert!(b.waiting());
-        b.pointer(30.0, (30.0, 172.0), 53.0);
+        b.pointer(30.0, false, (30.0, 172.0), 53.0);
         assert!(!b.is_open());
         // or straight away from it
         b.open(Tab::Music);
-        b.pointer(0.0, (30.0, 199.0), 60.0);
-        b.pointer(57.0, (30.0, 199.0), 61.0);
-        b.pointer(90.0, (30.0, 232.0), 62.0);
-        b.pointer(90.0, (30.0, 232.0), 63.0);
+        b.pointer(0.0, false, (30.0, 199.0), 60.0);
+        b.pointer(57.0, false, (30.0, 199.0), 61.0);
+        b.pointer(90.0, false, (30.0, 232.0), 62.0);
+        b.pointer(90.0, false, (30.0, 232.0), 63.0);
         assert!(!b.is_open());
     }
 
@@ -673,14 +742,14 @@ mod tests {
     fn a_slip_is_forgiven_but_leaving_is_not() {
         let mut b = Brain::default();
         b.open(Tab::Music);
-        b.pointer(0.0, (0.0, 0.0), 0.0);
-        b.pointer(20.0, (0.0, 20.0), 1.0);
-        b.pointer(20.0, (0.0, 20.0), 1.3);
+        b.pointer(0.0, false, (0.0, 0.0), 0.0);
+        b.pointer(20.0, false, (0.0, 20.0), 1.0);
+        b.pointer(20.0, false, (0.0, 20.0), 1.3);
         assert!(b.is_open() && b.waiting());
-        b.pointer(0.0, (0.0, 0.0), 1.35);
+        b.pointer(0.0, false, (0.0, 0.0), 1.35);
         assert!(!b.waiting());
-        b.pointer(20.0, (0.0, 20.0), 2.0);
-        b.pointer(20.0, (0.0, 20.0), 2.5);
+        b.pointer(20.0, false, (0.0, 20.0), 2.0);
+        b.pointer(20.0, false, (0.0, 20.0), 2.5);
         assert!(!b.is_open());
     }
 
@@ -689,18 +758,18 @@ mod tests {
         let mut b = Brain::default();
         b.show(Tab::Going, 6.0);
         for t in [0.0, 3.0, 5.9] {
-            b.pointer(400.0, (0.0, 0.0), t);
+            b.pointer(400.0, false, (0.0, 0.0), t);
             assert!(b.is_open());
         }
-        b.pointer(400.0, (0.0, 0.0), 6.0);
+        b.pointer(400.0, false, (0.0, 0.0), 6.0);
         assert!(!b.is_open());
         // unless someone comes to look
         b.show(Tab::Going, 16.0);
-        b.pointer(0.0, (0.0, 0.0), 12.0);
-        b.pointer(0.0, (0.0, 0.0), 30.0);
+        b.pointer(0.0, false, (0.0, 0.0), 12.0);
+        b.pointer(0.0, false, (0.0, 0.0), 30.0);
         assert!(b.is_open() && b.shows_until().is_none());
-        b.pointer(400.0, (0.0, 400.0), 31.0);
-        b.pointer(400.0, (0.0, 400.0), 31.3);
+        b.pointer(400.0, false, (0.0, 400.0), 31.0);
+        b.pointer(400.0, false, (0.0, 400.0), 31.3);
         assert!(!b.is_open());
     }
 
@@ -708,8 +777,8 @@ mod tests {
     fn closes_sooner_when_far_away() {
         let mut b = Brain::default();
         b.open(Tab::Music);
-        b.pointer(400.0, (0.0, 0.0), 0.0);
-        b.pointer(400.0, (0.0, 0.0), 0.25);
+        b.pointer(400.0, false, (0.0, 0.0), 0.0);
+        b.pointer(400.0, false, (0.0, 0.0), 0.25);
         assert!(!b.is_open());
     }
 

@@ -1,6 +1,7 @@
-use island::brain::{Area, is_full_screen};
+use island::brain::{Area, covers_most, is_full_screen};
 use island::power::Power;
-use windows::Win32::Foundation::{LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -91,27 +92,81 @@ pub fn pointer() -> Option<(i32, i32)> {
     unsafe { GetCursorPos(&mut p) }.ok().map(|()| (p.x, p.y))
 }
 
-/// Whether a game, a film or a presentation wants this screen to itself.
+/// Whether a game, a film or a presentation wants this screen to itself. It goes
+/// on while someone works on another screen, or in a small window above it.
 pub fn taken(screen: &Screen, windows: &Windows) -> bool {
     unsafe {
         if SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_PRESENTATION_MODE) {
             return true;
         }
         let front = GetForegroundWindow();
-        let mut r = RECT::default();
-        if front.is_invalid() || windows.owns(front) || GetWindowRect(front, &mut r).is_err() {
-            return false;
+        if !front.is_invalid() {
+            let here = area_of(front).is_some_and(|a| covers_any(a, screen.area));
+            if windows.owns(front) && here {
+                return false; // someone called it up
+            }
+            if !windows.owns(front) && fills(front, screen) {
+                return true;
+            }
         }
-        let mut class = [0u16; 64];
-        GetClassNameW(front, &mut class);
-        let style = GetWindowLongPtrW(front, GWL_STYLE) as u32;
+        // from the top down, until something hides the rest
+        let mut look = Look { screen, front, found: false };
+        let _ = EnumWindows(Some(each_below), LPARAM(&raw mut look as isize));
+        look.found
+    }
+}
+
+struct Look<'a> {
+    screen: &'a Screen,
+    front: HWND,
+    found: bool,
+}
+
+extern "system" fn each_below(w: HWND, look: LPARAM) -> BOOL {
+    let look = unsafe { &mut *(look.0 as *mut Look) };
+    let screen = look.screen;
+    // what lies over everything without being an app, such as an overlay for games
+    let ghost = WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
+    let ordinary = unsafe {
+        IsWindowVisible(w).as_bool()
+            && !IsIconic(w).as_bool()
+            && GetWindowLongPtrW(w, GWL_EXSTYLE) as u32 & ghost.0 == 0
+            && !is_cloaked(w)
+    };
+    if !ordinary && w != look.front {
+        return true.into();
+    }
+    look.found = w != look.front && fills(w, screen);
+    let hides = area_of(w).is_some_and(|a| covers_most(a, screen.area));
+    (!look.found && !hides).into()
+}
+
+/// On another desktop, or an app that Windows only keeps ready.
+fn is_cloaked(w: HWND) -> bool {
+    let mut how = 0_u32;
+    let size = size_of::<u32>() as u32;
+    let got = unsafe { DwmGetWindowAttribute(w, DWMWA_CLOAKED, (&raw mut how).cast(), size) };
+    got.is_ok() && how != 0
+}
+
+fn area_of(w: HWND) -> Option<Area> {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(w, &mut r) }.ok().map(|()| area(r))
+}
+
+fn covers_any(a: Area, b: Area) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+fn fills(w: HWND, screen: &Screen) -> bool {
+    let Some(a) = area_of(w) else { return false };
+    let mut class = [0u16; 64];
+    unsafe {
+        GetClassNameW(w, &mut class);
+        let style = GetWindowLongPtrW(w, GWL_STYLE) as u32;
         let titled = style & WS_CAPTION.0 == WS_CAPTION.0;
-        is_full_screen(
-            area(r),
-            screen.area,
-            titled && IsZoomed(front).as_bool(),
-            &from_wide(&class),
-        )
+        let maximised = titled && IsZoomed(w).as_bool();
+        is_full_screen(a, screen.area, maximised, &from_wide(&class))
     }
 }
 

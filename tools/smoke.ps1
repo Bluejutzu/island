@@ -446,11 +446,11 @@ try {
     In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
     In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
-    In-Settings 60 374 1300; Picture "26b-settings-privacy" 768
+    In-Settings 60 408 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
     In-Settings 60 74 1300; In-Settings 880 34 1300; Picture "26e-settings-hiding" 700
-    In-Settings 60 340 1300; Picture "27-settings-updates" 700
+    In-Settings 60 374 1300; Picture "27-settings-updates" 700
     In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
     In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
     Move-To ($corner.X + 200) ($corner.Y - 12) 200
@@ -513,11 +513,17 @@ try {
 
     # other keys, and back to how it came
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 306 1300; In-Settings 880 34 1300
-    In-Settings 823 89; Picture "27a-settings-keys" 700
+    In-Settings 60 340 1300; In-Settings 777 161; Picture "27a-settings-keys" 700
     Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
+    In-Settings 777 213; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
+    Chord 0x11, 0x12, 0x4B; Picture "27d-settings-keys-taken" 700
+    Check "and what has keys keeps them" ((Settings) -match "keys hide = off" -and (Settings) -match "shortcut = Ctrl") "settings file"
+    Chord 0x11, 0x12, 0x4B
+    Check "until they're pressed again" ((Settings) -match "keys hide = Ctrl \+ Alt \+ K" -and (Settings) -match "shortcut = off") "settings file"
+    Pump 500; Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "a shortcut throws it away" 0 4 "Behind"
+    Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "and gets it back" 0 4
     Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-    In-Settings 784 34 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
+    In-Settings 60 306 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
     Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
     In-Settings 868 474; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
@@ -692,7 +698,13 @@ try {
     $ask = Start-Process $Command 'ask "Now?"' -PassThru -WindowStyle Hidden; $null = $ask.Handle
     $done = $ask.WaitForExit(5000); if (-not $done) { $ask.Kill() }
     Check "it asks nothing meanwhile" ($done -and $ask.ExitCode -eq 2) "ended: $done"
-    $film.Close(); $behind.Activate(); Pump 2500
+    # someone goes on working elsewhere, and the film goes on as well
+    $small = New-Object System.Windows.Forms.Form -Property @{ Text = "Small"; StartPosition = "Manual" }
+    $small.SetBounds(40, 300, 360, 240); $small.Show(); $small.Activate(); Pump 2500
+    Shows "it stays away while you work beside the film" 0 4 "Film"
+    $film.Text = ""; Pump 2500
+    Shows "and so it does beside a game without a name" 0 4 ""
+    $small.Close(); $film.Close(); $behind.Activate(); Pump 2500
     Shows "it comes back after the film" 0 4
     Picture "33-back" 120
 
@@ -711,7 +723,12 @@ try {
     if (-not $ask.HasExited) { $ask.Kill() }
     Pump 2500; Shows "and it hides again after that" 0 4 "Behind"
     Set-Island "shows" "always"; Shows "it can stay as well" 0 4
-    Move-To $middle 18 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+    Move-To $middle 8 500; Picture "34e-handle" 120
+    Move-To $middle 22 400; Shows "a handle comes out below it" 0 22
+    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+    Move-To $middle 14 700; Picture "34f-held" 120; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 900
+    Shows "a nudge doesn't throw it" 0 4
+    Move-To $middle 22 400; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
     Move-To $middle 8 100; Move-To $middle 0 120; Picture "34b-thrown" 120; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
     Move-To $middle 600 1800; Picture "34c-gone" 120
     Shows "thrown at the edge it's gone" 0 4 "Behind"

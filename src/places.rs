@@ -11,6 +11,8 @@ pub const WIDTH: f32 = 440.0;
 pub const TABS: f32 = 38.0;
 /// The same strip while nobody needs it, with only a dot for each.
 pub const HINT: f32 = 16.0;
+/// And with nothing at all, just enough to get to with the pointer.
+pub const BARE: f32 = 8.0;
 /// What the row with the progress bar takes up, when there is one.
 const ROW: f32 = 34.0;
 /// What's below the player's buttons, and how far apart the lines of a song are.

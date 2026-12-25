@@ -90,7 +90,8 @@ around* in the settings does that again.
   too if you like.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. You can choose other keys.
+  from button to button and <kbd>Enter</kbd> presses one. 29 more things can have keys of
+  their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
@@ -108,7 +109,8 @@ around* in the settings does that again.
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
   copy a colour or a link. Click a link's note to open it.
 
-Five dots on the bottom edge stand for its pages. Move there and they turn into tabs.
+Five dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
+dots can go as well, and then the tabs are out of sight until you move there.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
@@ -245,21 +247,23 @@ with a password in it is too.
 | `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
 | `comes`       | Whether it comes out by itself when it needs you: `on` or `off` | on    |
+| `keys …`      | The keys for something else, such as `keys play = Ctrl + Alt + P`: see [shortcuts](#shortcuts) | off |
 | `throws`      | Whether you can throw it at the edge to get rid of it: `on` or `off` | on |
 | `history`     | `keep` a list of who was on the island, or `off`         | keep         |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
-| `tabs`        | `hover` to have them come out at the bottom edge, or `always` | hover |
+| `tabs`        | `hover` for dots that turn into tabs at the bottom edge, `hidden` for tabs without the dots, or `always` | hover |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark, and the two sites for lyrics only while
 you have those on the island. The bars listen to the app that plays, never to the microphone,
-and only while they show. Before version 2004 of Windows 10 they hear the whole PC. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press the ones that open it. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
+and only while they show. Before version 2004 of Windows 10 they hear the whole PC. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press its shortcuts. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
-If it's in the way, of your browser's tabs for example, take it by its lower edge and throw
-it up. It splats against the edge, soaks away, and nothing is left of it, so clicks go to
-what's below. Rest the pointer at the top edge for a moment, and it pulls itself together.
+If it's in the way, of your browser's tabs for example, throw it away. Move to its lower
+edge and a small handle comes out below. Take that and push it up. It goes as fast as you
+do: thrown hard it splats, pushed gently it sinks into the edge. Let go too early and it
+springs back. Then nothing is left of it, so clicks go to what's below. Rest the pointer at the top edge for a moment, and it pulls itself together.
 To have it always hide like that, right-click it and pick *Only show it on hover*. It still comes out by itself for a question, your turn, a timer
 or something that's done, unless you turn that off under *Hiding* in the settings. To drop
 files on it, bring it back first.
@@ -269,6 +273,28 @@ comes back afterwards, and doesn't animate if animation effects are turned off i
 
 If it ever has to stop, it starts again by itself and writes down why, in `island.log` in
 `%LOCALAPPDATA%\Island`. *Something's wrong?* under *Updates* opens a page to tell us.
+
+### Shortcuts
+
+*Settings › Shortcuts* lists everything that can have keys. Click one and press them. Escape
+leaves it as it was, Delete takes the keys away. They work wherever you are, also while the
+island is out of sight.
+
+It turns down keys that would get in your way and says why: single letters, what every app
+needs such as Ctrl + C, what belongs to Windows such as Alt + F4, and what types a character
+on your keyboard, such as € with AltGr. If something else on the island has them already, it
+says what. Press them again and they change hands. Keys that another app holds are marked.
+
+Only Win + Alt + I is set when you start. A question from Claude or Codex can't be answered
+with a shortcut, so nobody allows something by accident.
+
+In the settings file they're `keys` and one of these words:
+
+- The island: `hide`, `rest`, `turn`, `chat`, `settings`
+- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`
+- Straight to a page: `page music`, `page going`, `page shelf`, `page clock`, `page controls`
+- Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
+- Your PC: `microphone`, `awake`, `brighter`, `darker`
 
 ## The island command
 
