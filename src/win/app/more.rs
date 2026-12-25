@@ -102,6 +102,8 @@ pub(super) struct More {
     /// The pictures in them, and when each came.
     faces: Faces,
     faced: Vec<(Likeness, Face, Instant)>,
+    /// Whether they're wanted, as of the last look at the settings.
+    pictured: bool,
     /// The one that's looked at, and which of its pages.
     wrapped: Option<(Span, Sheet)>,
     /// The same before the last turn.
@@ -163,6 +165,7 @@ impl More {
             wraps: [None, None],
             faces: Faces::new(window),
             faced: Vec::new(),
+            pictured: false,
             wrapped: None,
             turned: None,
             tops: Default::default(),
@@ -670,9 +673,10 @@ impl App {
         self.more.faced.retain(|(l, ..)| known.contains(l));
         let mut wanted = self.wrap().map(all).unwrap_or_default();
         wanted.retain(|l| self.more.faced.iter().all(|(have, ..)| have != l));
-        if self.settings.wrap_pictures && !wanted.is_empty() {
-            self.more.faces.ask(wanted);
+        if !self.settings.wrap_pictures {
+            wanted.clear();
         }
+        self.more.faces.ask(wanted);
     }
 
     pub(super) fn hear_faces(&mut self) {
@@ -1305,6 +1309,11 @@ impl App {
         }
         self.lookup.keeps(self.settings.keeps_words);
         images::keep(self.settings.keeps_pictures);
+        let pictured = self.settings.wrap_pictures;
+        if std::mem::replace(&mut self.more.pictured, pictured) != pictured {
+            // one that's open gets them right away, or no more of them
+            self.ask_faces();
+        }
         self.see_call();
         self.see_meetings();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
