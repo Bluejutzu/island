@@ -219,7 +219,7 @@ pub(super) fn when(at: i64, every: Option<Every>) -> String {
 
 /// Which task a reminder is on the small island.
 fn note_id(l: &Line) -> String {
-    format!("{NOTE}{}", l.text)
+    format!("{NOTE}{}", l.id)
 }
 
 fn meeting_about(m: &Meeting) -> String {

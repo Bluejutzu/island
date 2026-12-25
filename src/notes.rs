@@ -9,7 +9,7 @@ use crate::remind::Every;
 pub const MOST: usize = 40;
 pub const LONGEST: usize = 600;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub struct Line {
     pub text: String,
     /// Ticked off, but still there, in case that was a slip.
@@ -19,13 +19,29 @@ pub struct Line {
     /// It was said.
     pub rang: bool,
     pub every: Option<Every>,
+    /// Tells it from another with the same words, as long as the island runs.
+    pub id: u32,
+}
+
+impl PartialEq for Line {
+    fn eq(&self, o: &Self) -> bool {
+        let all = |l: &Self| (l.done, l.at, l.rang, l.every);
+        self.text == o.text && all(self) == all(o)
+    }
 }
 
 impl Line {
     fn new(text: &str, at: Option<i64>) -> Option<Self> {
         let words: Vec<_> = text.split_whitespace().collect();
         let text: String = words.join(" ").chars().take(LONGEST).collect();
-        (!text.is_empty()).then_some(Self { text, done: false, at, rang: false, every: None })
+        (!text.is_empty()).then_some(Self {
+            text,
+            done: false,
+            at,
+            rang: false,
+            every: None,
+            id: 0,
+        })
     }
 
     fn parse(line: &str) -> Option<Self> {
@@ -72,7 +88,7 @@ fn read(when: &str) -> Option<i64> {
     fits.then(|| days(*y, *m, *d) * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Notes(Vec<Line>);
 
 impl Notes {
@@ -100,7 +116,8 @@ impl Notes {
     }
 
     fn put(&mut self, line: Option<Line>) -> bool {
-        let Some(line) = line.filter(|_| self.0.len() < MOST) else { return false };
+        let Some(mut line) = line.filter(|_| self.0.len() < MOST) else { return false };
+        line.id = self.0.iter().map(|l| l.id).max().unwrap_or(0) + 1;
         self.0.insert(0, line);
         true
     }
@@ -156,6 +173,15 @@ impl Notes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_words_twice_ring_twice() {
+        let mut n = Notes::default();
+        assert!(n.remind("tea", 60, None) && n.remind("tea", 60, None));
+        let ids: Vec<_> = n.ring(60).iter().map(|l| l.id).collect();
+        assert!(ids.len() == 2 && ids[0] != ids[1]);
+        assert_eq!(n.all()[0].id, ids[0]);
+    }
 
     #[test]
     fn stay_until_they_are_ticked_off() {

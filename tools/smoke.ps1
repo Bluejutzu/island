@@ -677,7 +677,7 @@ try {
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
     In-Settings 60 467 1300; In-Settings 810 161; Picture "27a-settings-keys" 700
     Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
-    In-Settings 810 213; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
+    In-Settings 810 265; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
     Chord 0x11, 0x12, 0x4B; Picture "27d-settings-keys-taken" 700
     Check "and what has keys keeps them" ((Settings) -match "keys hide = off" -and (Settings) -match "shortcut = Ctrl") "settings file"
     Chord 0x11, 0x12, 0x4B
