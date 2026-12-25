@@ -159,7 +159,12 @@ impl Heard {
     pub fn new(l: &Lyrics, s: &Settings) -> Self {
         let (player, small, large) = Self::ways(s);
         let shown = |how| Shown::new(l, how, s.censor);
-        Self { player: shown(player), small: shown(small), large: shown(large) }
+        let mut large = shown(large);
+        // a song of nothing but adlibs has no line they could be below
+        if !large.echoes.is_empty() && large.words.lines.iter().all(|l| l.words.is_empty()) {
+            large = shown(Adlibs::Within);
+        }
+        Self { player: shown(player), small: shown(small), large }
     }
 
     /// What's called out on the small island, in step with its words. Nothing if
@@ -254,6 +259,19 @@ mod tests {
 
     fn song(lines: Vec<Line>) -> Lyrics {
         Lyrics { lines, echoes: Vec::new() }
+    }
+
+    #[test]
+    fn a_song_of_nothing_but_adlibs_is_there_on_the_big_player() {
+        let set = Settings::default();
+        let heard = |all: &[&str]| {
+            let lines = all.iter().enumerate().map(|(i, w)| line(10.0 * i as f64, w)).collect();
+            Heard::new(&song(lines), &set).large
+        };
+        let only = heard(&["(oh yeah)", "(what)"]);
+        assert_eq!((only.words.lines[1].words.as_str(), only.echoes.len()), ("(what)", 0));
+        let both = heard(&["(oh yeah)", "One (what)"]);
+        assert_eq!((both.words.lines.len(), both.echoes.len()), (1, 2));
     }
 
     #[test]

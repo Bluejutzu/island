@@ -3729,7 +3729,8 @@ impl App {
     fn ring(&self) -> Option<places::Area> {
         let at = self.keys.as_ref()?.at?;
         let (_, a) = self.stops().into_iter().find(|(h, _)| *h == at)?;
-        let aside = (places::WIDTH - self.body.target().width) / 2.0;
+        let wide = if let View::Open(page) = self.view() { page.width() } else { places::WIDTH };
+        let aside = (wide - self.body.target().width) / 2.0;
         Some(places::Area { left: a.left + aside, right: a.right + aside, ..a })
     }
 
