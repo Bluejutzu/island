@@ -10,12 +10,13 @@ use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
 use island::keys::Shortcut;
+use island::lyrics::Lyrics;
 use island::motion::Pose;
 use island::panel::*;
-use island::places::{Area, Page, WIDTH};
+use island::places::{Area, Layout, Page, Small, WIDTH};
 use island::privacy::{self, Item, Sign};
 use island::settings::{
-    Accent, Amount, Colours, Extra, From, Hears, Look, Paused, Settings, Turns, Words,
+    Accent, Amount, Colours, Extra, From, Hears, Lines, Look, Paused, Settings, Thing, Turns,
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -884,7 +885,7 @@ impl SettingsWindow {
     }
 
     pub fn shows_player(&self) -> bool {
-        matches!(self.section, Section::Player | Section::Bars)
+        matches!(self.section, Section::Player | Section::Small | Section::Bars)
     }
 
     pub fn to_front(&self) {
@@ -1270,7 +1271,12 @@ impl SettingsWindow {
             && facts.settings.colours == Colours::Flow;
         // the bars dance even when nothing plays, so there's something to judge
         let glides = self.section == Section::Titles && facts.settings.titles.when != When::Never;
-        let flows = self.motion && (coloured || glides || self.section == Section::Bars);
+        let (set, words) = (&facts.settings, matches!(self.section, Section::Lyrics));
+        let words = words
+            || self.section == Section::Small
+            || self.section == Section::Player && Toggle::Within.of(set);
+        let bars = self.section == Section::Bars;
+        let flows = self.motion && (coloured || glides || words || bars);
         if flows {
             self.flowed = (self.flowed + dt.min(0.1) * facts.settings.speed) % 10_000.0;
         }
@@ -1643,17 +1649,45 @@ impl Frame<'_> {
                 let names = ["The PC", "The app that plays"];
                 choose(&pen, &all, &names, self.marks.own.now());
                 label(&pen, "Scrolling changes the volume of", 280.0);
-                pick(&pen, Pick::Names);
-                label(&pen, "On the small island", 368.0);
-                pick(&pen, Pick::Words);
-                label(&pen, "The words of the song, as they’re sung", 456.0);
-                let about = match set.words {
-                    Words::Off => {
-                        "They’d come from lrclib.net. Nothing is asked there while this is off."
-                    }
-                    _ => "From lrclib.net, which gets the title and who sings it.",
+            }
+            Section::Small => {
+                pen.rounded(full(island::flow::BLACK), area, 18.0);
+                for (p, words) in [
+                    (Pick::First, "Left"),
+                    (Pick::Middlemost, "Middle"),
+                    (Pick::Last, "Right"),
+                    (Pick::Names, "The title"),
+                ] {
+                    before(&pen, words, p);
+                    pick(&pen, p);
+                }
+                let about = if set.small.contains(&Thing::Words) {
+                    "Songs without lyrics show their title instead."
+                } else {
+                    "Put the lyrics here, or how far the song is."
                 };
-                pen.text(about, &texts.time, GREY, rect(start + 2.0, 522.0, end, 544.0));
+                pen.text(about, &texts.time, GREY, rect(start + 2.0, 428.0, end, 450.0));
+            }
+            Section::Lyrics => {
+                pen.rounded(full(island::flow::BLACK), area, 18.0);
+                pick(&pen, Pick::Sung);
+                for (t, words) in
+                    [(Toggle::Along, "On the small island"), (Toggle::Within, "In the open player")]
+                {
+                    small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now(), 0.0);
+                }
+                label(&pen, "Ask for them at", 300.0);
+                pick(&pen, Pick::Lines);
+                let asks = Toggle::Along.of(set) || Toggle::Within.of(set);
+                let about = |who: Lines, own: &'static str| match set.lines {
+                    _ if !asks => "Nothing is asked while they’re off",
+                    l if l == Lines::Both || l == who => own,
+                    _ => "Isn’t asked",
+                };
+                let own = "Gets the title, who sings it and its length. Has the most songs";
+                row(&pen, Part::Site(0), "lrclib.net", about(Lines::Lrclib, own), "Visit");
+                let own = "Gets the same. Knows when each word is sung more often";
+                row(&pen, Part::Site(1), "Lastwave Lyrics", about(Lines::Lastwave, own), "Visit");
             }
             Section::Titles => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
@@ -1758,8 +1792,15 @@ impl Frame<'_> {
                     let t = Toggle::Extra(e);
                     small(&pen, Part::Toggle(t), words, self.marks.switches[t.slot()].now(), 0.0);
                 }
-                pick(&pen, Pick::Cover);
-                label(&pen, "The cover", 388.0);
+                for (p, words) in [
+                    (Pick::Corner, "Corner"),
+                    (Pick::Foot, "At the bottom"),
+                    (Pick::Cover, "Cover"),
+                    (Pick::Hand, "It sits"),
+                ] {
+                    before(&pen, words, p);
+                    pick(&pen, p);
+                }
             }
             Section::Shelf => {
                 let about = "They stay in their folder as well";
@@ -1935,7 +1976,15 @@ impl Frame<'_> {
             let after = format!("After {:.1} s", set.after);
             let size = format!("Size {:.0}%", set.size * 100.0);
             let notes = format!("Notes {:.1} s", set.notes);
+            let wide = format!("Width {:.0}", set.wide);
+            let early = match set.early {
+                0.0 => "On time".to_string(),
+                s if s > 0.0 => format!("{s:.1} s earlier"),
+                s => format!("{:.1} s later", -s),
+            };
             let words = match d {
+                Dial::Wide => &wide,
+                Dial::Early => &early,
                 Dial::Notes => &notes,
                 Dial::After => &after,
                 Dial::Size => &size,
@@ -1946,7 +1995,7 @@ impl Frame<'_> {
             pen.text(words, &texts.artist, WHITE, r);
             let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
             let over = is(self.held) || (self.held.is_none() && is(self.hover));
-            if d == Dial::Place {
+            if matches!(d, Dial::Place | Dial::Early) {
                 // a place rather than an amount, so nothing fills up
                 pen.groove(track, 0.0, pen.tint(), over);
                 let x = track.left + (track.right - track.left) * d.of(set);
@@ -1984,16 +2033,51 @@ impl Frame<'_> {
         if shown > 0.0 {
             let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
             let volume = f.volume.or(Some(Volume { percent: 60, muted: false }));
+            let player = Layout::of(None, false, set, true);
+            let words = Some(self.sung(set));
             let (extras, bars) = (set.extras, set.bars);
-            let scene = Scene { playing, volume, extras, bars, ..Scene::empty(NO_POSE) };
+            let rest = Scene::empty(NO_POSE);
+            let scene = Scene { playing, volume, extras, bars, player, words, ..rest };
             let high =
                 scene.playing.as_ref().map_or(0.0, |p| Page::Player(scene.layout(p)).height());
-            const BY: f32 = 0.8;
-            let left = (area.left + area.right - WIDTH * BY) / 2.0;
-            let top = (area.top + area.bottom - high * BY) / 2.0;
-            ink.preview(t, then(stretch(BY, left, top), world), shown, &scene)?;
+            // also when there is more to it
+            let by = (area.bottom - area.top - 16.0) / high.max(1.0);
+            let by = by.min(0.8);
+            let left = (area.left + area.right - WIDTH * by) / 2.0;
+            let top = (area.top + area.bottom - high * by) / 2.0;
+            ink.preview(t, then(stretch(by, left, top), world), shown, &scene)?;
+        }
+        if self.section == Section::Small {
+            let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
+            let (small, words) = (Small::new(set, true), Some(self.sung(set)));
+            let (extras, bars) = (set.extras, set.bars);
+            let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
+            let by = ((area.right - area.left - 24.0) / small.wide).min(1.25);
+            let (x, y) = ((area.left + area.right) / 2.0, (area.top + area.bottom) / 2.0);
+            // it's black on black without an outline
+            let mut pen = Pen::new(ink, t, world, 9.0)?;
+            let (half, high) = (small.wide * by / 2.0, 20.0 * by);
+            pen.rounded(TILE, rect(x - half, y - high, x + half, y + high), 17.0 * by);
+            pen.settle();
+            let at = then(stretch(by, x - half, y - high), world);
+            ink.preview_small(t, at, &scene)?;
+        }
+        if self.section == Section::Lyrics {
+            let y = (area.top + area.bottom) / 2.0;
+            let by = 1.3;
+            let half = (area.right - area.left - 32.0) / 2.0 / by;
+            let at = then(stretch(by, (area.left + area.right) / 2.0, y), world);
+            ink.preview_words(t, at, rect(-half, -21.0, half, 21.0), &self.sung(set))?;
         }
         Ok(())
+    }
+
+    /// A few words that light up like those of a song.
+    fn sung(&self, set: &Settings) -> Verse {
+        let l = Lyrics::sample();
+        // nothing moves without motion, but one is lit
+        let time = if self.time > 0.0 { self.time % 10.5 } else { 4.0 };
+        Verse::new(&l, l.moment(time), set.sung)
     }
 
     /// Around what the Tab key is at.
@@ -2559,7 +2643,7 @@ fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
         },
         position: 74.0,
         part: 74.0 / 214.0,
-        bars: Vec::new(),
+        bars: Dance::still().small(0.4, 1.0, set.bars.amount.counts().0),
         wave: Dance::still().row(0.4, 1.0, set.bars.amount.counts().1),
         slides: [None; 3],
         fresh: 1.0,

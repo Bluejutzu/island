@@ -347,7 +347,10 @@ mod tests {
                     assert_eq!(n.above.is_some(), shoulder < 0.0);
                     // the dent is in the middle, and stays above both corners
                     let list = n.points();
-                    assert!((list[4].0 - 135.0 - apart / 2.0).abs() < 0.01 && list[4].1 < y);
+                    assert!(
+                        (list[BENDS / 2].0 - 135.0 - apart / 2.0).abs() < 0.01
+                            && list[BENDS / 2].1 < y
+                    );
                     assert!(list.iter().all(|p| p.0 >= x - 0.01 && p.1 <= y + 0.01));
                     if let Some(a) = n.above {
                         assert!((a.from.1 + y - 60.0 - 2.0 * drop).abs() < 0.01);

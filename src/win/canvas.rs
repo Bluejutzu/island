@@ -529,8 +529,9 @@ mod tests {
     use crate::win::sound::Volume;
     use island::brain::{Brain, Main, Notice, Signals, View, art, side};
     use island::flow::Flow;
+    use island::lyrics::Lyrics;
     use island::marks::{Logo, Mark};
-    use island::places::{self, Area, Button, Chat, Hit, Slider, Step, Tab};
+    use island::places::{self, Area, Button, Chat, Hit, Layout, Slider, Small, Step, Tab};
     use island::power::Power;
     use island::settings::{Amount, Extras, Look};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
@@ -646,6 +647,7 @@ mod tests {
     /// The view that belongs to what's in the scene, once everything stands still.
     fn settle(look: Look, open: Option<Tab>, notice: Option<Notice>, scene: Scene) -> Scene {
         let mut brain = Brain::default();
+        brain.small = scene.small;
         if let Some(tab) = open {
             brain.open(tab);
             brain.reach_for_tabs(0.0, 0.0, scene.strip > 0.0);
@@ -681,8 +683,8 @@ mod tests {
         let pose = brain.pose(look, view);
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
-        let art = art(view, pose);
-        let side = side(pose, view, scene.second.as_ref().map(|_| scene.pair));
+        let art = art(view, pose, scene.small);
+        let side = side(pose, view, scene.second.as_ref().map(|_| scene.pair), scene.small);
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         Scene { view, pose, art, side, seen, tab, level, ..scene }
@@ -810,7 +812,7 @@ mod tests {
     #[test]
     #[ignore]
     fn pictures() {
-        use island::settings::{Bars, Drawn, Paint as BarPaint, Shape};
+        use island::settings::{Bars, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing};
         use island::slime::Slime;
         let long = "A Very Long Song Title That Can’t Possibly Fit in Here (Remastered)";
         let mut paused = playing(long, None, Some(4000.0));
@@ -1121,21 +1123,23 @@ mod tests {
         };
         let record = shaped(Shape::Record, 40.0, Drawn::Line, BarPaint::Song);
         let round = shaped(Shape::Round, 0.0, Drawn::Dots, BarPaint::White);
-        let lines =
-            ["Lanterns on the water", "I count them one by one", "", "Until the tide has gone"];
-        let verse = |at: f32| Verse {
-            lines: lines.map(str::to_owned).to_vec(),
-            first: 0.0,
-            at,
-            slide: None,
-        };
-        let sung = |at: f32| {
-            let words = Some(verse(at));
+        let lyrics = Lyrics::sample();
+        let verse = |time: f64, how| Verse::new(&lyrics, lyrics.moment(time), how);
+        let placed = |time: f64, how, corner, foot, hand| {
+            let words = Some(verse(time, how));
             let (playing, volume) = (Some(song.clone()), volume(62, false));
-            let s = Scene { playing, volume, words, ..empty(LIP) };
+            let layout = Layout { corner, foot, hand, ..Layout::default() };
+            let s = Scene { playing, volume, words, player: layout, ..empty(LIP) };
             coloured(settle(edge, Some(Tab::Music), None, s), cover().palette())
         };
-        let small_sung = Scene { small_words: Some(verse(1.0)), ..compact(edge, song.clone()) };
+        let sung = |time: f64, how| placed(time, how, Spot::Bars, Spot::Words, Hand::Left);
+        let pill = |things, wide: f32, time: f64, how| {
+            let (words, small) = (Some(verse(time, how)), Small { things, wide });
+            let s = Scene { playing: Some(song.clone()), words, small, ..empty(LIP) };
+            settle(edge, None, None, s)
+        };
+        let (cover_, title, words) = (Thing::Cover, Thing::Title, Thing::Words);
+        let (bars_, time) = (Thing::Bars, Thing::Time);
         let ringed = |s: Scene, b: Button| Scene { ring: place(s.view, b), hover: over(b), ..s };
         let views = [
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
@@ -1150,10 +1154,19 @@ mod tests {
             ("player-record", record.1),
             ("compact-round", round.0),
             ("player-round", round.1),
-            ("player-words", sung(1.0)),
-            ("player-words-next", sung(0.5)),
-            ("player-words-first", sung(-1.0)),
-            ("compact-words", small_sung),
+            ("player-words", sung(4.0, Sung::Word)),
+            ("player-words-line", sung(4.0, Sung::Line)),
+            ("player-words-one", sung(4.0, Sung::One)),
+            ("player-words-next", sung(3.05, Sung::Word)),
+            ("player-words-first", sung(-1.0, Sung::Word)),
+            ("player-corner", placed(4.0, Sung::Word, Spot::Words, Spot::Nothing, Hand::Left)),
+            ("player-swapped", placed(4.0, Sung::Word, Spot::Words, Spot::Bars, Hand::Right)),
+            ("compact-words", pill([cover_, words, bars_], 340.0, 4.0, Sung::Word)),
+            ("compact-words-end", pill([cover_, words, bars_], 270.0, 5.4, Sung::Word)),
+            ("compact-words-line", pill([cover_, words, bars_], 340.0, 4.0, Sung::Line)),
+            ("compact-words-one", pill([cover_, words, bars_], 270.0, 4.0, Sung::One)),
+            ("compact-both", pill([title, cover_, words], 420.0, 4.0, Sung::Word)),
+            ("compact-time", pill([bars_, title, time], 270.0, 4.0, Sung::Word)),
             ("held", held(player(edge, song.clone(), volume(62, false)), 0.3)),
             ("thrown-1", thrown(player(edge, song.clone(), volume(62, false)), 0.05)),
             ("thrown-2", thrown(player(edge, song.clone(), volume(62, false)), 0.12)),

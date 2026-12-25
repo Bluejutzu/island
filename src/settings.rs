@@ -95,11 +95,46 @@ choice! {
     }
 }
 choice! {
-    /// Where the words of a song show.
-    Words {
-        Off = "off", "Nowhere";
-        Player = "player", "In the player";
-        Everywhere = "everywhere", "On the pill as well";
+    /// How the words of a song light up.
+    Sung {
+        Word = "word", "Word by word";
+        Line = "line", "Line by line";
+        /// Only that word shows.
+        One = "one", "One at a time";
+    }
+}
+choice! {
+    /// Whom the island asks for them.
+    Lines {
+        Both = "both", "Whoever has them";
+        Lrclib = "lrclib", "lrclib.net";
+        Lastwave = "lastwave", "Lastwave";
+    }
+}
+choice! {
+    /// What can be on the small island.
+    Thing {
+        Cover = "cover", "Cover";
+        Title = "title", "Title";
+        Words = "lyrics", "Lyrics";
+        Bars = "bars", "Bars";
+        Time = "time", "Time";
+        Nothing = "nothing", "Nothing";
+    }
+}
+choice! {
+    /// What can be in the player's upper corner, and below its buttons.
+    Spot {
+        Bars = "bars", "Bars";
+        Words = "lyrics", "Lyrics";
+        Nothing = "nothing", "Nothing";
+    }
+}
+choice! {
+    /// On which side of the player the cover is.
+    Hand {
+        Left = "left", "On the left";
+        Right = "right", "On the right";
     }
 }
 choice! {
@@ -317,7 +352,16 @@ pub struct Settings {
     pub accent: Accent,
     pub from: From,
     pub names: Names,
-    pub words: Words,
+    pub sung: Sung,
+    pub lines: Lines,
+    /// Seconds they come earlier than the player says, or later below 0.
+    pub early: f32,
+    /// The small island from left to right, and how wide it is at least.
+    pub small: [Thing; 3],
+    pub wide: f32,
+    pub corner: Spot,
+    pub foot: Spot,
+    pub hand: Hand,
     pub cover: Shape,
     pub pair: Pair,
     pub wheel: Wheel,
@@ -329,6 +373,11 @@ pub struct Settings {
     pub focus: [u32; 2],
 }
 
+/// The most seconds lyrics can come earlier or later.
+pub const EARLY: f32 = 2.0;
+/// How the small island came, and how narrow and how wide it can be.
+pub const SMALL: [Thing; 3] = [Thing::Cover, Thing::Title, Thing::Bars];
+pub const WIDE: (f32, f32) = (270.0, 460.0);
 /// Seconds a few words can show, and minutes a round of work or a break takes.
 pub const NOTES: (f32, f32) = (1.5, 10.0);
 pub const ROUND: (u32, u32) = (1, 180);
@@ -387,7 +436,14 @@ impl Default for Settings {
             accent: Accent::default(),
             from: From::default(),
             names: Names::default(),
-            words: Words::default(),
+            sung: Sung::default(),
+            lines: Lines::default(),
+            early: 0.0,
+            small: SMALL,
+            wide: WIDE.0,
+            corner: Spot::Bars,
+            foot: Spot::Nothing,
+            hand: Hand::default(),
             cover: Shape::default(),
             pair: Pair::default(),
             wheel: Wheel::default(),
@@ -497,7 +553,19 @@ impl Settings {
                 "accent" => s.accent = Accent::read(value).unwrap_or(s.accent),
                 "from" => s.from = From::read(value).unwrap_or(s.from),
                 "names" => s.names = Names::read(value).unwrap_or(s.names),
-                "words" => s.words = Words::read(value).unwrap_or(s.words),
+                "sung" => s.sung = Sung::read(value).unwrap_or(s.sung),
+                "lyrics" => s.lines = Lines::read(value).unwrap_or(s.lines),
+                "early" => s.early = number(-EARLY, EARLY).unwrap_or(s.early),
+                "small" => {
+                    let all: Vec<_> = value.split(',').map(|v| Thing::read(v.trim())).collect();
+                    if let [Some(a), Some(b), Some(c)] = all[..] {
+                        s.small = [a, b, c];
+                    }
+                }
+                "wide" => s.wide = number(WIDE.0, WIDE.1).unwrap_or(s.wide),
+                "corner" => s.corner = Spot::read(value).unwrap_or(s.corner),
+                "foot" => s.foot = Spot::read(value).unwrap_or(s.foot),
+                "side" => s.hand = Hand::read(value).unwrap_or(s.hand),
                 "cover" => s.cover = Shape::read(value).unwrap_or(s.cover),
                 "pair" => s.pair = Pair::read(value).unwrap_or(s.pair),
                 "wheel" => s.wheel = Wheel::read(value).unwrap_or(s.wheel),
@@ -649,7 +717,15 @@ impl Settings {
              # accent: of switches and marks: {accents}\naccent = {}\n\n\
              # from: where the colours behind a song come from: cover or accent\nfrom = {}\n\n\
              # names: on the small island, the title or both, with who sings it\nnames = {}\n\n\
-             # words: of the song, from lrclib.net: off, player or everywhere\nwords = {}\n\n\
+             # small: the small island from left to right: cover, title, lyrics, bars, time, nothing\n\
+             small = {}\n\n\
+             # wide: how wide that is at least, 270 to 460\nwide = {:.0}\n\n\
+             # corner: of the player: bars, lyrics or nothing\ncorner = {}\n\n\
+             # foot: the same below its buttons\nfoot = {}\n\n\
+             # side: of the player with the cover, left or right\nside = {}\n\n\
+             # sung: how lyrics light up: word, line, or one word at a time\nsung = {}\n\n\
+             # lyrics: ask lrclib, lastwave or both for them\nlyrics = {}\n\n\
+             # early: seconds lyrics come earlier, or later below 0\nearly = {:.1}\n\n\
              # cover: rounded, round or record\ncover = {}\n\n\
              # drawn: the bars as bars, dots or a line\ndrawn = {}\n\n\
              # paint: the bars like the song, white or accent\npaint = {}\n\n\
@@ -671,7 +747,14 @@ impl Settings {
             self.accent.word(),
             self.from.word(),
             self.names.word(),
-            self.words.word(),
+            self.small.map(Thing::word).join(", "),
+            self.wide,
+            self.corner.word(),
+            self.foot.word(),
+            self.hand.word(),
+            self.sung.word(),
+            self.lines.word(),
+            self.early,
             self.cover.word(),
             self.bars.drawn.word(),
             self.bars.paint.word(),
@@ -813,7 +896,14 @@ mod tests {
             accent: Accent::Mint,
             from: From::Accent,
             names: Names::Both,
-            words: Words::Everywhere,
+            sung: Sung::One,
+            lines: Lines::Lastwave,
+            early: -0.4,
+            small: [Thing::Words, Thing::Time, Thing::Nothing],
+            wide: 333.0,
+            corner: Spot::Words,
+            foot: Spot::Bars,
+            hand: Hand::Right,
             cover: Shape::Record,
             pair: Pair::Joined,
             wheel: Wheel::Songs,

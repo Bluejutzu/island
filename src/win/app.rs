@@ -19,16 +19,17 @@ use island::gadgets::{self as gadget, Gadget};
 use island::history::{self, Entry, History, Id, Kind};
 use island::keys::{Shortcut, Way, towards};
 use island::live::User;
-use island::lyrics::Lyrics;
+use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Moment, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::panel::{Act, Dial, Menu, Part, ROUNDS, Toggle, minutes, stepped, stepped_round};
 use island::places::{
-    self, APPS, Button, GOING, Hit, LINKS, Layout, PRESETS, Slider, Step, Tab, small_names,
+    self, APPS, Button, GOING, Hit, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
 };
 use island::power::Power;
 use island::settings::{
-    Accent, Colours, Extra, From, Hears, Look, Middle, Names, Settings, Shape, Turns, Wheel, Words,
+    Accent, Colours, Extra, From, Hears, Look, Middle, Names, Settings, Shape, Spot, Thing, Turns,
+    Wheel,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{Hand, Slime};
@@ -67,7 +68,7 @@ use super::ink::{
     Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn, Verse,
 };
 use super::light::Light;
-use super::lyrics::{Lookup, Wanted};
+use super::lyrics::Lookup;
 use super::media::{Ask, Media};
 use super::now;
 use super::others::{self, Bmux};
@@ -93,6 +94,8 @@ const DANCE: Duration = Duration::from_millis(33);
 const PROGRESS: Duration = Duration::from_millis(100);
 
 /// Long names glide smoother than that.
+/// The same for words that light up.
+const SINGS: Duration = Duration::from_millis(16);
 const NAMES: Duration = Duration::from_millis(25);
 
 /// How long a new song shows when songs are hidden otherwise, in seconds.
@@ -368,9 +371,6 @@ struct App {
     /// The words of the song, once they were looked for.
     words: Option<(Wanted, Option<Lyrics>)>,
     lookup: Lookup,
-    /// The line that's sung, how wide it is, and which one that was measured for.
-    verse: Glide,
-    verse_wide: (usize, f32),
     /// How long a record has turned, and how fast it does from 0 to 1.
     spun: f32,
     spin: f32,
@@ -574,7 +574,10 @@ impl App {
             away: false,
             awake: false,
             bmux: Bmux::find(),
-            body: Body::new(pose, art(View::Rest, pose), side(pose, View::Rest, None)),
+            body: {
+                let small = brain.small;
+                Body::new(pose, art(View::Rest, pose, small), side(pose, View::Rest, None, small))
+            },
             brain,
             canvas: Canvas::new(screen.clone())?,
             caps: caps_lock(),
@@ -627,8 +630,6 @@ impl App {
             thrown: false,
             words: None,
             lookup: Lookup::new(window),
-            verse: Glide::resting(-1.0),
-            verse_wide: (usize::MAX, 0.0),
             windows_accent: store::accent().map_or(PEACH, lifted),
             skipped: None,
             spun: 0.0,
@@ -1029,20 +1030,29 @@ impl App {
 
     fn layout(&self, song: &Song) -> Layout {
         let length = song.timeline.map(|t| t.length);
-        let layout = Layout::new(length, self.volume.is_some(), self.settings.extras);
-        Layout { words: self.lyrics().is_some(), ..layout }
+        Layout::of(length, self.volume.is_some(), &self.settings, self.lyrics().is_some())
+    }
+
+    /// What's where on the small island.
+    fn small(&self) -> Small {
+        Small::new(&self.settings, self.lyrics().is_some())
+    }
+
+    /// Whether the words of a song have a place at all, or nobody asks for them.
+    fn wants_words(&self) -> bool {
+        Toggle::Along.of(&self.settings) || Toggle::Within.of(&self.settings)
     }
 
     /// The words of the song, if they're known and wanted.
     fn lyrics(&self) -> Option<&Lyrics> {
-        let song = self.listening.last().filter(|_| self.settings.words != Words::Off)?;
+        let song = self.listening.last().filter(|_| self.wants_words())?;
         let (of, words) = self.words.as_ref()?;
         words.as_ref().filter(|_| of.title == song.title && of.artist == song.artist)
     }
 
     /// Looks for the words of a new song.
     fn find_words(&mut self) {
-        if self.settings.words == Words::Off {
+        if !self.wants_words() {
             self.words = None;
             return;
         }
@@ -1051,62 +1061,33 @@ impl App {
         let Some(length) = s.timeline.map(|t| t.length as f64).filter(|l| *l > 0.0) else {
             return;
         };
-        let wanted = Wanted { title: s.title.clone(), artist: s.artist.clone(), length };
+        let (from, how) = (self.settings.lines, self.settings.sung);
+        let wanted = Wanted::new(&s.title, &s.artist, length, from, how);
         let same = |(w, _): &(Wanted, _)| {
-            w.title == wanted.title && w.artist == wanted.artist && (w.length - length).abs() < 2.0
+            let near = (w.length - length).abs() < 2.0;
+            near && *w == Wanted { length: w.length, ..wanted.clone() }
         };
         if !self.words.as_ref().is_some_and(same) {
-            self.verse = Glide::resting(-1.0);
-            self.verse_wide = (usize::MAX, 0.0);
             self.lookup.ask(wanted.clone());
-            self.words = Some((wanted, None));
+            // those that are there stay until others are found
+            let old = self.words.take();
+            let old = old.filter(|(w, _)| w.title == wanted.title && w.artist == wanted.artist);
+            self.words = Some((wanted, old.and_then(|(_, l)| l)));
         }
     }
 
-    /// Goes along with the song, line by line.
-    fn follow_words(&mut self) {
-        let now = self.now();
-        let Some(time) = self.listening.last().map(|s| s.position(now) as f64) else { return };
-        let Some(at) = self.lyrics().map(|l| l.at(time)) else { return };
-        let to = at.map_or(-1.0, |i| i as f32);
-        if to != self.verse.to() {
-            // to somewhere else in the song without passing all that's between
-            let far = (to - self.verse.now()).abs() > 2.5;
-            self.verse.aim(to);
-            if far || !self.motion {
-                self.verse.jump();
-            }
-        }
-        if let Some(i) = at.filter(|i| *i != self.verse_wide.0) {
-            let words = self.lyrics().map_or(String::new(), |l| l.words(i).to_owned());
-            self.verse_wide = (i, self.canvas.measure_song(&words, "")[0]);
-        }
-    }
-
-    /// What's sung now and around that.
-    fn sung(&self, small: bool) -> Option<Verse> {
+    /// Where the song is in its words.
+    fn moment(&self) -> Option<Moment> {
         let l = self.lyrics()?;
-        let at = self.verse.now();
-        let to = self.verse.to();
-        if small && (self.settings.words != Words::Everywhere || to < 0.0) {
-            return None;
+        let time = self.listening.last()?.position(self.now()) + self.settings.early;
+        let m = l.moment(time as f64);
+        if self.motion {
+            return Some(m);
         }
-        // while only the music plays, the title is worth more
-        if small && l.words(to as usize).is_empty() {
-            return None;
-        }
-        let first = (at.floor() as isize - 1).max(0) as usize;
-        let lines = l.lines.iter().skip(first).take(4).map(|(_, w)| w.clone()).collect();
-        let (left, right) = small_names(self.settings.extras.has(Extra::Bars));
-        let (wide, room) = (self.verse_wide.1, right - left);
-        let slide = (small && wide > room && self.verse_wide.0 == to as usize).then(|| {
-            // to its end by the time the next one starts
-            let time = self.listening.last().map_or(0.0, |s| s.position(self.now()) as f64);
-            let part = ((l.along(time).0 - 0.15) / 0.7).clamp(0.0, 1.0);
-            let part = if self.motion { part } else { 0.0 };
-            Slide { wide, gone: step((wide - room) * part, 8.0) }
-        });
-        Some(Verse { lines, first: first as f32, at, slide })
+        // from line to line and word to word, with nothing in between
+        let sung = m.sung.map(|n| m.word.map_or(n, |(_, to, _)| to as f32));
+        let word = m.word.map(|(a, b, _)| (a, b, 9.0));
+        Some(Moment { at: m.at.ceil(), sung, word, ..m })
     }
 
     fn accent(&self) -> Colour {
@@ -1152,7 +1133,6 @@ impl App {
             self.glides.all().for_each(Glide::jump);
             self.slime.jump();
         }
-        self.follow_words();
         let now = Instant::now();
         if self.moving() {
             // the first frame after a rest has nothing to measure from
@@ -1162,7 +1142,6 @@ impl App {
             self.fades.all().for_each(|f| f.step(dt));
             self.glides.all().for_each(|g| g.step(dt));
             self.slime.step(dt);
-            self.verse.step(dt);
         }
         self.dance(view, playing);
         self.see_beside();
@@ -1213,12 +1192,14 @@ impl App {
             return;
         }
         self.glides.line.aim(self.chat_from as f32);
+        self.brain.small = self.small();
         let mut pose = self.brain.pose(self.settings.look, view);
         if self.away {
             pose = away(self.settings.look, pose);
         }
         let second = self.second().map(|_| self.settings.pair);
-        self.body.aim(pose, art(view, pose), side(pose, view, second));
+        let small = self.brain.small;
+        self.body.aim(pose, art(view, pose, small), side(pose, view, second, small));
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
             // the lip has nothing to show
             fade.show(slot == view.slot() && view != View::Rest);
@@ -1301,7 +1282,9 @@ impl App {
     fn dances(&self, view: View, playing: bool) -> bool {
         let there = matches!(view, View::Song | View::Open(places::Page::Player(_)))
             || self.beside == Some(Second::Song) && self.body.side().out();
-        let bars = there && self.settings.extras.has(Extra::Bars);
+        let small = self.small().of(Thing::Bars).is_some();
+        let large = self.settings.corner == Spot::Bars || self.settings.foot == Spot::Bars;
+        let bars = there && self.settings.extras.has(Extra::Bars) && (small || large);
         let turns = there && self.settings.cover == Shape::Record;
         playing && self.motion && (bars || turns || self.previews())
     }
@@ -1323,7 +1306,7 @@ impl App {
         };
         let quiet = self.listening.quiet_since().map(|q| q - self.song_since);
         let wide = |(left, right): (f32, f32)| right - left;
-        let small = song.then(|| wide(small_names(self.settings.extras.has(Extra::Bars))));
+        let small = song.then(|| self.small().title().map_or(f32::MAX, wide));
         let large = player.then(|| wide(self.layout(s).names()));
         for (i, room) in [small, large, large].into_iter().enumerate() {
             if room.is_some_and(|r| self.lengths[i] > r) {
@@ -1383,14 +1366,16 @@ impl App {
         {
             within(PROGRESS.as_secs_f64());
         }
-        if let (true, true, Some(l), Some(s)) =
-            (playing, self.sings(), self.lyrics(), self.listening.last())
-        {
-            let next = l.along(s.position(now) as f64).1;
-            within(next.unwrap_or(f64::MAX));
-            if view == View::Song && self.motion {
-                within(NAMES.as_secs_f64()); // it may be on its way to its end
+        if let (true, true, Some(m)) = (playing, self.sings(), self.moment()) {
+            within(m.next.unwrap_or(f64::MAX));
+            // a line that's too long is on its way to its end
+            if self.motion {
+                within(if m.moves { SINGS } else { NAMES }.as_secs_f64());
             }
+        }
+        if view == View::Song && playing && self.small().of(Thing::Time).is_some() {
+            let gone = self.listening.last().map_or(0.0, |s| s.position(now) as f64);
+            within(1.0 - gone.fract() + 0.01);
         }
         if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
             within(s);
@@ -1433,8 +1418,10 @@ impl App {
     /// Whether the words of the song are on show.
     fn sings(&self) -> bool {
         match self.view {
-            View::Song => self.settings.words == Words::Everywhere,
-            View::Open(places::Page::Player(l)) => l.words,
+            View::Song => self.small().of(Thing::Words).is_some(),
+            View::Open(places::Page::Player(l)) => {
+                l.corner() == Spot::Words || l.foot() == Spot::Words
+            }
             _ => false,
         }
     }
@@ -1445,7 +1432,6 @@ impl App {
             || self.glides.all().any(|g| g.moving())
             || self.slime.moving()
             || self.hand.is_some()
-            || self.verse.moving() && self.sings()
             || self.age() < ARRIVED
     }
 
@@ -1527,11 +1513,13 @@ impl App {
             let still = Dance::still();
             let (steps, time) = if self.motion { (&self.steps, time) } else { (&still, 0.4) };
             let (few, many) = self.settings.bars.amount.counts();
+            // the place below the buttons is three times as wide
+            let many = if self.settings.foot == Spot::Bars { many * 5 / 2 } else { many };
             let turns = self.settings.cover == Shape::Record && self.motion;
             let dance = if song { steps.small(time, level, few) } else { Vec::new() };
             let row = if player { steps.row(time, level, many) } else { Vec::new() };
             Playing {
-                position: (part * length).floor(),
+                position: if player { part * length } else { s.position(time) }.floor(),
                 part: step(part, 640.0),
                 bars: dance.into_iter().map(|b| step(b, 36.0)).collect(),
                 wave: row.into_iter().map(|b| step(b, 76.0)).collect(),
@@ -1618,8 +1606,13 @@ impl App {
             bars: set.bars,
             accent: self.accent(),
             pair: set.pair,
-            words: self.sung(false).filter(|_| player),
-            small_words: self.sung(true).filter(|_| song),
+            words: self
+                .moment()
+                .filter(|_| song || player)
+                .zip(self.lyrics())
+                .map(|(m, l)| Verse::new(l, m, set.sung)),
+            small: self.brain.small,
+            player: Layout::of(None, false, set, true),
             bent: self.slime.splash(self.body.now(), SPREAD),
             level: self.level,
             own: self.own.filter(|_| level || player).and_then(|i| self.face(i)),
@@ -1915,7 +1908,7 @@ impl App {
         } else {
             self.slime.jump();
         }
-        self.brain = Brain::default();
+        self.brain.forget();
     }
 
     /// While the bar is dragged.
@@ -3401,9 +3394,10 @@ impl App {
             // comes back closed and still
             self.stop_typing();
             self.let_keys_go();
-            self.brain = Brain::default();
+            self.brain.forget();
             (self.held, self.hover, self.pointer_close) = (None, None, false);
-            (self.pull, self.over) = (None, false);
+            (self.pull, self.hand, self.over) = (None, None, false);
+            self.slime.quiet();
             // nobody can see them any more, so they're asked elsewhere
             for q in std::mem::take(&mut self.questions) {
                 self.ended(q.entry, unasked(&q.question));
@@ -3887,6 +3881,7 @@ impl App {
                 self.change(|s| s.apps.choose(who, &known));
             }
             Part::Fold => self.change(|s| s.sidebar = !s.sidebar),
+            Part::Site(i) => others::open([LRCLIB, LASTWAVE][i]),
             Part::Files => {
                 if !self.store.path.exists() {
                     self.save();

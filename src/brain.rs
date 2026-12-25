@@ -2,13 +2,12 @@
 //! clicked. Time is passed in as seconds, so tests don't have to wait.
 
 use crate::motion::{Art, Pose, Side};
-use crate::places::{self, Chat, HINT, Layout, Page, Slider, Step, TABS, Tab};
-use crate::settings::{Look, Pair};
+use crate::places::{self, Chat, HINT, Layout, Page, Slider, Small, Step, TABS, Tab};
+use crate::settings::{Look, Pair, Thing};
 
 /// The pointer starts to matter this close.
 pub const REACH: f32 = 140.0;
 /// How wide the island is while a song plays.
-pub const SONG: f32 = 270.0;
 /// The same for the time.
 pub const IDLE: f32 = 142.0;
 /// The same for a timer.
@@ -175,6 +174,8 @@ impl Signals {
 
 #[derive(Debug, Default)]
 pub struct Brain {
+    /// What's on the small island with a song.
+    pub small: Small,
     open: Option<Tab>,
     near: f32,
     over: bool,
@@ -193,6 +194,11 @@ pub struct Brain {
 }
 
 impl Brain {
+    /// Closed, and as if the pointer had never been there.
+    pub fn forget(&mut self) {
+        *self = Self { small: self.small, ..Self::default() };
+    }
+
     pub fn is_open(&self) -> bool {
         self.open.is_some()
     }
@@ -328,7 +334,7 @@ impl Brain {
             ),
             View::Idle => (IDLE + 10.0 * on, 34.0, 16.0, 12.0),
             // these only get wider, so what's on them can stay where it is
-            View::Song => (SONG + 10.0 * on, 40.0, 18.0, 14.0),
+            View::Song => (self.small.wide + 10.0 * on, 40.0, 18.0, 14.0),
             View::Timer => (TIMER + 10.0 * on, 40.0, 18.0, 14.0),
             View::Level(_) => (304.0, 46.0, 22.0, 18.0),
             View::Note(width) | View::Task(width) => (width + 10.0 * on, 40.0, 18.0, 14.0),
@@ -363,10 +369,10 @@ pub fn solid(pose: Pose) -> f32 {
 }
 
 /// Whatever else is going on splits off from what's in the middle.
-pub fn side(main: Pose, view: View, second: Option<Pair>) -> Side {
+pub fn side(main: Pose, view: View, second: Option<Pair>, small: Small) -> Side {
     // without the pointer, which shouldn't push it away
     let middle = match view {
-        View::Song => SONG,
+        View::Song => small.wide,
         View::Timer => TIMER,
         View::Task(width) => width,
         _ => 0.0,
@@ -386,10 +392,17 @@ pub fn side(main: Pose, view: View, second: Option<Pair>) -> Side {
 }
 
 /// The cover travels between its small and its large place.
-pub fn art(view: View, pose: Pose) -> Art {
+pub fn art(view: View, pose: Pose, small: Small) -> Art {
     match view {
-        View::Open(Page::Player(_)) => Art { x: 20.0, y: 20.0, side: 72.0 },
-        View::Song => Art { x: 8.0 + (pose.width - SONG) / 2.0, y: 6.0, side: 28.0 },
+        View::Open(Page::Player(l)) => Art { x: l.cover(), y: 20.0, side: 72.0 },
+        View::Song => {
+            let off = (pose.width - small.wide) / 2.0;
+            match small.of(Thing::Cover) {
+                Some((x, _)) => Art { x: x + off, y: 6.0, side: 28.0 },
+                // it shrinks to nothing where the title starts
+                None => Art { x: small.title().map_or(22.0, |t| t.0) + off, y: 20.0, side: 0.0 },
+            }
+        }
         _ => Art { x: 8.0, y: (pose.height - 28.0) / 2.0, side: 28.0 },
     }
 }
@@ -447,6 +460,7 @@ mod tests {
 
     #[test]
     fn nothing_is_left_when_it_goes_away() {
+        let small = Small::default();
         for look in [Look::Edge, Look::Floating] {
             let all = [View::Rest, View::Song, View::Open(Page::Nothing)];
             for view in all {
@@ -454,9 +468,9 @@ mod tests {
                 assert_eq!(solid(from), 1.0, "{view:?}");
                 let to = away(look, from);
                 assert_eq!((solid(to), to.gap, to.height), (0.0, 0.0, 0.0));
-                let (a, b) = (art(view, from), side(from, view, None));
+                let (a, b) = (art(view, from, small), side(from, view, None, small));
                 let mut body = crate::motion::Body::new(from, a, b);
-                body.aim(to, art(View::Rest, to), side(to, View::Rest, None));
+                body.aim(to, art(View::Rest, to, small), side(to, View::Rest, None, small));
                 let (mut before, mut frames) = (from.height, 0);
                 while body.moving() {
                     body.step(1.0 / 60.0, Default::default());
@@ -497,14 +511,15 @@ mod tests {
 
     #[test]
     fn hovering_moves_nothing_on_the_pill() {
+        let small = Small::default();
         let (mut away, mut on) = (Brain::default(), Brain::default());
         away.pointer(400.0, (0.0, 0.0), 0.0);
         on.pointer(0.0, (0.0, 0.0), 0.0);
         for look in [Look::Edge, Look::Floating] {
             let [a, b] = [&away, &on].map(|brain| {
                 let p = brain.pose(look, View::Song);
-                let art = art(View::Song, p);
-                (p, art.x - p.width / 2.0, art.y, side(p, View::Song, Some(Pair::Apart)))
+                let art = art(View::Song, p, small);
+                (p, art.x - p.width / 2.0, art.y, side(p, View::Song, Some(Pair::Apart), small))
             });
             assert!(b.0.width > a.0.width);
             assert_eq!((a.1, a.2, a.3), (b.1, b.2, b.3));
@@ -577,7 +592,7 @@ mod tests {
     #[test]
     fn shows_what_there_is_to_show() {
         let mut b = Brain::default();
-        let layout = Layout { length: Some(200.0), volume: true, ..Default::default() };
+        let layout = Layout { length: Some(200.0), volume: true, ..Layout::default() };
         let nothing = Signals::default();
         let song = Signals { player: Some(layout), main: Some(Main::Song), ..nothing };
         let timer = Signals { timer: Some(false), main: Some(Main::Timer), ..nothing };
@@ -639,16 +654,17 @@ mod tests {
         let views = [View::Song, View::Timer, View::Task(200.0)];
         for (look, view) in [Look::Edge, Look::Floating].map(|l| views.map(|v| (l, v))).concat() {
             let main = b.pose(look, view);
-            let s = side(main, view, Some(Pair::Apart));
+            let small = Small::default();
+            let s = side(main, view, Some(Pair::Apart), small);
             let p = s.pose(main);
             let gap = s.x - (p.width + main.width) / 2.0;
             assert!((8.0..=30.0).contains(&gap), "{gap}");
             assert!(
-                !side(main, View::Song, None).out()
-                    && !side(main, View::Rest, Some(Pair::Apart)).out()
+                !side(main, View::Song, None, small).out()
+                    && !side(main, View::Rest, Some(Pair::Apart), small).out()
             );
             // hidden, it's smaller than what hides it
-            let hidden = side(main, View::Song, None);
+            let hidden = side(main, View::Song, None, small);
             assert!(hidden.width < main.width && hidden.height < main.height);
         }
     }

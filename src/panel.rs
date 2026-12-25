@@ -5,8 +5,9 @@ use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::places::{Area, Track};
 use crate::settings::{
-    Accent, Amount, Colours, Drawn, EVERY, Extra, From, Hears, Look, Middle, NOTES, Names, PACE,
-    Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape, Turns, Wheel, Words,
+    Accent, Amount, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines, Look, Middle,
+    NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape, Spot, Sung,
+    Thing, Turns, WIDE, Wheel,
 };
 use crate::title::When;
 use crate::tuck::AFTER;
@@ -188,7 +189,9 @@ pub enum Section {
     Look,
     Hiding,
     Player,
+    Small,
     Songs,
+    Lyrics,
     Titles,
     Colours,
     Bars,
@@ -203,11 +206,13 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Look,
         Self::Hiding,
         Self::Player,
+        Self::Small,
         Self::Songs,
+        Self::Lyrics,
         Self::Titles,
         Self::Colours,
         Self::Bars,
@@ -232,7 +237,8 @@ impl Section {
     pub fn home(self) -> Self {
         match self {
             Self::Hiding => Self::Look,
-            Self::Songs | Self::Titles | Self::Colours | Self::Bars => Self::Player,
+            Self::Small | Self::Songs | Self::Lyrics => Self::Player,
+            Self::Titles | Self::Colours | Self::Bars => Self::Player,
             Self::Keys => Self::General,
             other => other,
         }
@@ -242,7 +248,15 @@ impl Section {
     pub fn tabs(self) -> &'static [Self] {
         match self.home() {
             Self::Look => &[Self::Look, Self::Hiding],
-            Self::Player => &[Self::Player, Self::Songs, Self::Titles, Self::Colours, Self::Bars],
+            Self::Player => &[
+                Self::Player,
+                Self::Small,
+                Self::Songs,
+                Self::Lyrics,
+                Self::Titles,
+                Self::Colours,
+                Self::Bars,
+            ],
             Self::General => &[Self::General, Self::Keys],
             _ => &[],
         }
@@ -267,7 +281,9 @@ impl Section {
     pub fn name(self) -> &'static str {
         match self {
             Self::Look => "Look",
+            Self::Small => "Small island",
             Self::Songs => "Songs",
+            Self::Lyrics => "Lyrics",
             Self::Titles => "Long titles",
             Self::Colours => "Colours",
             Self::Bars => "Bars",
@@ -287,7 +303,9 @@ impl Section {
     pub fn tab(self) -> &'static str {
         match self {
             Self::Look => "Shape",
-            Self::Player => "Layout",
+            Self::Player => "Open",
+            Self::Small => "Small",
+            Self::Titles => "Titles",
             Self::Keys => "Keys",
             Self::General => "Basics",
             other => other.name(),
@@ -327,11 +345,14 @@ pub enum Toggle {
     Throws,
     /// The time shows while nothing else does.
     Clock,
+    /// The words of a song on the small island, and in the player.
+    Along,
+    Within,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 17;
+    const EXTRAS: usize = 19;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -354,6 +375,8 @@ impl Toggle {
             Self::Comes => s.comes,
             Self::Throws => s.throws,
             Self::Clock => s.clock,
+            Self::Along => s.small.contains(&Thing::Words),
+            Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -377,6 +400,8 @@ impl Toggle {
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
             Self::Clock => &mut s.clock,
+            Self::Along => return along(s),
+            Self::Within => return within(s),
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -401,6 +426,8 @@ impl Toggle {
             Self::Comes,
             Self::Throws,
             Self::Clock,
+            Self::Along,
+            Self::Within,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -424,8 +451,64 @@ impl Toggle {
             Self::Comes => 14,
             Self::Clock => 16,
             Self::Throws => 15,
+            Self::Along => 17,
+            Self::Within => 18,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
+    }
+}
+
+/// Puts the words of a song on the small island where the title was, or that
+/// back.
+fn along(s: &mut Settings) {
+    let at = |s: &Settings, t| s.small.iter().position(|o| *o == t);
+    if let Some(i) = at(s, Thing::Words) {
+        let titled = at(s, Thing::Title).is_some();
+        s.small[i] = if titled { Thing::Nothing } else { Thing::Title };
+    } else {
+        put(s, at(s, Thing::Title).unwrap_or(1), Thing::Words);
+    }
+}
+
+/// The same in the player, below its buttons.
+fn within(s: &mut Settings) {
+    if s.foot == Spot::Words {
+        s.foot = Spot::Nothing;
+    } else if s.corner == Spot::Words {
+        s.corner = if s.foot == Spot::Bars { Spot::Nothing } else { Spot::Bars };
+    } else {
+        // the bars move up if they were there
+        spot(s, true, Spot::Words);
+    }
+}
+
+/// What was there goes to where the other one comes from.
+fn put(s: &mut Settings, i: usize, t: Thing) {
+    if t != Thing::Nothing
+        && let Some(from) = s.small.iter().position(|o| *o == t)
+    {
+        s.small[from] = s.small[i];
+    }
+    s.small[i] = t;
+    if t == Thing::Bars && !s.extras.has(Extra::Bars) {
+        s.extras.flip(Extra::Bars);
+    }
+    // a line needs more room than a name
+    if t == Thing::Words {
+        let both = s.small.contains(&Thing::Title);
+        s.wide = s.wide.max(if both { 420.0 } else { 340.0 });
+    }
+}
+
+fn spot(s: &mut Settings, foot: bool, to: Spot) {
+    let (here, there) =
+        if foot { (&mut s.foot, &mut s.corner) } else { (&mut s.corner, &mut s.foot) };
+    if to != Spot::Nothing && *there == to {
+        *there = *here;
+    }
+    *here = to;
+    if to == Spot::Bars && !s.extras.has(Extra::Bars) {
+        s.extras.flip(Extra::Bars);
     }
 }
 
@@ -435,7 +518,15 @@ pub enum Pick {
     Accent,
     Cover,
     Names,
-    Words,
+    /// The small island from left to right.
+    First,
+    Middlemost,
+    Last,
+    Corner,
+    Foot,
+    Hand,
+    Sung,
+    Lines,
     From,
     Drawn,
     Paint,
@@ -464,9 +555,44 @@ macro_rules! picked {
                 let $at = $s.names;
                 $do
             }
-            Pick::Words => {
-                type $kind = Words;
-                let $at = $s.words;
+            Pick::First => {
+                type $kind = Thing;
+                let $at = $s.small[0];
+                $do
+            }
+            Pick::Middlemost => {
+                type $kind = Thing;
+                let $at = $s.small[1];
+                $do
+            }
+            Pick::Last => {
+                type $kind = Thing;
+                let $at = $s.small[2];
+                $do
+            }
+            Pick::Corner => {
+                type $kind = Spot;
+                let $at = $s.corner;
+                $do
+            }
+            Pick::Foot => {
+                type $kind = Spot;
+                let $at = $s.foot;
+                $do
+            }
+            Pick::Hand => {
+                type $kind = Hand;
+                let $at = $s.hand;
+                $do
+            }
+            Pick::Sung => {
+                type $kind = Sung;
+                let $at = $s.sung;
+                $do
+            }
+            Pick::Lines => {
+                type $kind = Lines;
+                let $at = $s.lines;
                 $do
             }
             Pick::From => {
@@ -509,12 +635,19 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 18] = [
         Self::Accent,
         Self::Hears,
         Self::Cover,
         Self::Names,
-        Self::Words,
+        Self::First,
+        Self::Middlemost,
+        Self::Last,
+        Self::Corner,
+        Self::Foot,
+        Self::Hand,
+        Self::Sung,
+        Self::Lines,
         Self::From,
         Self::Drawn,
         Self::Paint,
@@ -538,7 +671,14 @@ impl Pick {
             Self::Accent => s.accent = Accent::ALL[i],
             Self::Cover => s.cover = Shape::ALL[i],
             Self::Names => s.names = Names::ALL[i],
-            Self::Words => s.words = Words::ALL[i],
+            Self::First => put(s, 0, Thing::ALL[i]),
+            Self::Middlemost => put(s, 1, Thing::ALL[i]),
+            Self::Last => put(s, 2, Thing::ALL[i]),
+            Self::Corner => spot(s, false, Spot::ALL[i]),
+            Self::Foot => spot(s, true, Spot::ALL[i]),
+            Self::Hand => s.hand = Hand::ALL[i],
+            Self::Sung => s.sung = Sung::ALL[i],
+            Self::Lines => s.lines = Lines::ALL[i],
             Self::From => s.from = From::ALL[i],
             Self::Drawn => s.bars.drawn = Drawn::ALL[i],
             Self::Paint => s.bars.paint = Paint::ALL[i],
@@ -571,6 +711,10 @@ pub enum Dial {
     Place,
     /// Seconds a few words show.
     Notes,
+    /// Of the small island.
+    Wide,
+    /// Seconds the words of a song come earlier or later.
+    Early,
 }
 
 impl Dial {
@@ -589,6 +733,8 @@ impl Dial {
             Self::Size => "Size",
             Self::Place => "Place",
             Self::Notes => "Notes",
+            Self::Wide => "Width",
+            Self::Early => "Timing",
         }
     }
 
@@ -610,6 +756,8 @@ impl Dial {
             Self::Size => along(s.size, SIZES),
             Self::Place => s.place,
             Self::Notes => along(s.notes, NOTES),
+            Self::Wide => along(s.wide, WIDE),
+            Self::Early => along(s.early, (-EARLY, EARLY)),
         };
         part.clamp(0.0, 1.0)
     }
@@ -635,6 +783,9 @@ impl Dial {
             Self::Place => s.place = part,
             // in halves
             Self::Notes => s.notes = (along(NOTES) * 2.0).round() / 2.0,
+            Self::Wide => s.wide = along(WIDE).round(),
+            // in tenths, so 0 is easy to find again
+            Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
         }
     }
 }
@@ -698,6 +849,8 @@ pub enum Part {
     Reset,
     /// The keys that open the island.
     Shortcut,
+    /// Where the words of songs come from.
+    Site(usize),
     /// Tells whoever makes it that something is wrong.
     Report,
     Updates(Updates),
@@ -876,8 +1029,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
     let tabs = section.tabs();
     let wide = ((end - start - 110.0) / tabs.len().max(1) as f32).min(96.0);
     list.extend(tabs.iter().enumerate().map(|(i, s)| {
-        let left = end - wide * (tabs.len() - i) as f32;
-        (Part::Tab(*s), area(left, 18.0, left + wide, 50.0))
+        let x = |i: usize| end - wide * (tabs.len() - i) as f32;
+        (Part::Tab(*s), area(x(i), 18.0, x(i + 1), 50.0))
     }));
     let row = |top: f32| area(start, top, end, top + 46.0);
     // a button at the right end of one
@@ -913,8 +1066,21 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.extend(all.into_iter().zip(cells(3, 218.0, 36.0, 0.0, start)));
             let all = [false, true].map(Part::Own);
             list.extend(all.into_iter().zip(cells(2, 306.0, 36.0, 0.0, start)));
-            list.extend(pick(Pick::Names, 394.0, start));
-            list.extend(pick(Pick::Words, 482.0, start));
+        }
+        Section::Small => {
+            let all = [Pick::First, Pick::Middlemost, Pick::Last, Pick::Names];
+            for (i, p) in all.into_iter().enumerate() {
+                let top = 190.0 + 46.0 * i as f32 + if p == Pick::Names { 14.0 } else { 0.0 };
+                list.extend(pick(p, top, start + 104.0));
+            }
+        }
+        Section::Lyrics => {
+            list.extend(pick(Pick::Sung, 190.0, start));
+            list.push((Part::Toggle(Toggle::Along), half(0, 240.0)));
+            list.push((Part::Toggle(Toggle::Within), half(1, 240.0)));
+            list.extend(pick(Pick::Lines, 326.0, start));
+            list.push((Part::Site(0), go(393.0)));
+            list.push((Part::Site(1), go(447.0)));
         }
         Section::Titles => {
             let all = [When::Never, When::Once, When::Every].map(Part::Titles);
@@ -937,7 +1103,10 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Player => {
             let all = Extra::ALL.map(|e| Part::Toggle(Toggle::Extra(e)));
             list.extend(all.into_iter().enumerate().map(|(i, p)| (p, half(i, 232.0))));
-            list.extend(pick(Pick::Cover, 414.0, start));
+            let all = [Pick::Corner, Pick::Foot, Pick::Cover, Pick::Hand];
+            for (i, p) in all.into_iter().enumerate() {
+                list.extend(pick(p, 384.0 + 42.0 * i as f32, start + 104.0));
+            }
         }
         Section::Activity => {
             for (i, t) in
@@ -1054,6 +1223,8 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
     match section {
         Section::Look => at(208.0, &[Dial::Bounce, Dial::Pace, Dial::Size, Dial::Place]),
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
+        Section::Small => at(406.0, &[Dial::Wide]),
+        Section::Lyrics => at(510.0, &[Dial::Early]),
         Section::Bars => at(298.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
         Section::Hiding => at(132.0, &[Dial::After]),
@@ -1298,6 +1469,7 @@ mod tests {
             Dial::Glide,
             Dial::Stays,
             Dial::Place,
+            Dial::Wide,
         ]) {
             for part in [0.0, 0.3, 1.0] {
                 d.set(&mut s, part);
@@ -1339,6 +1511,28 @@ mod tests {
                 assert_eq!((p.of(&s), p.of(&Settings::parse(&s.write()))), (i, i), "{p:?}");
             }
         }
+    }
+
+    #[test]
+    fn nothing_is_in_two_places() {
+        let mut s = Settings::default();
+        Pick::First.set(&mut s, Thing::Bars as usize);
+        assert_eq!(s.small, [Thing::Bars, Thing::Title, Thing::Cover]);
+        Toggle::Along.flip(&mut s);
+        assert_eq!((s.small[1], s.wide), (Thing::Words, 340.0));
+        Pick::Last.set(&mut s, Thing::Title as usize);
+        Toggle::Along.flip(&mut s);
+        assert_eq!(s.small, [Thing::Bars, Thing::Nothing, Thing::Title]);
+        // the bars and the words trade places
+        Pick::Corner.set(&mut s, Spot::Words as usize);
+        assert_eq!((s.corner, s.foot), (Spot::Words, Spot::Nothing));
+        Pick::Foot.set(&mut s, Spot::Bars as usize);
+        Pick::Foot.set(&mut s, Spot::Words as usize);
+        assert_eq!((s.corner, s.foot), (Spot::Bars, Spot::Words));
+        // whoever puts them somewhere wants to see them
+        s.extras.flip(Extra::Bars);
+        Pick::Foot.set(&mut s, Spot::Bars as usize);
+        assert!(s.extras.has(Extra::Bars) && s.corner == Spot::Words);
     }
 
     #[test]

@@ -95,6 +95,13 @@ impl Slime {
         }
     }
 
+    /// The island hides by itself, and that has a way of its own.
+    pub fn quiet(&mut self) {
+        if self.way == Way::Held {
+            *self = Self::default();
+        }
+    }
+
     /// Against the edge. No two look the same with different seeds.
     pub fn splat(&mut self, seed: f32) {
         (self.way, self.seed) = (Way::Off, seed);
