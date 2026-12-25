@@ -532,7 +532,7 @@ mod tests {
     use crate::win::ink::*;
     use crate::win::sound::Volume;
     use island::adlibs::Heard;
-    use island::brain::{Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
+    use island::brain::{Brain, IDLE, MORE, Main, Notice, SIDE, SKY, Signals, View, art, side};
     use island::flow::Flow;
     use island::lyrics::Lyrics;
     use island::marks::{Logo, Mark};
@@ -703,7 +703,15 @@ mod tests {
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
         let art = art(view, pose, scene.small);
-        let side = side(pose, view, scene.second.as_ref().map(|_| scene.pair), scene.small);
+        let side = side(
+            pose,
+            view,
+            scene.second.as_ref().map(|s| match s {
+                Second::Name(_, wide, _) => (scene.pair, (wide + 2.0 * NAMED).min(220.0)),
+                _ => (scene.pair, SIDE),
+            }),
+            scene.small,
+        );
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         Scene { view, pose, art, side, seen, tab, level, ..scene }
@@ -1181,6 +1189,16 @@ mod tests {
             let s = Scene { playing: Some(song.clone()), words, small, ..empty(LIP) };
             settle(edge, None, None, s)
         };
+        // sung right away, with its name beside it
+        let named = |name: &str, gone: f32| {
+            let wide = ink.measure_song(name, "")[0];
+            let (words, things) =
+                (verse(12.2, Sung::Word), [Thing::Cover, Thing::Words, Thing::Bars]);
+            let small = Small { things, wide: 300.0, calls: false };
+            let second = Some(Second::Name(name.into(), wide, gone));
+            let s = Scene { playing: Some(song.clone()), words, small, second, ..empty(LIP) };
+            coloured(settle(edge, None, None, s), cover().palette())
+        };
         let (cover_, title, words) = (Thing::Cover, Thing::Title, Thing::Words);
         let (bars_, time) = (Thing::Bars, Thing::Time);
         let ringed = |s: Scene, b: Button| Scene { ring: place(s.view, b), hover: over(b), ..s };
@@ -1393,6 +1411,8 @@ mod tests {
             ("task", task(false, None)),
             ("task-rust", task(false, Mark::named("rust"))),
             ("song-task", task(true, Mark::named("docker"))),
+            ("lyrics-named", named("Low Tide", 0.0)),
+            ("lyrics-named-long", named("The Long Way Round to the Harbour", 60.0)),
             ("chat-busy", chat(State::Busy, "claude", Some(Second::Song))),
             ("chat-waiting", chat(State::Waiting, "claude", Some(beside(State::Busy, "chatgpt")))),
             ("chat-done", chat(State::Done, "chatgpt", Some(Second::Timer(face(48.0))))),

@@ -24,6 +24,17 @@ its text from here.
   are and up to eight places you name and put in order. It can sit on the small island and
   tell you before it rains. Your PC works out which town you're in, and only that is told to
   Open-Meteo, who make the forecast.
+- **See what you change.** Change a setting and the part of the island it's about opens for
+  four seconds, or until you close it.
+- **A way back.** Whatever you changed has a small arrow beside it that brings back how it
+  was. *General* resets all settings, *Privacy* deletes everything the island ever saved.
+  Both ask once more.
+- **Stay over full screen.** Under *Look › Hiding* you can pick apps the island stays on top
+  of when they fill the screen, from those that run right now or by their file.
+- **Names of songs that start right away.** When the lyrics begin before you could read
+  what's playing, the name shows once on a small island beside them and leaves again.
+- **The handle keeps to itself.** It only comes out when the pointer rests right at the lower
+  edge, no longer while you're using a page.
 - **The tabs show below a chat too.** They were missing on that page.
 
 ## 0.3.1

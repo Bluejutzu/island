@@ -40,8 +40,9 @@ fn between((gentle, hard): (f32, f32), force: f32) -> f32 {
 pub const HANDLE: (f32, f32) = (54.0, 14.0);
 pub const BELOW: f32 = 5.0;
 const AROUND: f32 = 12.0;
-/// The lowest part of a page brings it up.
-const CLOSE: f32 = 58.0;
+/// Right at the lower edge the handle comes out, after resting there this long.
+const CLOSE: f32 = 9.0;
+pub const RESTS: f64 = 0.35;
 
 /// Whether a point is on the handle of a pose. `x` counts from the middle, `y`
 /// from the edge of the screen.
@@ -333,10 +334,11 @@ mod tests {
             let bottom = p.gap + p.height;
             assert!(on_handle(p, 0.0, bottom + BELOW + 7.0) && on_handle(p, 30.0, bottom + 1.0));
             assert!(!on_handle(p, 0.0, bottom - 1.0) && !on_handle(p, 60.0, bottom + 9.0));
-            assert!(!on_handle(p, 0.0, bottom + 40.0) && near_handle(p, bottom - 20.0));
+            assert!(!on_handle(p, 0.0, bottom + 40.0) && near_handle(p, bottom - 4.0));
         }
-        // from anywhere on the pill, but not from the top of a page
-        assert!(near_handle(PILL, 0.0) && !near_handle(PLAYER, 40.0));
+        // whoever looks at something doesn't want it
+        assert!(!near_handle(PILL, 18.0) && !near_handle(PLAYER, 40.0));
+        assert!(!near_handle(PLAYER, PLAYER.gap + PLAYER.height - 14.0));
     }
 
     #[test]

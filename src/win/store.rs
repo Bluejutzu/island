@@ -112,6 +112,17 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Deletes everything the island ever wrote for itself.
+    pub fn forget(&mut self) {
+        for name in ["settings.txt", "shelf.txt", "history.txt", "licences.txt"] {
+            let _ = fs::remove_file(self.path.with_file_name(name));
+        }
+        let _ = fs::remove_file(aside().join("island.log"));
+        self.seen = None;
+    }
+}
+
 /// Whether Claude Code or Codex asks on the island.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Link {
@@ -136,6 +147,28 @@ fn hooks_file(agent: Agent) -> PathBuf {
 }
 
 /// The file's text, which is empty if there is none yet.
+/// How it was before the island was in there.
+fn copy_of(agent: Agent) -> PathBuf {
+    hooks_file(agent).with_file_name(match agent {
+        Agent::Claude => "settings.before-island.json",
+        Agent::Codex => "hooks.before-island.json",
+    })
+}
+
+/// Takes out what the island put into the settings of others. The copy only goes
+/// once that worked.
+pub fn let_go(agent: Agent) -> Link {
+    // a file nobody connected isn't touched
+    let link = match link(agent) {
+        Link::On | Link::Old => connect(agent, false),
+        other => other,
+    };
+    if matches!(link, Link::Off | Link::Missing) {
+        let _ = fs::remove_file(copy_of(agent));
+    }
+    link
+}
+
 fn read_hooks(agent: Agent) -> std::result::Result<String, Link> {
     let file = hooks_file(agent);
     match fs::read_to_string(&file) {
@@ -169,11 +202,7 @@ pub fn connect(agent: Agent, on: bool) -> Link {
     };
     if let Some(after) = after {
         let file = hooks_file(agent);
-        let copy = match agent {
-            Agent::Claude => "settings.before-island.json",
-            Agent::Codex => "hooks.before-island.json",
-        };
-        let copy = file.with_file_name(copy);
+        let copy = copy_of(agent);
         // letting go only takes out what was put in, and learning more only adds
         // to it, so the copy stays the older one
         let first = hooks::connected(&before, agent, false) == Some(Connected::No);

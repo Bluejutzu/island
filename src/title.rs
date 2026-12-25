@@ -107,6 +107,25 @@ impl Ride {
     }
 }
 
+/// Seconds it takes to read a name that fits, and to see both ends of one that doesn't.
+pub const READ: f64 = 3.2;
+const END: f64 = 1.1;
+/// Units in a second, for whoever has only one chance to read it.
+const BRISK: f64 = 42.0;
+
+/// How far a name that has only this much `room` has gone when it's shown once,
+/// from its start to its end. `None` when it has been read.
+pub fn once(wide: f32, room: f32, time: f64) -> Option<f32> {
+    let more = (wide - room).max(0.0) as f64;
+    let takes = more / BRISK + if more > 0.0 { RAMP } else { 0.0 };
+    if time >= (takes + 2.0 * END).max(READ) {
+        return None;
+    }
+    // slow at both ends
+    let part = ((time - END) / takes.max(0.01)).clamp(0.0, 1.0);
+    Some((more * part * part * (3.0 - 2.0 * part)) as f32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +146,16 @@ mod tests {
             assert!(moved < 0.15 || round - moved < 0.01, "{i}: {before} {}", s.gone);
             before = s.gone;
         }
+    }
+
+    #[test]
+    fn a_name_is_shown_once_from_start_to_end() {
+        // one that fits stays where it is
+        assert_eq!((once(80.0, 100.0, 0.0), once(80.0, 100.0, 3.0)), (Some(0.0), Some(0.0)));
+        assert_eq!(once(80.0, 100.0, READ), None);
+        let gone: Vec<f32> = (0..).map_while(|i| once(400.0, 180.0, i as f64 / 20.0)).collect();
+        assert_eq!((gone[0], gone[gone.len() - 1]), (0.0, 220.0));
+        assert!(gone.is_sorted() && (7.0..10.0).contains(&(gone.len() as f32 / 20.0)));
     }
 
     #[test]

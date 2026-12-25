@@ -31,6 +31,7 @@ pub const UPDATE_MESSAGE: u32 = WM_APP + 10;
 pub const WORDS_MESSAGE: u32 = WM_APP + 11;
 pub const STATS_MESSAGE: u32 = WM_APP + 12;
 pub const WEATHER_MESSAGE: u32 = WM_APP + 13;
+pub const PICKED_MESSAGE: u32 = WM_APP + 14;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -73,6 +74,8 @@ pub enum Event {
     Stats,
     /// It's known what the weather is like.
     Weather,
+    /// Someone picked a program for the island to stay over.
+    Picked,
     /// 120 for each notch, more than 0 away from you.
     Wheel(i32),
     /// The same sideways, more than 0 on to the next one.
@@ -94,8 +97,14 @@ thread_local! {
     // The window procedure can be called in the middle of almost anything, so it
     // only notes what happened. The main loop does the work.
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
+    static THROUGH: Cell<bool> = const { Cell::new(false) };
     static PULLS: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
+}
+
+/// Whether clicks go to whatever is behind it, as long as that's the island's own.
+pub fn lets_through(on: bool) {
+    THROUGH.set(on);
 }
 
 /// Whether the pointer is on the handle, which goes up and down.
@@ -213,6 +222,7 @@ impl Drop for Windows {
 extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     let (x, y) = (l.0 as i16 as i32, (l.0 >> 16) as i16 as i32);
     match message {
+        WM_NCHITTEST if THROUGH.get() => return LRESULT(HTTRANSPARENT as isize),
         WM_LBUTTONDOWN => {
             // so a drag along the progress bar may leave the window
             unsafe { SetCapture(window) };
@@ -265,6 +275,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WORDS_MESSAGE => note(Event::Words),
         STATS_MESSAGE => note(Event::Stats),
         WEATHER_MESSAGE => note(Event::Weather),
+        PICKED_MESSAGE => note(Event::Picked),
         SONG_MESSAGE => note(Event::Song),
         VOLUME_MESSAGE => note(Event::Volume),
         SPEAKER_MESSAGE => note(Event::Speaker),

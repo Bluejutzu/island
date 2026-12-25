@@ -4,11 +4,11 @@
 use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::keys::Deed;
-use crate::places::{Area, Track};
+use crate::places::{Area, Tab, Track};
 use crate::settings::{
     Accent, Adlibs, BARS, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines,
-    Look, Middle, NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape,
-    Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
+    Look, Middle, NOTES, Names, OVER, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings,
+    Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -337,7 +337,7 @@ pub enum Toggle {
     Commands,
     Caps,
     Mixer,
-    /// Keep a list of who was on the island.
+    /// Keep a list of the apps that used the island.
     History,
     /// Whose turn it is in a chat.
     Chats,
@@ -357,6 +357,8 @@ pub enum Toggle {
     Within,
     /// What's called out in a song, in the player.
     Calls,
+    /// A song that's sung right away has its name beside it.
+    Intro,
     /// The weather has a page, is on the small island, and warns of rain.
     Weather,
     Sky,
@@ -365,7 +367,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 22;
+    const EXTRAS: usize = 23;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -391,6 +393,7 @@ impl Toggle {
             Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Calls => s.calls,
             Self::Weather => s.weather,
+            Self::Intro => s.intro,
             Self::Sky => s.sky,
             Self::Rain => s.rain,
             Self::Extra(e) => s.extras.has(e),
@@ -413,6 +416,7 @@ impl Toggle {
             Self::Swipe => &mut s.swipe,
             Self::Calls => &mut s.calls,
             Self::Weather => &mut s.weather,
+            Self::Intro => &mut s.intro,
             Self::Sky => &mut s.sky,
             Self::Rain => &mut s.rain,
             Self::Said => &mut s.said,
@@ -450,6 +454,7 @@ impl Toggle {
             Self::Weather,
             Self::Sky,
             Self::Rain,
+            Self::Intro,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -478,6 +483,7 @@ impl Toggle {
             Self::Weather => 19,
             Self::Sky => 20,
             Self::Rain => 21,
+            Self::Intro => 22,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -901,6 +907,30 @@ pub enum Dial {
 }
 
 impl Dial {
+    pub const ALL: [Self; 16] = [
+        Self::Bounce,
+        Self::Pace,
+        Self::Strength,
+        Self::Speed,
+        Self::Waves,
+        Self::Lively,
+        Self::Every,
+        Self::Glide,
+        Self::Stays,
+        Self::After,
+        Self::Size,
+        Self::Place,
+        Self::Notes,
+        Self::Wide,
+        Self::Early,
+        Self::Bars,
+    ];
+
+    /// How far along its bar it is when nobody touched it.
+    pub fn usual(self) -> f32 {
+        self.of(&Settings::default())
+    }
+
     /// What it's set to, in words.
     pub fn words(self, s: &Settings) -> String {
         let percent = |part: f32| format!("{:.0}%", part * 100.0);
@@ -1034,6 +1064,18 @@ pub enum Part {
     File,
     /// Everything back to how it came.
     Reset,
+    /// One of the programs the island stays over, to be taken off the list, one that
+    /// runs and could be on it, and the file of another.
+    Leaves(usize),
+    Stays(usize),
+    Browse,
+    /// Deletes everything the island ever saved.
+    Delete,
+    /// Back to how it came: a number, one of several, and the minutes of a page.
+    Usual(Dial),
+    UsualPick(Pick),
+    /// Those of the timers, or with `true` those of the rounds.
+    UsualTimes(bool),
     /// The keys for one thing, and none for it any more.
     Keys(Deed),
     NoKeys(Deed),
@@ -1104,6 +1146,12 @@ pub struct Counts {
     pub places: usize,
     pub here: bool,
     pub found: usize,
+    /// What isn't as it came: a bit for each number and each pick, and the timers
+    /// and rounds.
+    pub changed: (u32, u64, [bool; 2]),
+    /// Programs the island stays over, and those that could be.
+    pub over: usize,
+    pub running: usize,
     /// The Microsoft Store sees to the updates.
     pub store: bool,
     /// What's folded out.
@@ -1135,6 +1183,9 @@ pub enum Line {
     /// A place to have the weather of, where to look for others, and those.
     Place(usize),
     Find,
+    /// A program the island stays over, and one that runs.
+    Over(usize),
+    Runs(usize),
     Found(usize),
 }
 
@@ -1151,6 +1202,7 @@ impl Line {
             Self::Note(_) => 24.0,
             Self::Place(_) => 52.0,
             Self::Find | Self::Found(_) => 44.0,
+            Self::Over(_) | Self::Runs(_) => 50.0,
         }
     }
 
@@ -1195,24 +1247,39 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ]);
             list
         }
-        Section::Hiding => vec![
-            pick(Pick::Hides, "The island is", "Rest the pointer at the top edge to see it"),
-            Count(Dial::After, "It shows after", "This long at the edge, if it hides"),
-            toggle(
-                Toggle::Comes,
-                "Come out when it needs you",
-                "A question, your turn, a timer, or something that’s done",
-            ),
-            toggle(
-                Toggle::Throws,
-                "Throw it up to get rid of it",
-                "Take the handle that comes out below it, and push it up as fast as you like",
-            ),
-            Head("Good to know"),
-            Note("To bring it back, rest the pointer at the top edge, where it was."),
-            Note("To hide it for an hour, right-click it."),
-            Note("To always have it there again, pull it down."),
-        ],
+        Section::Hiding => {
+            let mut list = vec![
+                pick(Pick::Hides, "The island is", "Rest the pointer at the top edge to see it"),
+                Count(Dial::After, "It shows after", "This long at the edge, if it hides"),
+                toggle(
+                    Toggle::Comes,
+                    "Come out when it needs you",
+                    "A question, your turn, a timer, or something that’s done",
+                ),
+                toggle(
+                    Toggle::Throws,
+                    "Throw it up to get rid of it",
+                    "Take the handle that comes out below it, and push it up as fast as you like",
+                ),
+                Head("In full screen it hides, except over these"),
+            ];
+            list.extend((0..n.over).map(Line::Over));
+            if n.over < OVER {
+                list.push(Do(Part::Browse));
+                if n.running > 0 {
+                    list.push(Head("Running right now"));
+                    list.extend((0..n.running).map(Line::Runs));
+                }
+            }
+            list.extend([
+                Head("Good to know"),
+                Note("To bring it back, rest the pointer at the top edge, where it was."),
+                Note("To hide it for an hour, right-click it."),
+                Note("To always have it there again, pull it down."),
+                Note("Some games take the whole screen for themselves, and cover it anyway."),
+            ]);
+            list
+        }
         Section::Player => {
             let extra = |e: Extra, name, about| toggle(Toggle::Extra(e), name, about);
             vec![
@@ -1280,6 +1347,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Sung, "They light up", "Without a time for each word, it’s line by line"),
             Count(Dial::Early, "Timing", "If they don’t fit the sound, as with some headphones"),
             pick(Pick::Censor, "Stars for rude words", ""),
+            toggle(
+                Toggle::Intro,
+                "Show the name beside them",
+                "Once, when a song is sung before you can read it",
+            ),
             Head("Adlibs, such as (yeah)"),
             pick(
                 Pick::Adlibs,
@@ -1398,7 +1470,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             toggle(
                 Toggle::History,
                 "Keep a history",
-                "Who was on the island, and what for. It stays on this PC",
+                "Which apps used the island, and what for. It stays on this PC",
             ),
             Head("Island itself"),
             Do(Part::Guide),
@@ -1462,6 +1534,78 @@ pub fn value(row: Area) -> Area {
     Area { left, top: row.top + 10.0, right: row.right - 12.0, bottom: row.bottom - 10.0 }
 }
 
+/// What has to be on show to see a change to the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sample {
+    Page(Tab),
+    /// The small island.
+    Small,
+}
+
+impl Sample {
+    /// For what was changed on a page: a number, or something else on it.
+    pub fn of(section: Section, dial: Option<Dial>, part: Option<Part>) -> Option<Self> {
+        use Sample::{Page, Small};
+        Some(match (section, dial, part) {
+            // a note shows how it moves, and another screen is a sample itself
+            (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
+            (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides | Pick::Pair, _))) => return None,
+            (_, Some(Dial::Bars), _) | (Section::Small, ..) => Small,
+            (_, _, Some(Part::Toggle(Toggle::Along | Toggle::Intro))) => Small,
+            (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
+            (Section::Look, ..)
+            | (Section::Player, ..)
+            | (Section::Songs, ..)
+            | (Section::Lyrics, ..)
+            | (Section::Colours, ..)
+            | (Section::Bars, ..) => Page(Tab::Music),
+            (Section::Activity, ..) => Page(Tab::Going),
+            (Section::Shelf, _, Some(Part::Toggle(_))) => Page(Tab::Shelf),
+            (Section::Shelf, ..) => Page(Tab::Clock),
+            (Section::Weather, ..) => Page(Tab::Weather),
+            (Section::General, _, Some(Part::Toggle(Toggle::Mixer))) => Page(Tab::Controls),
+            _ => return None,
+        })
+    }
+}
+
+/// What isn't as it came.
+pub fn changed(s: &Settings) -> (u32, u64, [bool; 2]) {
+    let usual = Settings::default();
+    let dials = Dial::ALL.iter().filter(|d| (d.of(s) - d.usual()).abs() > 1e-3);
+    // whatever is first there isn't better than others
+    let picks = Pick::ALL.iter().filter(|p| **p != Pick::Screen && p.of(s) != p.of(&usual));
+    (
+        dials.fold(0, |all, d| all | 1 << *d as u32),
+        picks.fold(0, |all, p| all | 1 << *p as u32),
+        [s.timers != usual.timers, s.focus != usual.focus],
+    )
+}
+
+/// The button that takes a row back to how it came, if it isn't.
+pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
+    let y = a.middle().1;
+    let left_of = |x: f32| Area { left: x - 38.0, top: y - 16.0, right: x - 6.0, bottom: y + 16.0 };
+    let (dials, picks, times) = n.changed;
+    // at the end of the heading above
+    let above =
+        Area { left: a.right - 32.0, top: a.top - 34.0, right: a.right, bottom: a.top - 2.0 };
+    match row {
+        Line::Dial(d, _) if dials & 1 << d as u32 != 0 => {
+            Some((Part::Usual(d), left_of(value(a).left - 76.0)))
+        }
+        Line::Count(d, ..) if dials & 1 << d as u32 != 0 => {
+            Some((Part::Usual(d), left_of(steps(a)[0].left)))
+        }
+        Line::Pick(p, ..) if picks & 1 << p as u32 != 0 => {
+            Some((Part::UsualPick(p), left_of(value(a).left)))
+        }
+        Line::Timers if times[0] => Some((Part::UsualTimes(false), above)),
+        Line::Rounds if times[1] => Some((Part::UsualTimes(true), above)),
+        _ => None,
+    }
+}
+
 /// Which line a place gets that's dragged to this height.
 pub fn dropped(n: &Counts, y: f32) -> usize {
     let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom + 3.0 < y;
@@ -1511,7 +1655,7 @@ pub fn matters(row: Line, s: &Settings) -> bool {
         }
         Line::Pick(Pick::Degrees, ..) | Line::Toggle(Toggle::Sky | Toggle::Rain, ..) => s.weather,
         Line::Place(_) | Line::Find | Line::Found(_) | Line::Do(Part::Here) => s.weather,
-        Line::Pick(Pick::Adlibs, ..) => Toggle::Along.of(s),
+        Line::Pick(Pick::Adlibs, ..) | Line::Toggle(Toggle::Intro, ..) => Toggle::Along.of(s),
         Line::Toggle(Toggle::Calls, ..) => Toggle::Within.of(s),
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
             words
@@ -1559,7 +1703,7 @@ pub const KINDS: [Option<Kind>; 5] =
 /// Where the lists start.
 pub const CARDS: f32 = 158.0;
 pub const ENTRIES: f32 = 114.0;
-pub const WORDS: f32 = 176.0;
+pub const WORDS: f32 = 230.0;
 pub const KEYS: f32 = 104.0;
 const CARD: (f32, f32) = (300.0, 76.0);
 const BETWEEN: f32 = 12.0;
@@ -1704,9 +1848,17 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             let mut put = |p: Part, a: Area| {
                 list.extend(in_sight(a, top, &n).map(|a| (p, a)));
             };
+            let usual = usual(row, a, &n);
+            if let Some((p, a)) = usual {
+                put(p, a);
+            }
             match row {
                 Line::Toggle(t, ..) => put(Part::Toggle(t), a),
-                Line::Pick(p, ..) => put(Part::Open(p), a),
+                Line::Pick(p, ..) => {
+                    // all of it, or what's left of it
+                    let left = usual.map_or(a.left, |(_, a)| a.right);
+                    put(Part::Open(p), Area { left, ..a });
+                }
                 Line::Count(d, ..) => {
                     let [less, more] = steps(a);
                     put(Part::Step(d, false), less);
@@ -1740,6 +1892,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 }
                 Line::Find => put(Part::Find, a),
                 Line::Found(i) => put(Part::Found(i), a),
+                Line::Runs(i) => put(Part::Stays(i), a),
+                Line::Over(i) => put(Part::Leaves(i), Area { left: a.right - 44.0, ..a }),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}
             }
         }
@@ -1748,6 +1902,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Privacy => {
             list.push((Part::Log, go(73.0)));
             list.push((Part::Files, go(127.0)));
+            list.push((Part::Delete, go(181.0)));
         }
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
@@ -1981,6 +2136,13 @@ mod tests {
                         };
                         let n = Counts {
                             screens,
+                            over: timers.min(OVER),
+                            running: timers.min(6),
+                            changed: if screens % 4 > 1 {
+                                (!0, !0, [true; 2])
+                            } else {
+                                (0, 0, [false; 2])
+                            },
                             timers,
                             mine,
                             cards,
@@ -2132,6 +2294,48 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn everything_finds_its_way_back() {
+        let usual = Settings::default();
+        assert_eq!(changed(&usual), (0, 0, [false; 2]));
+        for d in Dial::ALL {
+            let mut s = Settings::default();
+            d.set(&mut s, if d.usual() > 0.5 { 0.0 } else { 1.0 });
+            assert_eq!(changed(&s).0, 1 << d as u32, "{d:?}");
+            d.set(&mut s, d.usual());
+            assert_eq!((changed(&s), s.write()), ((0, 0, [false; 2]), usual.write()), "{d:?}");
+        }
+        for p in Pick::ALL {
+            // who's connected and which screens there are belongs to the PC
+            if matches!(p, Pick::Screen | Pick::Who) {
+                continue;
+            }
+            let mut s = Settings::default();
+            let at = p.of(&usual);
+            p.set(&mut s, if at == 0 { 1 } else { 0 });
+            assert!(changed(&s).1 >> p as u32 & 1 == 1, "{p:?}");
+            p.set(&mut s, at);
+            assert_eq!(p.of(&s), at, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_change_shows_what_it_changed() {
+        let of = |s, d, p| Sample::of(s, d, p);
+        let music = Some(Sample::Page(Tab::Music));
+        assert_eq!(of(Section::Colours, Some(Dial::Waves), None), music);
+        assert_eq!(of(Section::Look, None, Some(Part::Look(Look::Edge))), music);
+        assert_eq!(of(Section::Look, Some(Dial::Bounce), None), None);
+        assert_eq!(of(Section::Bars, Some(Dial::Bars), None), Some(Sample::Small));
+        assert_eq!(of(Section::Lyrics, None, Some(Part::Pick(Pick::Sung, 1))), music);
+        let along = Some(Part::Toggle(Toggle::Along));
+        assert_eq!(of(Section::Lyrics, None, along), Some(Sample::Small));
+        let clock = Some(Sample::Page(Tab::Clock));
+        assert_eq!(of(Section::Shelf, None, Some(Part::More(0))), clock);
+        assert_eq!(of(Section::Weather, None, None), Some(Sample::Page(Tab::Weather)));
+        assert_eq!(of(Section::Privacy, None, None), None);
     }
 
     #[test]

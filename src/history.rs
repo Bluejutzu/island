@@ -1,4 +1,4 @@
-//! Who was on the island, what they wanted to do and what came of it. It never
+//! Which apps used the island, what they wanted to do and what came of it. It never
 //! leaves the PC.
 
 use crate::talk::clean;

@@ -42,7 +42,7 @@ opens when you click it and closes when you leave.
   everything can be changed or turned off, in a window or in a text file.
 - **Out of the way.** It makes room for games and films by itself. If it covers your tabs,
   throw it at the edge, and rest the pointer there to get it back.
-- **Private.** No account, no ads, no tracking. A history shows you who was on the island
+- **Private.** No account, no ads, no tracking. A history shows you which apps used it
   and what for, and [PRIVACY.md](PRIVACY.md) says what it looks at and what it saves.
 
 ## Install
@@ -133,6 +133,14 @@ there's something on the shelf.
 
 <img src="docs/song-and-timer.webp" width="720" alt="A song, with a timer beside it" />
 
+### Everything about a song
+
+<img src="docs/song-page.webp" width="720" alt="The page of a song: streams, release date, album and artists" />
+
+### And who sings it
+
+<img src="docs/artist-page.webp" width="720" alt="The page of an artist: banner, numbers and popular songs" />
+
 ### Everything going on
 
 <img src="docs/going-on.webp" width="720" alt="A song, two chats and a timer in a list" />
@@ -152,6 +160,10 @@ there's something on the shelf.
 ### Timers
 
 <img src="docs/clock.webp" width="720" alt="Type a timer or pick one" />
+
+### The weather
+
+<img src="docs/weather.webp" width="720" alt="Now, the next hours and the next days" />
 
 ### Controls
 
@@ -189,9 +201,10 @@ may do and what it did lately. Claude Code and Codex are connected there too, or
 it shows you around.
 
 **Privacy** says what the island looks at, what it saves and what goes over the internet,
-always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md).
+always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code and Codex and removes everything
+the island ever saved, except for your own files.
 
-**History** lists who was on the island: what they showed or asked, in which folder,
+**History** lists which apps used the island: what they showed or asked, in which folder,
 which permission that took, through which programs it came, and what you answered. It
 also says who used the microphone and the camera, and for how long. It holds the last
 300 things, never leaves your PC (`history.txt`, next to the settings), and can be cleared
@@ -252,6 +265,7 @@ with a password in it is too.
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
+| `over`        | Programs it stays over in full screen, such as `vlc.exe; chrome.exe` | none |
 | `chats`       | `show` whose turn it is in Claude Code and Codex, or `hide` | show      |
 | `turns`       | When one is done or needs you: `open` its page, `note` or `quiet` | open |
 | `said`        | `show` what you ask and what they answer on that page, or `hide` | show  |
@@ -264,10 +278,11 @@ with a password in it is too.
 | `comes`       | Whether it comes out by itself when it needs you: `on` or `off` | on    |
 | `keys …`      | The keys for something else, such as `keys play = Ctrl + Alt + P`: see [shortcuts](#shortcuts) | off |
 | `throws`      | Whether you can throw it at the edge to get rid of it: `on` or `off` | on |
-| `history`     | `keep` a list of who was on the island, or `off`         | keep         |
+| `history`     | `keep` a list of the apps that used it, or `off`         | keep         |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` for dots that turn into tabs at the bottom edge, `hidden` for tabs without the dots, or `always` | hover |
+| `intro`       | `show` the name of a song that's sung right away beside its lyrics, or `hide` | show |
 | `weather`     | `show` a page with it, or `hide`                         | hide         |
 | `places`      | `here`, or two numbers and a name such as `38.72 -9.14 Lisbon`, with `;` between them | here |
 | `near`        | What's told of where you are: only the `town`, or `exact` to about a kilometre | town |
@@ -282,15 +297,16 @@ you have those on the island. The bars listen to the app that plays, never to th
 and only while they show. Before version 2004 of Windows 10 they hear the whole PC. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press its shortcuts. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
-If it's in the way, of your browser's tabs for example, throw it away. Move to its lower
-edge and a small handle comes out below. Take that and push it up. It goes as fast as you
+If it's in the way, of your browser's tabs for example, throw it away. Rest the
+pointer on its lower edge for a moment and a small handle comes out below. Take that and push it up. It goes as fast as you
 do: thrown hard it splats, pushed gently it sinks into the edge. Let go too early and it
 springs back. Then nothing is left of it, so clicks go to what's below. Rest the pointer at the top edge for a moment, and it pulls itself together.
 To have it always hide like that, right-click it and pick *Only show it on hover*. It still comes out by itself for a question, your turn, a timer
 or something that's done, unless you turn that off under *Hiding* in the settings. To drop
 files on it, bring it back first.
 
-It disappears into the edge while a full-screen game, film or presentation is in front,
+It disappears into the edge while a full-screen game, film or presentation is in front
+(except over the apps you pick under *Look › Hiding*),
 comes back afterwards, and doesn't animate if animation effects are turned off in Windows.
 
 If it ever has to stop, it starts again by itself and writes down why, in `island.log` in

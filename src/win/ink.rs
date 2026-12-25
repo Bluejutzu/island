@@ -378,6 +378,9 @@ impl PartialEq for StatsFace {
     }
 }
 
+/// On both sides of a name that's alone on its island.
+pub const NAMED: f32 = 16.0;
+
 /// Something that's going on besides what's in the middle.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Second {
@@ -385,6 +388,9 @@ pub enum Second {
     Song,
     Timer(Face),
     Task(TaskFace, Option<Emblem>),
+    /// What a song is called while it's already being sung: the words, how wide
+    /// they are and how far they've gone.
+    Name(String, f32, f32),
 }
 
 /// The same with a line of its own.
@@ -1216,6 +1222,12 @@ impl Ink {
                     Second::Timer(face) => pen.small_timer(face, width),
                     Second::Task(task, by) => pen.small_task(task, by.as_ref(), width),
                     Second::Song => pen.small_song(scene, width),
+                    Second::Name(name, wide, gone) => {
+                        let r = rect(NAMED, 10.0, width - NAMED, 30.0);
+                        let slide = (*wide > r.right - r.left).then_some((*wide, *gone));
+                        let slide = slide.map(|(wide, gone)| Slide { wide, gone });
+                        pen.name(name, &pen.ink.texts.small_title, WHITE, r, slide)
+                    }
                 };
                 t.SetTransform(&world);
                 t.PopAxisAlignedClip();
@@ -2051,6 +2063,8 @@ impl<'a> Pen<'a> {
                     }
                     c
                 }
+                // it never has a line of its own
+                Second::Name(..) => GREY,
             };
             let texts = &self.ink.texts;
             let right = if g.text.is_empty() { a.right - 8.0 } else { a.right - 72.0 };
@@ -3507,6 +3521,17 @@ impl<'a> Pen<'a> {
             self.t.DrawGeometry(&path, brush, soft, &self.ink.round);
         }
         Ok(())
+    }
+
+    /// A circle that turns back to where it began.
+    pub fn back_arrow(&self, x: f32, y: f32, c: Paint) {
+        let (r, from) = (5.6, -0.9);
+        // a missing curve is no reason to show nothing else
+        let _ = self.arc(x, y, r, from, 4.2, 1.6, c);
+        let (sin, cos) = f32::sin_cos(from);
+        let (x, y) = (x + r * sin, y - r * cos);
+        self.line((x, y), (x - 0.4, y - 4.2), 1.6, c);
+        self.line((x, y), (x + 4.2, y + 0.3), 1.6, c);
     }
 
     /// Part of a circle, in radians clockwise from the top.

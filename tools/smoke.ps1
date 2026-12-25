@@ -461,15 +461,23 @@ try {
     Picture "24f-settings-lyrics-one" 700
     Pick-Setting 363 0; In-Settings 300 231
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
-    [Win]::Wheel(-1); Pump 700
-    Pick-Setting 385 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Setting 489 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-1); Pump 700
-    Pick-Setting 385 0; Pick-Setting 489 0; [Win]::Wheel(9); Pump 700
+    [Win]::Wheel(-2); Pump 700
+    Pick-Setting 273 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
+    Pick-Setting 443 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-2); Pump 700
+    Pick-Setting 273 0; Pick-Setting 443 0; [Win]::Wheel(9); Pump 700
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 231; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
     In-Settings 60 176 1300; Picture "25-settings-shelf" 700
+    # what's changed shows itself for a while, and has a way back
+    $before = (Settings) -match "timers = 1, 5"
+    In-Settings 323 310 900; Picture "25a-settings-shows-timers" 700
+    Shows "a change shows what it's about" 0 24
+    Check "one more minute" ($before -and (Settings) -notmatch "timers = 1, 5") "settings file"
+    Pump 4500; Shows "and it goes again after that" 0 24 "Behind"
+    In-Settings 944 223; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5") "settings file"
+    Pump 4800
     In-Settings 60 340 1300; Picture "26-settings-general" 700
     In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
     In-Settings 300 139; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
@@ -492,9 +500,21 @@ try {
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
     In-Settings 60 74 1300; In-Settings 912 34 1300; Picture "26e-settings-hiding" 700
+    In-Settings 500 502 900; Picture "26ea-settings-stays-over" 700
+    Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"
+    In-Settings 936 399 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
+    In-Settings 896 403 2500; Picture "26eb-settings-browse" 768
+    Check "Windows asks for the file" ([Win]::Front() -like "Which app*") ([Win]::Front())
+    Press 0x1B; Pump 700
     In-Settings 60 408 1300; Picture "27-settings-updates" 700
     Pick-Setting 233 2; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
     Pick-Setting 233 1; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
+    # nothing's left of it but what you wanted
+    $saved = Join-Path $env:APPDATA "Island"; $kept = Get-Content $saved\settings.txt -Raw
+    In-Settings 60 442 1300; In-Settings 899 197; Picture "27a-settings-sure" 700
+    Check "deleting asks once more" (Test-Path $saved\settings.txt) "settings file"
+    In-Settings 899 197; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\shelf.txt)) "$(Get-ChildItem $saved | ForEach-Object Name)"
+    Set-Content $saved\settings.txt $kept -NoNewline; Pump 1500
     Move-To ($corner.X + 200) ($corner.Y - 12) 200
     [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
     Move-To ($corner.X + 260) ($corner.Y + 28) 200
@@ -753,6 +773,10 @@ try {
     $small = New-Object System.Windows.Forms.Form -Property @{ Text = "Small"; StartPosition = "Manual" }
     $small.SetBounds(40, 300, 360, 240); $small.Show(); $small.Activate(); Pump 2500
     Shows "it stays away while you work beside the film" 0 4 "Film"
+    $own = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+    Set-Island "over" $own 200; $film.Activate(); Pump 3000
+    Shows "it stays over the apps you want" 0 4; Picture "32a-over-a-film" 120
+    Set-Island "over" "" 200; Pump 3000; Shows "and only over those" 0 4 "Film"
     $film.Text = ""; Pump 2500
     Shows "and so it does beside a game without a name" 0 4 ""
     $small.Close(); $film.Close(); $behind.Activate(); Pump 2500
