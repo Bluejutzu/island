@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.2
+
 - **Settings with room to breathe.** Each setting has a line of its own that says what it
   does, on larger pages that scroll. Dropdowns, counters and sliders replace the rows of
   tabs, and what doesn't matter right now is dimmed.
