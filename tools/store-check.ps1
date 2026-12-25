@@ -4,6 +4,8 @@
 param([string]$Programs = "target\release", [string]$Pictures = "pictures")
 if (-not $env:CI) { throw "Only for a test machine." }
 $ErrorActionPreference = "Stop"
+# the newer PowerShell can't do packages by itself
+if ($PSVersionTable.PSEdition -eq "Core") { Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue }
 $work = Join-Path $env:RUNNER_TEMP ("store-" + [guid]::NewGuid())
 New-Item -ItemType Directory $work, $Pictures -Force | Out-Null
 $Pictures = (Resolve-Path $Pictures).Path
@@ -45,8 +47,8 @@ function Press($key) { [Win]::keybd_event($key, 0, 0, [UIntPtr]::Zero); [Win]::k
 
 $who = "CN=Island Test"
 $certificate = New-SelfSignedCertificate -Type Custom -Subject $who -KeyUsage DigitalSignature -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-Export-Certificate $certificate "$work\test.cer" | Out-Null
-$trusted = Import-Certificate "$work\test.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople"
+Export-Certificate -Cert $certificate -FilePath "$work\test.cer" | Out-Null
+$trusted = Import-Certificate -FilePath "$work\test.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople"
 $signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1).FullName
 foreach ($v in "0.0.1", "0.0.2") {
   & "$PSScriptRoot\store.ps1" -Version $v -To "$work\$v" -Programs $Programs -Name "Island.Test" -Publisher $who

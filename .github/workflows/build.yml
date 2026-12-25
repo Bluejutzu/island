@@ -15,7 +15,7 @@ concurrency:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -44,19 +44,17 @@ jobs:
       - name: Try it on a real desktop
         if: ${{ !cancelled() }}
         run: tools/smoke.ps1
-      - name: Try the package for the Microsoft Store
-        if: ${{ !cancelled() }}
-        run: tools/store-check.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: pictures
           path: pictures
           if-no-files-found: ignore
-  # installs it, lets it update itself and uninstalls it, with keys made up for that
+  # puts it on the machine both ways, lets it update itself and takes it off again, with
+  # keys made up for that
   installer:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -65,4 +63,15 @@ jobs:
             ~/.cargo/registry
             target
           key: installer-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
-      - run: tools/install-check.ps1
+      - run: cargo build --release --bins
+      - name: Try the package for the Microsoft Store
+        run: tools/store-check.ps1
+      - name: Try the installer and an update
+        if: ${{ !cancelled() }}
+        run: tools/install-check.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-installed
+          path: pictures
+          if-no-files-found: ignore
