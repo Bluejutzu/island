@@ -258,6 +258,19 @@ try {
     Shows "and they go again" -125 20 "Behind"
   }
 
+  if ($Part -eq "stress") {
+    Move-To $middle 600 2500
+    $music = Start-Process $Player -PassThru -WindowStyle Hidden -RedirectStandardOutput $log
+    Start-Sleep -Seconds 3; Move-To $middle 20 400
+    $until = (Get-Date).AddMinutes(6); $n = 0
+    while ((Get-Date) -lt $until -and -not $island.HasExited) {
+      Click "middle"; $n++; Start-Sleep -Milliseconds (Get-Random -Minimum 30 -Maximum 900)
+      # now and then the player goes and comes back
+      if ($n % 40 -eq 0) { $music.Kill(); Start-Sleep -Milliseconds 1500; $music = Start-Process $Player -PassThru -WindowStyle Hidden -RedirectStandardOutput $log; Start-Sleep -Milliseconds 1500 }
+    }
+    Write-Host "STRESS clicks $n, gone $($island.HasExited), exit code $(if ($island.HasExited) { '0x{0:X8}' -f $island.ExitCode }), heard $(@(Get-Content $log).Count)"
+    if ($island.HasExited) { Start-Sleep -Seconds 8 }
+  }
   if (Trying "music") {
     if ($Part) { Move-To $middle 600 2500 }
     $music = Start-Process $Player -PassThru -WindowStyle Hidden -RedirectStandardOutput $log

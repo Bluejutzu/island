@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -48,7 +48,7 @@ jobs:
           New-ItemProperty $k DumpType -PropertyType DWord -Value 2 | Out-Null
       - name: Try
         continue-on-error: true
-        run: tools/smoke.ps1 -Part music -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
+        run: tools/smoke.ps1 -Part stress -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
       - name: What happened
         if: always()
         run: |
