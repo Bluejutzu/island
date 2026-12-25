@@ -4,6 +4,7 @@
 use crate::apps::{Apps, Who};
 use crate::keys::{Deed, Shortcut, Shortcuts};
 use crate::motion::Feel;
+use crate::next::is_client;
 use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
 use crate::tuck::AFTER;
@@ -199,6 +200,14 @@ choice! {
     }
 }
 choice! {
+    /// When the song that comes next shows beside the island.
+    Next {
+        Never = "hide", "Never";
+        End = "end", "Near the end";
+        Always = "always", "All the time";
+    }
+}
+choice! {
     /// What the bars listen to.
     Hears {
         Player = "player", "Only the player";
@@ -323,6 +332,9 @@ impl Paused {
     }
 }
 
+/// Seconds before the end of a song, at least and at most.
+pub const SOON: (f32, f32) = (5.0, 60.0);
+
 /// Seconds between two rounds of a title, and units in a second, at least and
 /// at most.
 pub const EVERY: (f32, f32) = (5.0, 300.0);
@@ -439,6 +451,11 @@ pub struct Settings {
     pub lines: Lines,
     /// Seconds they come earlier than the player says, or later below 0.
     pub early: f32,
+    /// The song after this one, how many seconds before the end, and the number of
+    /// someone's own app at Spotify, which knows it.
+    pub next: Next,
+    pub soon: f32,
+    pub client: String,
     /// The small island from left to right, and how wide it is at least.
     pub small: [Thing; 3],
     pub wide: f32,
@@ -542,6 +559,9 @@ impl Default for Settings {
             censor: Censor::default(),
             lines: Lines::default(),
             early: 0.0,
+            next: Next::default(),
+            soon: 20.0,
+            client: String::new(),
             small: SMALL,
             wide: WIDE.0,
             corner: Spot::Bars,
@@ -672,6 +692,9 @@ impl Settings {
                 "ahead" => s.ahead = value != "hide",
                 "censor" => s.censor = Censor::read(value).unwrap_or(s.censor),
                 "lyrics" => s.lines = Lines::read(value).unwrap_or(s.lines),
+                "next" => s.next = Next::read(value).unwrap_or(s.next),
+                "soon" => s.soon = number(SOON.0, SOON.1).unwrap_or(s.soon),
+                "spotify" if value.is_empty() || is_client(value) => s.client = value.into(),
                 "early" => s.early = number(-EARLY, EARLY).unwrap_or(s.early),
                 "small" => {
                     let all: Vec<_> = value.split(',').map(|v| Thing::read(v.trim())).collect();
@@ -888,6 +911,9 @@ impl Settings {
              # censor: stars for rude words in lyrics: off, full, partial or lean\ncensor = {}\n\n\
              # lyrics: ask lrclib, lastwave or both for them\nlyrics = {}\n\n\
              # early: seconds lyrics come earlier, or later below 0\nearly = {:.1}\n\n\
+             # next: the song after this one beside the island: hide, at the end, or always\nnext = {}\n\n\
+             # soon: how many seconds before the end, 5 to 60\nsoon = {:.0}\n\n\
+             # spotify: the Client ID of your own app there, which knows what's next\nspotify = {}\n\n\
              # cover: rounded, round or record\ncover = {}\n\n\
              # drawn: the bars as bars, dots or a line\ndrawn = {}\n\n\
              # paint: the bars like the song, white or accent\npaint = {}\n\n\
@@ -919,6 +945,9 @@ impl Settings {
             self.censor.word(),
             self.lines.word(),
             self.early,
+            self.next.word(),
+            self.soon,
+            self.client,
             self.cover.word(),
             self.bars.drawn.word(),
             self.bars.paint.word(),
@@ -1120,6 +1149,9 @@ mod tests {
             censor: Censor::Lean,
             lines: Lines::Lastwave,
             early: -0.4,
+            next: Next::Always,
+            soon: 33.0,
+            client: "0123456789abcdef0123456789abcdef".into(),
             small: [Thing::Words, Thing::Time, Thing::Nothing],
             wide: 333.0,
             corner: Spot::Words,

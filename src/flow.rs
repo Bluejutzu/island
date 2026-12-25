@@ -20,6 +20,17 @@ pub struct Flow {
     pub strength: f32,
     /// How high the waves at the top are, from 0 to 1.
     pub waves: f32,
+    /// Those of another song on its right, if there is one.
+    pub then: Option<Meeting>,
+}
+
+/// Where the colours of two songs run into each other.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Meeting {
+    pub colours: [Colour; 4],
+    /// How far across that is, from 0 to 1, and how long it takes to each side.
+    pub at: f32,
+    pub soft: f32,
 }
 
 /// 0 below `from`, 1 above `to`, and smooth in between.
@@ -53,11 +64,15 @@ impl Flow {
     pub fn pixels(&self, width: f32, height: f32, seen: f32) -> Vec<[u8; 4]> {
         let (across, down) = Self::size(width, height);
         let t = self.time;
-        let colours = self.colours.map(|c| {
-            let c = vivid(c);
-            let by = self.strength * (BRIGHT / given(c).max(0.001)).min(1.0).powf(1.0 / 2.4);
-            c.map(|v| v * by)
-        });
+        let calm = |colours: [Colour; 4]| {
+            colours.map(|c| {
+                let c = vivid(c);
+                let by = self.strength * (BRIGHT / given(c).max(0.001)).min(1.0).powf(1.0 / 2.4);
+                c.map(|v| v * by)
+            })
+        };
+        let colours = calm(self.colours);
+        let then = self.then.filter(|m| m.at < 1.0).map(|m| (calm(m.colours), m));
         // each colour drifts around a place of its own, never quite repeating
         let spots: [(f32, f32); 4] = std::array::from_fn(|i| {
             let (i, home) = (i as f32, [(0.1, 0.8), (0.42, 0.45), (0.7, 0.9), (0.95, 0.4)][i]);
@@ -77,18 +92,29 @@ impl Flow {
             let v = (y as f32 + 0.5) / down as f32;
             for (x, edge) in edges.iter().enumerate() {
                 let u = (x as f32 + 0.5) / across as f32;
-                let (mut sum, mut weight) = ([0.0f32; 3], 0.0f32);
-                for (c, (sx, sy)) in colours.iter().zip(spots) {
-                    let far = (u - sx).powi(2) * 16.0 + (v - sy).powi(2) * 3.0;
-                    let w = (-far).exp() + 1e-4;
-                    weight += w;
-                    for (s, v) in sum.iter_mut().zip(c) {
-                        *s += v * w;
+                let there = |colours: &[Colour; 4], u: f32| -> Colour {
+                    let (mut sum, mut weight) = ([0.0f32; 3], 0.0f32);
+                    for (c, (sx, sy)) in colours.iter().zip(spots) {
+                        let far = (u - sx).powi(2) * 16.0 + (v - sy).powi(2) * 3.0;
+                        let w = (-far).exp() + 1e-4;
+                        weight += w;
+                        for (s, v) in sum.iter_mut().zip(c) {
+                            *s += v * w;
+                        }
                     }
+                    sum.map(|s| s / weight)
+                };
+                let mut own = there(&colours, u);
+                if let Some((others, m)) = &then {
+                    // each spreads over its own side, and they push each other around a bit
+                    let at = m.at + 0.35 * m.soft * (v * 4.0 + t * 0.9).sin();
+                    let part = smooth(at - m.soft, at + m.soft, u);
+                    let mine = there(&colours, (u / m.at.max(0.01)).min(1.0));
+                    let theirs = there(others, ((u - m.at) / (1.0 - m.at)).max(0.0));
+                    own = mix(mine, theirs, part);
                 }
                 let seen = seen * smooth(edge - 0.2, edge + 0.4, v);
-                let c: Colour =
-                    std::array::from_fn(|i| BLACK[i] + (sum[i] / weight - BLACK[i]) * seen);
+                let c: Colour = std::array::from_fn(|i| BLACK[i] + (own[i] - BLACK[i]) * seen);
                 let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
                 out.push([byte(c[2]), byte(c[1]), byte(c[0]), 255]);
             }
@@ -106,7 +132,7 @@ mod tests {
     use super::*;
 
     fn flow(colours: [Colour; 4], time: f32) -> Flow {
-        Flow { colours, time, strength: 1.0, waves: 1.0 }
+        Flow { colours, time, strength: 1.0, waves: 1.0, then: None }
     }
 
     const LOUD: [Colour; 4] = [[1.0; 3], [1.0, 1.0, 0.0], [0.0, 1.0, 1.0], [1.0, 0.5, 0.5]];
@@ -149,6 +175,30 @@ mod tests {
             flow(LOUD, 0.0).pixels(90.0, 90.0, 1.0),
             flow(LOUD, 5.0).pixels(90.0, 90.0, 1.0)
         );
+    }
+
+    #[test]
+    fn two_songs_run_into_each_other() {
+        let (red, blue) = ([[1.0, 0.0, 0.0]; 4], [[0.0, 0.0, 1.0]; 4]);
+        for time in 0..60 {
+            let meets = Meeting { colours: blue, at: 0.6, soft: 0.1 };
+            let f = Flow { then: Some(meets), ..flow(red, time as f32) };
+            let (across, down) = Flow::size(400.0, 40.0);
+            let all = f.pixels(400.0, 40.0, 1.0);
+            let last = &all[across * (down - 1)..];
+            let is_red = |p: &[u8; 4]| p[2] > p[0];
+            assert!(last[..across * 4 / 10].iter().all(is_red));
+            assert!(!last[across * 8 / 10..].iter().any(is_red));
+            // no hard edge in between
+            let jump = last.windows(2).map(|w| w[0][2].abs_diff(w[1][2])).max().unwrap();
+            assert!(jump < 60, "{jump}");
+            // and nothing's left of the other when it's gone
+            let gone = Flow { then: Some(Meeting { at: 1.0, ..meets }), ..f };
+            assert_eq!(
+                gone.pixels(400.0, 40.0, 1.0),
+                flow(red, time as f32).pixels(400.0, 40.0, 1.0)
+            );
+        }
     }
 
     #[test]

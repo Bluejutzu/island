@@ -11,7 +11,7 @@ use island::agents::Agent;
 use island::badge::is_round;
 use island::brain::{Asking, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
-use island::flow::{BLACK, Flow, mix};
+use island::flow::{BLACK, Flow, Meeting, mix};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
@@ -25,7 +25,7 @@ use island::settings::{
     Bars, Card, Drawn, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot, Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
-use island::song::{Colour, PEACH, Repeat, Song, clock};
+use island::song::{Colour, Cover, PEACH, Repeat, Song, clock};
 use island::stats::{Goal, Kind as Sort, Sheet, grouped};
 use island::talk::Question;
 use island::tasks::{State, TaskFace};
@@ -41,6 +41,7 @@ use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::carry::Picture;
+use super::next::Coming;
 use super::sound::Volume;
 
 /// Red, green, blue and opacity.
@@ -430,6 +431,8 @@ impl PartialEq for StatsFace {
 pub const NAMED: f32 = 16.0;
 /// How wide its island can get.
 pub const NAME: f32 = 220.0;
+/// Where the title of the next song starts there.
+const COMES: f32 = 46.0;
 
 /// Something that's going on besides what's in the middle.
 #[derive(Clone, Debug, PartialEq)]
@@ -445,6 +448,8 @@ pub enum Second {
     Restart,
     /// It's always there.
     Always(Pinned),
+    /// The song after this one, and how wide its title is.
+    Next(Coming, f32),
 }
 
 impl Second {
@@ -454,6 +459,7 @@ impl Second {
             Self::Name(_, wide, _) => (wide + 2.0 * NAMED).clamp(72.0, NAME),
             Self::Restart => SIGN,
             Self::Always(p) => p.wide(),
+            Self::Next(_, wide) => (wide + COMES + 18.0).clamp(104.0, NAME),
             _ => SIDE,
         }
     }
@@ -802,6 +808,7 @@ pub struct Texts {
     pub small_title: IDWriteTextFormat,
     pub artist: IDWriteTextFormat,
     pub time: IDWriteTextFormat,
+    pub tiny: IDWriteTextFormat,
     pub time_right: IDWriteTextFormat,
     pub time_middle: IDWriteTextFormat,
     pub note: IDWriteTextFormat,
@@ -833,8 +840,10 @@ pub struct Ink {
     /// What a moving shape's content is cut to. Has to outlive the drawing.
     mask: Option<(ID2D1Layer, Option<ID2D1Geometry>)>,
     prints: [Option<Print>; 2],
+    /// Of the song after that.
+    coming: Option<Print>,
     /// The song's colours, and how large that picture is.
-    flow: Option<(D2D_SIZE_U, ID2D1Bitmap)>,
+    flow: [Option<(D2D_SIZE_U, ID2D1Bitmap)>; 2],
     pictures: Vec<(Arc<Picture>, ID2D1Bitmap)>,
     round: ID2D1StrokeStyle,
     /// The marks drawn so far, by name.
@@ -999,7 +1008,8 @@ impl Ink {
                 factory: factory.clone(),
                 mask: None,
                 prints: [None, None],
-                flow: None,
+                coming: None,
+                flow: [None, None],
                 marks: RefCell::default(),
                 pictures: Vec::new(),
                 round,
@@ -1013,7 +1023,8 @@ impl Ink {
     pub fn forget(&mut self) {
         self.mask = None;
         self.prints = [None, None];
-        self.flow = None;
+        self.coming = None;
+        self.flow = [None, None];
         self.pictures.clear();
     }
 
@@ -1093,6 +1104,8 @@ impl Ink {
         &mut self,
         t: &ID2D1RenderTarget,
         flow: Flow,
+        // the island's own, or those beside it
+        which: usize,
         (width, height): (f32, f32),
         at: (f32, f32),
         seen: f32,
@@ -1100,7 +1113,7 @@ impl Ink {
         let (across, down) = Flow::size(width, height);
         let pixels = flow.pixels(width, height, seen);
         let size = D2D_SIZE_U { width: across as u32, height: down as u32 };
-        let bitmap = match &self.flow {
+        let bitmap = match &self.flow[which] {
             // much cheaper than a new one every time
             Some((s, b)) if *s == size => {
                 unsafe { b.CopyFromMemory(None, pixels.as_ptr().cast(), size.width * 4)? };
@@ -1108,7 +1121,7 @@ impl Ink {
             }
             _ => {
                 let new = upload(t, size.width, size.height, &pixels)?;
-                &self.flow.insert((size, new)).1
+                &self.flow[which].insert((size, new)).1
             }
         };
         let to = Matrix3x2 {
@@ -1184,12 +1197,29 @@ impl Ink {
         unsafe {
             let brush = t.CreateSolidColorBrush(&solid(full(BLACK)), None)?;
             t.SetTransform(&world);
-            for side in sides.iter().flatten().filter(|_| joined.is_none()) {
-                t.FillGeometry(side, &brush, None);
-            }
             let Pose { width, height, gap, .. } = scene.pose;
+            let colours = scene.flow.filter(|_| scene.tint > 0.0);
+            // the next song has some of its own
+            let theirs = scene.second.as_ref().and_then(|s| match s {
+                Second::Next(c, _) => Some(c.palette),
+                _ => None,
+            });
+            let alone = sides.iter().enumerate().filter(|_| joined.is_none());
+            for (i, side) in alone.filter_map(|(i, s)| Some((i, s.as_ref()?))) {
+                match (colours, theirs) {
+                    (Some(flow), Some(colours)) if i == 0 && scene.bent.is_none() => {
+                        let s = scene.sides[0];
+                        let flow = Flow { colours, time: flow.time + 9.0, ..flow };
+                        let at = (middle + s.x - s.width / 2.0, gap);
+                        let see = scene.tint * s.clear(width);
+                        let brush = self.flow_brush(t, flow, 1, (s.width, s.height), at, see)?;
+                        t.FillGeometry(side, &brush, None);
+                    }
+                    _ => t.FillGeometry(side, &brush, None),
+                }
+            }
             let whole = joined.as_ref().unwrap_or(first);
-            if let Some(flow) = scene.flow.filter(|_| scene.tint > 0.0) {
+            if let Some(mut flow) = colours {
                 // painted only once, or its soft edge would get harder
                 // joined, they flow on into those beside it
                 let [right, left] = scene.sides.map(|s| match joined {
@@ -1197,6 +1227,14 @@ impl Ink {
                     _ => width / 2.0,
                 });
                 let (at, wide) = ((middle - left, gap), left + right);
+                if let (Some(colours), Some(_)) = (theirs, joined)
+                    && right > width / 2.0
+                {
+                    // in the middle of the neck between them
+                    let s = scene.sides[0];
+                    let meet = left + (width / 2.0 + s.x - s.width / 2.0) / 2.0;
+                    flow.then = Some(Meeting { colours, at: meet / wide, soft: 44.0 / wide });
+                }
                 let (at, size) = match scene.bent {
                     // they spread along with everything else
                     Some(b) => {
@@ -1208,7 +1246,7 @@ impl Ink {
                     }
                     None => (at, (wide, height)),
                 };
-                let brush = self.flow_brush(t, flow, size, at, scene.tint)?;
+                let brush = self.flow_brush(t, flow, 0, size, at, scene.tint)?;
                 t.FillGeometry(whole, &brush, None);
             } else {
                 t.FillGeometry(whole, &brush, None);
@@ -1250,6 +1288,9 @@ impl Ink {
             }
             if let Some(p) = &scene.playing {
                 self.print(t, p, world.m11)?;
+            }
+            if let Some(Second::Next(Coming { cover: Some(cover), .. }, _)) = &scene.second {
+                reprint(&mut self.coming, t, cover, 28.0 * world.m11)?;
             }
             self.collect(t, scene)?;
             t.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
@@ -1309,8 +1350,7 @@ impl Ink {
                 let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
                 // arrives as it gets clear of the first one
                 let read = clear;
-                let clear = (x - scene.pose.width / 2.0) / (width * 0.5);
-                let see = clear.clamp(0.0, 1.0) * read;
+                let see = scene.sides[i].clear(scene.pose.width) * read;
                 let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
                 t.SetTransform(&place);
                 let mut pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
@@ -1326,6 +1366,7 @@ impl Ink {
                         pen.pinned(p, width);
                         Ok(())
                     }
+                    Second::Next(c, _) => pen.coming(c, width),
                     Second::Name(name, wide, gone) => {
                         let r = rect(NAMED, 10.0, width - NAMED, 30.0);
                         let slide = (*wide > r.right - r.left).then_some((*wide, *gone));
@@ -1388,16 +1429,26 @@ impl Ink {
     fn print(&mut self, t: &ID2D1RenderTarget, playing: &Playing, scale: f32) -> Result<()> {
         let Some(cover) = &playing.what.cover else { return Ok(()) };
         for (slot, units) in self.prints.iter_mut().zip([28.0, 72.0]) {
-            let side = ((units * scale).round() as usize).clamp(1, cover.side);
-            if slot.as_ref().is_some_and(|p| p.cover == cover.id && p.side == side) {
-                continue;
-            }
-            let (_, pixels) = cover.shrunk(side);
-            let bitmap = upload(t, side as u32, side as u32, &pixels)?;
-            *slot = Some(Print { cover: cover.id, side, bitmap });
+            reprint(slot, t, cover, units * scale)?;
         }
         Ok(())
     }
+}
+
+/// Makes sure a cover is ready, this many pixels large.
+fn reprint(
+    slot: &mut Option<Print>,
+    t: &ID2D1RenderTarget,
+    cover: &Cover,
+    side: f32,
+) -> Result<()> {
+    let side = (side.round() as usize).clamp(1, cover.side);
+    if slot.as_ref().is_none_or(|p| p.cover != cover.id || p.side != side) {
+        let (_, pixels) = cover.shrunk(side);
+        let bitmap = upload(t, side as u32, side as u32, &pixels)?;
+        *slot = Some(Print { cover: cover.id, side, bitmap });
+    }
+    Ok(())
 }
 
 fn solid(c: Paint) -> D2D1_COLOR_F {
@@ -2168,6 +2219,29 @@ impl<'a> Pen<'a> {
             let r = rect(wide - 41.0, 11.0, wide - 14.0, 29.0);
             self.bars(&p.bars, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
         }
+        Ok(())
+    }
+
+    /// The song after this one: its cover, and its title below a small word.
+    fn coming(&mut self, c: &Coming, wide: f32) -> Result<()> {
+        let r = rect(8.0, 6.0, 36.0, 34.0);
+        let shape = tile(&self.ink.factory, r, 6.2, None)?;
+        let print = self.ink.coming.as_ref();
+        match print.filter(|p| c.cover.as_ref().is_some_and(|c| c.id == p.cover)) {
+            Some(p) => {
+                let to = stretch(28.0 / p.side as f32, r.left, r.top);
+                let brush = picture_brush(self.t, &p.bitmap, to, self.see)?;
+                unsafe { self.t.FillGeometry(&shape, &brush, None) };
+            }
+            None => {
+                unsafe { self.t.FillGeometry(&shape, self.colour(GROOVE), None) };
+                self.sign(sign::MUSIC, false, GREY, 22.0, 20.0);
+            }
+        }
+        let texts = &self.ink.texts;
+        let end = wide - 12.0;
+        self.text("Next", &texts.tiny, thin(WHITE, 0.6), rect(COMES, 4.0, end, 17.0));
+        self.text(&c.title, &texts.small_title, WHITE, rect(COMES, 14.0, end, 35.0));
         Ok(())
     }
 
@@ -4232,6 +4306,7 @@ impl Texts {
                 small_title: make(14.0, DWRITE_FONT_WEIGHT_MEDIUM, left)?,
                 artist: make(14.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
                 time: make(12.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
+                tiny: make(9.5, DWRITE_FONT_WEIGHT_NORMAL, left)?,
                 time_right: make(12.0, DWRITE_FONT_WEIGHT_NORMAL, right)?,
                 note: make(15.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 hint: make(13.0, DWRITE_FONT_WEIGHT_NORMAL, middle)?,

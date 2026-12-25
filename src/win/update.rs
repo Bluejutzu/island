@@ -185,7 +185,7 @@ fn load(n: &Newest, tell: impl FnMut(usize)) -> Option<(PathBuf, File)> {
     same.then_some((path, file))
 }
 
-fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
+pub fn sha256(bytes: &[u8]) -> Option<[u8; 32]> {
     let mut out = [0; 32];
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, bytes, &mut out) }.is_ok().then_some(out)
 }
@@ -218,7 +218,23 @@ pub fn get(address: &str, most: usize) -> Result<Vec<u8>> {
 }
 
 /// The same, and says how many bytes are there after each part.
-fn get_and_tell(address: &str, most: usize, mut tell: impl FnMut(usize)) -> Result<Vec<u8>> {
+fn get_and_tell(address: &str, most: usize, tell: impl FnMut(usize)) -> Result<Vec<u8>> {
+    match ask(address, "", None, most, tell)? {
+        (200, page) => Ok(page),
+        (429, _) => Err(windows::core::Error::from_hresult(TOO_MANY)),
+        _ => Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL)),
+    }
+}
+
+/// Asks for a page with more headers, and sends a form if there is one. Also gives the
+/// number the site answers with, and nothing of the page if that's 429.
+pub fn ask(
+    address: &str,
+    headers: &str,
+    form: Option<&str>,
+    most: usize,
+    mut tell: impl FnMut(usize),
+) -> Result<(u32, Vec<u8>)> {
     let failed = || windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL);
     let (kind, rest) = address.split_once("://").ok_or_else(failed)?;
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
@@ -235,13 +251,20 @@ fn get_and_tell(address: &str, most: usize, mut tell: impl FnMut(usize)) -> Resu
         let site = Web::new(WinHttpConnect(all.0, &HSTRING::from(host), port, 0))?;
         let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
         let (path, none) = (HSTRING::from(path), std::ptr::null());
-        let page = Web::new(WinHttpOpenRequest(site.0, w!("GET"), &path, None, None, none, flags))?;
-        WinHttpSendRequest(page.0, None, None, 0, 0, 0)?;
+        let how = if form.is_some() { w!("POST") } else { w!("GET") };
+        let page = Web::new(WinHttpOpenRequest(site.0, how, &path, None, None, none, flags))?;
+        if !headers.is_empty() {
+            let wide: Vec<u16> = headers.encode_utf16().collect();
+            WinHttpAddRequestHeaders(page.0, &wide, WINHTTP_ADDREQ_FLAG_ADD)?;
+        }
+        let form = form.unwrap_or_default();
+        let body = (!form.is_empty()).then(|| form.as_ptr().cast());
+        let long = form.len() as u32;
+        WinHttpSendRequest(page.0, None, body, long, long, 0)?;
         WinHttpReceiveResponse(page.0, std::ptr::null_mut())?;
-        match page.status()? {
-            200 => {}
-            429 => return Err(windows::core::Error::from_hresult(TOO_MANY)),
-            _ => return Err(failed()),
+        let said = page.status()?;
+        if said == 429 {
+            return Ok((said, Vec::new()));
         }
         let mut out = Vec::new();
         loop {
@@ -249,7 +272,7 @@ fn get_and_tell(address: &str, most: usize, mut tell: impl FnMut(usize)) -> Resu
             let mut n = 0;
             WinHttpReadData(page.0, part.as_mut_ptr().cast(), part.len() as u32, &mut n)?;
             if n == 0 {
-                return Ok(out);
+                return Ok((said, out));
             }
             out.extend(&part[..n as usize]);
             if out.len() > most {

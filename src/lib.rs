@@ -21,6 +21,7 @@ pub mod live;
 pub mod lyrics;
 pub mod marks;
 pub mod motion;
+pub mod next;
 pub mod outline;
 pub mod panel;
 pub mod places;

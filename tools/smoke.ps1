@@ -365,6 +365,16 @@ try {
     Click-At -194 22 1200; Picture "12d-stats-back"
     Move-To $middle 600 1500
     $known.Kill(); Start-Sleep -Seconds 3
+    # two songs of an album in a row, so the third can be guessed
+    Set-Island "next" "always"
+    $album = Start-Process $Player "`"One More Time`"","`"Daft Punk`"","Discovery","1" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 3; $album.Kill()
+    $album = Start-Process $Player "Aerodynamic","`"Daft Punk`"","Discovery","2" -PassThru -WindowStyle Hidden
+    Start-Sleep -Seconds 7; Picture "12e-next"; Set-Island "pair" "joined"; Picture "12f-next-joined"
+    Shows "the next song waits beside it" 200 20
+    Set-Island "pair" "apart"; Set-Island "next" "end"
+    Shows "or only near the end" 200 20 "Behind"
+    $album.Kill(); Start-Sleep -Seconds 3
     Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
     Check "the history knows whose songs showed" ((Get-Story) -match "played${t}1${t}Fake_player") "history file"
   }

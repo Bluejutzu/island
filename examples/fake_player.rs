@@ -143,12 +143,16 @@ mod fake {
         if label {
             let d = c.DisplayUpdater()?;
             d.SetType(MediaPlaybackType::Music)?;
-            // another title and artist, if there are any
+            // another title and artist, if there are any, and their album
             let mut other = std::env::args().skip(1);
             let title = other.next().unwrap_or(TRACKS[now.track].into());
             let artist = other.next().unwrap_or("Harbour Lights".into());
             d.MusicProperties()?.SetTitle(&HSTRING::from(title))?;
             d.MusicProperties()?.SetArtist(&HSTRING::from(artist))?;
+            if let (Some(album), Some(Ok(at))) = (other.next(), other.next().map(|a| a.parse())) {
+                d.MusicProperties()?.SetAlbumTitle(&HSTRING::from(album))?;
+                d.MusicProperties()?.SetTrackNumber(at)?;
+            }
             d.SetThumbnail(&cover(now.track)?)?;
             d.Update()?;
         }

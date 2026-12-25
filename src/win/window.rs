@@ -32,6 +32,7 @@ pub const WORDS_MESSAGE: u32 = WM_APP + 11;
 pub const STATS_MESSAGE: u32 = WM_APP + 12;
 pub const WEATHER_MESSAGE: u32 = WM_APP + 13;
 pub const PICKED_MESSAGE: u32 = WM_APP + 14;
+pub const NEXT_MESSAGE: u32 = WM_APP + 15;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -72,6 +73,8 @@ pub enum Event {
     Words,
     /// More is known about a song, an album or an artist.
     Stats,
+    /// Something about the song after this one.
+    Next,
     /// It's known what the weather is like.
     Weather,
     /// Someone picked a program for the island to stay over.
@@ -274,6 +277,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         UPDATE_MESSAGE => note(Event::Update),
         WORDS_MESSAGE => note(Event::Words),
         STATS_MESSAGE => note(Event::Stats),
+        NEXT_MESSAGE => note(Event::Next),
         WEATHER_MESSAGE => note(Event::Weather),
         PICKED_MESSAGE => note(Event::Picked),
         SONG_MESSAGE => note(Event::Song),

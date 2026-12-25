@@ -11,14 +11,16 @@ use island::clip::{Clip, read};
 use island::update::Version;
 use island::{apps, genius};
 use windows::Win32::Foundation::{
-    CloseHandle, FILETIME, HGLOBAL, HWND, LPARAM, SYSTEMTIME, WPARAM,
+    CloseHandle, FILETIME, HANDLE, HGLOBAL, HWND, LPARAM, SYSTEMTIME, WPARAM,
 };
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::DataExchange::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
-use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+use windows::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::Time::{
@@ -385,6 +387,28 @@ extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
 /// A colour or link that was just copied. Password managers mark what they copy,
 /// and that's never looked at.
 pub fn copied(window: HWND) -> Option<Clip> {
+    read(&pasted(window)?)
+}
+
+/// Puts a few words where pasting finds them.
+pub fn copy_words(window: HWND, words: &str) {
+    let wide: Vec<u16> = words.encode_utf16().chain([0]).collect();
+    unsafe {
+        let Ok(all) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) else { return };
+        let at = GlobalLock(all) as *mut u16;
+        if at.is_null() || OpenClipboard(Some(window)).is_err() {
+            return;
+        }
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), at, wide.len());
+        let _ = GlobalUnlock(all);
+        let _ = EmptyClipboard();
+        let _ = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(all.0)));
+        let _ = CloseClipboard();
+    }
+}
+
+/// What pasting would give, unless it's a secret.
+pub fn pasted(window: HWND) -> Option<String> {
     unsafe {
         let there =
             |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
@@ -423,7 +447,7 @@ pub fn copied(window: HWND) -> Option<Clip> {
                 text
             });
         let _ = CloseClipboard();
-        read(&text?)
+        text
     }
 }
 

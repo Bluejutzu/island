@@ -196,13 +196,13 @@ impl Goal {
 }
 
 /// The letters and digits of a title, without guests and the like.
-fn key(title: &str) -> String {
+pub(crate) fn key(title: &str) -> String {
     let (plain, _) = genius::plainly(title, "");
     plain.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// The same for whoever sings.
-fn who(name: &str) -> String {
+pub(crate) fn who(name: &str) -> String {
     name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
@@ -212,11 +212,11 @@ fn json(get: Get, from: Source, address: &str) -> Option<Value> {
     (v.get("error").is_none()).then_some(v)
 }
 
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_owned()
 }
 
-fn list(v: &Value) -> &[Value] {
+pub(crate) fn list(v: &Value) -> &[Value] {
     v["data"].as_array().map_or(&[], |a| a)
 }
 

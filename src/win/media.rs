@@ -7,6 +7,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use island::apps::Apps;
+use island::next::Spot;
 use island::song::{Colour, Cover, PEACH, Repeat, Song, Timeline, names, shades};
 use windows::Foundation::TypedEventHandler;
 use windows::Media::Control::{
@@ -118,6 +119,7 @@ struct Label {
     palette: [Colour; 4],
     cover: Option<Arc<Cover>>,
     app: String,
+    spot: Spot,
 }
 
 struct Player {
@@ -313,7 +315,7 @@ impl Desk {
         // between two songs, stay as it was
         self.playing = status == Status::Playing || (status == Status::Changing && self.playing);
         let can = info.Controls()?;
-        let Label { title, artist, accent, palette, cover, app } = self.label.clone();
+        let Label { title, artist, accent, palette, cover, app, spot } = self.label.clone();
         let toggle = can.IsPlayPauseToggleEnabled()?
             || if self.playing { can.IsPauseEnabled()? } else { can.IsPlayEnabled()? };
         let rate = info.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0) as f32;
@@ -338,6 +340,7 @@ impl Desk {
             timeline: self.timeline(session, rate, seekable),
             accent,
             cover,
+            spot,
         })
     }
 
@@ -384,6 +387,10 @@ impl Desk {
         Ok(Label {
             palette: cover.as_ref().map_or_else(|| shades(accent), |c| c.palette()),
             app,
+            spot: Spot {
+                album: about.AlbumTitle().map(|a| a.to_string_lossy()).unwrap_or_default(),
+                track: about.TrackNumber().unwrap_or(0).max(0) as u32,
+            },
             title: if title.is_empty() { "Untitled".into() } else { title },
             artist,
             accent,

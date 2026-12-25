@@ -89,6 +89,11 @@ pub struct Side {
 }
 
 impl Side {
+    /// How much of what's on it can be read, as it gets clear of an island this wide.
+    pub fn clear(&self, main: f32) -> f32 {
+        ((self.x - main / 2.0) / (self.width * 0.5)).clamp(0.0, 1.0)
+    }
+
     pub fn out(self) -> bool {
         self.x > 1.0
     }

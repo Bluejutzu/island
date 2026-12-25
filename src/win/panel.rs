@@ -17,6 +17,7 @@ use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
+use island::settings::Next as Upcoming;
 use island::settings::{Accent, Censor, Colours, From, Lines, Look, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -37,6 +38,7 @@ use windows_numerics::Matrix3x2;
 
 use super::canvas::{Sheet, draw, properties};
 use super::ink::*;
+use super::next;
 use super::others;
 use super::screens::{self, Screen};
 use super::sound::Volume;
@@ -586,6 +588,8 @@ pub struct Facts {
     /// The town Windows says the PC is in, or nothing if it doesn't say. `None`
     /// until someone asked.
     pub here: Option<String>,
+    /// Whether Spotify tells what's next.
+    pub spotify: next::Link,
     /// The programs the island stays over, and others that run: their files and
     /// what they're called.
     pub over: Vec<(String, String)>,
@@ -1770,8 +1774,14 @@ impl Frame<'_> {
         let preview = if coloured && on > 0.0 {
             let (wide, high) = (area.right - area.left, area.bottom - area.top);
             let time = if set.colours == Colours::Still { 20.0 } else { self.flowed };
-            let flow = Flow { colours: f.palette, time, strength: set.strength, waves: set.waves };
-            Some(ink.flow_brush(t, flow, (wide, high), (area.left, area.top), on)?)
+            let flow = Flow {
+                colours: f.palette,
+                time,
+                strength: set.strength,
+                waves: set.waves,
+                then: None,
+            };
+            Some(ink.flow_brush(t, flow, 0, (wide, high), (area.left, area.top), on)?)
         } else {
             None
         };
@@ -1868,6 +1878,24 @@ impl Frame<'_> {
                 let wide = pen.ink.measure(words);
                 let left = (area.left + area.right - room) / 2.0;
                 let y = (area.top + area.bottom) / 2.0;
+                // the one after it waits beside it
+                let next = set.next != Upcoming::Never;
+                let left = if next { left - 96.0 } else { left };
+                if next {
+                    let r = rect(end - 236.0, y - 20.0, end - 60.0, y + 20.0);
+                    let [_, _, c, dark] = f.palette;
+                    pen.rounded(full(dark), r, 20.0);
+                    pen.rounded(
+                        full(c),
+                        rect(r.left + 8.0, y - 14.0, r.left + 36.0, y + 14.0),
+                        6.0,
+                    );
+                    let words = |top: f32, high: f32| {
+                        rect(r.left + 46.0, y + top, r.right - 12.0, y + top + high)
+                    };
+                    pen.text("Next", &texts.tiny, GREY, words(-16.0, 13.0));
+                    pen.text("The song after it", &texts.small_title, WHITE, words(-6.0, 21.0));
+                }
                 let r = rect(left, y - 10.0, left + room, y + 10.0);
                 let glides = set.titles.when != When::Never && self.time > 0.0;
                 // here it comes round again soon, or there'd be nothing to judge
@@ -2405,6 +2433,22 @@ impl Frame<'_> {
                 };
                 ("Location in Windows", about, "Open")
             }
+            Part::Spotify => match f.spotify {
+                next::Link::On => ("Spotify", "Connected. It tells what’s next", "Disconnect"),
+                next::Link::Waits => ("Spotify", "Say yes in your browser", "Cancel"),
+                next::Link::No(why) => ("Spotify", why, "Connect"),
+                next::Link::Off if set.client.is_empty() => {
+                    let about = "Knows your queue. Copy the Client ID of your app there first";
+                    ("Spotify", about, "Connect")
+                }
+                next::Link::Off => ("Spotify", "Knows your queue, once you connect it", "Connect"),
+            },
+            Part::Dashboard => (
+                "Your app at Spotify",
+                "Make one there once, for the Web API. That takes Premium",
+                "Open",
+            ),
+            Part::Address => ("Its redirect address", island::next::BACK, "Copy"),
             Part::Forecasts => {
                 ("Open-Meteo", "The forecasts. Gets these places and nothing about you", "Visit")
             }
@@ -3022,6 +3066,7 @@ fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
             shuffle: Some(false),
             repeat: Some(Repeat::Off),
             app: String::new(),
+            spot: Default::default(),
         },
         position: 74.0,
         part: 74.0 / 214.0,
@@ -3160,6 +3205,7 @@ mod tests {
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
             here: Some("Porto".into()),
+            spotify: next::Link::Off,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
             accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
@@ -3218,6 +3264,13 @@ mod tests {
                 .find(|t| matches!(t, Touch::Part(Part::Usual(_) | Part::UsualTimes(_))));
             show(&mut s, &other, &format!("{section:?}-changed").to_lowercase());
         }
+        // the song after this one, and where that's from
+        let mut then = facts();
+        then.settings.next = Upcoming::End;
+        (s.section, s.hover) = (Section::Songs, None);
+        s.scroll_by(1e6);
+        show(&mut s, &then, "songs-next");
+        s.scroll_by(-1e6);
         // places to be moved about, and others to be found
         let mut sky = facts();
         let (porto, sydney) = (search("porto", 1)[0].at, search("sydney", 1)[0].at);
