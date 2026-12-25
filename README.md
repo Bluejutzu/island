@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/Bluejutzu/island/releases/latest"><img src="https://img.shields.io/github/v/release/Bluejutzu/island?label=release&color=ef5b58" alt="Latest release" /></a>
-  <a href="https://github.com/Bluejutzu/island/actions/workflows/build.yml"><img src="https://github.com/Bluejutzu/island/actions/workflows/build.yml/badge.svg" alt="Checks" /></a>
+  <a href="https://github.com/Bluejutzu/island/actions/workflows/release.yml"><img src="https://github.com/Bluejutzu/island/actions/workflows/release.yml/badge.svg" alt="Release checks" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-ff9a66" alt="MIT" /></a>
 </p>
 
@@ -258,11 +258,15 @@ which `cargo test` checks on any system. `src/win` holds the windows, the drawin
 the sound and the media controls.
 
 `tools/smoke.ps1` tries the whole thing on a real desktop, with a pretend music
-player from `examples`. GitHub runs it on every push and keeps the pictures.
+player from `examples`. GitHub runs it for every pull request and keeps the pictures.
 `tools/install-check.ps1` does the same for the installer and the updates.
 
 After a library changed, `python tools/notices.py` writes [THIRD-PARTY.txt](THIRD-PARTY.txt)
 again. `tools/pictures.py` puts the pictures up here together, and `tools/icon.py` the icon.
+
+Changes come in as pull requests and are squashed into one commit each. If you'd notice a
+change while using the island, it gets a line under *Next* in [CHANGELOG.md](CHANGELOG.md),
+written for the people who use it.
 
 ## Releasing
 
@@ -277,7 +281,8 @@ The second line stores them as secrets of the repository. Then move the folder s
 safe that isn't in here. If the keys are lost, installed islands can't update any more.
 
 After that, run the *Release* workflow and pick `patch`, `minor` or `major`. It checks
-everything, builds, signs, and only then tags the version and publishes it. A rehearsal
+everything, builds, signs, and only then tags the version and publishes it, with what
+[CHANGELOG.md](CHANGELOG.md) says is next as its text. A rehearsal
 does all but the last step.
 
 ## Licence
