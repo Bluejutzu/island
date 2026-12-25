@@ -2954,6 +2954,7 @@ impl Frame<'_> {
                 ("Delete what was counted", "The list of the week and the wraps", "Delete")
             }
             Part::Wrap => ("Your wrap", "The last week and month, in colour", "Show"),
+            Part::Hear => ("Hear it", "What a timer sounds like, for a few seconds", "Play"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (
@@ -2989,7 +2990,7 @@ impl Frame<'_> {
         let set = &f.settings;
         let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
         let (extras, bars, words) = (set.extras, set.bars, self.sung(f));
-        let small = Small::new(set, true, words.open);
+        let small = Small::wider(set, true, words.open, set.roomy);
         let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
         let by = (most / small.wide).min(1.25);
         // it's black on black without an outline
@@ -3793,6 +3794,12 @@ mod tests {
             s.scroll_by(-1e6);
         }
         s.sure = None;
+        for section in [Section::Player, Section::Overview, Section::General] {
+            s.section = section;
+            s.scroll_by(1e6);
+            show(&mut s, &f, &format!("{section:?}-end").to_lowercase());
+            s.scroll_by(-1e6);
+        }
         // the song after this one, and where that's from
         let mut then = facts();
         then.settings.next = Upcoming::End;

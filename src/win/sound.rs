@@ -1,11 +1,15 @@
 //! The volume of whatever plays the sound right now, and the timer's bell.
 
+use std::sync::Mutex;
+
+use island::settings::Rings;
+use island::sounds;
 use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, S_OK, WPARAM};
 use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{HSTRING, Interface, PCWSTR, Result, implement, w};
+use windows::core::{Interface, PCWSTR, Result, implement};
 
 use super::others;
 use super::window::{SPEAKER_MESSAGE, VOLUME_MESSAGE};
@@ -278,26 +282,41 @@ impl Drop for Sound {
     }
 }
 
-/// Windows' own alarm, over and over until `quiet`.
-pub fn ring() {
+/// What plays right now, which has to stay where it is until that's over.
+static PLAYS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+/// The first of Windows' own sounds that's there, as loud as someone likes.
+fn play(names: &[&str], loud: f32, every: Option<f32>) {
+    quiet();
+    if loud <= 0.0 {
+        return;
+    }
     let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let bell = HSTRING::from(format!(r"{windows}\Media\Alarm01.wav"));
-    unsafe {
-        if !PlaySoundW(&bell, None, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT).as_bool() {
-            let _ = PlaySoundW(w!("SystemExclamation"), None, SND_ALIAS | SND_ASYNC);
-        }
+    let read = |name: &&str| std::fs::read(format!(r"{windows}\Media\{name}")).ok();
+    let found = names.iter().filter_map(read).find_map(|wav| sounds::render(&wav, loud, every));
+    if let (Some(sound), Ok(mut plays)) = (found, PLAYS.lock()) {
+        *plays = sound;
+        let at = PCWSTR(plays.as_ptr().cast());
+        let _ = unsafe { PlaySoundW(at, None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+    }
+}
+
+const CHIMES: [&str; 4] =
+    ["Windows Notify Calendar.wav", "Windows Notify.wav", "chimes.wav", "ding.wav"];
+
+/// A timer ended. It goes on until `quiet`, or for as long as it's supposed to.
+pub fn ring(how: Rings, loud: f32) {
+    match how {
+        Rings::Alarm => play(&["Alarm01.wav", CHIMES[0], CHIMES[1]], loud, Some(0.0)),
+        Rings::Chimes => play(&CHIMES, loud, Some(sounds::APART)),
+        Rings::Chime => play(&CHIMES, loud, None),
+        Rings::Silent => quiet(),
     }
 }
 
 /// Once and short, for something that goes on by itself.
-pub fn chime() {
-    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    let bell = HSTRING::from(format!(r"{windows}\Media\Windows Notify Calendar.wav"));
-    unsafe {
-        if !PlaySoundW(&bell, None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT).as_bool() {
-            let _ = PlaySoundW(w!("SystemAsterisk"), None, SND_ALIAS | SND_ASYNC);
-        }
-    }
+pub fn chime(loud: f32) {
+    play(&CHIMES, loud, None);
 }
 
 pub fn quiet() {

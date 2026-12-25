@@ -23,6 +23,11 @@ pub fn introduction(address: &str) -> String {
 const NEAR: f64 = 3.0;
 /// Seconds the next line takes to roll in, unless it's a fast song.
 const ROLL: f64 = 0.26;
+/// Room for words is made this much before them, and stays over breaks up to that
+/// long. A line takes this long at most if nobody knows better.
+const SOON: f64 = 0.7;
+const BREAK: f64 = 7.0;
+const LASTS: f64 = 9.0;
 /// Everything is this much early. The eye needs a moment.
 pub const EARLY: f64 = 0.05;
 /// After a line, this many seconds without the next one are only music.
@@ -187,6 +192,25 @@ impl Lyrics {
         let mut all = (0..self.lines.len()).filter(|i| !blank(*i));
         let next = all.clone().find(|i| now.is_none_or(|n| *i > n)).or_else(|| all.next_back());
         next.map_or(time, |i| self.lines[i].at + 0.5)
+    }
+
+    /// Whether there are words right now, or soon enough that it's not worth making
+    /// room for anything else.
+    pub fn sings(&self, time: f64) -> bool {
+        let time = time + EARLY;
+        let n = self.lines.partition_point(|l| l.at <= time);
+        let next = self.lines[n..].iter().find(|l| !l.words.trim().is_empty()).map(|l| l.at);
+        if next.is_some_and(|at| at - time <= SOON) {
+            return true;
+        }
+        let Some(line) = n.checked_sub(1).map(|i| &self.lines[i]) else { return false };
+        // it's known when the last word ends, or they are gone after a while
+        let over = match line.beats.last() {
+            _ if line.words.trim().is_empty() => line.at,
+            Some(b) => b.end,
+            None => line.at + LASTS,
+        };
+        time < over + 1.0 || next.is_some_and(|at| at - over <= BREAK)
     }
 
     pub fn moment(&self, time: f64) -> Moment {
@@ -696,5 +720,16 @@ mod tests {
         let only = only.replace("\"no words\"", "\"\"");
         let l = w.read(Page::Lastwave, only.as_bytes()).unwrap();
         assert_eq!((l.lines[0].words.as_str(), l.echoes.len()), ("Would you", 0));
+    }
+
+    #[test]
+    fn room_is_only_there_while_someone_sings() {
+        let l =
+            Lyrics::parse("[00:10.00]One\n[00:14.00]\n[00:18.00]Two\n[00:22.00]\n[00:50.00]Three");
+        let sings = |t: f64| l.as_ref().unwrap().sings(t);
+        assert!(!sings(0.0) && !sings(8.0) && sings(9.6) && sings(12.0));
+        // a short break isn't worth it, a long one is
+        assert!(sings(15.0) && sings(20.0) && !sings(24.0) && !sings(40.0));
+        assert!(sings(49.5) && sings(55.0) && !sings(70.0));
     }
 }

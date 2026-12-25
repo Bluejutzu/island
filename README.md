@@ -101,6 +101,9 @@ around* in the settings does that again.
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
   pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
+- **The big island**: give it a shortcut, and any page opens as large as the big player. While a
+  song is on the small island, that is the big player. Both stay until you close them, until you
+  click elsewhere, or for as many seconds as you like: pick that for each of them.
 - **A quick bar** from anywhere with <kbd>Ctrl</kbd> + <kbd>K</kbd>. Type `12*8`, `5 km in miles`,
   `time in Tokyo` or a colour and see the answer while you type; Enter copies it. `tea 5 min`
   starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
@@ -306,6 +309,7 @@ with a password in it is too.
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, and `big` or `no big` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |
+| `roomy`       | How much wider it gets while someone sings, up to 200    | 0            |
 | `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
 | `side`        | The player's cover on the `left` or the `right`          | left         |
 | `cover`       | `rounded`, `round`, or a `record` that turns             | rounded      |
@@ -319,7 +323,12 @@ with a password in it is too.
 | `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
 | `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |
 | `big`         | The big player opens with its `button`, or `always` instead of the small one | button |
-| `keeps`       | Whether it stays open when the pointer leaves: `on` or `off` | on       |
+| `big closes`  | What closes the big player, and any other page that's big: the `pointer` leaving, a `click` elsewhere, a `timer` or `never` | never, click |
+| `big stays`   | Seconds for that timer, from 5 to 600                    | 30, 30       |
+| `loud`        | The island's own sounds, from 0 to 1                     | 0.40         |
+| `rings`       | When a timer ends: Windows' `alarm`, `chimes` now and then, one `chime` or `silent` | chimes |
+| `chimes`      | One for reminders and rounds of focus: `on` or `off`     | on           |
+| `pages`       | Behind the page of a song, album or artist, in the colours of its picture: `flow`, `still` or `off` | flow |
 | `aside`       | Whether adlibs have lines of their own there: `on` or `off` | on        |
 | `letters`     | How large its lyrics are, from 0.7 to 1.4                | 1.00         |
 | `next`        | The song after this one, beside the island and in the big player: `hide`, at the `end` or `always` | hide |
@@ -448,7 +457,7 @@ with a shortcut, so nobody allows something by accident.
 
 In the settings file they're `keys` and one of these words:
 
-- The island: `hide`, `rest`, `turn`, `chat`, `settings`
+- The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
@@ -553,6 +562,8 @@ the very files it's about to publish.
 
 After a library changed, `python tools/notices.py` writes [THIRD-PARTY.txt](THIRD-PARTY.txt)
 again. `tools/pictures.py` puts the pictures up here together, and `tools/icon.py` the icon.
+
+[AGENTS.md](AGENTS.md) says more about how it's built, for coding agents and anyone else.
 
 Changes come in as pull requests and are squashed into one commit each. If you'd notice a
 change while using the island, it gets a line under *Next* in [CHANGELOG.md](CHANGELOG.md),

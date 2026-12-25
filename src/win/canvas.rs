@@ -556,7 +556,7 @@ mod tests {
     use crate::win::ink::*;
     use crate::win::sound::Volume;
     use island::adlibs::Heard;
-    use island::brain::{Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
+    use island::brain::{Big, Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
     use island::flow::Flow;
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
@@ -683,6 +683,7 @@ mod tests {
     fn settle(look: Look, open: Option<Tab>, notice: Option<Notice>, scene: Scene) -> Scene {
         let mut brain = Brain::default();
         brain.small = scene.small;
+        brain.big = scene.bigs;
         if let Some(tab) = open {
             brain.open(tab);
             if scene.strip > 0.0 {
@@ -766,6 +767,12 @@ mod tests {
             then: None,
         };
         Scene { flow: Some(flow), tint: 1.0, ..scene }
+    }
+
+    /// The same page on the big island.
+    fn enlarged(scene: Scene) -> Scene {
+        let look = if scene.pose.gap > 0.0 { Look::Floating } else { Look::Edge };
+        settle(look, scene.view.tab(), None, Scene { big: 1.0, bigs: Big::Island, ..scene })
     }
 
     /// With the black at the bottom.
@@ -1292,20 +1299,35 @@ mod tests {
             let picture =
                 Arc::new(Picture { path: Default::default(), width: side, height: side, pixels });
             let (looks, soft) = (false, Some(Arc::new(picture.soft())));
+            let faded = Some(Arc::new(picture.faded()));
             let icons = sheet.entries().map(|e| (e.picture.clone(), picture.clone()));
             let icons = icons.filter(|(at, _)| !at.is_empty()).collect();
             let sheet = Some(Arc::new(sheet));
-            let face = StatsFace { size, sheet, picture: Some(picture), soft, icons, looks };
+            let face = StatsFace { size, sheet, picture: Some(picture), soft, faded, icons, looks };
             let hover = hover.map(Hit::Button);
             Scene { stats: Some(face), hover, ..empty(LIP) }
         };
         let stats = |look, sheet: Known, from: f32, hover| {
             settle(look, Some(Tab::Music), None, page(sheet, from, hover))
         };
+        let about = |look, kind, from| {
+            coloured(stats(look, Known::sample(kind), from, None), cover().palette())
+        };
+        let artist = |look, from, big| {
+            let s = about(look, Sort::Artist, from);
+            if big { enlarged(s) } else { s }
+        };
         let looks = |looks| {
             let size = places::Stats::default();
-            let face =
-                StatsFace { size, sheet: None, picture: None, soft: None, icons: vec![], looks };
+            let face = StatsFace {
+                size,
+                sheet: None,
+                picture: None,
+                soft: None,
+                faded: None,
+                icons: vec![],
+                looks,
+            };
             settle(edge, Some(Tab::Music), None, Scene { stats: Some(face), ..empty(LIP) })
         };
         let by_stats =
@@ -1823,6 +1845,25 @@ mod tests {
             ("stats-artist", stats(edge, Known::sample(Sort::Artist), 0.0, None)),
             ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
+            ("big-artist", artist(edge, 0.0, true)),
+            ("big-artist-half", artist(edge, 63.0, true)),
+            ("big-artist-on", artist(edge, 130.0, true)),
+            ("big-artist-float", artist(float, 0.0, true)),
+            ("big-song", enlarged(about(edge, Sort::Song, 0.0))),
+            ("big-home", enlarged(home(CARDS, None, over(Button::Card(1))))),
+            ("big-weather", enlarged(weather(Knows::Weather, None))),
+            ("big-clock", {
+                let s = enlarged(clock(None, false));
+                Scene { strip: 1.0, ..s }
+            }),
+            ("big-wrap", enlarged(wrapped(Leaf::Songs, false, None))),
+            ("tones-song", about(edge, Sort::Song, 0.0)),
+            ("tones-song-on", about(edge, Sort::Song, 90.0)),
+            ("tones-album", about(edge, Sort::Album, 0.0)),
+            ("tones-artist", artist(edge, 0.0, false)),
+            ("tones-artist-half", artist(edge, 63.0, false)),
+            ("tones-artist-on", artist(edge, 130.0, false)),
+            ("tones-artist-float", artist(float, 0.0, false)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
             ("large-turned", turned(large(edge, 14.6, 1.0, |_| {}))),
             (

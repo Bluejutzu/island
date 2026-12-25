@@ -33,7 +33,7 @@ const KEPT: usize = 120;
 pub enum Found {
     Sheet(Arc<Sheet>),
     /// Also blurred.
-    Picture(Arc<Picture>, Arc<Picture>),
+    Picture(Arc<Picture>, Arc<Picture>, Arc<Picture>),
     /// The small one from this address.
     Icon(String, Arc<Picture>),
     /// There's no such thing, or no internet.
@@ -89,8 +89,8 @@ impl Finder {
                         && let Ok(data) = get(&s.picture, MOST)
                         && let Ok(p) = read(&data)
                     {
-                        let soft = p.soft();
-                        say(&goal, Found::Picture(Arc::new(p), Arc::new(soft)));
+                        let (soft, faded) = (p.soft(), p.faded());
+                        say(&goal, Found::Picture(Arc::new(p), Arc::new(soft), Arc::new(faded)));
                     }
                 });
                 say(&goal, sheet.map_or(Found::Nothing, |s| Found::Sheet(Arc::new(s))));
@@ -196,6 +196,10 @@ mod tests {
         assert!((80..120).contains(&row[44][0]), "{:?}", row[44]);
         let tiny = Picture { path: PathBuf::new(), width: 1, height: 1, pixels: vec![[9; 4]] };
         assert_eq!(tiny.soft().pixels, [[9; 4]]);
+        assert_eq!(tiny.faded().pixels, [[0; 4]]);
+        let faded = p.faded();
+        assert_eq!((faded.pixels[399], faded.pixels[300]), ([0; 4], [200, 100, 50, 255]));
+        assert!((10..150).contains(&faded.pixels[370][0]));
     }
 
     /// A picture of two pixels in the simplest format there is.

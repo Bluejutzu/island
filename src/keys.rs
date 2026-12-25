@@ -210,6 +210,7 @@ deeds! {
         Open = "open", "Open the island", "With the keyboard on it, and again to close it";
         Quick = "quick", "Quick bar", "Works things out, runs them, or keeps a note";
         Hide = "hide", "Throw it away", "And again to get it back";
+        Enlarge = "enlarge", "Big island", "Any page, as large as the big player";
         Rest = "rest", "Hide it for an hour", "And again to get it back";
         Turn = "turn", "Go to the next thing", "When more than one is going on";
         Chat = "chat", "Go to the chat", "The window of the one that needs you, or was busy last";
