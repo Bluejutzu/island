@@ -86,3 +86,9 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# for trying a change: nearly as fast as a release, but built in a fraction of the time
+[profile.checks]
+inherits = "release"
+lto = false
+codegen-units = 16

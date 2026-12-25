@@ -5,7 +5,9 @@ param(
   [string]$Program = "target\release\island.exe",
   [string]$Command = "target\release\island-command.exe",
   [string]$Player = "target\release\examples\fake_player.exe",
-  [string]$Pictures = "pictures"
+  [string]$Pictures = "pictures",
+  # only this one; the build tries all of them at once, each on a machine of its own
+  [ValidateSet("", "first", "music", "settings", "keys", "chats")][string]$Part = ""
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -81,6 +83,7 @@ function Chord([byte[]]$keys) {
   Start-Sleep -Milliseconds 1200
 }
 # waits until the pretend player has heard something new
+$log = Join-Path $env:TEMP "fake_player.txt"
 $script:heard = 0
 function Heard($word) {
   foreach ($i in 1..30) {
@@ -106,14 +109,21 @@ function Busy($what, $limit) {
 function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $y); Check $what ($at -eq $who) $at }
 function Click-At($x, $y, $ms = 900) { Move-To ($middle + $x) $y 250; Click; Start-Sleep -Milliseconds $ms }
 function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
+$t = "`t"
+function Get-Story { Get-Content (Join-Path $env:APPDATA "Island\history.txt") -Raw }
 function Settings { Get-Content (Join-Path $env:APPDATA "Island\settings.txt") -Raw }
 # changes a line of the settings file, which the island picks up by itself
 function Set-Island($name, $value, $ms = 1500) {
   $path = Join-Path $env:APPDATA "Island\settings.txt"
-  $text = [IO.File]::ReadAllText($path) -replace "(?m)^$name =.*$", "$name = $value"
+  $text = [IO.File]::ReadAllText($path)
+  if ($text -match "(?m)^$name =") { $text = $text -replace "(?m)^$name =.*$", "$name = $value" } else { $text += "`n$name = $value`n" }
   [IO.File]::WriteAllText($path, $text); Start-Sleep -Milliseconds $ms
 }
 function Move-To($x, $y, $ms = 700) { [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds $ms }
+function Open-Settings { Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
+function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
+function Say { & $Command @args | Out-Null; $LASTEXITCODE }
+function Trying($name) { -not $Part -or $Part -eq $name }
 
 # a light window behind it, so the shape and its shadow can be seen
 $behind = New-Object System.Windows.Forms.Form -Property @{ Text = "Behind"; FormBorderStyle = "None"; StartPosition = "Manual"; BackColor = [System.Drawing.Color]::FromArgb(255, 196, 154) }
@@ -137,558 +147,579 @@ $front = [Win]::GetForegroundWindow()
 # test machines have animation effects off, until the end of this it's on
 $animated = [Win]::Animated(); [Win]::Animate($true)
 Write-Host "animations were $(if ($animated) { 'on' } else { 'off' }), now $(if ([Win]::Animated()) { 'on' } else { 'off' })"
+if (-not (Trying "first")) {
+  New-Item -ItemType Directory (Join-Path $scratch "Island") | Out-Null
+  [IO.File]::WriteAllText((Join-Path $scratch "Island\settings.txt"), "guide = seen`n")
+}
 $island = Start-Process $Program -PassThru
 try {
-  Move-To $middle 600 350; Picture "01-guide-arriving"; Start-Sleep -Milliseconds 2000
-  [System.Windows.Forms.Application]::DoEvents()
-  Check "keeps running" (-not $island.HasExited) "exit code $($island.ExitCode)"
-  Check "doesn't take the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Shows "the first run shows you around" 0 100; Picture "02-guide-welcome"
-  Click-At 164 160 260; Picture "03-guide-look-arriving"; Start-Sleep -Milliseconds 1100; Picture "04-guide-look"
-  $holes = [Win]::Holes((Look-At ($middle - 210) 0 420 220))
-  Check "the colours have no holes" ($holes -eq 0) "$holes pixels"
-  Click-At 102 120; Shows "it floats right away" 0 4 "Behind"; Picture "05-guide-floating"
-  Click-At -102 120; Shows "and grows from the edge again" 0 4
-  Click-At 164 194 1400; Picture "06-guide-colours"
-  Click-At 133 95; Picture "07-guide-colours-off"
-  Check "colours can be off" ((Settings) -match "colours = off") "settings file"
-  Click-At -133 95; Click-At 60 136
-  Check "and flow, as strong as you like" ((Settings) -match "(?s)colours = flow.*strength = 0\.5") "settings file"
-  Click-At 164 234 1400; Picture "08-guide-shows"
-  Click-At 164 200 450; Picture "08a-guide-apps-arriving"; Start-Sleep -Milliseconds 1100; Picture "08b-guide-apps"
-  $icons = Look-At ($middle - 170) 74 340 36; Start-Sleep -Milliseconds 500
-  $moved = [Win]::Differ($icons, (Look-At ($middle - 170) 74 340 36))
-  Check "the apps drift by" ($moved -gt 200) "$moved of 48960 changed"
-  Click-At -102 149; Click-At 102 149; Picture "08c-guide-apps-connected"
-  $with = [IO.File]::ReadAllText($hooks); $also = Get-Content $codex -Raw -ErrorAction SilentlyContinue
-  Check "Claude Code connects from there" (($with -match 'UserPromptSubmit') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
-  Check "and Codex" (($also -match 'PermissionRequest') -and ($also -match 'island-command.exe\\" codex')) ($also -replace '\s+', ' ')
-  Click-At -102 149; Click-At 102 149
-  Check "and both let go" (([IO.File]::ReadAllText($hooks) -eq $theirs) -and ((Get-Content $codex -Raw) -notmatch 'island')) (Get-Content $codex -Raw)
-  Click-At 164 276 1400; Picture "09-guide-done"
-  Click-At 164 202 200; Move-To $middle 600 1500
-  Check "it's shown only once" ((Settings) -match "guide = seen") "settings file"
-
-  Picture "1-rest"
-  Shows "the lip catches clicks" 0 4
-  Shows "just below it they pass" 0 40 "Behind"
-
-  Move-To $middle 60; Picture "2-near"
-  Move-To $middle 6 400
-  Click
-  Start-Sleep -Milliseconds 90; Picture "3-opening"
-  Start-Sleep -Milliseconds 1200; Picture "4-open"
-  Check "opens on click" ([Win]::At($middle, 50) -eq "Island") ([Win]::At($middle, 50))
-  Check "clicks pass beside it" ([Win]::At($middle - 230, 40) -eq "Behind") ([Win]::At($middle - 230, 40))
-  Check "clicks pass through its shadow" ([Win]::At($middle, 126) -eq "Behind") ([Win]::At($middle, 126))
-  Check "still hasn't taken the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Click-At -56 91 1100; Picture "4d-going-nothing"
-  Click-At 0 91 1100; Picture "4a-shelf-empty"
-  Click-At 56 115 1100; Picture "4b-clock"
-  Click-At 112 127 1100; Picture "4c-controls"
-  Shows "the controls open" 0 60
-  Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Move-To $middle 600 1500; Picture "5-closed"
-  Check "closes when you leave" ([Win]::At($middle, 50) -eq "Behind") ([Win]::At($middle, 50))
-  Busy "sleeps while nothing moves" 100
-
-  $log = Join-Path $env:TEMP "fake_player.txt"
-  $music = Start-Process $Player -PassThru -WindowStyle Hidden -RedirectStandardOutput $log
-  Heard "ready"
-  Start-Sleep -Seconds 2; Picture "6-song"
-  Check "the song shows by itself" ([Win]::At($middle - 120, 20) -eq "Island") ([Win]::At($middle - 120, 20))
-  $bars = Look-At ($middle + 90) 6 40 28; Start-Sleep -Milliseconds 400
-  $moved = [Win]::Differ($bars, (Look-At ($middle + 90) 6 40 28))
-  Check "the bars move" ($moved -gt 40) "$moved of 4480 changed"
-  Busy "stays light while the bars dance" 600
-  $away = Look-At ($middle - 127) 6 28 28
-  Move-To $middle 20 1200; Picture "6a-song-hover"
-  $moved = [Win]::Differ($away, (Look-At ($middle - 127) 6 28 28))
-  Check "the cover stays put when you hover" ($moved -lt 40) "$moved of 3136 changed"
-  Click "middle"; Heard "pause"
-  Start-Sleep -Milliseconds 1200; Picture "7-song-paused"
-  Click "middle"; Heard "play"
-  Click; Start-Sleep -Milliseconds 1200; Picture "8-player"
-  Shows "the tabs tuck away" 0 212 "Behind"
-  Move-To $middle 196 900; Picture "8a-player-tabs"
-  Shows "and come out at the bottom edge" 0 212
-  Move-To $middle 60 900
-  Shows "and go back in" 0 212 "Behind"
-  Check "the player opens" ([Win]::At($middle, 170) -eq "Island") ([Win]::At($middle, 170))
-  Move-To $middle 152; Click; Heard "pause"
-  Start-Sleep -Milliseconds 1200; Picture "9-player-paused"
-  Click; Heard "play"
-  Move-To ($middle + 60) 152; Click; Heard "next"
-  Start-Sleep -Milliseconds 1500; Picture "10-player-next"
-  Move-To ($middle - 60) 152; Click; Heard "previous"
-  Start-Sleep -Milliseconds 500
-  Move-To $middle 112; Click; Heard "seek 107"
-  Start-Sleep -Milliseconds 1200; Picture "11-player-seek"
-  Move-To ($middle + 191) 152 400; Picture "11d-genius"
-  Check "never took the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Click-At -116 152 400; Heard "shuffle on"
-  Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
-  Busy "stays light while the colours flow" 900
-  Click-At 56 197 1100
-  Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
-  Click-At 145 37 900
-  Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
-  Shows "the stopwatch splits off" 209 20
-  Shows "with a gap in between" 148 34 "Behind"
-  # swipe to what else is going on
-  function Drag-Island([int]$from, [int]$by) {
-    Move-To ($middle + $from) 20 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
-    foreach ($i in 1..8) { [void][Win]::SetCursorPos($middle + $from + $by * $i / 8, 20); Start-Sleep -Milliseconds 25 }
-    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-  }
-  Drag-Island 20 -56; Start-Sleep -Milliseconds 120; Picture "11ca-swiping"; Start-Sleep -Milliseconds 900; Picture "11cb-swiped"
-  Move-To $middle 600 1000
-  Shows "a swipe brings the stopwatch to the middle" -110 20 "Behind"
-  Shows "and the song beside it" 136 20; Picture "11cc-stopwatch-and-song"
-  Move-To $middle 20 500; [Win]::mouse_event(0x1000, 0, 0, 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 900
-  Move-To $middle 600 1000
-  Shows "two fingers do the same" -120 20
-  Shows "and it goes round" 209 20
-  Click-At 0 20 1200; Move-To $middle 196 900; Click-At -56 197 1100; Picture "11cd-going-on"
-  Shows "all of it has a page" 0 60
-  Move-To $middle 600 1500
-  Click-At 209 20 1200; Picture "11c-stopwatch"
-  Click-At 161 45 300; Move-To $middle 600 1500
-  Shows "and goes away again" 209 20 "Behind"
-  Move-To $middle 600 1000
-
-  # a long title glides by; without colours and bars nothing else moves there
-  Set-Island "titles" "repeat"; Set-Island "pace" "40"; Set-Island "every" "5"
-  Set-Island "colours" "off"; Set-Island "player" "volume, progress, shuffle, genius, icon"
-  Click-At 0 20 1200; Click-At 60 152 300; Heard "next"
-  Move-To $middle 600 1200; Picture "11e-long-title"
-  $title = Look-At ($middle - 88) 8 200 24
-  Start-Sleep -Milliseconds 3500; Picture "11f-long-title-glides"
-  $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
-  Check "a long title glides by" ($moved -gt 300) "$moved of 19200 changed"
-  Set-Island "pace" "60"; Set-Island "titles" "once" 14000
-  $title = Look-At ($middle - 88) 8 200 24
-  Start-Sleep -Milliseconds 6000
-  $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
-  Check "once is only once" ($moved -lt 40) "$moved of 19200 changed"
-  Set-Island "titles" "cut"; Picture "11g-long-title-cut"
-  $title = Look-At ($middle - 88) 8 200 24
-  Start-Sleep -Milliseconds 3500
-  $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
-  Check "or stays cut" ($moved -lt 40) "$moved of 19200 changed"
-  Set-Island "titles" "once"; Set-Island "pace" "14"; Set-Island "colours" "flow"
-  Set-Island "player" "bars, volume, progress, shuffle, genius, icon"
-  Set-Island "bars" "many"; Set-Island "rise" "bottom"; Picture "11h-many-bars"
-  Click-At 0 20 1200; Picture "11i-many-bars-open"; Move-To $middle 600 1200
-  Set-Island "bars" "normal"; Set-Island "rise" "middle"
-
-  # hidden songs still show for a moment when they're new
-  Set-Island "song" "hide"
-  Shows "a hidden song is gone" -120 20 "Behind"
-  Click-At 0 6 1200; Click-At -60 152 200; Heard "previous"
-  Move-To $middle 600 1500; Picture "11j-peek"
-  Shows "a new one shows for a moment" -120 20
-  Start-Sleep -Milliseconds 4000
-  Shows "and goes again" -120 20 "Behind"
-  Set-Island "song" "show"
-  Shows "back to always" -120 20
-
-  # apps that don't count
-  Set-Island "without" "fake_player.exe" 2600
-  Shows "a song from an app that's off is gone" -120 20 "Behind"
-  Set-Island "without" "" 1600
-  Shows "and back when it counts again" -120 20
-  Set-Island "apps" "picked" 2600
-  Shows "nobody counts until picked" -120 20 "Behind"
-  Set-Island "with" "fake_player.exe" 1600
-  Shows "and then they do" -120 20
-  Set-Island "with" ""; Set-Island "apps" "all" 1600
-
-  # how long a paused song stays
-  Set-Island "paused" "leave"
-  Move-To $middle 20 400; Click "middle"; Heard "pause"; Move-To $middle 600 2500
-  Shows "a paused song can leave at once" -120 20 "Behind"
-  Set-Island "paused" "stay"
-  Shows "or stay" -120 20
-  Move-To $middle 20 400; Click "middle"; Heard "play"; Move-To $middle 600 800
-  Set-Island "paused" "linger"
-  $music.Kill(); Start-Sleep -Seconds 3
-  Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
-
-  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
-  Shows "the menu opens at the pointer" 60 60 "Island menu"
-  Shows "and on top of the island" 20 14 "Island menu"
-  Press 0x1B; Start-Sleep -Milliseconds 300
-  Shows "and Escape closes it" 60 60 "Behind"
-  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
-  Press 0x28; Picture "12-menu"; Press 0x0D
-  Start-Sleep -Milliseconds 300
-  Check "the menu gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Move-To $middle 600 1500; Picture "13-timer"
-  Check "a timer starts from the menu" ([Win]::At($middle - 50, 20) -eq "Island") ([Win]::At($middle - 50, 20))
-  Move-To $middle 20; Click; Start-Sleep -Milliseconds 1200; Picture "14-timer-open"
-  Move-To ($middle + 161) 45; Click; Move-To $middle 600 1500
-  Shows "and stops" -60 30 "Behind"
-
-  Press 0x14; Start-Sleep -Milliseconds 500; Picture "14a-caps-on"
-  Shows "Caps Lock shows" 0 30
-  Press 0x14; Start-Sleep -Milliseconds 500; Picture "14b-caps-off"
-  Shows "off as well" 0 30
-  Start-Sleep -Milliseconds 2000
-  Shows "for a moment" 0 30 "Behind"
-
-  # clicking somewhere else closes the menu
-  Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
-  Move-To ($middle - 300) 300; Click; Pump 600
-  Shows "a click elsewhere closes the menu" 60 60 "Behind"
-
-  # the settings have a window of their own
-  function Open-Settings { Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
-  Open-Settings
-  Check "the settings open in front" ([Win]::Front() -eq "Island settings") ([Win]::Front())
-  $corner = [Win]::Corner()
-  function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
-  Picture "22-settings" 700
-  In-Settings 750 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
-  In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-  In-Settings 60 108 1300; In-Settings 536 34 1300; Picture "23-settings-songs" 700
-  In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
-  In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
-  In-Settings 800 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
-  In-Settings 568 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
-  In-Settings 710 34 1300; Picture "23e-settings-titles" 700
-  In-Settings 800 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
-  Picture "23f-settings-titles-gliding" 700
-  In-Settings 260 208; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
-  In-Settings 568 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
-  In-Settings 797 34 1300; Picture "23a-settings-colours" 700
-  In-Settings 616 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-  In-Settings 884 34 1300; Picture "23b-settings-bars" 700
-  In-Settings 800 208; In-Settings 750 258; Picture "23c-settings-bars-many" 700
-  Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
-  In-Settings 568 208; In-Settings 300 258
-  In-Settings 60 224 1300; Picture "23d-settings-apps" 700
-  In-Settings 532 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
-  In-Settings 532 230; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
-  [Win]::Wheel(-4); Pump 900; Picture "23g-settings-apps-scrolled" 768; [Win]::Wheel(9); Pump 700
-  foreach ($k in 0x43, 0x4C, 0x41, 0x55, 0x44, 0x45) { Press $k }
-  Picture "23h-settings-apps-found" 768
-  Press 0x0D; Pump 1000; Picture "23i-settings-app" 768
-  In-Settings 867 219 900; $with = [IO.File]::ReadAllText($hooks)
-  Check "Claude Code can be connected" (($with -match 'PermissionRequest') -and ($with -match 'claude"') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
-  Picture "23j-settings-app-connected" 768
-  In-Settings 867 219 900
-  Check "and let go without a trace" ([IO.File]::ReadAllText($hooks) -eq $theirs) "settings of Claude Code"
-  $copy = Join-Path $env:CLAUDE_CONFIG_DIR "settings.before-island.json"
-  Check "with a copy of how they were" ([IO.File]::ReadAllText($copy) -eq $theirs) "settings.before-island.json"
-  Press 0x1B; Press 0x1B; Pump 300
-  In-Settings 32 32 900; Check "the names of the pages fold in" ((Settings) -match "sidebar = icons") "settings file"
-  Picture "23k-settings-folded" 768
-  In-Settings 32 32 900; Check "and out" ((Settings) -match "sidebar = names") "settings file"
-  function Pull-Edge($by) {
-    $wide = [Win]::Wide(); Move-To ($corner.X + $wide + 2) ($corner.Y + 300) 250
-    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
-    Move-To ($corner.X + $wide + 2 + $by) ($corner.Y + 300) 250
-    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 400
-    [Win]::Wide() - $wide
-  }
-  $less = Pull-Edge -120; Picture "23l-settings-smaller" 768; $more = Pull-Edge 120
-  Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
-  In-Settings 60 108 1300; Picture "24-settings-player" 700
-  In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
-  Picture "24a-settings-player-less" 700
-  In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-  In-Settings 620 402; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
-  In-Settings 415 444; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
-  Picture "24b-settings-player-moved" 700
-  In-Settings 415 402; In-Settings 825 444
-  Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
-  In-Settings 449 34 1300; Picture "24c-settings-small" 700
-  In-Settings 363 300; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
-  Picture "24d-settings-small-turned" 700
-  In-Settings 363 208; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
-  In-Settings 623 34 1300; Picture "24e-settings-lyrics" 700
-  In-Settings 808 208 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
-  Picture "24f-settings-lyrics-one" 700
-  In-Settings 328 208; In-Settings 386 260
-  Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
-  In-Settings 386 260; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
-  Set-Island "wide" "270"
-  In-Settings 60 176 1300; Picture "25-settings-shelf" 700
-  In-Settings 60 306 1300; Picture "26-settings-general" 700
-  In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
-  In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
-  In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
-  In-Settings 60 374 1300; Picture "26b-settings-privacy" 768
-  [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
-  In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
-  In-Settings 60 74 1300; In-Settings 880 34 1300; Picture "26e-settings-hiding" 700
-  In-Settings 60 340 1300; Picture "27-settings-updates" 700
-  In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
-  In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
-  Move-To ($corner.X + 200) ($corner.Y - 12) 200
-  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
-  Move-To ($corner.X + 260) ($corner.Y + 28) 200
-  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
-  $now = [Win]::Corner()
-  Check "it can be moved" (($now.X - $corner.X -eq 60) -and ($now.Y - $corner.Y -eq 40)) "$($now.X - $corner.X), $($now.Y - $corner.Y)"
-  Press 0x1B; Pump 500
-  Check "and Escape closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
-  $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
-
-  # typing one takes the keyboard, and gives it back
-  Click-At 0 6 1100; Click-At 56 91 1100; Click-At -60 37 500
-  Check "typing goes to the island" ([Win]::GetForegroundWindow() -ne $front) "window in front"
-  foreach ($k in 0x54, 0x45, 0x41, 0x20, 0x35) { Press $k }
-  Picture "15-typing"; Press 0x0D; Start-Sleep -Milliseconds 800; Picture "16-typed"
-  Check "then you get the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Move-To $middle 600 1500
-  Shows "the typed timer runs" -50 20
-  Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
-
-  # everything from the keyboard
-  $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
-  Chord 0x5B, 0x12, 0x49; Picture "16a-shortcut"
-  Shows "the shortcut opens it" 0 60
-  Check "with the keyboard on it" ([Win]::GetForegroundWindow() -ne $front) "window in front"
-  foreach ($i in 1..3) { Press 0x09 }; Start-Sleep -Milliseconds 900
-  Press 0x28; Press 0x27; Picture "16b-arrows"
-  Press 0x35; Press 0x0D; Start-Sleep -Milliseconds 900; Picture "16c-typed-at-once"
-  Press 0x1B; Pump 1500
-  Check "Escape gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Shows "a timer typed right away runs" -50 20
-  Chord 0x5B, 0x12, 0x49; Shows "it opens again" 0 60
-  Chord 0x5B, 0x12, 0x49; Shows "and the same keys close it" 0 60 "Behind"
-  Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
-  & $Command timer focus; Pump 1200; Picture "16d-focus"; Shows "rounds of work start from the terminal" -50 20
-  Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
-
-  # looks that change with the settings file
-  Set-Island "clock" "show"; Picture "16e-time"; Shows "the time shows if you like" -60 20
-  Set-Island "clock" "hide"; Shows "or not" -60 20 "Behind"
-  Set-Island "size" "1.5"; Click-At 0 6 1200; Picture "16f-large"
-  Shows "it can be larger" 0 95
-  Move-To $middle 600 1500; Set-Island "size" "1"
-  Set-Island "place" "0" 2000; Picture "16g-left"
-  Shows "it moves along the edge" 0 4 "Behind"
-  $left = 250 - $middle; Shows "to the left" $left 4
-  Click-At $left 6 1200; Picture "16h-left-open"; Shows "and opens there" $left 60
-  Move-To $middle 600 1500; Set-Island "place" "0.5" 2000; Shows "and comes back" 0 4
-
-  # whoever starts it again looks for it
-  $second = Start-Process $Program -PassThru
-  Check "a second one leaves" ($second.WaitForExit(5000)) "exited"
-  Pump 1500; Check "and the settings open instead" ([Win]::There("Island settings")) "in front: $([Win]::Front())"
-  Press 0x1B; Pump 500
-  if ([Win]::There("Island settings")) { & $Command settings; Pump 800; Press 0x1B; Pump 500 }
-
-  # other keys, and back to how it came
-  Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-  In-Settings 60 306 1300; In-Settings 880 34 1300
-  In-Settings 823 89; Picture "27a-settings-keys" 700
-  Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
-  Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-  In-Settings 784 34 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
-  Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
-  In-Settings 868 474; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
-  Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
-
-  [System.Windows.Forms.Clipboard]::SetText("#FF8A5C"); Pump 1200; Picture "17-copied-colour"
-  Shows "a copied colour shows" 0 30
-  Pump 4000
-  [System.Windows.Forms.Clipboard]::SetText("nothing special"); Pump 1200
-  Shows "other text doesn't" 0 34 "Behind"
-
-  # drag a file onto it; the mouse needs someone else to move it meanwhile
-  $file = Join-Path $scratch "Holiday photo.png"
-  $photo = New-Object System.Drawing.Bitmap 320, 200
-  $g = [System.Drawing.Graphics]::FromImage($photo); $g.Clear([System.Drawing.Color]::SeaGreen)
-  $g.FillEllipse([System.Drawing.Brushes]::Coral, 170, 40, 90, 90); $g.Dispose(); $photo.Save($file)
-  $hand = [powershell]::Create().AddScript({
-    param($middle)
-    Start-Sleep -Milliseconds 500
-    foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle, 400 - $i * 13); Start-Sleep -Milliseconds 25 }
-    foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle + $i % 2, 20); Start-Sleep -Milliseconds 30 }
-    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-  }).AddArgument($middle)
-  Move-To $middle 400 300
-  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
-  $files = New-Object System.Collections.Specialized.StringCollection; [void]$files.Add($file)
-  $data = New-Object System.Windows.Forms.DataObject; $data.SetFileDropList($files)
-  $job = $hand.BeginInvoke()
-  $effect = $behind.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]"Copy, Move, Link")
-  $hand.EndInvoke($job); $hand.Dispose(); Pump 1500; Picture "18-shelf"
-  $shelf = Join-Path $env:APPDATA "Island\shelf.txt"
-  $kept = Get-Content $shelf -ErrorAction SilentlyContinue
-  Check "a dropped file is kept" ($kept -eq $file) "$kept, $effect"
-  Check "and stays where it was" (Test-Path $file) $file
-
-  # and out again onto the window behind
-  $script:got = $null
-  $behind.AllowDrop = $true
-  $behind.Add_DragEnter({ $_.Effect = "Copy" }); $behind.Add_DragOver({ $_.Effect = "Copy" })
-  $behind.Add_DragDrop({ $script:got = @($_.Data.GetFileDropList())[0] })
-  Move-To ($middle - 162) 90 300
-  [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 200
-  foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle - 162, 90 + $i * 12); Pump 40 }
-  Picture "19-dragging-out"
-  [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 1500
-  Check "it can be dragged out again" ([Win]::Long($script:got) -eq [Win]::Long($file)) $script:got
-  Check "and has left the shelf" (-not (Get-Content $shelf)) "shelf file"
-  Check "but not the disk" (Test-Path $file) $file
-
-  $shots = Join-Path ([Environment]::GetFolderPath("MyPictures")) "Screenshots"
-  $new = -not (Test-Path $shots)
-  if ($new) { New-Item -ItemType Directory $shots | Out-Null; Pump 1000 }
-  $shot = Join-Path $shots "Island check.png"
-  Write-Host "screenshots: $shots, new: $new, $((Settings) -match 'screenshots = keep')"
-  Copy-Item $file $shot; (Get-Item $shot).CreationTime = Get-Date; Pump 1500; Picture "20-screenshot"
-  Shows "a new screenshot shows" 0 30
-  Click-At 0 20 1300; Picture "21-screenshot-shelf"
-  Check "and lands on the shelf" ([Win]::Long((Get-Content $shelf)) -eq [Win]::Long($shot)) (Get-Content $shelf)
-  Remove-Item $shot; if ($new) { Remove-Item $shots -Recurse }
-  Move-To $middle 600 1200
-
-  # the command
-  function Say { & $Command @args | Out-Null; $LASTEXITCODE }
-  Check "it hears the command" ((Say push Backup --progress 40) -eq 0) "exit code"
-  Pump 900; Picture "28-task"; Shows "a task shows" -60 20
-  [void](Say push Backup --done); Pump 900; Picture "29-task-done"; Shows "and when it's done" 0 30
-  Pump 3500; Shows "for a moment only" 0 34 "Behind"
-  [void](Say push "Claude is done" --icon claude); Pump 900; Picture "29a-note-claude"
-  Pump 3500
-  [System.Windows.Forms.Clipboard]::SetText("https://github.com/bluejutzu"); Pump 1200; Picture "29b-link"
-  Pump 3500
-  $said = Join-Path $scratch "said.txt"
-  # as Claude Code calls it
-  $hook = Join-Path $scratch "hook.json"
-  '{"hook_event_name":"PermissionRequest","cwd":"C:\\src\\shop","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"npm test"}}' | Set-Content $hook
-  $ask = Start-Process $Command "claude" -PassThru -WindowStyle Hidden -RedirectStandardInput $hook -RedirectStandardOutput $said
-  $null = $ask.Handle
-  Pump 1800; Picture "29c-claude"
-  Click-At -130 90 300; [void]$ask.WaitForExit(5000)
-  Check "Claude may do it after a click" ((Get-Content $said -Raw) -match '"behavior":"allow"') (Get-Content $said -Raw)
-  Move-To $middle 600 1200
-  $ask = Start-Process $Command 'ask "Deploy?" --text "to production" Yes Later No' -PassThru -WindowStyle Hidden -RedirectStandardOutput $said
-  $null = $ask.Handle
-  Pump 1800; Picture "30-question"; Shows "it asks a question" 0 90
-  Check "without taking the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-  Click-At 0 90 300; [void]$ask.WaitForExit(5000)
-  Check "and passes on the answer" ((Get-Content $said) -eq "Later" -and $ask.ExitCode -eq 1) "$(Get-Content $said), $($ask.ExitCode)"
-  Move-To $middle 600 1200
-  & $Command run --title Build cmd /c "exit 3"; $code = $LASTEXITCODE; Pump 700; Picture "31-run-failed"
-  Check "a program ends the same way" ($code -eq 3) "exit code $code"
-  Pump 4000
-
-  # chats: whose turn it is, side by side
-  function Hook($who, $chat, $what, $more = "") {
-    $json = '{"hook_event_name":"' + $what + '","session_id":"' + $chat + '","cwd":"C:\\src\\shop"' + $more + '}'
-    $json | & $Command $who | Out-Null
-  }
-  Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan"'; Pump 1700
-  Hook "claude" "one" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 900; Picture "31d-chat"
-  Shows "a chat shows while it works" 0 20
-  Hook "codex" "two" "UserPromptSubmit"; Pump 1500; Picture "31e-two-chats"
-  Shows "two of them at once" 130 20
-  Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
-  # looking at its window already, a few words are enough
-  Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 700; Picture "31f-chat-done-note"
-  Shows "it says when it's your turn" 0 30
-  Shows "in a few words if you see the chat" 0 100 "Behind"
-  Pump 4000
-  $other = Start-Process mspaint -PassThru -ErrorAction SilentlyContinue
-  if (-not $other) { $other = Start-Process notepad -PassThru }
-  Pump 2500; Write-Host "in front: $([Win]::Front())"
-  Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan","model":"claude-opus-4-8"'
-  Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
-  Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 1500; Picture "31g-turn"
-  Shows "its page opens when you're elsewhere" 0 100
-  Pump 9500; Shows "and closes by itself" 0 100 (([Win]::At($middle + 300, 100)))
-  if (-not $other.HasExited) { $other.Kill() }
-  $behind.Activate(); Pump 600; $front = [Win]::GetForegroundWindow()
-  Click-At 0 20 1300; Picture "31h-turn-opened"
-  Shows "a click on it opens the page" 0 100
-  Click-At -195 31 1200; Picture "31i-going-on"
-  Shows "and from there to all of them" 0 80
-  Click-At 0 33 1200; Picture "31j-codex"
-  Click-At 186 31 1200; Picture "31k-going-on-less"
-  Move-To $middle 600 1500
-  Hook "claude" "one" "SessionEnd"; Hook "codex" "two" "SessionEnd"; Pump 1500
-  Shows "and they go when the chat ends" 0 20 "Behind"
-  Hook "claude" "one" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 1200
-  Shows "nothing late brings it back" 0 20 "Behind"
-  Hook "claude" "three" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 1500; Picture "31l-chat-midway"
-  Shows "one that was busy already shows too" 0 20
-  Hook "claude" "three" "SessionEnd"; Pump 1500
-
-  # who did what is kept
-  Set-Island "quiet" "npm"
-  Check "a program can be turned away" ((Say push "Not now" --icon npm) -eq 2) "quiet = npm"
-  Set-Island "quiet" ""
-  $history = Get-Content (Join-Path $scratch "Island\history.txt") -Raw
-  $t = "`t"
-  Check "the history knows what Claude wanted, where and with which permission" ($history -match "asked${t}1${t}Claude${t}claude${t}Claude wants to run, in shop${t}npm test${t}C:\\src\\shop${t}[^$t]*${t}Run commands${t}Asks[^$t]*${t}Allowed") "history file"
-  Check "and what you answered to others" ($history -match "Deploy\?${t}to production${t}.*${t}Later") "history file"
-  Check "and who was turned away" ($history -match "Not now${t}.*${t}Turned away") "history file"
-  Check "and whose songs showed" ($history -match "played${t}1${t}Fake_player") "history file"
-  Check "and one line for each turn" (([regex]::Matches($history, "Worked for you")).Count -eq 3) "history file"
-  Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
-  Write-Host $history
-  Open-Settings; $corner = [Win]::Corner()
-  In-Settings 60 258 1300; Picture "31a-settings-history" 768
-  In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
-  In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
-  Press 0x1B; Press 0x1B; Pump 500
-  Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
-  $behind.Activate(); Pump 300; Move-To $middle 600 800
-
-  # something that fills the whole screen
-  $film = New-Object System.Windows.Forms.Form -Property @{ Text = "Film"; FormBorderStyle = "None"; StartPosition = "Manual"; BackColor = [System.Drawing.Color]::FromArgb(150, 190, 230) }
-  $film.Bounds = $screen
-  $film.Show(); $film.Activate(); [System.Windows.Forms.Application]::DoEvents()
-  $frames = @()
-  $clock = [Diagnostics.Stopwatch]::StartNew()
-  while ($clock.ElapsedMilliseconds -lt 2500) {
+  if (Trying "first") {
+    Move-To $middle 600 350; Picture "01-guide-arriving"; Start-Sleep -Milliseconds 2000
     [System.Windows.Forms.Application]::DoEvents()
-    $frames += , (Look-At ($middle - 60) 0 120 14); Start-Sleep -Milliseconds 8
-  }
-  $kinds = 1; for ($i = 1; $i -lt $frames.Count; $i++) { if ([Win]::Differ($frames[$i - 1], $frames[$i]) -gt 20) { $kinds++ } }
-  Shows "it disappears for a full-screen film" 0 4 "Film"
-  Picture "32-film" 120
-  $dark = 0; $last = $frames[-1]; for ($i = 0; $i -lt $last.Length; $i += 4) { if ($last[$i] -lt 200) { $dark++ } }
-  Check "completely" ($dark -eq 0) "$dark pixels left"
-  Check "and moves on its way out" ($kinds -ge 5) "$kinds different pictures of $($frames.Count)"
-  $ask = Start-Process $Command 'ask "Now?"' -PassThru -WindowStyle Hidden; $null = $ask.Handle
-  $done = $ask.WaitForExit(5000); if (-not $done) { $ask.Kill() }
-  Check "it asks nothing meanwhile" ($done -and $ask.ExitCode -eq 2) "ended: $done"
-  $film.Close(); $behind.Activate(); Pump 2500
-  Shows "it comes back after the film" 0 4
-  Picture "33-back" 120
+    Check "keeps running" (-not $island.HasExited) "exit code $($island.ExitCode)"
+    Check "doesn't take the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Shows "the first run shows you around" 0 100; Picture "02-guide-welcome"
+    Click-At 164 160 260; Picture "03-guide-look-arriving"; Start-Sleep -Milliseconds 1100; Picture "04-guide-look"
+    $holes = [Win]::Holes((Look-At ($middle - 210) 0 420 220))
+    Check "the colours have no holes" ($holes -eq 0) "$holes pixels"
+    Click-At 102 120; Shows "it floats right away" 0 4 "Behind"; Picture "05-guide-floating"
+    Click-At -102 120; Shows "and grows from the edge again" 0 4
+    Click-At 164 194 1400; Picture "06-guide-colours"
+    Click-At 133 95; Picture "07-guide-colours-off"
+    Check "colours can be off" ((Settings) -match "colours = off") "settings file"
+    Click-At -133 95; Click-At 60 136
+    Check "and flow, as strong as you like" ((Settings) -match "(?s)colours = flow.*strength = 0\.5") "settings file"
+    Click-At 164 234 1400; Picture "08-guide-shows"
+    Click-At 164 200 450; Picture "08a-guide-apps-arriving"; Start-Sleep -Milliseconds 1100; Picture "08b-guide-apps"
+    $icons = Look-At ($middle - 170) 74 340 36; Start-Sleep -Milliseconds 500
+    $moved = [Win]::Differ($icons, (Look-At ($middle - 170) 74 340 36))
+    Check "the apps drift by" ($moved -gt 200) "$moved of 48960 changed"
+    Click-At -102 149; Click-At 102 149; Picture "08c-guide-apps-connected"
+    $with = [IO.File]::ReadAllText($hooks); $also = Get-Content $codex -Raw -ErrorAction SilentlyContinue
+    Check "Claude Code connects from there" (($with -match 'UserPromptSubmit') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
+    Check "and Codex" (($also -match 'PermissionRequest') -and ($also -match 'island-command.exe\\" codex')) ($also -replace '\s+', ' ')
+    Click-At -102 149; Click-At 102 149
+    Check "and both let go" (([IO.File]::ReadAllText($hooks) -eq $theirs) -and ((Get-Content $codex -Raw) -notmatch 'island')) (Get-Content $codex -Raw)
+    Click-At 164 276 1400; Picture "09-guide-done"
+    Click-At 164 202 200; Move-To $middle 600 1500
+    Check "it's shown only once" ((Settings) -match "guide = seen") "settings file"
 
-  # hidden, until the pointer rests at the top edge
-  Move-To $middle 600; Set-Island "shows" "hover"
-  Shows "it hides if you like" 0 4 "Behind"
-  Busy "sleeps while it hides" 100
-  Move-To $middle 0 250; Shows "passing by doesn't bring it back" 0 4 "Behind"
-  Move-To $middle 600 300; Move-To $middle 0 200; Click; Pump 1500
-  Shows "nor does a click up there" 0 4 "Behind"
-  Move-To $middle 600 300; Move-To $middle 0 1600; Picture "34-rested" 120
-  Shows "resting at the edge does" 0 4
-  Move-To $middle 600 1800; Shows "and it goes when you leave" 0 4 "Behind"
-  $ask = Start-Process $Command 'ask "Deploy?" Yes No' -PassThru -WindowStyle Hidden; $null = $ask.Handle
-  Pump 1800; Picture "34a-asks-anyway"; Shows "a question still comes out" 0 60
-  if (-not $ask.HasExited) { $ask.Kill() }
-  Pump 2500; Shows "and it hides again after that" 0 4 "Behind"
-  Set-Island "shows" "always"; Shows "it can stay as well" 0 4
-  Move-To $middle 18 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
-  Move-To $middle 8 100; Move-To $middle 0 120; Picture "34b-thrown" 120; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-  Move-To $middle 600 1800; Picture "34c-gone" 120
-  Shows "thrown at the edge it's gone" 0 4 "Behind"
-  Check "until someone calls it, not for good" ((Settings) -match "shows = always") "settings file"
-  Busy "sleeps while it's gone" 100
-  Move-To $middle 0 1100; Picture "34d-together" 120; Pump 900
-  Shows "resting at the edge calls it back" 0 4
-  Move-To $middle 600 1500; Shows "and it stays then" 0 4
+    Picture "1-rest"
+    Shows "the lip catches clicks" 0 4
+    Shows "just below it they pass" 0 40 "Behind"
+
+    Move-To $middle 60; Picture "2-near"
+    Move-To $middle 6 400
+    Click
+    Start-Sleep -Milliseconds 90; Picture "3-opening"
+    Start-Sleep -Milliseconds 1200; Picture "4-open"
+    Check "opens on click" ([Win]::At($middle, 50) -eq "Island") ([Win]::At($middle, 50))
+    Check "clicks pass beside it" ([Win]::At($middle - 230, 40) -eq "Behind") ([Win]::At($middle - 230, 40))
+    Check "clicks pass through its shadow" ([Win]::At($middle, 126) -eq "Behind") ([Win]::At($middle, 126))
+    Check "still hasn't taken the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Click-At -56 91 1100; Picture "4d-going-nothing"
+    Click-At 0 91 1100; Picture "4a-shelf-empty"
+    Click-At 56 115 1100; Picture "4b-clock"
+    Click-At 112 127 1100; Picture "4c-controls"
+    Shows "the controls open" 0 60
+    Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Move-To $middle 600 1500; Picture "5-closed"
+    Check "closes when you leave" ([Win]::At($middle, 50) -eq "Behind") ([Win]::At($middle, 50))
+    Busy "sleeps while nothing moves" 100
+  }
+
+  if (Trying "music") {
+    if ($Part) { Move-To $middle 600 2500 }
+    $music = Start-Process $Player -PassThru -WindowStyle Hidden -RedirectStandardOutput $log
+    Heard "ready"
+    Start-Sleep -Seconds 2; Picture "6-song"
+    Check "the song shows by itself" ([Win]::At($middle - 120, 20) -eq "Island") ([Win]::At($middle - 120, 20))
+    $bars = Look-At ($middle + 90) 6 40 28; Start-Sleep -Milliseconds 400
+    $moved = [Win]::Differ($bars, (Look-At ($middle + 90) 6 40 28))
+    Check "the bars move" ($moved -gt 40) "$moved of 4480 changed"
+    Busy "stays light while the bars dance" 600
+    $away = Look-At ($middle - 127) 6 28 28
+    Move-To $middle 20 1200; Picture "6a-song-hover"
+    $moved = [Win]::Differ($away, (Look-At ($middle - 127) 6 28 28))
+    Check "the cover stays put when you hover" ($moved -lt 40) "$moved of 3136 changed"
+    Click "middle"; Heard "pause"
+    Start-Sleep -Milliseconds 1200; Picture "7-song-paused"
+    Click "middle"; Heard "play"
+    Click; Start-Sleep -Milliseconds 1200; Picture "8-player"
+    Shows "the tabs tuck away" 0 212 "Behind"
+    Move-To $middle 196 900; Picture "8a-player-tabs"
+    Shows "and come out at the bottom edge" 0 212
+    Move-To $middle 60 900
+    Shows "and go back in" 0 212 "Behind"
+    Check "the player opens" ([Win]::At($middle, 170) -eq "Island") ([Win]::At($middle, 170))
+    Move-To $middle 152; Click; Heard "pause"
+    Start-Sleep -Milliseconds 1200; Picture "9-player-paused"
+    Click; Heard "play"
+    Move-To ($middle + 60) 152; Click; Heard "next"
+    Start-Sleep -Milliseconds 1500; Picture "10-player-next"
+    Move-To ($middle - 60) 152; Click; Heard "previous"
+    Start-Sleep -Milliseconds 500
+    Move-To $middle 112; Click; Heard "seek 107"
+    Start-Sleep -Milliseconds 1200; Picture "11-player-seek"
+    Move-To ($middle + 191) 152 400; Picture "11d-genius"
+    Check "never took the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Click-At -116 152 400; Heard "shuffle on"
+    Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
+    Busy "stays light while the colours flow" 900
+    Click-At 56 197 1100
+    Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
+    Click-At 145 37 900
+    Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
+    Shows "the stopwatch splits off" 209 20
+    Shows "with a gap in between" 148 34 "Behind"
+    # swipe to what else is going on
+    function Drag-Island([int]$from, [int]$by) {
+      Move-To ($middle + $from) 20 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+      foreach ($i in 1..8) { [void][Win]::SetCursorPos($middle + $from + $by * $i / 8, 20); Start-Sleep -Milliseconds 25 }
+      [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    }
+    Drag-Island 20 -56; Start-Sleep -Milliseconds 120; Picture "11ca-swiping"; Start-Sleep -Milliseconds 900; Picture "11cb-swiped"
+    Move-To $middle 600 1000
+    Shows "a swipe brings the stopwatch to the middle" -110 20 "Behind"
+    Shows "and the song beside it" 136 20; Picture "11cc-stopwatch-and-song"
+    Move-To $middle 20 500; [Win]::mouse_event(0x1000, 0, 0, 120, [UIntPtr]::Zero); Start-Sleep -Milliseconds 900
+    Move-To $middle 600 1000
+    Shows "two fingers do the same" -120 20
+    Shows "and it goes round" 209 20
+    Click-At 0 20 1200; Move-To $middle 196 900; Click-At -56 197 1100; Picture "11cd-going-on"
+    Shows "all of it has a page" 0 60
+    Move-To $middle 600 1500
+    Click-At 209 20 1200; Picture "11c-stopwatch"
+    Click-At 161 45 300; Move-To $middle 600 1500
+    Shows "and goes away again" 209 20 "Behind"
+    Move-To $middle 600 1000
+
+    # a long title glides by; without colours and bars nothing else moves there
+    Set-Island "titles" "repeat"; Set-Island "pace" "40"; Set-Island "every" "5"
+    Set-Island "colours" "off"; Set-Island "player" "volume, progress, shuffle, genius, icon"
+    Click-At 0 20 1200; Click-At 60 152 300; Heard "next"
+    Move-To $middle 600 1200; Picture "11e-long-title"
+    $title = Look-At ($middle - 88) 8 200 24
+    Start-Sleep -Milliseconds 3500; Picture "11f-long-title-glides"
+    $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
+    Check "a long title glides by" ($moved -gt 300) "$moved of 19200 changed"
+    Set-Island "pace" "60"; Set-Island "titles" "once" 14000
+    $title = Look-At ($middle - 88) 8 200 24
+    Start-Sleep -Milliseconds 6000
+    $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
+    Check "once is only once" ($moved -lt 40) "$moved of 19200 changed"
+    Set-Island "titles" "cut"; Picture "11g-long-title-cut"
+    $title = Look-At ($middle - 88) 8 200 24
+    Start-Sleep -Milliseconds 3500
+    $moved = [Win]::Differ($title, (Look-At ($middle - 88) 8 200 24))
+    Check "or stays cut" ($moved -lt 40) "$moved of 19200 changed"
+    Set-Island "titles" "once"; Set-Island "pace" "14"; Set-Island "colours" "flow"
+    Set-Island "player" "bars, volume, progress, shuffle, genius, icon"
+    Set-Island "bars" "many"; Set-Island "rise" "bottom"; Picture "11h-many-bars"
+    Click-At 0 20 1200; Picture "11i-many-bars-open"; Move-To $middle 600 1200
+    Set-Island "bars" "normal"; Set-Island "rise" "middle"
+
+    # hidden songs still show for a moment when they're new
+    Set-Island "song" "hide"
+    Shows "a hidden song is gone" -120 20 "Behind"
+    Click-At 0 6 1200; Click-At -60 152 200; Heard "previous"
+    Move-To $middle 600 1500; Picture "11j-peek"
+    Shows "a new one shows for a moment" -120 20
+    Start-Sleep -Milliseconds 4000
+    Shows "and goes again" -120 20 "Behind"
+    Set-Island "song" "show"
+    Shows "back to always" -120 20
+
+    # apps that don't count
+    Set-Island "without" "fake_player.exe" 2600
+    Shows "a song from an app that's off is gone" -120 20 "Behind"
+    Set-Island "without" "" 1600
+    Shows "and back when it counts again" -120 20
+    Set-Island "apps" "picked" 2600
+    Shows "nobody counts until picked" -120 20 "Behind"
+    Set-Island "with" "fake_player.exe" 1600
+    Shows "and then they do" -120 20
+    Set-Island "with" ""; Set-Island "apps" "all" 1600
+
+    # how long a paused song stays
+    Set-Island "paused" "leave"
+    Move-To $middle 20 400; Click "middle"; Heard "pause"; Move-To $middle 600 2500
+    Shows "a paused song can leave at once" -120 20 "Behind"
+    Set-Island "paused" "stay"
+    Shows "or stay" -120 20
+    Move-To $middle 20 400; Click "middle"; Heard "play"; Move-To $middle 600 800
+    Set-Island "paused" "linger"
+    $music.Kill(); Start-Sleep -Seconds 3
+    Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
+    Check "the history knows whose songs showed" ((Get-Story) -match "played${t}1${t}Fake_player") "history file"
+  }
+
+  if (Trying "keys") {
+    if ($Part) { Move-To $middle 600 2500 }
+    Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
+    Shows "the menu opens at the pointer" 60 60 "Island menu"
+    Shows "and on top of the island" 20 14 "Island menu"
+    Press 0x1B; Start-Sleep -Milliseconds 300
+    Shows "and Escape closes it" 60 60 "Behind"
+    Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
+    Press 0x28; Picture "12-menu"; Press 0x0D
+    Start-Sleep -Milliseconds 300
+    Check "the menu gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Move-To $middle 600 1500; Picture "13-timer"
+    Check "a timer starts from the menu" ([Win]::At($middle - 50, 20) -eq "Island") ([Win]::At($middle - 50, 20))
+    Move-To $middle 20; Click; Start-Sleep -Milliseconds 1200; Picture "14-timer-open"
+    Move-To ($middle + 161) 45; Click; Move-To $middle 600 1500
+    Shows "and stops" -60 30 "Behind"
+
+    Press 0x14; Start-Sleep -Milliseconds 500; Picture "14a-caps-on"
+    Shows "Caps Lock shows" 0 30
+    Press 0x14; Start-Sleep -Milliseconds 500; Picture "14b-caps-off"
+    Shows "off as well" 0 30
+    Start-Sleep -Milliseconds 2000
+    Shows "for a moment" 0 30 "Behind"
+
+    # clicking somewhere else closes the menu
+    Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700
+    Move-To ($middle - 300) 300; Click; Pump 600
+    Shows "a click elsewhere closes the menu" 60 60 "Behind"
+  }
+
+  if (Trying "settings") {
+    if ($Part) {
+      # an app to choose, which only shows up once it played
+      $music = Start-Process $Player -PassThru -WindowStyle Hidden -RedirectStandardOutput $log
+      Move-To $middle 600 3500; $music.Kill(); Start-Sleep -Seconds 3
+    }
+    # the settings have a window of their own
+    Open-Settings
+    Check "the settings open in front" ([Win]::Front() -eq "Island settings") ([Win]::Front())
+    $corner = [Win]::Corner()
+    Picture "22-settings" 700
+    In-Settings 750 100; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
+    In-Settings 300 100; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
+    In-Settings 60 108 1300; In-Settings 536 34 1300; Picture "23-settings-songs" 700
+    In-Settings 300 90; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
+    In-Settings 300 90; Check "and back" ((Settings) -match "song = show") "settings file"
+    In-Settings 800 236; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
+    In-Settings 568 236; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
+    In-Settings 710 34 1300; Picture "23e-settings-titles" 700
+    In-Settings 800 208 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+    Picture "23f-settings-titles-gliding" 700
+    In-Settings 260 208; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
+    In-Settings 568 208; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+    In-Settings 797 34 1300; Picture "23a-settings-colours" 700
+    In-Settings 616 256; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+    In-Settings 884 34 1300; Picture "23b-settings-bars" 700
+    In-Settings 800 208; In-Settings 750 258; Picture "23c-settings-bars-many" 700
+    Check "many bars from the bottom" ((Settings) -match "(?s)bars = many.*rise = bottom") "settings file"
+    In-Settings 568 208; In-Settings 300 258
+    In-Settings 60 224 1300; Picture "23d-settings-apps" 700
+    In-Settings 532 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
+    In-Settings 532 230; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
+    [Win]::Wheel(-4); Pump 900; Picture "23g-settings-apps-scrolled" 768; [Win]::Wheel(9); Pump 700
+    foreach ($k in 0x43, 0x4C, 0x41, 0x55, 0x44, 0x45) { Press $k }
+    Picture "23h-settings-apps-found" 768
+    Press 0x0D; Pump 1000; Picture "23i-settings-app" 768
+    In-Settings 867 219 900; $with = [IO.File]::ReadAllText($hooks)
+    Check "Claude Code can be connected" (($with -match 'PermissionRequest') -and ($with -match 'claude"') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
+    Picture "23j-settings-app-connected" 768
+    In-Settings 867 219 900
+    Check "and let go without a trace" ([IO.File]::ReadAllText($hooks) -eq $theirs) "settings of Claude Code"
+    $copy = Join-Path $env:CLAUDE_CONFIG_DIR "settings.before-island.json"
+    Check "with a copy of how they were" ([IO.File]::ReadAllText($copy) -eq $theirs) "settings.before-island.json"
+    Press 0x1B; Press 0x1B; Pump 300
+    In-Settings 32 32 900; Check "the names of the pages fold in" ((Settings) -match "sidebar = icons") "settings file"
+    Picture "23k-settings-folded" 768
+    In-Settings 32 32 900; Check "and out" ((Settings) -match "sidebar = names") "settings file"
+    function Pull-Edge($by) {
+      $wide = [Win]::Wide(); Move-To ($corner.X + $wide + 2) ($corner.Y + 300) 250
+      [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+      Move-To ($corner.X + $wide + 2 + $by) ($corner.Y + 300) 250
+      [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 400
+      [Win]::Wide() - $wide
+    }
+    $less = Pull-Edge -120; Picture "23l-settings-smaller" 768; $more = Pull-Edge 120
+    Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
+    In-Settings 60 108 1300; Picture "24-settings-player" 700
+    In-Settings 300 348; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon") "settings file"
+    Picture "24a-settings-player-less" 700
+    In-Settings 300 348; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+    In-Settings 620 402; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
+    In-Settings 415 444; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
+    Picture "24b-settings-player-moved" 700
+    In-Settings 415 402; In-Settings 825 444
+    Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
+    In-Settings 449 34 1300; Picture "24c-settings-small" 700
+    In-Settings 363 300; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
+    Picture "24d-settings-small-turned" 700
+    In-Settings 363 208; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
+    In-Settings 623 34 1300; Picture "24e-settings-lyrics" 700
+    In-Settings 808 208 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+    Picture "24f-settings-lyrics-one" 700
+    In-Settings 328 208; In-Settings 386 260
+    Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
+    In-Settings 386 260; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
+    Set-Island "wide" "270"
+    In-Settings 60 176 1300; Picture "25-settings-shelf" 700
+    In-Settings 60 306 1300; Picture "26-settings-general" 700
+    In-Settings 60 142 1300; Picture "26a-settings-going-on" 700
+    In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
+    In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
+    In-Settings 60 374 1300; Picture "26b-settings-privacy" 768
+    [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
+    In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
+    In-Settings 60 74 1300; In-Settings 880 34 1300; Picture "26e-settings-hiding" 700
+    In-Settings 60 340 1300; Picture "27-settings-updates" 700
+    In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
+    In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
+    Move-To ($corner.X + 200) ($corner.Y - 12) 200
+    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
+    Move-To ($corner.X + 260) ($corner.Y + 28) 200
+    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 200
+    $now = [Win]::Corner()
+    Check "it can be moved" (($now.X - $corner.X -eq 60) -and ($now.Y - $corner.Y -eq 40)) "$($now.X - $corner.X), $($now.Y - $corner.Y)"
+    Press 0x1B; Pump 500
+    Check "and Escape closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+    $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
+  }
+
+  if (Trying "keys") {
+    # typing one takes the keyboard, and gives it back
+    Click-At 0 6 1100; Click-At 56 91 1100; Click-At -60 37 500
+    Check "typing goes to the island" ([Win]::GetForegroundWindow() -ne $front) "window in front"
+    foreach ($k in 0x54, 0x45, 0x41, 0x20, 0x35) { Press $k }
+    Picture "15-typing"; Press 0x0D; Start-Sleep -Milliseconds 800; Picture "16-typed"
+    Check "then you get the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Move-To $middle 600 1500
+    Shows "the typed timer runs" -50 20
+    Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+
+    # everything from the keyboard
+    $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
+    Chord 0x5B, 0x12, 0x49; Picture "16a-shortcut"
+    Shows "the shortcut opens it" 0 60
+    Check "with the keyboard on it" ([Win]::GetForegroundWindow() -ne $front) "window in front"
+    foreach ($i in 1..3) { Press 0x09 }; Start-Sleep -Milliseconds 900
+    Press 0x28; Press 0x27; Picture "16b-arrows"
+    Press 0x35; Press 0x0D; Start-Sleep -Milliseconds 900; Picture "16c-typed-at-once"
+    Press 0x1B; Pump 1500
+    Check "Escape gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Shows "a timer typed right away runs" -50 20
+    Chord 0x5B, 0x12, 0x49; Shows "it opens again" 0 60
+    Chord 0x5B, 0x12, 0x49; Shows "and the same keys close it" 0 60 "Behind"
+    Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+    & $Command timer focus; Pump 1200; Picture "16d-focus"; Shows "rounds of work start from the terminal" -50 20
+    Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+
+    # looks that change with the settings file
+    Set-Island "clock" "show"; Picture "16e-time"; Shows "the time shows if you like" -60 20
+    Set-Island "clock" "hide"; Shows "or not" -60 20 "Behind"
+    Set-Island "size" "1.5"; Click-At 0 6 1200; Picture "16f-large"
+    Shows "it can be larger" 0 95
+    Move-To $middle 600 1500; Set-Island "size" "1"
+    Set-Island "place" "0" 2000; Picture "16g-left"
+    Shows "it moves along the edge" 0 4 "Behind"
+    $left = 250 - $middle; Shows "to the left" $left 4
+    Click-At $left 6 1200; Picture "16h-left-open"; Shows "and opens there" $left 60
+    Move-To $middle 600 1500; Set-Island "place" "0.5" 2000; Shows "and comes back" 0 4
+
+    # whoever starts it again looks for it
+    $second = Start-Process $Program -PassThru
+    Check "a second one leaves" ($second.WaitForExit(5000)) "exited"
+    Pump 1500; Check "and the settings open instead" ([Win]::There("Island settings")) "in front: $([Win]::Front())"
+    Press 0x1B; Pump 500
+    if ([Win]::There("Island settings")) { & $Command settings; Pump 800; Press 0x1B; Pump 500 }
+
+    # other keys, and back to how it came
+    Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
+    In-Settings 60 306 1300; In-Settings 880 34 1300
+    In-Settings 823 89; Picture "27a-settings-keys" 700
+    Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
+    Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
+    In-Settings 784 34 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
+    Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
+    In-Settings 868 474; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
+    Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
+
+    [System.Windows.Forms.Clipboard]::SetText("#FF8A5C"); Pump 1200; Picture "17-copied-colour"
+    Shows "a copied colour shows" 0 30
+    Pump 4000
+    [System.Windows.Forms.Clipboard]::SetText("nothing special"); Pump 1200
+    Shows "other text doesn't" 0 34 "Behind"
+
+    # drag a file onto it; the mouse needs someone else to move it meanwhile
+    $file = Join-Path $scratch "Holiday photo.png"
+    $photo = New-Object System.Drawing.Bitmap 320, 200
+    $g = [System.Drawing.Graphics]::FromImage($photo); $g.Clear([System.Drawing.Color]::SeaGreen)
+    $g.FillEllipse([System.Drawing.Brushes]::Coral, 170, 40, 90, 90); $g.Dispose(); $photo.Save($file)
+    $hand = [powershell]::Create().AddScript({
+      param($middle)
+      Start-Sleep -Milliseconds 500
+      foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle, 400 - $i * 13); Start-Sleep -Milliseconds 25 }
+      foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle + $i % 2, 20); Start-Sleep -Milliseconds 30 }
+      [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    }).AddArgument($middle)
+    Move-To $middle 400 300
+    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
+    $files = New-Object System.Collections.Specialized.StringCollection; [void]$files.Add($file)
+    $data = New-Object System.Windows.Forms.DataObject; $data.SetFileDropList($files)
+    $job = $hand.BeginInvoke()
+    $effect = $behind.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]"Copy, Move, Link")
+    $hand.EndInvoke($job); $hand.Dispose(); Pump 1500; Picture "18-shelf"
+    $shelf = Join-Path $env:APPDATA "Island\shelf.txt"
+    $kept = Get-Content $shelf -ErrorAction SilentlyContinue
+    Check "a dropped file is kept" ($kept -eq $file) "$kept, $effect"
+    Check "and stays where it was" (Test-Path $file) $file
+
+    # and out again onto the window behind
+    $script:got = $null
+    $behind.AllowDrop = $true
+    $behind.Add_DragEnter({ $_.Effect = "Copy" }); $behind.Add_DragOver({ $_.Effect = "Copy" })
+    $behind.Add_DragDrop({ $script:got = @($_.Data.GetFileDropList())[0] })
+    Move-To ($middle - 162) 90 300
+    [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 200
+    foreach ($i in 1..30) { [void][Win]::SetCursorPos($middle - 162, 90 + $i * 12); Pump 40 }
+    Picture "19-dragging-out"
+    [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 1500
+    Check "it can be dragged out again" ([Win]::Long($script:got) -eq [Win]::Long($file)) $script:got
+    Check "and has left the shelf" (-not (Get-Content $shelf)) "shelf file"
+    Check "but not the disk" (Test-Path $file) $file
+
+    $shots = Join-Path ([Environment]::GetFolderPath("MyPictures")) "Screenshots"
+    $new = -not (Test-Path $shots)
+    if ($new) { New-Item -ItemType Directory $shots | Out-Null; Pump 1000 }
+    $shot = Join-Path $shots "Island check.png"
+    Write-Host "screenshots: $shots, new: $new, $((Settings) -match 'screenshots = keep')"
+    Copy-Item $file $shot; (Get-Item $shot).CreationTime = Get-Date; Pump 1500; Picture "20-screenshot"
+    Shows "a new screenshot shows" 0 30
+    Click-At 0 20 1300; Picture "21-screenshot-shelf"
+    Check "and lands on the shelf" ([Win]::Long((Get-Content $shelf)) -eq [Win]::Long($shot)) (Get-Content $shelf)
+    Remove-Item $shot; if ($new) { Remove-Item $shots -Recurse }
+    Move-To $middle 600 1200
+  }
+
+  if (Trying "chats") {
+    if ($Part) { Move-To $middle 600 2500 }
+    # the command
+    Check "it hears the command" ((Say push Backup --progress 40) -eq 0) "exit code"
+    Pump 900; Picture "28-task"; Shows "a task shows" -60 20
+    [void](Say push Backup --done); Pump 900; Picture "29-task-done"; Shows "and when it's done" 0 30
+    Pump 3500; Shows "for a moment only" 0 34 "Behind"
+    [void](Say push "Claude is done" --icon claude); Pump 900; Picture "29a-note-claude"
+    Pump 3500
+    [System.Windows.Forms.Clipboard]::SetText("https://github.com/bluejutzu"); Pump 1200; Picture "29b-link"
+    Pump 3500
+    $said = Join-Path $scratch "said.txt"
+    # as Claude Code calls it
+    $hook = Join-Path $scratch "hook.json"
+    '{"hook_event_name":"PermissionRequest","cwd":"C:\\src\\shop","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"npm test"}}' | Set-Content $hook
+    $ask = Start-Process $Command "claude" -PassThru -WindowStyle Hidden -RedirectStandardInput $hook -RedirectStandardOutput $said
+    $null = $ask.Handle
+    Pump 1800; Picture "29c-claude"
+    Click-At -130 90 300; [void]$ask.WaitForExit(5000)
+    Check "Claude may do it after a click" ((Get-Content $said -Raw) -match '"behavior":"allow"') (Get-Content $said -Raw)
+    Move-To $middle 600 1200
+    $ask = Start-Process $Command 'ask "Deploy?" --text "to production" Yes Later No' -PassThru -WindowStyle Hidden -RedirectStandardOutput $said
+    $null = $ask.Handle
+    Pump 1800; Picture "30-question"; Shows "it asks a question" 0 90
+    Check "without taking the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+    Click-At 0 90 300; [void]$ask.WaitForExit(5000)
+    Check "and passes on the answer" ((Get-Content $said) -eq "Later" -and $ask.ExitCode -eq 1) "$(Get-Content $said), $($ask.ExitCode)"
+    Move-To $middle 600 1200
+    & $Command run --title Build cmd /c "exit 3"; $code = $LASTEXITCODE; Pump 700; Picture "31-run-failed"
+    Check "a program ends the same way" ($code -eq 3) "exit code $code"
+    Pump 4000
+
+    # chats: whose turn it is, side by side
+    function Hook($who, $chat, $what, $more = "") {
+      $json = '{"hook_event_name":"' + $what + '","session_id":"' + $chat + '","cwd":"C:\\src\\shop"' + $more + '}'
+      $json | & $Command $who | Out-Null
+    }
+    Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan"'; Pump 1700
+    Hook "claude" "one" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 900; Picture "31d-chat"
+    Shows "a chat shows while it works" 0 20
+    Hook "codex" "two" "UserPromptSubmit"; Pump 1500; Picture "31e-two-chats"
+    Shows "two of them at once" 130 20
+    Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
+    # looking at its window already, a few words are enough
+    Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 700; Picture "31f-chat-done-note"
+    Shows "it says when it's your turn" 0 30
+    Shows "in a few words if you see the chat" 0 100 "Behind"
+    Pump 4000
+    $other = Start-Process mspaint -PassThru -ErrorAction SilentlyContinue
+    if (-not $other) { $other = Start-Process notepad -PassThru }
+    Pump 2500; Write-Host "in front: $([Win]::Front())"
+    Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan","model":"claude-opus-4-8"'
+    Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
+    Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 1500; Picture "31g-turn"
+    Shows "its page opens when you're elsewhere" 0 100
+    Pump 9500; Shows "and closes by itself" 0 100 (([Win]::At($middle + 300, 100)))
+    if (-not $other.HasExited) { $other.Kill() }
+    $behind.Activate(); Pump 600; $front = [Win]::GetForegroundWindow()
+    Click-At 0 20 1300; Picture "31h-turn-opened"
+    Shows "a click on it opens the page" 0 100
+    Click-At -195 31 1200; Picture "31i-going-on"
+    Shows "and from there to all of them" 0 80
+    Click-At 0 33 1200; Picture "31j-codex"
+    Click-At 186 31 1200; Picture "31k-going-on-less"
+    Move-To $middle 600 1500
+    Hook "claude" "one" "SessionEnd"; Hook "codex" "two" "SessionEnd"; Pump 1500
+    Shows "and they go when the chat ends" 0 20 "Behind"
+    Hook "claude" "one" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 1200
+    Shows "nothing late brings it back" 0 20 "Behind"
+    Hook "claude" "three" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 1500; Picture "31l-chat-midway"
+    Shows "one that was busy already shows too" 0 20
+    Hook "claude" "three" "SessionEnd"; Pump 1500
+
+    # who did what is kept
+    Set-Island "quiet" "npm"
+    Check "a program can be turned away" ((Say push "Not now" --icon npm) -eq 2) "quiet = npm"
+    Set-Island "quiet" ""
+    $history = Get-Story
+    Check "the history knows what Claude wanted, where and with which permission" ($history -match "asked${t}1${t}Claude${t}claude${t}Claude wants to run, in shop${t}npm test${t}C:\\src\\shop${t}[^$t]*${t}Run commands${t}Asks[^$t]*${t}Allowed") "history file"
+    Check "and what you answered to others" ($history -match "Deploy\?${t}to production${t}.*${t}Later") "history file"
+    Check "and who was turned away" ($history -match "Not now${t}.*${t}Turned away") "history file"
+    Check "and one line for each turn" (([regex]::Matches($history, "Worked for you")).Count -eq 3) "history file"
+    Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
+    Write-Host $history
+    Open-Settings; $corner = [Win]::Corner()
+    In-Settings 60 258 1300; Picture "31a-settings-history" 768
+    In-Settings 340 84 900; Picture "31b-settings-history-asked" 768
+    In-Settings 500 198 1200; Picture "31c-settings-history-one" 768
+    Press 0x1B; Press 0x1B; Pump 500
+    Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+    $behind.Activate(); Pump 300; Move-To $middle 600 800
+  }
+
+  if (Trying "first") {
+    # something that fills the whole screen
+    $film = New-Object System.Windows.Forms.Form -Property @{ Text = "Film"; FormBorderStyle = "None"; StartPosition = "Manual"; BackColor = [System.Drawing.Color]::FromArgb(150, 190, 230) }
+    $film.Bounds = $screen
+    $film.Show(); $film.Activate(); [System.Windows.Forms.Application]::DoEvents()
+    $frames = @()
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.ElapsedMilliseconds -lt 2500) {
+      [System.Windows.Forms.Application]::DoEvents()
+      $frames += , (Look-At ($middle - 60) 0 120 14); Start-Sleep -Milliseconds 8
+    }
+    $kinds = 1; for ($i = 1; $i -lt $frames.Count; $i++) { if ([Win]::Differ($frames[$i - 1], $frames[$i]) -gt 20) { $kinds++ } }
+    Shows "it disappears for a full-screen film" 0 4 "Film"
+    Picture "32-film" 120
+    $dark = 0; $last = $frames[-1]; for ($i = 0; $i -lt $last.Length; $i += 4) { if ($last[$i] -lt 200) { $dark++ } }
+    Check "completely" ($dark -eq 0) "$dark pixels left"
+    Check "and moves on its way out" ($kinds -ge 5) "$kinds different pictures of $($frames.Count)"
+    $ask = Start-Process $Command 'ask "Now?"' -PassThru -WindowStyle Hidden; $null = $ask.Handle
+    $done = $ask.WaitForExit(5000); if (-not $done) { $ask.Kill() }
+    Check "it asks nothing meanwhile" ($done -and $ask.ExitCode -eq 2) "ended: $done"
+    $film.Close(); $behind.Activate(); Pump 2500
+    Shows "it comes back after the film" 0 4
+    Picture "33-back" 120
+
+    # hidden, until the pointer rests at the top edge
+    Move-To $middle 600; Set-Island "shows" "hover"
+    Shows "it hides if you like" 0 4 "Behind"
+    Busy "sleeps while it hides" 100
+    Move-To $middle 0 250; Shows "passing by doesn't bring it back" 0 4 "Behind"
+    Move-To $middle 600 300; Move-To $middle 0 200; Click; Pump 1500
+    Shows "nor does a click up there" 0 4 "Behind"
+    Move-To $middle 600 300; Move-To $middle 0 1600; Picture "34-rested" 120
+    Shows "resting at the edge does" 0 4
+    Move-To $middle 600 1800; Shows "and it goes when you leave" 0 4 "Behind"
+    $ask = Start-Process $Command 'ask "Deploy?" Yes No' -PassThru -WindowStyle Hidden; $null = $ask.Handle
+    Pump 1800; Picture "34a-asks-anyway"; Shows "a question still comes out" 0 60
+    if (-not $ask.HasExited) { $ask.Kill() }
+    Pump 2500; Shows "and it hides again after that" 0 4 "Behind"
+    Set-Island "shows" "always"; Shows "it can stay as well" 0 4
+    Move-To $middle 18 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120
+    Move-To $middle 8 100; Move-To $middle 0 120; Picture "34b-thrown" 120; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Move-To $middle 600 1800; Picture "34c-gone" 120
+    Shows "thrown at the edge it's gone" 0 4 "Behind"
+    Check "until someone calls it, not for good" ((Settings) -match "shows = always") "settings file"
+    Busy "sleeps while it's gone" 100
+    Move-To $middle 0 1100; Picture "34d-together" 120; Pump 900
+    Shows "resting at the edge calls it back" 0 4
+    Move-To $middle 600 1500; Shows "and it stays then" 0 4
+  }
 
   Busy "still sleeps after all that" 100
   $island.Refresh()

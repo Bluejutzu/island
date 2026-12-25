@@ -66,6 +66,8 @@ jobs:
   check:
     needs: plan
     uses: ./.github/workflows/build.yml
+    with:
+      kind: release
   package:
     needs: plan
     runs-on: windows-latest

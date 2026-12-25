@@ -1,6 +1,7 @@
 # Installs the island, lets it update itself, tries to trick it, and uninstalls it,
 # with keys and a download page that only exist for this. It changes this account's
 # installed programs, so it only runs on a test machine.
+param([string]$Kind = "release")
 if (-not $env:CI) { throw "Only for a test machine." }
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
@@ -17,8 +18,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\keys.ps1" -To
 if ($LASTEXITCODE -ne 0) { throw "no keys" }
 foreach ($f in Get-ChildItem "$work\keys") { Set-Item "env:$($f.BaseName)" (Get-Content $f -Raw) }
 $env:ISLAND_RELEASES = "http://localhost:8377"
-& "$PSScriptRoot\package.ps1" -Version 0.0.1 -To "$work\1"
-& "$PSScriptRoot\package.ps1" -Version 0.0.2 -To "$work\2"
+& "$PSScriptRoot\package.ps1" -Version 0.0.1 -To "$work\1" -Kind $Kind
+& "$PSScriptRoot\package.ps1" -Version 0.0.2 -To "$work\2" -Kind $Kind
 
 $site = "$work\site"
 New-Item -ItemType Directory "$site\latest\download", "$site\download\v0.0.2", "$site\download\v0.0.9" | Out-Null
