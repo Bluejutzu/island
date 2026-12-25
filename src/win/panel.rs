@@ -17,7 +17,7 @@ use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
-use island::settings::{Accent, Adlibs, Censor, Colours, From, Lines, Look, Settings};
+use island::settings::{Accent, Censor, Colours, From, Lines, Look, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -578,8 +578,6 @@ pub struct Facts {
     pub playing: Option<Playing>,
     /// What's sung in it, if the island knows that anyway.
     pub voices: Option<Voices>,
-    /// Something in it is called out where the bars are.
-    pub calls: bool,
     pub volume: Option<Volume>,
     /// How it's going with new versions, and what a click does about it.
     pub update: (String, &'static str),
@@ -2434,7 +2432,7 @@ impl Frame<'_> {
         let h = Heard::new(&Lyrics::sample(), &f.settings);
         // nothing moves without motion, but one is lit
         let time = if self.time > 0.0 { self.time % 12.0 } else { 4.0 };
-        Voices::at(&h, time, f.settings.sung, self.time > 0.0)
+        Voices::at(&h, time, &f.settings, self.time > 0.0)
     }
 
     /// The small island in the middle of a page, no wider than `most`.
@@ -2449,9 +2447,8 @@ impl Frame<'_> {
     ) -> Result<()> {
         let set = &f.settings;
         let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
-        let calls = if f.voices.is_some() { f.calls } else { Heard::ways(set).1 == Adlibs::Apart };
-        let small = Small::new(set, true, calls);
         let (extras, bars, words) = (set.extras, set.bars, self.sung(f));
+        let small = Small::new(set, true, words.open);
         let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
         let by = (most / small.wide).min(1.25);
         // it's black on black without an outline
@@ -3162,7 +3159,6 @@ mod tests {
             links: [Link::On, Link::Off],
             playing: None,
             voices: None,
-            calls: false,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
@@ -3245,7 +3241,7 @@ mod tests {
         // lyrics everywhere, with what's called out in its own place
         let mut sings = facts();
         sings.settings.small = [Thing::Cover, Thing::Words, Thing::Bars];
-        sings.settings.adlibs = Adlibs::Apart;
+        sings.settings.adlibs = island::settings::Adlibs::Apart;
         sings.settings.censor = Censor::Lean;
         s.section = Section::Lyrics;
         show(&mut s, &sings, "lyrics-small");

@@ -357,6 +357,9 @@ pub enum Toggle {
     Within,
     /// What's called out in a song, in the player.
     Calls,
+    /// The bars leave their place to that, and the start of the next line shows.
+    Gives,
+    Ahead,
     /// A song that's sung right away has its name beside it.
     Intro,
     /// The weather has a page, is on the small island, and warns of rain.
@@ -367,7 +370,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 23;
+    const EXTRAS: usize = 25;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -392,6 +395,8 @@ impl Toggle {
             Self::Along => s.small.contains(&Thing::Words),
             Self::Within => s.corner == Spot::Words || s.foot == Spot::Words,
             Self::Calls => s.calls,
+            Self::Gives => s.gives,
+            Self::Ahead => s.ahead,
             Self::Weather => s.weather,
             Self::Intro => s.intro,
             Self::Sky => s.sky,
@@ -415,6 +420,8 @@ impl Toggle {
             Self::Second => &mut s.second,
             Self::Swipe => &mut s.swipe,
             Self::Calls => &mut s.calls,
+            Self::Gives => &mut s.gives,
+            Self::Ahead => &mut s.ahead,
             Self::Weather => &mut s.weather,
             Self::Intro => &mut s.intro,
             Self::Sky => &mut s.sky,
@@ -455,6 +462,8 @@ impl Toggle {
             Self::Sky,
             Self::Rain,
             Self::Intro,
+            Self::Gives,
+            Self::Ahead,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -484,6 +493,8 @@ impl Toggle {
             Self::Sky => 20,
             Self::Rain => 21,
             Self::Intro => 22,
+            Self::Gives => 23,
+            Self::Ahead => 24,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1352,11 +1363,21 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Show the name beside them",
                 "Once, when a song is sung before you can read it",
             ),
+            toggle(
+                Toggle::Ahead,
+                "Show what comes next",
+                "The start of the next line, behind the one that’s sung",
+            ),
             Head("Adlibs, such as (yeah)"),
             pick(
                 Pick::Adlibs,
                 "On the small island",
                 "By the bars they’re there before they’re sung",
+            ),
+            toggle(
+                Toggle::Gives,
+                "No bars in songs with them",
+                "The lyrics have the room until something is called out",
             ),
             toggle(Toggle::Calls, "In the open player", "In their line, in brackets"),
             Head("Where they come from"),
@@ -1551,7 +1572,11 @@ impl Sample {
             (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
             (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides | Pick::Pair, _))) => return None,
             (_, Some(Dial::Bars), _) | (Section::Small, ..) => Small,
-            (_, _, Some(Part::Toggle(Toggle::Along | Toggle::Intro))) => Small,
+            (
+                _,
+                _,
+                Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives | Toggle::Ahead)),
+            ) => Small,
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
             (Section::Look, ..)
             | (Section::Player, ..)
@@ -1657,6 +1682,9 @@ pub fn matters(row: Line, s: &Settings) -> bool {
         Line::Place(_) | Line::Find | Line::Found(_) | Line::Do(Part::Here) => s.weather,
         Line::Pick(Pick::Adlibs, ..) | Line::Toggle(Toggle::Intro, ..) => Toggle::Along.of(s),
         Line::Toggle(Toggle::Calls, ..) => Toggle::Within.of(s),
+        Line::Toggle(Toggle::Gives, ..) => Toggle::Along.of(s) && s.adlibs == Adlibs::Apart,
+        // one word at a time has nothing beside it
+        Line::Toggle(Toggle::Ahead, ..) => Toggle::Along.of(s) && s.sung != Sung::One,
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
             words
         }

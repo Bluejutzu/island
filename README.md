@@ -241,7 +241,7 @@ with a password in it is too.
 | `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, and `stats` or `no stats` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
-| `wide`        | How wide that is, from 270 to 460                        | 270          |
+| `wide`        | How wide that is, from 270 to 600                        | 270          |
 | `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
 | `side`        | The player's cover on the `left` or the `right`          | left         |
 | `cover`       | `rounded`, `round`, or a `record` that turns             | rounded      |
@@ -249,6 +249,8 @@ with a password in it is too.
 | `sung`        | Lyrics light up by `word`, by `line`, or show `one` word at a time | word |
 | `adlibs`      | On the small island in their `line`, where the `bars` are, or `hide` | line |
 | `calls`       | `hide` leaves them out of the open player                | show         |
+| `gives`       | Songs with adlibs have no bars beside their lyrics: `on` or `off` | on  |
+| `ahead`       | `show` the start of the next line behind the one that's sung, or `hide` | show |
 | `censor`      | Stars for rude words: `off`, `full`, `partial` (f\*\*\*) or `lean` (f\*\*k) | off |
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
 | `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |

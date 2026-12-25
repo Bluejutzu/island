@@ -6,7 +6,7 @@ use std::collections::hash_map::Entry;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
-use island::adlibs::Heard;
+use island::adlibs::{Heard, Place};
 use island::agents::Agent;
 use island::badge::is_round;
 use island::brain::{Asking, IDLE, MORE, SKY, View, art, side};
@@ -22,7 +22,7 @@ use island::places::{
 };
 use island::power::Power;
 use island::settings::{
-    Bars, Drawn, Extras, Look, Paint as Paint2, Pair, Shape, Spot, Sung, Thing,
+    Bars, Drawn, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot, Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
 use island::song::{Colour, PEACH, Repeat, Song, clock};
@@ -49,6 +49,9 @@ pub type Paint = [f32; 4];
 pub const WHITE: Paint = [1.0, 1.0, 1.0, 1.0];
 pub const GREY: Paint = [1.0, 1.0, 1.0, 0.66];
 pub const FAINT: Paint = [1.0, 1.0, 1.0, 0.34];
+/// How bright words are that nobody has sung yet, and how soft the way there is.
+const DIM: f32 = 0.38;
+const SOFT: f32 = 14.0;
 pub const GROOVE: Paint = [1.0, 1.0, 1.0, 0.16];
 pub const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
 /// On top of peach.
@@ -438,6 +441,10 @@ pub struct Verse {
     /// How far along that line is.
     pub along: f32,
     pub how: Sung,
+    /// The line before that had times for its words as well.
+    pub before: bool,
+    /// The next one starts right behind it, where there's only one row.
+    pub ahead: bool,
 }
 
 impl Verse {
@@ -451,7 +458,7 @@ impl Verse {
         let how = if l.has_beats() { how } else { Sung::Line };
         let known = how != Sung::Line;
         Self {
-            lines: (0..3).map(line).collect(),
+            lines: (0..4).map(line).collect(),
             from: step(first - m.at, 40.0),
             now: (m.at.ceil() - first) as usize,
             sung: m.sung.filter(|_| known).map(|s| step(s, 10.0)),
@@ -461,6 +468,10 @@ impl Verse {
             }),
             along: if m.sung.is_some() && known { 0.0 } else { step(m.along, 240.0) },
             how,
+            before: known
+                && first >= 0.0
+                && l.lines.get(first as usize).is_some_and(|l| !l.beats.is_empty()),
+            ahead: false,
         }
     }
 
@@ -486,12 +497,15 @@ pub struct Voices {
     pub player: Option<Verse>,
     pub small: Option<Verse>,
     pub call: Option<Call>,
+    /// How far there's room for that, and for how many letters, if the song has any.
+    pub open: Option<(f32, usize)>,
 }
 
 impl Voices {
     /// Without `motion` they go from line to line and word to word, with nothing
     /// in between.
-    pub fn at(h: &Heard, time: f64, how: Sung, motion: bool) -> Self {
+    pub fn at(h: &Heard, time: f64, s: &Settings, motion: bool) -> Self {
+        let how = s.sung;
         let verse = |l: &Lyrics| {
             let m = l.moment(time);
             if motion {
@@ -501,7 +515,8 @@ impl Voices {
             let word = m.word.map(|(a, b, _)| (a, b, 9.0));
             Some(Verse::new(l, Moment { at: m.at.ceil(), sung, word, ..m }, how))
         };
-        let call = h.called(time).0.map(|c| {
+        let place = h.called(time);
+        let call = place.and_then(|p| p.call).map(|c| {
             let words = h.small.echoes[c.which].line.words.clone();
             let all = words.chars().count() as f32;
             let whole = |v: f32, all: f32| if motion || v <= 0.0 { v } else { all };
@@ -511,7 +526,13 @@ impl Voices {
                 sung: step(whole(c.sung, all), 10.0),
             }
         });
-        Self { player: verse(&h.player.words), small: verse(&h.small.words), call }
+        let small = verse(&h.small.words).map(|v| Verse { ahead: s.ahead, ..v });
+        let open = place.map(|p| Self::room(p, motion));
+        Self { player: verse(&h.player.words), small, call, open }
+    }
+
+    pub fn room(p: Place, motion: bool) -> (f32, usize) {
+        (if motion { step(p.open, 60.0) } else { p.open.ceil() }, p.letters)
     }
 }
 
@@ -2995,17 +3016,23 @@ impl<'a> Pen<'a> {
                 Thing::Bars => {
                     // they make room for what's called out, and are at the end
                     // of it otherwise
-                    let call = scene.words.call.as_ref().filter(|_| scene.small.calls);
+                    let call = scene.words.call.as_ref().filter(|_| scene.small.calls > 0.0);
                     let first = scene.small.things[0] == Thing::Bars;
                     let from = if first { left } else { right - BARS_WIDE };
                     let r = rect(from, 11.0, from + BARS_WIDE, 29.0);
                     let c = self.bar_tint(scene.bars, p.what.accent);
                     // one after the other, as they share the room
-                    self.see *= (1.0 - 2.0 * call.map_or(0.0, |c| c.seen)).max(0.0);
-                    self.bars(&p.bars, r, scene.bars, c)?;
+                    self.see *= (1.0 - 2.0 * scene.small.calls).max(0.0);
+                    if scene.small.bars {
+                        self.bars(&p.bars, r, scene.bars, c)?;
+                    }
                     if let Some(call) = call {
                         self.see = self.seen * (2.0 * call.seen - 1.0).max(0.0);
-                        let r = rect(left, 8.0, right, 32.0);
+                        // it isn't squeezed while its place opens
+                        let wide =
+                            Small { calls: 1.0, ..scene.small }.of(t).map_or(0.0, |s| s.1 - s.0);
+                        let from = if first { left } else { right - wide };
+                        let r = rect(from, 8.0, from + wide, 32.0);
                         self.sweep(&call.words, &texts.artist, c, r, true, Some(call.sung), 0.0)?;
                     }
                 }
@@ -3036,6 +3063,9 @@ impl<'a> Pen<'a> {
             Rows::Two { centred } => (middle - VERSE / 2.0, centred),
         };
         let one = v.how == Sung::One;
+        if v.ahead && rows == Rows::One && !one && self.tape(v, r)? {
+            return Ok(());
+        }
         for (words, from, now) in v.around() {
             let beats = now && v.sung.is_some();
             let see = match rows {
@@ -3102,8 +3132,6 @@ impl<'a> Pen<'a> {
         sung: Option<f32>,
         along: f32,
     ) -> Result<()> {
-        const SOFT: f32 = 14.0;
-        const DIM: f32 = 0.38;
         let (wide, room) = (self.ink.texts.width(words, format)?.max(1.0), r.right - r.left);
         let over = (wide - room).max(0.0);
         let lit = sung.map(|n| self.ink.texts.until(words, n, format)).transpose()?;
@@ -3119,9 +3147,95 @@ impl<'a> Pen<'a> {
         // the soft end is before the first letter at first, and past the last one
         // once all of it is sung
         let end = lit.map(|x| left + x * (wide + SOFT) / wide);
+        self.glow(words, format, c, r, (left, wide), end);
+        Ok(())
+    }
+
+    /// The lines of a song one behind the other, so there's always something to
+    /// read ahead. `false` where nobody sings, or hasn't until now.
+    fn tape(&mut self, v: &Verse, r: D2D_RECT_F) -> Result<bool> {
+        /// Between two lines.
+        const GAP: f32 = 20.0;
+        /// How bright the ones that come next are.
+        const NEXT: f32 = 0.28;
+        let line = |i: usize| v.lines.get(i).map_or("", String::as_str);
+        let last = v.now.checked_sub(1).map(line);
+        // from 0 to 1 while a line comes up
+        let come = 1.0 - (v.from + v.now as f32).clamp(0.0, 1.0);
+        if line(v.now).is_empty() || last.is_some_and(str::is_empty) && come < 1.0 {
+            return Ok(false);
+        }
+        let format = &self.ink.texts.small_title;
+        let texts = &self.ink.texts;
+        let wide =
+            |words: &str| Ok::<f32, windows::core::Error>(texts.width(words, format)?.max(1.0));
+        let room = r.right - r.left;
+        // how far a line has gone to the left. The word that's sung stays near
+        // the start, as nobody has to read those before it
+        let gone = |i: usize, lit: Option<f32>, along: f32| -> Result<f32> {
+            let (long, next) = (wide(line(i))?, line(i + 1));
+            let over = (long - room).max(0.0);
+            Ok(match lit {
+                Some(x) if next.is_empty() => (x - room * 0.45).clamp(0.0, over),
+                Some(x) => (x - room * 0.26).max(0.0),
+                None => {
+                    let peek =
+                        if next.is_empty() { 0.0 } else { GAP + wide(next)?.min(room * 0.4) };
+                    (long + peek - room).max(0.0) * ((along - 0.15) / 0.7).clamp(0.0, 1.0)
+                }
+            })
+        };
+        let words = line(v.now);
+        let lit = v.sung.map(|n| texts.until(words, n, format)).transpose()?;
+        let mut left = r.left;
+        let seen = self.see;
+        if let Some(last) = last {
+            // it goes out of the way, with the new one right behind it
+            let long = wide(last)?;
+            let end = gone(v.now - 1, v.before.then_some(long), 1.0)?;
+            let from = r.left - end + long + GAP;
+            left = from + (r.left - from) * come;
+            self.see = seen * (1.0 - come);
+            self.glow(last, format, WHITE, r, (left - GAP - long, long), None);
+        }
+        let long = wide(words)?;
+        left -= gone(v.now, lit, v.along)?;
+        // it's as bright as it was while it waited, and lights up from there
+        let dim = if lit.is_some() { NEXT / DIM } else { NEXT };
+        self.see = seen * (dim + (1.0 - dim) * come);
+        let end = lit.map(|x| left + x * (long + SOFT) / long);
+        self.glow(words, format, WHITE, r, (left, long), end);
+        self.see = seen;
+        let mut left = left + long + GAP;
+        for i in v.now + 1..v.now + 3 {
+            if line(i).is_empty() || left >= r.right {
+                break;
+            }
+            let long = wide(line(i))?;
+            self.glow(line(i), format, thin(WHITE, NEXT), r, (left, long), None);
+            left += long + GAP;
+        }
+        Ok(true)
+    }
+
+    /// A line of words that starts at `left` and is `wide`, which can be further
+    /// than its room goes. It's lit up to `end`.
+    fn glow(
+        &self,
+        words: &str,
+        format: &IDWriteTextFormat,
+        c: Paint,
+        r: D2D_RECT_F,
+        (left, wide): (f32, f32),
+        end: Option<f32>,
+    ) {
+        if left >= r.right || left + wide <= r.left {
+            return;
+        }
         let light =
             |x: f32| end.map_or(1.0, |e| DIM + (1.0 - DIM) * ((e - x) / SOFT).clamp(0.0, 1.0));
-        let (before, after) = ((gone / 12.0).min(1.0), ((over - gone) / 20.0).min(1.0));
+        let before = ((r.left - left) / 12.0).clamp(0.0, 1.0);
+        let after = ((left + wide - r.right) / 20.0).clamp(0.0, 1.0);
         let fade = |x: f32| {
             let a = 1.0 - before * (1.0 - (x - r.left) / 12.0).clamp(0.0, 1.0);
             let b = 1.0 - after * (1.0 - (r.right - x) / 20.0).clamp(0.0, 1.0);
@@ -3155,7 +3269,6 @@ impl<'a> Pen<'a> {
                 strip(x, x + wide, bright(x + wide / 2.0));
             }
         }
-        Ok(())
     }
 
     fn player(&mut self, p: &Playing, view: View, scene: &Scene) -> Result<()> {
