@@ -59,6 +59,8 @@ const LOOKS: [&str; 52] = [
     "notes",
     "second",
 ];
+/// What some of it was called before. It's still read.
+const OLD: [&str; 1] = ["keeps"];
 /// What a profile can change besides that: when it's there at all.
 const RULES: [&str; 15] = [
     "shows",
@@ -145,7 +147,7 @@ impl Profile {
         let name = Self::named(name).trim_end().to_owned();
         let (apps, sets) = value.split_once('|').unwrap_or((value, ""));
         let apps = apps.split(';').map(str::trim).filter(|a| !a.is_empty());
-        let fits = |k: &&str| LOOKS.contains(k) || RULES.contains(k);
+        let fits = |k: &&str| [&LOOKS[..], &RULES, &OLD].iter().any(|all| all.contains(k));
         let sets = sets.split(';').filter_map(|s| s.split_once('='));
         let sets = sets.map(|(k, v)| (k.trim(), v.trim())).filter(|(k, _)| fits(k));
         (!name.is_empty()).then(|| Self {
@@ -250,7 +252,8 @@ pub fn decode(code: &str, s: &Settings) -> Option<Settings> {
     }
     let sets = all.split(';').filter_map(|p| p.split_once('='));
     let sets = sets.map(|(k, v)| (k.trim(), v.split_whitespace().collect::<Vec<_>>().join(" ")));
-    let sets = sets.filter(|(k, _)| LOOKS.contains(k)).map(|(k, v)| (k.to_string(), v));
+    let fits = |k: &&str| LOOKS.contains(k) || OLD.contains(k);
+    let sets = sets.filter(|(k, _)| fits(k)).map(|(k, v)| (k.to_string(), v));
     let usual = lines(&Settings::default());
     let mut new = s.clone();
     new.take(&text(LOOKS.iter().map(|k| (k.to_string(), value(&usual, k).into()))));
@@ -302,7 +305,7 @@ impl Steps {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::{Colours, Look, Shape};
+    use crate::settings::{Closes, Colours, Look, Shape};
 
     #[test]
     fn all_of_them_are_in_the_file() {
@@ -314,6 +317,21 @@ mod tests {
         for k in ["places", "near", "spotify", "quiet", "with", "over", "screen", "profile"] {
             assert!(!LOOKS.contains(&k));
         }
+    }
+
+    #[test]
+    fn what_was_called_something_else_still_counts() {
+        let old = Profile::read("Old", "| keeps=off; size=1.2").unwrap();
+        let s = Settings { profiles: vec![old], ..Settings::default() };
+        assert_eq!(s.with(Some(0)).closes[0], Closes::Pointer);
+        let all = "keeps=off;size=1.2";
+        let new = decode(&format!("{START}{all}#{}", sum(all)), &Settings::default()).unwrap();
+        assert_eq!((new.closes[0], new.size), (Closes::Pointer, 1.2));
+        // once something else is changed, it's by its new name
+        let set = Settings { size: 1.4, ..s.with(Some(0)) };
+        let after = set.without(&s, Some(0));
+        assert_eq!(after.with(Some(0)).closes[0], Closes::Pointer);
+        assert!(after.profiles[0].sets.iter().all(|(k, _)| k != "keeps"));
     }
 
     #[test]
