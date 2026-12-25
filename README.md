@@ -145,6 +145,14 @@ there's something on the shelf.
 
 <img src="docs/song-and-timer.webp" width="720" alt="A song, with a timer beside it" />
 
+### The big player
+
+<img src="docs/big-player.webp" width="720" alt="A large cover on the left, and all of the lyrics on the right" />
+
+### The overview
+
+<img src="docs/overview.webp" width="720" alt="The time and the weather side by side" />
+
 ### Everything about a song
 
 <img src="docs/song-page.webp" width="720" alt="The page of a song: streams, release date, album and artists" />
