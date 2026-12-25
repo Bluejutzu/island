@@ -23,9 +23,9 @@ use super::screens::Screen;
 use super::window::Windows;
 
 /// Room for the open island, its bounce and its shadow, in units of 1/96 inch.
-const ROOM: (f32, f32) = (1000.0, 400.0);
+const ROOM: (f32, f32) = (1240.0, 400.0);
 /// How far to each side it may spread.
-pub const SPREAD: f32 = ROOM.0 / 2.0 - 20.0;
+pub const SPREAD: f32 = 480.0;
 
 /// The shadow is this many faint copies of the shape, each larger than the last.
 const SHADOW_RINGS: i32 = 9;
@@ -174,9 +174,9 @@ impl Drop for Sheet {
     }
 }
 
-/// All that makes the outline: the first island, the second and how it's joined,
-/// and what bends them.
-type Drawn = (Pose, Option<(Side, Pair)>, Option<Splash>);
+/// All that makes the outline: the first island, those beside it and how they're
+/// joined, and what bends them.
+type Drawn = (Pose, [Option<Side>; 2], Pair, Option<Splash>);
 
 pub struct Canvas {
     factory: ID2D1Factory,
@@ -285,9 +285,9 @@ impl Canvas {
 
     /// The pixels a pose can touch, shadow included. In rough steps, because
     /// Direct2D has to start over whenever the size changes.
-    fn reach(&self, p: Pose, side: Option<Side>, bent: Option<Splash>) -> RECT {
+    fn reach(&self, p: Pose, sides: [Option<Side>; 2], bent: Option<Splash>) -> RECT {
         let (size, s) = (self.island.size, self.screen.scale);
-        let past = side.map_or(0.0, |s| s.x + s.width / 2.0);
+        let past = sides.iter().flatten().map(|s| s.x + s.width / 2.0).fold(0.0, f32::max);
         let half = past.max(p.width / 2.0) + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
         let bottom = p.gap + p.height + SHADOW_REACH + SHADOW_DROP + 2.0;
         let (half, bottom) = match bent {
@@ -310,27 +310,37 @@ impl Canvas {
         let pose = scene.pose;
         let drawn = self.drawn.take(); // until all of it worked
         let middle = self.middle();
-        let side = Some(scene.side).filter(|s| s.out());
+        let sides = scene.sides.map(|s| Some(s).filter(|s| s.out()));
         let bent = scene.bent.map(|b| (b, middle));
         let shape = self.geometry(&outline(pose, middle, 0.0), None)?;
         let first = match bent {
             Some(_) => self.geometry(&outline(pose, middle, 0.0), bent)?,
             None => shape.clone(),
         };
-        // joined, both have the same corners
+        // joined, all have the same corners
         let joins = scene.pair == Pair::Joined;
-        let next = side.map(|s| (if joins { s.joined(pose) } else { s.pose(pose) }, middle + s.x));
-        let second = next.map(|(p, x)| self.geometry(&outline(p, x, 0.0), bent)).transpose()?;
-        // a shape of both, `by` larger and `drop` lower
-        let both = |(p, x): (Pose, f32), by: f32, drop: f32| {
-            let [a, b] = [(pose, middle), (p, x)].map(|(p, x)| {
-                let p = if by > 0.0 { grown(p, by, drop) } else { p };
-                outline(p, x, 0.0)
-            });
-            self.figures(&[a, b], neck(pose, middle, p, x, by, drop), bent)
+        let beside = |i: usize, sign: f32| {
+            let s = sides[i]?;
+            Some((if joins { s.joined(pose) } else { s.pose(pose) }, middle + sign * s.x))
         };
-        let joined = next.filter(|_| joins).map(|n| both(n, 0.0, 0.0)).transpose()?;
-        let reach = self.reach(pose, side, scene.bent);
+        let [right, left] = [beside(0, 1.0), beside(1, -1.0)];
+        let shaped = |(p, x): (Pose, f32)| self.geometry(&outline(p, x, 0.0), bent);
+        let beside = [right.map(shaped).transpose()?, left.map(shaped).transpose()?];
+        // in the order they stand
+        let row: Vec<_> = left.into_iter().chain([(pose, middle)]).chain(right).collect();
+        // one shape of all, `by` larger and `drop` lower
+        let all = |by: f32, drop: f32| {
+            let each = row.iter().map(|(p, x)| {
+                let p = if by > 0.0 { grown(*p, by, drop) } else { *p };
+                outline(p, *x, 0.0)
+            });
+            let necks =
+                row.windows(2).filter_map(|w| neck(w[0].0, w[0].1, w[1].0, w[1].1, by, drop));
+            self.figures(&each.collect::<Vec<_>>(), &necks.collect::<Vec<_>>(), bent)
+        };
+        let joins = joins && row.len() > 1;
+        let joined = joins.then(|| all(0.0, 0.0)).transpose()?;
+        let reach = self.reach(pose, sides, scene.bent);
         // what was there before has to be wiped too
         let pixels = match drawn {
             Some((_, r)) => RECT {
@@ -343,7 +353,7 @@ impl Canvas {
                 RECT { left: 0, top: 0, right: self.island.size.cx, bottom: self.island.size.cy }
             }
         };
-        let now = (pose, side.map(|s| (s, scene.pair)), scene.bent);
+        let now = (pose, sides, scene.pair, scene.bent);
         let shadow = drawn.is_none_or(|(d, _)| d != now);
         let s = self.screen.scale;
         let world =
@@ -357,36 +367,40 @@ impl Canvas {
                 let size = (pose.height / 40.0).clamp(0.35, 1.0);
                 for ring in 1..=SHADOW_RINGS {
                     let by = size * SHADOW_REACH * ring as f32 / SHADOW_RINGS as f32;
-                    if let Some(n) = next.filter(|_| joins) {
-                        t.FillGeometry(&both(n, by, size * SHADOW_DROP)?, &ink, None);
+                    if joins {
+                        t.FillGeometry(&all(by, size * SHADOW_DROP)?, &ink, None);
                         continue;
                     }
-                    let ring = |p: Pose, x: f32| {
-                        self.geometry(&outline(grown(p, by, size * SHADOW_DROP), x, 0.0), bent)
-                    };
-                    let first = ring(pose, middle)?;
-                    let Some((s, (p, x))) = side.zip(next).filter(|_| bent.is_none()) else {
-                        t.FillGeometry(&first, &ink, None);
-                        if let Some((p, x)) = next {
-                            t.FillGeometry(&ring(p, x)?, &ink, None);
+                    for (i, (p, x)) in row.iter().enumerate() {
+                        let shape = outline(grown(*p, by, size * SHADOW_DROP), *x, 0.0);
+                        let shape = self.geometry(&shape, bent)?;
+                        // each up to halfway, so it isn't darker where two of them meet
+                        let half = |a: (Pose, f32), b: (Pose, f32)| {
+                            (a.1 + a.0.width / 2.0 + b.1 - b.0.width / 2.0) / 2.0
+                        };
+                        let before = i.checked_sub(1).map(|i| half(row[i], (*p, *x)));
+                        let after = row.get(i + 1).map(|next| half((*p, *x), *next));
+                        let clips = bent.is_none() && (before.is_some() || after.is_some());
+                        if clips {
+                            let part = D2D_RECT_F {
+                                left: before.unwrap_or(0.0),
+                                top: 0.0,
+                                right: after.unwrap_or(ROOM.0 + 1.0),
+                                bottom: ROOM.1 + 1.0,
+                            };
+                            t.PushAxisAlignedClip(&part, D2D1_ANTIALIAS_MODE_ALIASED);
                         }
-                        continue;
-                    };
-                    // each up to halfway, so it isn't darker where the two meet
-                    let half = (pose.width / 2.0 + s.x - s.width / 2.0) / 2.0 + middle;
-                    let second = ring(p, x)?;
-                    for (shape, left, right) in [(first, 0.0, half), (second, half, ROOM.0 + 1.0)] {
-                        let part = D2D_RECT_F { left, top: 0.0, right, bottom: ROOM.1 + 1.0 };
-                        t.PushAxisAlignedClip(&part, D2D1_ANTIALIAS_MODE_ALIASED);
                         t.FillGeometry(&shape, &ink, None);
-                        t.PopAxisAlignedClip();
+                        if clips {
+                            t.PopAxisAlignedClip();
+                        }
                     }
                 }
                 Ok(())
             })?;
         }
         let ink = &mut self.ink;
-        let shapes = Shapes { mask: shape, first, second, joined };
+        let shapes = Shapes { mask: shape, first, sides: beside, joined };
         draw(&target, &self.island, pixels, |t| ink.draw(t, &shapes, scene, world, middle))?;
         if scene.tint > 0.0 {
             self.island.avoid_holes(pixels);
@@ -399,14 +413,14 @@ impl Canvas {
     }
 
     fn geometry(&self, o: &Outline, bent: Option<(Splash, f32)>) -> Result<ID2D1PathGeometry> {
-        self.figures(std::slice::from_ref(o), None, bent)
+        self.figures(std::slice::from_ref(o), &[], bent)
     }
 
     /// Everything that's in at least one of these, bent around that middle.
     fn figures(
         &self,
         all: &[Outline],
-        neck: Option<Neck>,
+        necks: &[Neck],
         bent: Option<(Splash, f32)>,
     ) -> Result<ID2D1PathGeometry> {
         let point = |x: f32, y: f32| Vector2 { x, y };
@@ -415,7 +429,7 @@ impl Canvas {
             let sink = path.Open()?;
             sink.SetFillMode(D2D1_FILL_MODE_WINDING);
             if let Some((splash, middle)) = bent {
-                let lines = all.iter().map(Outline::points).chain(neck.iter().map(Neck::points));
+                let lines = all.iter().map(Outline::points).chain(necks.iter().map(Neck::points));
                 for line in lines {
                     let line: Vec<_> = line
                         .into_iter()
@@ -450,7 +464,7 @@ impl Canvas {
                 }
                 sink.EndFigure(D2D1_FIGURE_END_CLOSED);
             }
-            if let Some(n) = neck {
+            for n in necks {
                 // the same way round as the others: down on the left, up on the right
                 let line: Vec<_> = n.points().iter().map(|p| point(p.0, p.1)).collect();
                 sink.BeginFigure(line[0], D2D1_FIGURE_BEGIN_FILLED);
@@ -536,7 +550,9 @@ mod tests {
     use island::flow::Flow;
     use island::lyrics::Lyrics;
     use island::marks::{Logo, Mark};
-    use island::places::{self, Area, Button, Chat, Hit, Knows, Layout, Slider, Small, Step, Tab};
+    use island::places::{
+        self, Area, Button, Cards, Chat, Hit, Knows, Layout, Slider, Small, Step, Tab,
+    };
     use island::power::Power;
     use island::settings::{Adlibs, Censor, Extras, Look, Settings, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
@@ -686,6 +702,8 @@ mod tests {
             shelf: scene.shelf.as_ref().map_or(0, |s| s.files.len()),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
+            cards: scene.home.as_ref().map(|h| h.cards).unwrap_or_default(),
+            home: false,
             light: scene.light.is_some(),
             volume,
             apps: scene.controls.as_ref().map_or(0, |c| c.apps.len()),
@@ -703,11 +721,14 @@ mod tests {
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
         let art = art(view, pose, scene.small);
-        let side =
-            side(pose, view, scene.second.as_ref().map(|s| (scene.pair, s.wide())), scene.small);
+        let sides = [&scene.second, &scene.left].map(|s| {
+            let stays = matches!(s, Some(Second::Always(_)));
+            side(pose, view, s.as_ref().map(|s| (scene.pair, s.wide())), scene.small, stays)
+        });
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
-        Scene { view, pose, art, side, seen, tab, level, ..scene }
+        let ticks = scene.now.is_some();
+        Scene { view, pose, art, sides, seen, tab, level, ticks, ..scene }
     }
 
     fn coloured(scene: Scene, palette: [island::song::Colour; 4]) -> Scene {
@@ -804,16 +825,16 @@ mod tests {
         let s = with_timer(Look::Floating);
         c.draw_both(&s).unwrap();
         let y = 30.0;
-        let gap = (s.pose.width / 2.0 + s.side.x - s.side.width / 2.0) / 2.0;
-        for (x, want) in [(0.0, 255), (gap, 0), (s.side.x, 255)] {
+        let gap = (s.pose.width / 2.0 + s.sides[0].x - s.sides[0].width / 2.0) / 2.0;
+        for (x, want) in [(0.0, 255), (gap, 0), (s.sides[0].x, 255)] {
             assert_eq!(opacity(&c, &c.island, x, y), want, "at {x}");
         }
         // both throw a shadow, and it isn't darker between them
         let below = |x| opacity(&c, &c.shadow, x, s.pose.gap + s.pose.height + 4.0);
         assert!(
-            below(s.side.x) > 20 && below(gap) <= below(0.0),
+            below(s.sides[0].x) > 20 && below(gap) <= below(0.0),
             "{} {}",
-            below(s.side.x),
+            below(s.sides[0].x),
             below(gap)
         );
         c.draw_both(&empty(LIP)).unwrap();
@@ -839,7 +860,15 @@ mod tests {
     #[test]
     #[ignore]
     fn pictures() {
-        use island::settings::{Bars, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing};
+        // all of them at once take more room than a test has
+        let large = std::thread::Builder::new().stack_size(32 << 20);
+        large.spawn(all_pictures).unwrap().join().unwrap();
+    }
+
+    fn all_pictures() {
+        use island::settings::{
+            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing,
+        };
         use island::slime::Slime;
         let long = "A Very Long Song Title That Can’t Possibly Fit in Here (Remastered)";
         let mut paused = playing(long, None, Some(4000.0));
@@ -1261,6 +1290,30 @@ mod tests {
             Tab::with_weather(false);
             scene
         };
+        let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
+            let sky = weather(Knows::Weather, None).weather;
+            let face = HomeFace {
+                cards: Cards::new(
+                    cards,
+                    true,
+                    cards.contains(&Card::Song) && !cards.contains(&Card::Timer),
+                ),
+                weather: sky,
+                going: (3, "Fix the login".into(), "Claude Code is working".into()),
+                files: (2, "Holiday photo.png".into()),
+                batteries: vec![("This PC".into(), 82), ("Headphones".into(), 15)],
+                timer,
+            };
+            let playing = Some(song.clone());
+            let s = Scene { home: Some(face), now: now(), playing, hover, ..empty(LIP) };
+            settle(edge, Some(Tab::Home), None, s)
+        };
+        let pinned = |look, playing: Option<Playing>, left, right| {
+            let (second, left) = (Some(Second::Always(right)), Some(Second::Always(left)));
+            settle(look, None, None, Scene { playing, second, left, ..empty(LIP) })
+        };
+        let warm = || SkyFace { code: 2, day: true, warm: "12°".into() };
+        let hour = || Pinned::Time("14:05".into());
         // every sign there is
         let mut signs = weather(Knows::Weather, None);
         if let Some(f) = signs.weather.as_mut().and_then(|w| w.forecast.as_mut()) {
@@ -1291,6 +1344,60 @@ mod tests {
             ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
+            ("home", home(CARDS, None, over(Button::Card(1)))),
+            ("home-one", home([Card::Song; 4], None, None)),
+            (
+                "home-three",
+                home([Card::Time, Card::Song, Card::Batteries, Card::Nothing], None, None),
+            ),
+            (
+                "home-four",
+                home(
+                    [Card::Weather, Card::Timer, Card::Going, Card::Shelf],
+                    Some(face(48.0)),
+                    None,
+                ),
+            ),
+            ("home-off", home([Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
+            ("pinned", pinned(edge, Some(song.clone()), hour(), Pinned::Weather(warm()))),
+            (
+                "pinned-float",
+                pinned(
+                    float,
+                    Some(song.clone()),
+                    Pinned::Day("Fri 25".into()),
+                    Pinned::Battery(82, false),
+                ),
+            ),
+            (
+                "pinned-joined",
+                joined(pinned(edge, Some(song.clone()), hour(), Pinned::Weather(warm())), edge),
+            ),
+            (
+                "pinned-joined-float",
+                joined(
+                    pinned(float, Some(song.clone()), hour(), Pinned::Battery(14, false)),
+                    float,
+                ),
+            ),
+            ("pinned-lip", pinned(edge, None, hour(), Pinned::Battery(60, true))),
+            (
+                "pinned-lip-joined",
+                Scene {
+                    tint: 0.0,
+                    flow: None,
+                    ..joined(pinned(edge, None, hour(), Pinned::Weather(warm())), edge)
+                },
+            ),
+            (
+                "pinned-time-long",
+                pinned(
+                    edge,
+                    Some(song.clone()),
+                    Pinned::Time("12:05 PM".into()),
+                    Pinned::Weather(warm()),
+                ),
+            ),
             ("weather", weather(Knows::Weather, None)),
             ("weather-warns", weather(Knows::Weather, Some(45))),
             ("weather-nowhere", weather(Knows::Nowhere, None)),
@@ -1531,7 +1638,7 @@ mod tests {
     /// How long a frame takes: cargo test --release frame_time -- --ignored --nocapture
     #[test]
     #[ignore]
-    fn frame_time() {
+    fn frame_hour() {
         let song = || Some(playing("Low Tide", Some(cover()), Some(214.0)));
         for scale in [1.0, 1.5, 2.0] {
             let mut c = canvas(scale);

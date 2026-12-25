@@ -16,13 +16,13 @@ use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, ABOVE, APART, ASKED, Area, BANNER, BARS_WIDE, Button, Chat, DETAIL, Hit, Knows, LINE,
-    LINKS, Layout, PAGE, Page, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE,
-    WIDTH, area, track,
+    self, ABOVE, APART, ASKED, Area, BANNER, BARS_WIDE, Button, Cards, Chat, DETAIL, Hit, Knows,
+    LINE, LINKS, Layout, PAGE, Page, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track,
+    VERSE, WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{
-    Bars, Drawn, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot, Sung, Thing,
+    Bars, Card, Drawn, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot, Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
 use island::song::{Colour, PEACH, Repeat, Song, clock};
@@ -127,6 +127,7 @@ mod sign {
     pub const LOOK: char = '\u{E771}';
     pub const MENU: char = '\u{E700}';
     pub const APP: char = '\u{E767}';
+    pub const HOME: char = '\u{E80F}';
     pub const RESTART: char = '\u{E72C}';
     pub const UPDATE: char = '\u{E896}';
     pub const WORDS: char = '\u{E8BD}';
@@ -147,7 +148,8 @@ mod sign {
 pub struct Scene {
     pub pose: Pose,
     pub art: Art,
-    pub side: Side,
+    /// The islands to the right and left of it.
+    pub sides: [Side; 2],
     /// A shape is moving, so its content may stick out.
     pub moving: bool,
     pub view: View,
@@ -178,8 +180,9 @@ pub struct Scene {
     /// What another program is busy with.
     pub task: Option<TaskFace>,
     pub task_by: Option<Emblem>,
-    /// What's on the island beside this one.
+    /// What's on the island to the right of this one, and to the left.
     pub second: Option<Second>,
+    pub left: Option<Second>,
     /// The things going on that are in sight on their page, and how many there
     /// are.
     pub going: Vec<Going>,
@@ -207,7 +210,9 @@ pub struct Scene {
     pub shelf: Option<ShelfFace>,
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
-    /// The time, while it shows.
+    pub home: Option<HomeFace>,
+    /// The time, while it shows, and whether it does on the small island.
+    pub ticks: bool,
     pub now: Option<Now>,
     /// What the arrow keys are at.
     pub ring: Option<Area>,
@@ -233,7 +238,7 @@ impl Scene {
         Self {
             pose,
             art: art(View::Rest, pose, Small::default()),
-            side: side(pose, View::Rest, None, Small::default()),
+            sides: [side(pose, View::Rest, None, Small::default(), false); 2],
             moving: false,
             view: View::Rest,
             seen: [0.0; View::COUNT],
@@ -254,6 +259,9 @@ impl Scene {
             task: None,
             task_by: None,
             second: None,
+            left: None,
+            home: None,
+            ticks: false,
             going: Vec::new(),
             chat: None,
             stats: None,
@@ -359,6 +367,39 @@ pub struct SkyFace {
     pub warm: String,
 }
 
+/// The overview, except for the time, the song and the weather.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HomeFace {
+    pub cards: Cards,
+    pub weather: Option<WeatherFace>,
+    pub timer: Option<Face>,
+    /// How many things are going on, and what the first is called and does.
+    pub going: (usize, String, String),
+    pub files: (usize, String),
+    pub batteries: Vec<(String, u8)>,
+}
+
+/// What a small island always shows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pinned {
+    Time(String),
+    Day(String),
+    Weather(SkyFace),
+    Battery(u8, bool),
+}
+
+impl Pinned {
+    fn wide(&self) -> f32 {
+        match self {
+            // digits are a little wider than what's between them
+            Self::Time(words) => 30.0 + 8.0 * words.chars().count() as f32,
+            Self::Day(words) => 32.0 + 7.0 * words.chars().count() as f32,
+            Self::Weather(_) => 84.0,
+            Self::Battery(..) => 92.0,
+        }
+    }
+}
+
 /// What's known about a song, an album or an artist.
 #[derive(Clone, Debug)]
 pub struct StatsFace {
@@ -402,6 +443,8 @@ pub enum Second {
     Name(String, f32, f32),
     /// A new version is here and only needs a restart.
     Restart,
+    /// It's always there.
+    Always(Pinned),
 }
 
 impl Second {
@@ -410,6 +453,7 @@ impl Second {
         match self {
             Self::Name(_, wide, _) => (wide + 2.0 * NAMED).clamp(72.0, NAME),
             Self::Restart => SIGN,
+            Self::Always(p) => p.wide(),
             _ => SIDE,
         }
     }
@@ -805,7 +849,7 @@ pub struct Ink {
 pub struct Shapes {
     pub mask: ID2D1PathGeometry,
     pub first: ID2D1PathGeometry,
-    pub second: Option<ID2D1PathGeometry>,
+    pub sides: [Option<ID2D1PathGeometry>; 2],
     pub joined: Option<ID2D1PathGeometry>,
 }
 
@@ -1135,28 +1179,30 @@ impl Ink {
         world: Matrix3x2,
         middle: f32,
     ) -> Result<()> {
-        let Shapes { mask: shape, first, second: side, joined } = shapes;
+        let Shapes { mask: shape, first, sides, joined } = shapes;
         self.accent = scene.accent;
         unsafe {
             let brush = t.CreateSolidColorBrush(&solid(full(BLACK)), None)?;
             t.SetTransform(&world);
-            if let Some(side) = side.as_ref().filter(|_| joined.is_none()) {
+            for side in sides.iter().flatten().filter(|_| joined.is_none()) {
                 t.FillGeometry(side, &brush, None);
             }
             let Pose { width, height, gap, .. } = scene.pose;
             let whole = joined.as_ref().unwrap_or(first);
             if let Some(flow) = scene.flow.filter(|_| scene.tint > 0.0) {
                 // painted only once, or its soft edge would get harder
-                let at = (middle - width / 2.0, gap);
-                // joined, they flow on into the second one
-                let past = scene.side.x + (scene.side.width - width) / 2.0;
-                let wide = width + if joined.is_some() { past.max(0.0) } else { 0.0 };
+                // joined, they flow on into those beside it
+                let [right, left] = scene.sides.map(|s| match joined {
+                    Some(_) if s.out() => (s.x + s.width / 2.0).max(width / 2.0),
+                    _ => width / 2.0,
+                });
+                let (at, wide) = ((middle - left, gap), left + right);
                 let (at, size) = match scene.bent {
                     // they spread along with everything else
                     Some(b) => {
                         let (by, low) = b.size();
-                        let left = b.at(-width / 2.0, 0.0).0.min(-width / 2.0 * by);
-                        let right = b.at(wide - width / 2.0, 0.0).0;
+                        let left = b.at(-left, 0.0).0.min(-width / 2.0 * by);
+                        let right = b.at(right, 0.0).0;
                         let high = (gap + height) * low.max(1.0) + 8.0;
                         ((middle + left, 0.0), (right - left, high))
                     }
@@ -1199,7 +1245,7 @@ impl Ink {
                 paint(line, around(half, high / 2.0 - 1.75, high / 2.0 + 1.75), 1.75)?;
             }
             let bare = scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0);
-            if bare && side.is_none() {
+            if bare && sides.iter().all(Option::is_none) {
                 return Ok(());
             }
             if let Some(p) = &scene.playing {
@@ -1254,11 +1300,10 @@ impl Ink {
             }
             t.PopAxisAlignedClip();
             done?;
-            if side.is_some()
-                && let Some(second) = &scene.second
-            {
-                let Side { x, width, height } = scene.side;
-                let left = middle + x - width / 2.0;
+            for (i, second) in [&scene.second, &scene.left].into_iter().enumerate() {
+                let (Some(second), true) = (second, sides[i].is_some()) else { continue };
+                let Side { x, width, height } = scene.sides[i];
+                let left = middle + if i == 0 { x } else { -x } - width / 2.0;
                 let bounds = rect(left, gap, left + width, gap + height);
                 t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
                 let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
@@ -1275,6 +1320,10 @@ impl Ink {
                     Second::Song => pen.small_song(scene, width),
                     Second::Restart => {
                         pen.sign(sign::RESTART, true, GREEN, width / 2.0, 20.0);
+                        Ok(())
+                    }
+                    Second::Always(p) => {
+                        pen.pinned(p, width);
                         Ok(())
                     }
                     Second::Name(name, wide, gone) => {
@@ -1304,7 +1353,7 @@ impl Ink {
         let apps = apps.filter_map(|a| a.picture.as_ref());
         let by = [scene.note.as_ref().and_then(|n| n.by.as_ref()), scene.task_by.as_ref()];
         let by = by.into_iter().chain([scene.asked_by.as_ref()]).flatten();
-        let more = scene.going.iter().map(|g| &g.what).chain(&scene.second);
+        let more = scene.going.iter().map(|g| &g.what).chain(&scene.second).chain(&scene.left);
         let more = more.filter_map(|s| match s {
             Second::Task(_, by) => by.as_ref(),
             _ => None,
@@ -1561,7 +1610,7 @@ impl<'a> Pen<'a> {
                     }
                 }
                 17 => {
-                    let time = if scene.now.is_some() { IDLE } else { 0.0 };
+                    let time = if scene.ticks { IDLE } else { 0.0 };
                     let wide = match scene.sky {
                         Some(_) if time > 0.0 => time + MORE,
                         Some(_) => SKY,
@@ -1569,7 +1618,7 @@ impl<'a> Pen<'a> {
                     };
                     at(self, wide, 34.0);
                     let texts = &self.ink.texts;
-                    if let Some(now) = &scene.now {
+                    if let Some(now) = scene.now.as_ref().filter(|_| scene.ticks) {
                         let r = rect(18.0, 0.0, IDLE - 18.0, 34.0);
                         self.text(&now.time, &texts.small_title, WHITE, r);
                         self.text(&now.day, &texts.time_right, GREY, r);
@@ -1578,6 +1627,12 @@ impl<'a> Pen<'a> {
                         self.sky(Sky::of(s.code), s.day, (wide - 57.0, 17.0), 0.9, false);
                         let r = rect(wide - 44.0, 0.0, wide - 6.0, 34.0);
                         self.text(&s.warm, &texts.small_title, WHITE, r);
+                    }
+                }
+                20 => {
+                    if let Some(h) = &scene.home {
+                        at(self, WIDTH, Page::Home(h.cards).height());
+                        self.home(h, scene)?;
                     }
                 }
                 13 => {
@@ -1605,8 +1660,10 @@ impl<'a> Pen<'a> {
             }
         }
         // the pages, wherever their number is
-        let pages =
-            scene.seen[6..13].iter().chain([&scene.seen[16], &scene.seen[18], &scene.seen[19]]);
+        let pages = scene.seen[6..13]
+            .iter()
+            .chain([&scene.seen[16], &scene.seen[18]])
+            .chain(&scene.seen[19..]);
         let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
@@ -2111,6 +2168,156 @@ impl<'a> Pen<'a> {
             let r = rect(wide - 41.0, 11.0, wide - 14.0, 29.0);
             self.bars(&p.bars, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
         }
+        Ok(())
+    }
+
+    fn pinned(&self, p: &Pinned, wide: f32) {
+        let (texts, all) = (&self.ink.texts, rect(0.0, 0.0, wide, 40.0));
+        match p {
+            Pinned::Time(words) => self.text(words, &texts.note, WHITE, all),
+            Pinned::Day(words) => self.text(words, &texts.note, thin(WHITE, 0.75), all),
+            Pinned::Weather(s) => {
+                self.sky(Sky::of(s.code), s.day, (24.0, 20.0), 0.9, false);
+                self.text(&s.warm, &texts.small_title, WHITE, rect(39.0, 0.0, wide, 40.0));
+            }
+            Pinned::Battery(percent, plugged) => {
+                let c = match percent {
+                    _ if *plugged => GREEN,
+                    0..=20 => RED,
+                    _ => WHITE,
+                };
+                self.battery(13.0, 20.0, *percent, c);
+                let r = rect(40.0, 0.0, wide - 11.0, 40.0);
+                self.text(&format!("{percent}%"), &texts.number, c, r);
+            }
+        }
+    }
+
+    /// A bit of everything, each on a card that leads to its page.
+    fn home(&mut self, h: &HomeFace, scene: &Scene) -> Result<()> {
+        for (i, card) in h.cards.all() {
+            let (a, over) = (h.cards.place(i), scene.over(Button::Card(i)));
+            self.arrive(i);
+            let r = self.back(Button::Card(i), a, if over { TILE } else { thin(TILE, 0.6) }, scene);
+            let (y, x) = ((r.top + r.bottom) / 2.0, r.left + 34.0);
+            let texts = &self.ink.texts;
+            let end = r.right - 12.0;
+            // a sign or picture, and two lines beside it
+            let lines = |pen: &Self, left: f32, end: f32, title: &str, about: &str| {
+                let texts = &pen.ink.texts;
+                pen.text(title, &texts.small_title, WHITE, rect(left, y - 21.0, end, y + 1.0));
+                pen.text(about, &texts.time, GREY, rect(left, y + 1.0, end, y + 20.0));
+            };
+            match card {
+                Card::Nothing => {}
+                Card::Time => {
+                    let now = scene.now.clone().unwrap_or_default();
+                    let left = r.left + 16.0;
+                    self.text(&now.time, &texts.big, WHITE, rect(left, y - 34.0, end, y + 10.0));
+                    self.text(
+                        &now.date,
+                        &texts.time,
+                        GREY,
+                        rect(left + 1.0, y + 9.0, end, y + 29.0),
+                    );
+                }
+                Card::Weather => {
+                    let Some(w) = &h.weather else { continue };
+                    let Some(f) = &w.forecast else {
+                        self.sign(sign::CLOUD, true, GREY, x, y);
+                        let about = match w.size.knows {
+                            Knows::Looks => "Looking at the sky …",
+                            Knows::Nowhere => "Choose a town",
+                            _ => "Nobody knows right now",
+                        };
+                        lines(self, r.left + 60.0, end, &w.name, about);
+                        continue;
+                    };
+                    self.sky(Sky::of(f.code), f.day, (x, y), 1.5, false);
+                    let left = r.left + 64.0;
+                    let warm = degrees(f.warm, w.fahrenheit);
+                    self.text(&warm, &texts.big, WHITE, rect(left, y - 34.0, end, y + 10.0));
+                    let about = match f.days.first() {
+                        Some(d) if texts.width(&warm, &texts.big).is_ok() => {
+                            let [low, high] = [d.low, d.high].map(|v| degrees(v, w.fahrenheit));
+                            format!("{low} to {high}, {}", w.name)
+                        }
+                        _ => w.name.clone(),
+                    };
+                    self.text(&about, &texts.time, GREY, rect(left + 1.0, y + 9.0, end, y + 29.0));
+                }
+                Card::Song => match scene.playing.as_ref().filter(|_| h.cards.plays) {
+                    Some(p) => {
+                        self.cover(p, r.left + 14.0, y - 28.0, 56.0)?;
+                        let c = if scene.over(Button::Toggle) { WHITE } else { thin(WHITE, 0.8) };
+                        self.icon(Button::Toggle, p.what.playing, c, r.right - 28.0, y, 0.72)?;
+                        lines(self, r.left + 82.0, r.right - 48.0, &p.what.title, &p.what.artist);
+                    }
+                    None => {
+                        self.sign(sign::MUSIC, true, GREY, x, y);
+                        lines(self, r.left + 60.0, end, "Nothing playing", "Start something");
+                    }
+                },
+                Card::Timer => match &h.timer {
+                    Some(face) => {
+                        self.ring(face.part, AMBER, x, y, 14.0)?;
+                        let left = r.left + 62.0;
+                        self.text(
+                            &face.text,
+                            &texts.big,
+                            AMBER,
+                            rect(left, y - 34.0, end, y + 10.0),
+                        );
+                        let words = if face.label.is_empty() { "Timer" } else { &face.label };
+                        let below = rect(left + 1.0, y + 9.0, end, y + 29.0);
+                        self.text(words, &texts.time, GREY, below);
+                    }
+                    None => {
+                        self.sign(sign::CLOCK, true, GREY, x, y);
+                        lines(self, r.left + 60.0, end, "No timer", "Start one");
+                    }
+                },
+                Card::Going => {
+                    let (count, title, about) = &h.going;
+                    self.sign(sign::GOING, true, if *count > 0 { self.tint() } else { GREY }, x, y);
+                    let more = match count {
+                        0 | 1 => about.clone(),
+                        n => format!("and {} more", n - 1),
+                    };
+                    let title = if *count == 0 { "Nothing going on" } else { title.as_str() };
+                    let more = if *count == 0 { "Chats, songs, timers" } else { more.as_str() };
+                    lines(self, r.left + 60.0, end, title, more);
+                }
+                Card::Shelf => {
+                    let (count, name) = &h.files;
+                    self.sign(sign::SHELF, true, if *count > 0 { self.tint() } else { GREY }, x, y);
+                    let title = match count {
+                        0 => "Empty shelf".into(),
+                        1 => "One file".into(),
+                        n => format!("{n} files"),
+                    };
+                    let about =
+                        if *count == 0 { "Drop files on the island" } else { name.as_str() };
+                    lines(self, r.left + 60.0, end, &title, about);
+                }
+                Card::Batteries => {
+                    if h.batteries.is_empty() {
+                        self.sign(sign::HEADPHONES, true, GREY, x, y);
+                        lines(self, r.left + 60.0, end, "No batteries", "Headphones and others");
+                    }
+                    let n = h.batteries.len().min(3);
+                    for (i, (name, percent)) in h.batteries.iter().take(3).enumerate() {
+                        let y = y + 23.0 * (i as f32 - (n as f32 - 1.0) / 2.0);
+                        let c = if *percent <= 20 { RED } else { WHITE };
+                        self.battery(r.left + 16.0, y, *percent, c);
+                        let words = format!("{name}, {percent}%");
+                        let r = rect(r.left + 54.0, y - 11.0, end, y + 11.0);
+                        self.text(&words, &texts.time, thin(WHITE, 0.8), r);
+                    }
+                }
+            }
+        }
+        self.settle();
         Ok(())
     }
 
@@ -3027,6 +3234,7 @@ impl<'a> Pen<'a> {
         self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
         for (i, t) in Tab::all().iter().copied().enumerate() {
             let sign = match t {
+                Tab::Home => sign::HOME,
                 Tab::Music => sign::MUSIC,
                 Tab::Going => sign::GOING,
                 Tab::Shelf => sign::SHELF,

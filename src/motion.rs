@@ -78,11 +78,11 @@ pub struct Art {
     pub side: f32,
 }
 
-/// The second, smaller island that splits off to the right of the first.
+/// A smaller island that splits off to the right or left of the first.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Side {
-    /// From the middle of the first to the middle of this one. While that's 0
-    /// it hides behind the first.
+    /// How far the middle of this one is from that of the first, on its side.
+    /// While that's 0 it hides behind the first.
     pub x: f32,
     pub width: f32,
     pub height: f32,
@@ -110,17 +110,22 @@ impl Side {
 
 #[derive(Clone, Debug)]
 pub struct Body {
-    springs: [Spring; 11],
+    springs: [Spring; 14],
     growing: bool,
 }
 
 impl Body {
-    pub fn new(p: Pose, a: Art, b: Side) -> Self {
+    pub fn new(p: Pose, a: Art, b: [Side; 2]) -> Self {
         Self { springs: Self::list(p, a, b).map(Spring::resting), growing: false }
     }
 
-    fn list(p: Pose, a: Art, b: Side) -> [f32; 11] {
-        [p.width, p.height, p.radius, p.shoulder, p.gap, a.x, a.y, a.side, b.x, b.width, b.height]
+    fn list(p: Pose, a: Art, b: [Side; 2]) -> [f32; 14] {
+        let [r, l] = b;
+        let (r, l) = ([r.x, r.width, r.height], [l.x, l.width, l.height]);
+        let main = [p.width, p.height, p.radius, p.shoulder, p.gap, a.x, a.y, a.side];
+        let mut all = [0.0; 14];
+        all.iter_mut().zip(main.into_iter().chain(r).chain(l)).for_each(|(to, v)| *to = v);
+        all
     }
 
     pub fn target(&self) -> Pose {
@@ -132,25 +137,28 @@ impl Body {
     }
 
     pub fn art(&self) -> Art {
-        let [.., x, y, side, _, _, _] = self.springs.map(|s| s.at);
-        Art { x, y, side }
+        let v = self.springs.map(|s| s.at);
+        Art { x: v[5], y: v[6], side: v[7] }
     }
 
-    pub fn side(&self) -> Side {
-        let [.., x, width, height] = self.springs.map(|s| s.at);
-        Side { x, width, height }
+    /// The one on the right, then the one on the left.
+    pub fn sides(&self) -> [Side; 2] {
+        Self::both(self.springs.map(|s| s.at))
     }
 
-    pub fn side_target(&self) -> Side {
-        let [.., x, width, height] = self.springs.map(|s| s.to);
-        Side { x, width, height }
+    pub fn sides_target(&self) -> [Side; 2] {
+        Self::both(self.springs.map(|s| s.to))
     }
 
-    fn pose(v: [f32; 11]) -> Pose {
+    fn both(v: [f32; 14]) -> [Side; 2] {
+        [8, 11].map(|i| Side { x: v[i], width: v[i + 1], height: v[i + 2] })
+    }
+
+    fn pose(v: [f32; 14]) -> Pose {
         Pose { width: v[0], height: v[1], radius: v[2], shoulder: v[3], gap: v[4] }
     }
 
-    pub fn aim(&mut self, p: Pose, a: Art, b: Side) {
+    pub fn aim(&mut self, p: Pose, a: Art, b: [Side; 2]) {
         let was = self.target();
         if p != was {
             self.growing = p.width * p.height >= was.width * was.height;
@@ -238,7 +246,7 @@ mod tests {
     const SMALL: Pose = Pose { width: 104.0, height: 12.0, radius: 7.0, shoulder: 5.0, gap: 0.0 };
     const BIG: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
     const ART: Art = Art { x: 8.0, y: 6.0, side: 28.0 };
-    const IN: Side = Side { x: 0.0, width: 60.0, height: 10.0 };
+    const IN: [Side; 2] = [Side { x: 0.0, width: 60.0, height: 10.0 }; 2];
 
     /// Runs until still; returns the lowest and highest width and the seconds taken.
     fn run(body: &mut Body, hz: f32) -> (f32, f32, f32) {

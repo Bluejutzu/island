@@ -783,10 +783,9 @@ impl Lists {
             scroll,
             store: !f.updates,
             open: None,
-            keyed:
-                Deed::ALL.iter().map(|d| f.settings.keys.of(*d).is_some()).collect::<Vec<_>>()[..]
-                    .try_into()
-                    .unwrap_or([true; Deed::COUNT]),
+            keyed: Deed::ALL
+                .iter()
+                .fold(0, |all, d| all | (f.settings.keys.of(*d).is_some() as u64) << *d as u32),
             room,
         }
     }
@@ -3467,7 +3466,7 @@ mod tests {
         let part = |p| Some(Touch::Part(p));
         act(&f, &[]);
         assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Tab(Section::Look)));
-        assert_eq!(act(&f, &[(VK_TAB, ""); 2]).2, part(Part::Look(Look::Edge)));
+        assert_eq!(act(&f, &[(VK_TAB, ""); 3]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
         let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
@@ -3476,7 +3475,7 @@ mod tests {
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 6];
+        let back = [(VK_TAB, "shift"); 7];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));

@@ -71,6 +71,29 @@ choice! {
     }
 }
 choice! {
+    /// What there is a card for on the overview.
+    Card {
+        Nothing = "nothing", "Nothing";
+        Time = "time", "Time";
+        Weather = "weather", "Weather";
+        Song = "song", "Song";
+        Timer = "timer", "Timer";
+        Going = "going", "Going on";
+        Shelf = "shelf", "Shelf";
+        Batteries = "batteries", "Batteries";
+    }
+}
+choice! {
+    /// What a small island of its own always shows.
+    Lip {
+        Nothing = "nothing", "Nothing";
+        Time = "time", "Time";
+        Day = "day", "Day";
+        Weather = "weather", "Weather";
+        Battery = "battery", "Battery";
+    }
+}
+choice! {
     /// How the bars are drawn.
     Drawn {
         Bars = "bars", "Bars";
@@ -384,6 +407,12 @@ pub struct Settings {
     pub place: f32,
     /// The time shows while nothing else does.
     pub clock: bool,
+    /// The cards of the overview, and whether it opens even with something going on.
+    pub cards: [Card; 4],
+    pub home: bool,
+    /// What's always to the left and right of the island.
+    pub left: Lip,
+    pub right: Lip,
     /// The weather has a page, for these places in this order.
     pub weather: bool,
     pub places: Vec<Place>,
@@ -439,6 +468,9 @@ pub const ROUND: (u32, u32) = (1, 180);
 /// How much smaller or larger it can be.
 pub const SIZES: (f32, f32) = (0.8, 1.5);
 
+/// What the overview came with.
+pub const CARDS: [Card; 4] = [Card::Time, Card::Weather, Card::Nothing, Card::Nothing];
+
 /// The longest a chat can stay, in minutes.
 pub const STAYS: f32 = 30.0;
 
@@ -487,6 +519,10 @@ impl Default for Settings {
             size: 1.0,
             place: 0.5,
             clock: false,
+            cards: CARDS,
+            home: false,
+            left: Lip::Nothing,
+            right: Lip::Nothing,
             weather: false,
             intro: true,
             places: vec![Place::Here],
@@ -643,6 +679,15 @@ impl Settings {
                         s.small = [a, b, c];
                     }
                 }
+                "overview" => {
+                    let all: Vec<_> = value.split(',').map(|v| Card::read(v.trim())).collect();
+                    if let [Some(a), Some(b), Some(c), Some(d)] = all[..] {
+                        s.cards = [a, b, c, d];
+                    }
+                }
+                "opens" => s.home = value == "overview",
+                "left" => s.left = Lip::read(value).unwrap_or(s.left),
+                "right" => s.right = Lip::read(value).unwrap_or(s.right),
                 "wide" => s.wide = number(WIDE.0, WIDE.1).unwrap_or(s.wide),
                 "corner" => s.corner = Spot::read(value).unwrap_or(s.corner),
                 "foot" => s.foot = Spot::read(value).unwrap_or(s.foot),
@@ -748,6 +793,9 @@ impl Settings {
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
         let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
         let intro = shows(self.intro);
+        let cards = self.cards.map(Card::word).join(", ");
+        let opens = if self.home { "overview" } else { "song" };
+        let (left, right) = (self.left.word(), self.right.word());
         let (places, near) = (Place::write(&self.places), self.near.word());
         let degrees = self.degrees.word();
         let accents = Accent::ALL.iter().map(|a| a.word()).collect::<Vec<_>>().join(", ");
@@ -758,6 +806,11 @@ impl Settings {
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
+             # overview: its four cards, out of time, weather, song, timer, going, shelf,\n\
+             # batteries and nothing\noverview = {cards}\n\n\
+             # opens: with the song or what's going on, or always with the overview\nopens = {opens}\n\n\
+             # left, right: a small island that's always there: time, day, weather, battery\n\
+             # or nothing\nleft = {left}\nright = {right}\n\n\
              # intro: show the name of a song on its own when it's sung right away, or hide\nintro = {intro}\n\n\
              # weather: show a page with it, or hide\nweather = {weather}\n\n\
              # places: here, or two numbers and a name, with ; between them\nplaces = {places}\n\n\
@@ -1035,6 +1088,10 @@ mod tests {
             size: 1.25,
             place: 0.0,
             clock: true,
+            cards: [Card::Song, Card::Time, Card::Batteries, Card::Going],
+            home: true,
+            left: Lip::Time,
+            right: Lip::Battery,
             weather: true,
             intro: false,
             places: vec![
