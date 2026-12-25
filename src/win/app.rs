@@ -107,6 +107,8 @@ const SHOWS: f64 = 9.0;
 const CHAT: usize = 16;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
+/// Seconds after its start before it tells you of something.
+const SETTLED: f64 = 8.0;
 const LONGEST_NAME: usize = 40;
 /// More questions than this can't wait at once.
 const QUESTIONS: usize = 8;
@@ -133,6 +135,8 @@ enum Tap {
     Open(Tab),
     Link(String),
     Update,
+    /// Adds the hooks an older version didn't know of.
+    Renew(Agent),
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
 }
@@ -306,6 +310,8 @@ struct App {
     /// The same for the settings window, which looks at it often.
     past: Rc<Vec<(Id, Entry)>>,
     links: [Link; 2],
+    /// It said which of those are from an older version.
+    told_links: bool,
     /// The icons of apps by name or file, once they're there.
     icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
@@ -515,6 +521,7 @@ impl App {
             listeners: [None, None],
             past: Rc::default(),
             links: Agent::ALL.map(store::link),
+            told_links: false,
             history: store.read_history(),
             hover: None,
             icons: HashMap::new(),
@@ -1449,6 +1456,23 @@ impl App {
         }
     }
 
+    /// A connection an older version made knows less, such as no chats at all, and
+    /// nobody would look for that in the settings.
+    fn tell_of_old_links(&mut self) {
+        let busy = self.notice.is_some() || self.guide.is_some() || self.now() < SETTLED;
+        if self.told_links || busy {
+            return;
+        }
+        self.told_links = true;
+        let set = &self.settings;
+        let quiet = |a: &Agent| set.quiet.iter().any(|q| q.eq_ignore_ascii_case(a.app()));
+        let old = |a: &Agent| self.links[*a as usize] == Link::Old && !quiet(a);
+        if let Some(agent) = Agent::ALL.into_iter().find(old).filter(|_| set.commands) {
+            let words = format!("{} can do more now, click to add it", agent.name());
+            self.say_for(agent.logo(), words, Icon::Words, Tap::Renew(agent));
+        }
+    }
+
     /// Remembers what's in the middle and beside it, for when that goes.
     fn see_beside(&mut self) {
         if let Some(new) = self.second().and_then(|a| self.second_of(&a)) {
@@ -1637,6 +1661,7 @@ impl App {
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::Update) => self.get_update(),
+                    Some(Tap::Renew(agent)) => self.connect(agent, true),
                     Some(Tap::Task(id)) => self.go_to(Going::Task(id)),
                     Some(Tap::Nothing) | None => {}
                 }
@@ -1863,7 +1888,7 @@ impl App {
             }
             Button::Forget => {
                 if let Some(id) = self.chat.take() {
-                    self.tasks.end(&id);
+                    self.tasks.dismiss(&id);
                     self.see_tasks();
                 }
                 if self.all().is_empty() {
@@ -1874,7 +1899,7 @@ impl App {
                 Some(Going::Song) => self.toggle(),
                 Some(Going::Timer) => self.end_timer(),
                 Some(Going::Task(id)) => {
-                    self.tasks.end(&id);
+                    self.tasks.dismiss(&id);
                     self.see_tasks();
                 }
                 None => {}
@@ -2320,7 +2345,7 @@ impl App {
                 self.say_for(logo, words, Icon::Ended(well), Tap::Nothing);
             }
             Said::Drop(id) => {
-                self.tasks.end(&id);
+                self.tasks.dismiss(&id);
                 self.see_tasks();
             }
             Said::Shelf(files) => {
@@ -2629,7 +2654,9 @@ impl App {
         let gone = |w: &isize| !others::is_open(HWND(*w as *mut _));
         let gone: Vec<_> =
             self.homes.iter().filter(|(_, w)| gone(w)).map(|(id, _)| id.clone()).collect();
-        gone.iter().for_each(|id| _ = self.tasks.end(id));
+        let now = self.now();
+        gone.iter().for_each(|id| self.tasks.lose(id, now));
+        self.tell_of_old_links();
         self.see_tasks();
         self.forget_lines();
         self.see_update();

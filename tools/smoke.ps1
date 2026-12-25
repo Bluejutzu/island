@@ -542,6 +542,11 @@ try {
   Move-To $middle 600 1500
   Hook "claude" "one" "SessionEnd"; Hook "codex" "two" "SessionEnd"; Pump 1500
   Shows "and they go when the chat ends" 0 20 "Behind"
+  Hook "claude" "one" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 1200
+  Shows "nothing late brings it back" 0 20 "Behind"
+  Hook "claude" "three" "PreToolUse" ',"tool_name":"Bash","tool_input":{"command":"npm test"}'; Pump 1500; Picture "31l-chat-midway"
+  Shows "one that was busy already shows too" 0 20
+  Hook "claude" "three" "SessionEnd"; Pump 1500
 
   # who did what is kept
   Set-Island "quiet" "npm"
