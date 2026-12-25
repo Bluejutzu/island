@@ -287,21 +287,25 @@ pub const BARS_WIDE: f32 = 27.0;
 pub struct Small {
     pub things: [Thing; 3],
     pub wide: f32,
-    /// What's called out in the song shows where the bars are, which takes more
-    /// room.
-    pub calls: bool,
+    /// How far the place for what's called out in the song is open, where the
+    /// bars are.
+    pub calls: f32,
+    /// How wide that is then.
+    pub room: f32,
+    /// The bars are there while it's closed.
+    pub bars: bool,
 }
 
 impl Default for Small {
     fn default() -> Self {
-        Self { things: settings::SMALL, wide: WIDE.0, calls: false }
+        Self { things: settings::SMALL, wide: WIDE.0, calls: 0.0, room: 80.0, bars: true }
     }
 }
 
 impl Small {
     /// `words` when those of the song are known, `calls` when some of them have
-    /// a place of their own.
-    pub fn new(s: &Settings, words: bool, calls: bool) -> Self {
+    /// a place of their own: how far that's open, and for how many letters.
+    pub fn new(s: &Settings, words: bool, calls: Option<(f32, usize)>) -> Self {
         let titled = s.small.contains(&Thing::Title);
         let things = s.small.map(|t| match t {
             Thing::Bars if !s.extras.has(Extra::Bars) => Thing::Nothing,
@@ -310,16 +314,23 @@ impl Small {
             Thing::Words if !words => Thing::Title,
             t => t,
         });
-        let calls = calls && things.contains(&Thing::Words) && things.contains(&Thing::Bars);
-        Self { things, wide: s.wide, calls }
+        let both = things.contains(&Thing::Words) && things.contains(&Thing::Bars);
+        let calls = calls.filter(|_| both);
+        let bars = calls.is_none() || !s.gives;
+        let (calls, letters) = calls.unwrap_or_default();
+        // as much as they need, and the words of the song have the rest
+        let room = (14.0 + 7.4 * letters as f32).clamp(52.0, (s.wide * 0.34).max(80.0));
+        Self { things, wide: s.wide, calls, room, bars }
     }
 
     /// How wide it always is. The others share what's left.
     fn fixed(self, t: Thing) -> Option<f32> {
         match t {
-            Thing::Bars if self.calls => Some((self.wide * 0.26).clamp(64.0, 100.0)),
             Thing::Cover => Some(28.0),
-            Thing::Bars => Some(BARS_WIDE),
+            Thing::Bars => {
+                let shut = if self.bars { BARS_WIDE } else { 0.0 };
+                Some(shut + (self.room - shut) * self.calls)
+            }
             Thing::Time => Some(40.0),
             Thing::Title | Thing::Words => None,
             Thing::Nothing => Some(0.0),
@@ -333,7 +344,10 @@ impl Small {
         let (left, right) = (edge(there.first().copied()), edge(there.last().copied()));
         let gap = |a: Thing, b: Thing| {
             let covers = a == Thing::Cover || b == Thing::Cover;
-            if covers { 10.0 } else { 12.0 }
+            // what isn't there needs none
+            let bars = a == Thing::Bars || b == Thing::Bars;
+            let part = if bars && !self.bars { self.calls } else { 1.0 };
+            part * if covers { 10.0 } else { 12.0 }
         };
         let gaps: f32 = there.windows(2).map(|w| gap(*w[0], *w[1])).sum();
         let taken: f32 = there.iter().filter_map(|t| self.fixed(**t)).sum();
@@ -990,13 +1004,30 @@ mod tests {
 
     #[test]
     fn everything_on_the_small_island_has_its_place() {
-        let small = |things, wide| Small { things, wide, calls: false };
+        let small = |things, wide| Small { things, wide, ..Small::default() };
         // what's called out takes room from the line, and nothing else
         let plain = small([Thing::Cover, Thing::Words, Thing::Bars], 340.0);
         let ([cover, words, bars], [_, less, more]) =
-            (plain.spans(), Small { calls: true, ..plain }.spans());
+            (plain.spans(), Small { calls: 1.0, ..plain }.spans());
         assert_eq!((bars.1, words.0, cover.0), (more.1, less.0, 8.0));
-        assert!(more.1 - more.0 > 80.0 && less.1 < more.0 && less.1 - less.0 > 150.0);
+        assert!(more.1 - more.0 > 79.0 && less.1 < more.0 && less.1 - less.0 > 150.0);
+        // a wider one gives more to both
+        let long = |s: (f32, f32)| s.1 - s.0;
+        let called = |wide, letters| {
+            let small = [Thing::Cover, Thing::Words, Thing::Bars];
+            Small::new(&Settings { small, wide, ..Settings::default() }, true, Some((1.0, letters)))
+                .spans()
+        };
+        let (narrow, wider) = (called(340.0, 40), called(600.0, 40));
+        assert!(long(wider[1]) > long(narrow[1]) + 150.0);
+        assert!(long(wider[2]) > long(narrow[2]) + 80.0);
+        assert_eq!(long(called(600.0, 4)[2]), 52.0);
+        // without bars it's all for the words until something is called out
+        let none = Small { bars: false, ..plain };
+        assert!((none.spans()[1].1 - 326.0).abs() < 0.01);
+        let (half, all) = (Small { calls: 0.5, ..none }, Small { calls: 1.0, ..none });
+        assert!(half.spans()[1].1 < none.spans()[1].1 && half.spans()[1].1 > less.1);
+        assert_eq!(all.spans(), Small { calls: 1.0, ..plain }.spans());
         // as it always was
         assert_eq!(Small::default().spans(), [(8.0, 36.0), (46.0, 217.0), (229.0, 256.0)]);
         let none = [Thing::Cover, Thing::Title, Thing::Nothing];
@@ -1016,10 +1047,10 @@ mod tests {
         // a song without words shows what it's called
         let words = |small| Settings { small, ..Settings::default() };
         let s = words([Thing::Cover, Thing::Words, Thing::Bars]);
-        assert_eq!(Small::new(&s, true, false).things[1], Thing::Words);
-        assert_eq!(Small::new(&s, false, false).things[1], Thing::Title);
+        assert_eq!(Small::new(&s, true, None).things[1], Thing::Words);
+        assert_eq!(Small::new(&s, false, None).things[1], Thing::Title);
         let s = words([Thing::Words, Thing::Cover, Thing::Title]);
-        assert_eq!(Small::new(&s, false, false).things[0], Thing::Nothing);
+        assert_eq!(Small::new(&s, false, None).things[0], Thing::Nothing);
     }
 
     #[test]

@@ -1165,7 +1165,8 @@ mod tests {
         let round = shaped(Shape::Round, 0.0, Drawn::Dots, BarPaint::White);
         let lyrics = Lyrics::sample();
         let verse = |time: f64, how| {
-            Voices::at(&Heard::new(&lyrics, &Settings::default()), time, how, true)
+            let set = Settings { sung: how, ..Settings::default() };
+            Voices::at(&Heard::new(&lyrics, &set), time, &set, true)
         };
         let placed = |time: f64, how, corner, foot, hand| {
             let words = verse(time, how);
@@ -1176,7 +1177,7 @@ mod tests {
         };
         let sung = |time: f64, how| placed(time, how, Spot::Bars, Spot::Words, Hand::Left);
         let pill = |things, wide: f32, time: f64, how| {
-            let (words, small) = (verse(time, how), Small { things, wide, calls: false });
+            let (words, small) = (verse(time, how), Small { things, wide, ..Small::default() });
             let s = Scene { playing: Some(song.clone()), words, small, ..empty(LIP) };
             settle(edge, None, None, s)
         };
@@ -1184,8 +1185,8 @@ mod tests {
             let things = [Thing::Cover, Thing::Words, Thing::Bars];
             let adlibs = Adlibs::Apart;
             let set = Settings { small: things, adlibs, censor, ..Settings::default() };
-            let words = Voices::at(&Heard::new(&lyrics, &set), time, Sung::Word, true);
-            let small = Small { things, wide, calls: true };
+            let words = Voices::at(&Heard::new(&lyrics, &set), time, &set, true);
+            let small = Small::new(&Settings { wide, ..set }, true, words.open);
             let s = Scene { playing: Some(song.clone()), words, small, ..empty(LIP) };
             settle(edge, None, None, s)
         };
@@ -1194,7 +1195,7 @@ mod tests {
             let wide = ink.measure_song(name, "")[0];
             let (words, things) =
                 (verse(12.2, Sung::Word), [Thing::Cover, Thing::Words, Thing::Bars]);
-            let small = Small { things, wide: 300.0, calls: false };
+            let small = Small { things, wide: 300.0, ..Small::default() };
             let second = Some(Second::Name(name.into(), wide, gone));
             let s = Scene { playing: Some(song.clone()), words, small, second, ..empty(LIP) };
             coloured(settle(edge, None, None, s), cover().palette())
@@ -1324,6 +1325,13 @@ mod tests {
             ("compact-words-line", pill([cover_, words, bars_], 340.0, 4.0, Sung::Line)),
             ("compact-words-one", pill([cover_, words, bars_], 270.0, 4.0, Sung::One)),
             ("compact-calls", called(1.0, 340.0, Censor::Off)),
+            ("compact-wide", pill([cover_, words, bars_], 600.0, 4.6, Sung::Word)),
+            ("compact-ahead", pill([cover_, words, bars_], 460.0, 4.6, Sung::Word)),
+            ("compact-ahead-turns", pill([cover_, words, bars_], 460.0, 5.72, Sung::Word)),
+            ("compact-ahead-turned", pill([cover_, words, bars_], 460.0, 5.82, Sung::Word)),
+            ("compact-ahead-line", pill([cover_, words, bars_], 460.0, 5.2, Sung::Line)),
+            ("compact-calls-opens", called(2.75, 460.0, Censor::Off)),
+            ("compact-calls-wide", called(8.6, 600.0, Censor::Off)),
             ("compact-calls-waits", called(5.8, 340.0, Censor::Off)),
             ("compact-calls-sung", called(6.9, 340.0, Censor::Off)),
             ("compact-calls-narrow", called(7.7, 270.0, Censor::Off)),
@@ -1452,7 +1460,9 @@ mod tests {
             ("guide-6", guide(Step::Done, 0.0, 9.0)),
         ];
         std::fs::create_dir_all("pictures").unwrap();
-        for (name, scene) in views {
+        // PICS=compact draws only those with that in their name
+        let only = std::env::var("PICS").unwrap_or_default();
+        for (name, scene) in views.into_iter().filter(|(n, _)| n.contains(&only)) {
             let mut c = canvas(2.0);
             c.draw_both(&scene).unwrap();
             // over a light wallpaper, shadow first, as the screen would show it

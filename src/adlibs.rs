@@ -13,6 +13,11 @@ const AFTER: f64 = 0.45;
 const FADE: f64 = 0.22;
 /// Without a time for its end it's gone after this many seconds.
 const LONGEST: f64 = 4.0;
+/// If another one follows within this many seconds, it's there already instead
+/// of the place closing and opening again.
+const SOON: f64 = 10.0;
+/// How long their place takes to open or close.
+const OPENS: f64 = 0.4;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Echo {
@@ -28,6 +33,18 @@ pub struct Called {
     pub seen: f32,
     /// How many letters of it are out. All or none, if nobody knows better.
     pub sung: f32,
+}
+
+/// What's in the place of its own at some time.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Place {
+    pub call: Option<Called>,
+    /// How far it's open. The words of the song have the room otherwise.
+    pub open: f32,
+    /// Letters of the longest that's there until it closes.
+    pub letters: usize,
+    /// Seconds until something about it changes, 0 while it moves.
+    pub next: Option<f64>,
 }
 
 /// Lyrics the way someone wants to see them.
@@ -72,24 +89,37 @@ impl Shown {
         Self { words: Lyrics { lines, echoes: Vec::new() }, echoes }
     }
 
-    /// The one that's called out, or comes next. And the seconds until that
-    /// changes, 0 while it's moving.
-    pub fn called(&self, time: f64) -> (Option<Called>, Option<f64>) {
+    /// The one that's called out, or comes next.
+    pub fn called(&self, time: f64) -> Place {
+        let gone = |i: usize| self.echoes[i].end + AFTER;
+        // it follows the one before it right away
+        let follows = |i: usize| {
+            i > 0 && i < self.echoes.len() && self.echoes[i].line.at - gone(i - 1) < SOON
+        };
         let from = |i: usize| {
             let at = self.echoes[i].line.at;
-            let before = i.checked_sub(1).map_or(f64::MIN, |i| self.echoes[i].end + AFTER);
+            let before = i.checked_sub(1).map_or(f64::MIN, gone);
             // it doesn't wait for another one that's still there
-            (at - AHEAD).max(before).min(at)
+            if follows(i) { before } else { (at - AHEAD).max(before) }.min(at)
         };
         let after = (0..self.echoes.len()).find(|i| from(*i) > time);
         let next = after.map(|i| from(i) - time);
         let count = after.unwrap_or(self.echoes.len());
-        let Some(which) = count.checked_sub(1) else { return (None, next) };
-        let Echo { line, end } = &self.echoes[which];
-        let gone = end + AFTER;
+        let Some(which) = count.checked_sub(1) else { return Place { next, ..Place::default() } };
+        let first = (0..=which).rev().find(|i| !follows(*i)).unwrap_or(0);
+        let last = (which + 1..).take_while(|i| follows(*i)).last().unwrap_or(which);
+        let long = self.echoes[first..=last].iter().map(|e| e.line.words.chars().count());
+        let letters = long.max().unwrap_or(0);
+        let opened = from(first);
+        let opens = ((time - opened) / OPENS).min(1.0);
+        let Echo { line, .. } = &self.echoes[which];
+        let gone = gone(which);
         if time >= gone {
-            return (None, next);
+            let closes = (1.0 - (time - gone) / OPENS).max(0.0);
+            let next = if closes > 0.0 { Some(0.0) } else { next };
+            return Place { call: None, open: smooth(closes), letters, next };
         }
+        let end = &self.echoes[which].end;
         let fade = |t: f64| (t / FADE).clamp(0.0, 1.0);
         let seen = fade(time - from(which)).min(fade(gone - time));
         let all = line.words.chars().count() as f64;
@@ -104,10 +134,16 @@ impl Shown {
         };
         let changes = [line.at, gone - FADE].into_iter().map(|t| t - time).filter(|t| *t > 0.0);
         let changes = changes.chain(next).fold(f64::MAX, f64::min);
-        let moves = seen < 1.0 || time >= line.at && time < *end;
-        let called = Called { which, seen: seen as f32, sung: sung as f32 };
-        (Some(called), Some(if moves { 0.0 } else { changes }))
+        let moves = seen < 1.0 || opens < 1.0 || time >= line.at && time < *end;
+        let call = Some(Called { which, seen: seen as f32, sung: sung as f32 });
+        let next = Some(if moves { 0.0 } else { changes });
+        Place { call, open: smooth(opens), letters, next }
     }
+}
+
+/// Slow at both ends.
+fn smooth(t: f64) -> f32 {
+    (t * t * (3.0 - 2.0 * t)) as f32
 }
 
 /// The words of a song, for the player and for the small island.
@@ -124,9 +160,10 @@ impl Heard {
         Self { player: shown(player), small: shown(small) }
     }
 
-    /// What's called out on the small island, in step with its words.
-    pub fn called(&self, time: f64) -> (Option<Called>, Option<f64>) {
-        self.small.called(time + EARLY)
+    /// What's called out on the small island, in step with its words. Nothing if
+    /// this song has none of it.
+    pub fn called(&self, time: f64) -> Option<Place> {
+        (!self.small.echoes.is_empty()).then(|| self.small.called(time + EARLY))
     }
 
     /// Where each of them has what's called out.
@@ -267,7 +304,10 @@ mod tests {
     fn one_waits_until_it_is_called() {
         let l = song(vec![line(10.0, "Go now (hey you)"), line(20.0, "On")]);
         let s = Shown::new(&l, Adlibs::Apart, Censor::Off);
-        let at = |t: f64| s.called(t);
+        let at = |t: f64| {
+            let p = s.called(t);
+            (p.call, p.next)
+        };
         // nothing for a long time, and it says for how long
         assert_eq!(at(2.0), (None, Some(5.5)));
         // it's there ahead of time, but nothing of it is out
@@ -278,6 +318,33 @@ mod tests {
         assert_eq!((c.unwrap().sung, next), (3.0, Some(0.0)));
         assert_eq!(at(11.95).0.unwrap().sung, 7.0);
         assert_eq!(at(13.0), (None, None));
+    }
+
+    #[test]
+    fn their_place_stays_open_while_more_of_them_follow() {
+        let song = |second: f64| {
+            let l = song(vec![line(10.0, "(hey)"), line(second, "(you)"), line(60.0, "On")]);
+            Shown::new(&l, Adlibs::Apart, Censor::Off)
+        };
+        let s = song(18.0);
+        // it opens for the first, and the second one waits there right away
+        let (closed, open) = (s.called(6.4), s.called(8.0));
+        assert_eq!((closed.open, open.open), (0.0, 1.0));
+        for t in 0..90 {
+            let p = s.called(9.0 + t as f64 / 10.0);
+            assert_eq!(p.open, 1.0, "{t}");
+        }
+        let p = s.called(12.0).call.unwrap();
+        assert_eq!((p.which, p.seen, p.sung), (1, 1.0, 0.0));
+        let last = s.called(20.0);
+        assert_eq!((last.call, last.open, last.next), (None, 0.0, None));
+        // one that comes much later doesn't
+        let s = song(40.0);
+        let p = s.called(12.0);
+        assert_eq!((p.call, p.open, p.next), (None, 0.0, Some(24.5)));
+        // on its way it says so
+        let p = s.called(36.7);
+        assert!(p.open > 0.0 && p.open < 1.0 && p.next == Some(0.0));
     }
 
     #[test]
@@ -298,7 +365,7 @@ mod tests {
     fn two_in_a_row_follow_each_other() {
         let l = song(vec![line(10.0, "(hey) go (you)"), line(20.0, "On")]);
         let s = Shown::new(&l, Adlibs::Apart, Censor::Off);
-        let which = |t: f64| s.called(t).0.map(|c| c.which);
+        let which = |t: f64| s.called(t).call.map(|c| c.which);
         assert_eq!(
             (which(10.2), which(10.8), which(11.0), which(11.3)),
             (Some(0), Some(0), Some(1), Some(1))
@@ -311,7 +378,7 @@ mod tests {
         let l = song(vec![plain(10.0, "Go (hey)"), plain(12.0, "On")]);
         let s = Shown::new(&l, Adlibs::Apart, Censor::Off);
         assert_eq!((s.echoes[0].line.at, s.echoes[0].end), (10.0, 12.0));
-        assert_eq!(s.called(9.0).0.unwrap().sung, 0.0);
-        assert_eq!(s.called(11.0).0.unwrap().sung, 3.0);
+        assert_eq!(s.called(9.0).call.unwrap().sung, 0.0);
+        assert_eq!(s.called(11.0).call.unwrap().sung, 3.0);
     }
 }

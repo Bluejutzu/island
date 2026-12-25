@@ -402,6 +402,10 @@ pub struct Settings {
     pub adlibs: Adlibs,
     /// Whether the open player has them, in their line.
     pub calls: bool,
+    /// A song with them has no bars, and its words have the room.
+    pub gives: bool,
+    /// The start of the next line is behind the one that's sung.
+    pub ahead: bool,
     pub censor: Censor,
     pub lines: Lines,
     /// Seconds they come earlier than the player says, or later below 0.
@@ -427,7 +431,7 @@ pub struct Settings {
 pub const EARLY: f32 = 2.0;
 /// How the small island came, and how narrow and how wide it can be.
 pub const SMALL: [Thing; 3] = [Thing::Cover, Thing::Title, Thing::Bars];
-pub const WIDE: (f32, f32) = (270.0, 460.0);
+pub const WIDE: (f32, f32) = (270.0, 600.0);
 /// Seconds a few words can show, and minutes a round of work or a break takes.
 pub const NOTES: (f32, f32) = (1.5, 10.0);
 pub const ROUND: (u32, u32) = (1, 180);
@@ -497,6 +501,8 @@ impl Default for Settings {
             sung: Sung::default(),
             adlibs: Adlibs::default(),
             calls: true,
+            gives: true,
+            ahead: true,
             censor: Censor::default(),
             lines: Lines::default(),
             early: 0.0,
@@ -626,6 +632,8 @@ impl Settings {
                 "sung" => s.sung = Sung::read(value).unwrap_or(s.sung),
                 "adlibs" => s.adlibs = Adlibs::read(value).unwrap_or(s.adlibs),
                 "calls" => s.calls = value != "hide",
+                "gives" => s.gives = value != "off",
+                "ahead" => s.ahead = value != "hide",
                 "censor" => s.censor = Censor::read(value).unwrap_or(s.censor),
                 "lyrics" => s.lines = Lines::read(value).unwrap_or(s.lines),
                 "early" => s.early = number(-EARLY, EARLY).unwrap_or(s.early),
@@ -702,6 +710,7 @@ impl Settings {
         let showing = if self.hides { "hover" } else { "always" };
         let after = self.after;
         let calls = if self.calls { "show" } else { "hide" };
+        let (gives, ahead) = (if self.gives { "on" } else { "off" }, shows(self.ahead));
         let comes = if self.comes { "on" } else { "off" };
         let throws = if self.throws { "on" } else { "off" };
         let swipe = if self.swipe { "on" } else { "off" };
@@ -812,13 +821,17 @@ impl Settings {
              # names: on the small island, the title or both, with who sings it\nnames = {}\n\n\
              # small: the small island from left to right: cover, title, lyrics, bars, time, nothing\n\
              small = {}\n\n\
-             # wide: how wide that is at least, 270 to 460\nwide = {:.0}\n\n\
+             # wide: how wide that is at least, 270 to 600\nwide = {:.0}\n\n\
              # corner: of the player: bars, lyrics or nothing\ncorner = {}\n\n\
              # foot: the same below its buttons\nfoot = {}\n\n\
              # side: of the player with the cover, left or right\nside = {}\n\n\
              # sung: how lyrics light up: word, line, or one word at a time\nsung = {}\n\n\
              # adlibs: such as (yeah), on the small island in their line, instead of the bars, or hide\nadlibs = {}\n\n\
              # calls: the same in the open player, show or hide\ncalls = {calls}\n\n\
+             # gives: on for no bars in a song with those, so its lyrics have the room, or off\n\
+             gives = {gives}\n\n\
+             # ahead: show the start of the next line behind the one that's sung, or hide\n\
+             ahead = {ahead}\n\n\
              # censor: stars for rude words in lyrics: off, full, partial or lean\ncensor = {}\n\n\
              # lyrics: ask lrclib, lastwave or both for them\nlyrics = {}\n\n\
              # early: seconds lyrics come earlier, or later below 0\nearly = {:.1}\n\n\
@@ -1045,6 +1058,8 @@ mod tests {
             sung: Sung::One,
             adlibs: Adlibs::Apart,
             calls: false,
+            gives: false,
+            ahead: false,
             censor: Censor::Lean,
             lines: Lines::Lastwave,
             early: -0.4,

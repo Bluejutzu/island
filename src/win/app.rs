@@ -1446,8 +1446,8 @@ impl App {
     /// What's where on the small island.
     fn small(&self) -> Small {
         let h = self.heard();
-        let calls = h.is_some_and(|h| !h.small.echoes.is_empty());
-        Small::new(&self.settings, h.is_some(), calls)
+        let open = h.and_then(|h| h.called(self.sung_to()));
+        Small::new(&self.settings, h.is_some(), open.map(|p| Voices::room(p, self.motion)))
     }
 
     /// Whether the words of a song have a place at all, or nobody asks for them.
@@ -1514,7 +1514,7 @@ impl App {
         let h = self.heard()?;
         let time = self.sung_to();
         let time = if always { h.player.words.with_words(time) } else { time };
-        Some(Voices::at(h, time, self.settings.sung, self.motion))
+        Some(Voices::at(h, time, &self.settings, self.motion))
     }
 
     fn accent(&self) -> Colour {
@@ -1868,7 +1868,7 @@ impl App {
         if let (true, true, Some(h)) = (playing, self.sings(), self.heard()) {
             let (time, small) = (self.sung_to(), view == View::Song);
             let m = if small { &h.small } else { &h.player }.words.moment(time);
-            if let Some(s) = h.called(time).1.filter(|_| small) {
+            if let Some(s) = h.called(time).and_then(|p| p.next).filter(|_| small) {
                 let least = if self.motion { SINGS } else { NAMES }.as_secs_f64();
                 within(s.max(least));
             }
@@ -4582,7 +4582,6 @@ impl App {
             // names stand still there
             playing: playing.map(|p| Playing { slides: [None; 3], ..p }),
             voices: self.previews().then(|| self.voices(true)).flatten(),
-            calls: self.heard().is_some_and(|h| !h.small.echoes.is_empty()),
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
             updates: self.updater.able != Able::Store,
