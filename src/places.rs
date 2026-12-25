@@ -244,22 +244,29 @@ impl Track {
     }
 }
 
+/// Of the bars on the small island.
+pub const BARS_WIDE: f32 = 27.0;
+
 /// What's on the small island from left to right.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Small {
     pub things: [Thing; 3],
     pub wide: f32,
+    /// What's called out in the song shows where the bars are, which takes more
+    /// room.
+    pub calls: bool,
 }
 
 impl Default for Small {
     fn default() -> Self {
-        Self { things: settings::SMALL, wide: WIDE.0 }
+        Self { things: settings::SMALL, wide: WIDE.0, calls: false }
     }
 }
 
 impl Small {
-    /// `words` when those of the song are known.
-    pub fn new(s: &Settings, words: bool) -> Self {
+    /// `words` when those of the song are known, `calls` when some of them have
+    /// a place of their own.
+    pub fn new(s: &Settings, words: bool, calls: bool) -> Self {
         let titled = s.small.contains(&Thing::Title);
         let things = s.small.map(|t| match t {
             Thing::Bars if !s.extras.has(Extra::Bars) => Thing::Nothing,
@@ -268,14 +275,16 @@ impl Small {
             Thing::Words if !words => Thing::Title,
             t => t,
         });
-        Self { things, wide: s.wide }
+        let calls = calls && things.contains(&Thing::Words) && things.contains(&Thing::Bars);
+        Self { things, wide: s.wide, calls }
     }
 
     /// How wide it always is. The others share what's left.
-    fn fixed(t: Thing) -> Option<f32> {
+    fn fixed(self, t: Thing) -> Option<f32> {
         match t {
+            Thing::Bars if self.calls => Some((self.wide * 0.26).clamp(64.0, 100.0)),
             Thing::Cover => Some(28.0),
-            Thing::Bars => Some(27.0),
+            Thing::Bars => Some(BARS_WIDE),
             Thing::Time => Some(40.0),
             Thing::Title | Thing::Words => None,
             Thing::Nothing => Some(0.0),
@@ -292,7 +301,7 @@ impl Small {
             if covers { 10.0 } else { 12.0 }
         };
         let gaps: f32 = there.windows(2).map(|w| gap(*w[0], *w[1])).sum();
-        let taken: f32 = there.iter().filter_map(|t| Self::fixed(**t)).sum();
+        let taken: f32 = there.iter().filter_map(|t| self.fixed(**t)).sum();
         // a line is longer than a name
         let share = |t: Thing| match t {
             Thing::Title => 1.0,
@@ -305,7 +314,7 @@ impl Small {
         let mut last = None;
         let mut spans = [(0.0, 0.0); 3];
         for (i, t) in self.things.into_iter().enumerate() {
-            let wide = Self::fixed(t).unwrap_or(rest * share(t) / shares);
+            let wide = self.fixed(t).unwrap_or(rest * share(t) / shares);
             if t == Thing::Nothing {
                 spans[i] = (x, x);
                 continue;
@@ -773,7 +782,13 @@ mod tests {
 
     #[test]
     fn everything_on_the_small_island_has_its_place() {
-        let small = |things, wide| Small { things, wide };
+        let small = |things, wide| Small { things, wide, calls: false };
+        // what's called out takes room from the line, and nothing else
+        let plain = small([Thing::Cover, Thing::Words, Thing::Bars], 340.0);
+        let ([cover, words, bars], [_, less, more]) =
+            (plain.spans(), Small { calls: true, ..plain }.spans());
+        assert_eq!((bars.1, words.0, cover.0), (more.1, less.0, 8.0));
+        assert!(more.1 - more.0 > 80.0 && less.1 < more.0 && less.1 - less.0 > 150.0);
         // as it always was
         assert_eq!(Small::default().spans(), [(8.0, 36.0), (46.0, 217.0), (229.0, 256.0)]);
         let none = [Thing::Cover, Thing::Title, Thing::Nothing];
@@ -793,10 +808,10 @@ mod tests {
         // a song without words shows what it's called
         let words = |small| Settings { small, ..Settings::default() };
         let s = words([Thing::Cover, Thing::Words, Thing::Bars]);
-        assert_eq!(Small::new(&s, true).things[1], Thing::Words);
-        assert_eq!(Small::new(&s, false).things[1], Thing::Title);
+        assert_eq!(Small::new(&s, true, false).things[1], Thing::Words);
+        assert_eq!(Small::new(&s, false, false).things[1], Thing::Title);
         let s = words([Thing::Words, Thing::Cover, Thing::Title]);
-        assert_eq!(Small::new(&s, false).things[0], Thing::Nothing);
+        assert_eq!(Small::new(&s, false, false).things[0], Thing::Nothing);
     }
 
     #[test]

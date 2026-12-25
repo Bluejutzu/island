@@ -102,6 +102,23 @@ choice! {
     }
 }
 choice! {
+    /// Where the small island has what's called out in between, such as (yeah).
+    Adlibs {
+        Within = "line", "In their line";
+        Apart = "bars", "Where the bars are";
+        Hidden = "hide", "Not at all";
+    }
+}
+choice! {
+    /// What's left of a word that not everyone wants to see.
+    Censor {
+        Off = "off", "Off";
+        Full = "full", "The whole word";
+        Partial = "partial", "All but its first letter";
+        Lean = "lean", "Only its middle";
+    }
+}
+choice! {
     /// Whom the island asks for them.
     Lines {
         Both = "both", "Whoever has them";
@@ -368,6 +385,10 @@ pub struct Settings {
     pub from: From,
     pub names: Names,
     pub sung: Sung,
+    pub adlibs: Adlibs,
+    /// Whether the open player has them, in their line.
+    pub calls: bool,
+    pub censor: Censor,
     pub lines: Lines,
     /// Seconds they come earlier than the player says, or later below 0.
     pub early: f32,
@@ -452,6 +473,9 @@ impl Default for Settings {
             from: From::default(),
             names: Names::default(),
             sung: Sung::default(),
+            adlibs: Adlibs::default(),
+            calls: true,
+            censor: Censor::default(),
             lines: Lines::default(),
             early: 0.0,
             small: SMALL,
@@ -574,6 +598,9 @@ impl Settings {
                 "from" => s.from = From::read(value).unwrap_or(s.from),
                 "names" => s.names = Names::read(value).unwrap_or(s.names),
                 "sung" => s.sung = Sung::read(value).unwrap_or(s.sung),
+                "adlibs" => s.adlibs = Adlibs::read(value).unwrap_or(s.adlibs),
+                "calls" => s.calls = value != "hide",
+                "censor" => s.censor = Censor::read(value).unwrap_or(s.censor),
                 "lyrics" => s.lines = Lines::read(value).unwrap_or(s.lines),
                 "early" => s.early = number(-EARLY, EARLY).unwrap_or(s.early),
                 "small" => {
@@ -641,6 +668,7 @@ impl Settings {
         };
         let showing = if self.hides { "hover" } else { "always" };
         let after = self.after;
+        let calls = if self.calls { "show" } else { "hide" };
         let comes = if self.comes { "on" } else { "off" };
         let throws = if self.throws { "on" } else { "off" };
         let swipe = if self.swipe { "on" } else { "off" };
@@ -743,6 +771,9 @@ impl Settings {
              # foot: the same below its buttons\nfoot = {}\n\n\
              # side: of the player with the cover, left or right\nside = {}\n\n\
              # sung: how lyrics light up: word, line, or one word at a time\nsung = {}\n\n\
+             # adlibs: such as (yeah), on the small island in their line, instead of the bars, or hide\nadlibs = {}\n\n\
+             # calls: the same in the open player, show or hide\ncalls = {calls}\n\n\
+             # censor: stars for rude words in lyrics: off, full, partial or lean\ncensor = {}\n\n\
              # lyrics: ask lrclib, lastwave or both for them\nlyrics = {}\n\n\
              # early: seconds lyrics come earlier, or later below 0\nearly = {:.1}\n\n\
              # cover: rounded, round or record\ncover = {}\n\n\
@@ -772,6 +803,8 @@ impl Settings {
             self.foot.word(),
             self.hand.word(),
             self.sung.word(),
+            self.adlibs.word(),
+            self.censor.word(),
             self.lines.word(),
             self.early,
             self.cover.word(),
@@ -921,6 +954,9 @@ mod tests {
             from: From::Accent,
             names: Names::Both,
             sung: Sung::One,
+            adlibs: Adlibs::Apart,
+            calls: false,
+            censor: Censor::Lean,
             lines: Lines::Lastwave,
             early: -0.4,
             small: [Thing::Words, Thing::Time, Thing::Nothing],

@@ -4,8 +4,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Card, Kind, Who};
+use island::censor::censored;
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
@@ -15,7 +17,7 @@ use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
-use island::settings::{Accent, Colours, From, Lines, Look, Settings};
+use island::settings::{Accent, Adlibs, Censor, Colours, From, Lines, Look, Settings};
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
@@ -30,6 +32,7 @@ use windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, PCWSTR, Result, w};
+use windows_numerics::Matrix3x2;
 
 use super::canvas::{Sheet, draw, properties};
 use super::ink::*;
@@ -571,7 +574,9 @@ pub struct Facts {
     /// Only while a page that shows it is open.
     pub playing: Option<Playing>,
     /// What's sung in it, if the island knows that anyway.
-    pub verse: Option<Verse>,
+    pub voices: Option<Voices>,
+    /// Something in it is called out where the bars are.
+    pub calls: bool,
     pub volume: Option<Volume>,
     /// How it's going with new versions, and what a click does about it.
     pub update: (String, &'static str),
@@ -1758,7 +1763,7 @@ impl Frame<'_> {
             let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
             let volume = f.volume.or(Some(Volume { percent: 60, muted: false }));
             let player = Layout::of(None, false, set, true);
-            let words = Some(self.sung(f));
+            let words = self.sung(f);
             let (extras, bars) = (set.extras, set.bars);
             let rest = Scene::empty(NO_POSE);
             let scene = Scene { playing, volume, extras, bars, player, words, ..rest };
@@ -1771,27 +1776,30 @@ impl Frame<'_> {
             let top = (area.top + area.bottom - high * by) / 2.0;
             ink.preview(t, then(stretch(by, left, top), world), shown, &scene)?;
         }
+        let (x, y) = ((area.left + area.right) / 2.0, (area.top + area.bottom) / 2.0);
+        let room = area.right - area.left - 24.0;
         if self.section == Section::Small {
-            let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
-            let (small, words) = (Small::new(set, true), Some(self.sung(f)));
-            let (extras, bars) = (set.extras, set.bars);
-            let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
-            let by = ((area.right - area.left - 24.0) / small.wide).min(1.25);
-            let (x, y) = ((area.left + area.right) / 2.0, (area.top + area.bottom) / 2.0);
-            // it's black on black without an outline
-            let mut pen = Pen::new(ink, t, world, 9.0)?;
-            let (half, high) = (small.wide * by / 2.0, 20.0 * by);
-            pen.rounded(TILE, rect(x - half, y - high, x + half, y + high), 17.0 * by);
-            pen.settle();
-            let at = then(stretch(by, x - half, y - high), world);
-            ink.preview_small(t, at, &scene)?;
+            self.small(ink, t, world, f, (x, y), room)?;
         }
         if self.section == Section::Lyrics {
-            let y = (area.top + area.bottom) / 2.0;
-            let by = 1.3;
-            let half = (area.right - area.left - 32.0) / 2.0 / by;
-            let at = then(stretch(by, (area.left + area.right) / 2.0, y), world);
-            ink.preview_words(t, at, rect(-half, -21.0, half, 21.0), &self.sung(f))?;
+            let (small, large) = (Toggle::Along.of(set), Toggle::Within.of(set));
+            if small {
+                let y = if large { area.top + 34.0 } else { y };
+                self.small(
+                    ink,
+                    t,
+                    world,
+                    f,
+                    (x, y),
+                    if large { room.min(set.wide) } else { room },
+                )?;
+            }
+            if let Some(v) = self.sung(f).player.filter(|_| large || !small) {
+                let (y, by) = if small { (area.bottom - 34.0, 1.0) } else { (y, 1.3) };
+                let half = (room - 8.0) / 2.0 / by;
+                let at = then(stretch(by, x, y), world);
+                ink.preview_words(t, at, rect(-half, -21.0, half, 21.0), &v)?;
+            }
         }
         if let Some((p, a)) = self.open() {
             self.folded(&Pen::new(ink, t, world, 9.0)?, f, p, a);
@@ -1876,6 +1884,11 @@ impl Frame<'_> {
             Line::Pick(p, name, about) => {
                 back(false);
                 let v = value(a);
+                let stars = match set.censor {
+                    Censor::Off => "Everything as it’s sung".into(),
+                    c => format!("“Bullshit” shows as “{}”", censored("Bullshit", c)),
+                };
+                let about = if p == Pick::Censor { &stars } else { about };
                 self.says(pen, a, left, v.left - 10.0, name, about);
                 self.chosen(pen, f, p, v);
             }
@@ -2078,14 +2091,40 @@ impl Frame<'_> {
     }
 
     /// What's sung right now, or a few words that light up the same way.
-    fn sung(&self, f: &Facts) -> Verse {
-        if let Some(v) = &f.verse {
+    fn sung(&self, f: &Facts) -> Voices {
+        if let Some(v) = &f.voices {
             return v.clone();
         }
-        let l = Lyrics::sample();
+        let h = Heard::new(&Lyrics::sample(), &f.settings);
         // nothing moves without motion, but one is lit
-        let time = if self.time > 0.0 { self.time % 10.5 } else { 4.0 };
-        Verse::new(&l, l.moment(time), f.settings.sung)
+        let time = if self.time > 0.0 { self.time % 12.0 } else { 4.0 };
+        Voices::at(&h, time, f.settings.sung, self.time > 0.0)
+    }
+
+    /// The small island in the middle of a page, no wider than `most`.
+    fn small(
+        &self,
+        ink: &mut Ink,
+        t: &ID2D1RenderTarget,
+        world: Matrix3x2,
+        f: &Facts,
+        (x, y): (f32, f32),
+        most: f32,
+    ) -> Result<()> {
+        let set = &f.settings;
+        let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
+        let calls = if f.voices.is_some() { f.calls } else { Heard::ways(set).1 == Adlibs::Apart };
+        let small = Small::new(set, true, calls);
+        let (extras, bars, words) = (set.extras, set.bars, self.sung(f));
+        let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
+        let by = (most / small.wide).min(1.25);
+        // it's black on black without an outline
+        let mut pen = Pen::new(ink, t, world, 9.0)?;
+        let (half, high) = (small.wide * by / 2.0, 20.0 * by);
+        pen.rounded(TILE, rect(x - half, y - high, x + half, y + high), 17.0 * by);
+        pen.settle();
+        let at = then(stretch(by, x - half, y - high), world);
+        ink.preview_small(t, at, &scene)
     }
 
     /// Around what the Tab key is at.
@@ -2664,6 +2703,7 @@ mod tests {
     use super::*;
     use island::apps::Apps;
     use island::marks::Mark;
+    use island::settings::{Spot, Thing};
 
     const NOW: u64 = 1_798_121_109;
 
@@ -2773,7 +2813,8 @@ mod tests {
             minute: NOW / 60,
             links: [Link::On, Link::Off],
             playing: None,
-            verse: None,
+            voices: None,
+            calls: false,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
@@ -2818,6 +2859,17 @@ mod tests {
             s.hover = parts(section, s.counts(&f)).last().map(|(p, _)| Touch::Part(*p));
             show(&mut s, &f, &format!("{section:?}").to_lowercase());
         }
+        // lyrics everywhere, with what's called out in its own place
+        let mut sings = facts();
+        sings.settings.small = [Thing::Cover, Thing::Words, Thing::Bars];
+        sings.settings.adlibs = Adlibs::Apart;
+        sings.settings.censor = Censor::Lean;
+        s.section = Section::Lyrics;
+        show(&mut s, &sings, "lyrics-small");
+        sings.settings.foot = Spot::Words;
+        show(&mut s, &sings, "lyrics-both");
+        s.section = Section::Small;
+        show(&mut s, &sings, "small-lyrics");
         // what folds out, also where there's no room below, and rows further down
         for (name, section, p, by) in [
             ("open-look", Section::Look, Pick::Tabs, 0.0),

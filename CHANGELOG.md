@@ -11,6 +11,11 @@ its text from here.
 - **As many bars as you like.** Pick any number from 3 to 8 instead of few or many.
 - **Your song in the preview.** The pages for the player and its lyrics now show the lyrics
   of the song that plays, when the island already has them.
+- **Adlibs get their own spot.** On the small island they can take the place of the bars:
+  they're already there, dimmed, and light up when they're called out behind the lyrics.
+  Or leave them out, on the small island and in the player.
+- **Stars for rude words** in lyrics, if you like: the whole word, all but its first letter,
+  or only its middle.
 
 ## 0.3.1
 

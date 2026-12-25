@@ -6,6 +6,7 @@ use std::collections::hash_map::Entry;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
+use island::adlibs::Heard;
 use island::agents::Agent;
 use island::badge::is_round;
 use island::brain::{Asking, IDLE, View, art, side};
@@ -15,8 +16,8 @@ use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
-    self, APART, ASKED, Area, Button, Chat, DETAIL, Hit, LINE, LINKS, Layout, Page, SMALL, STEP,
-    Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
+    self, APART, ASKED, Area, BARS_WIDE, Button, Chat, DETAIL, Hit, LINE, LINKS, Layout, Page,
+    SMALL, STEP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
 };
 use island::power::Power;
 use island::settings::{
@@ -153,7 +154,7 @@ pub struct Scene {
     /// How the second island sits next to the first.
     pub pair: Pair,
     /// The words of the song, in the player and on the small island.
-    pub words: Option<Verse>,
+    pub words: Voices,
     /// What's where on the small island and in the player.
     pub small: Small,
     pub player: Layout,
@@ -226,7 +227,7 @@ impl Scene {
             bars: Bars::default(),
             accent: PEACH,
             pair: Pair::Apart,
-            words: None,
+            words: Voices::default(),
             small: Small::default(),
             player: Layout::default(),
             bent: None,
@@ -268,7 +269,7 @@ impl Scene {
         let length = p.what.timeline.map(|t| t.length);
         let layout = Layout::new(length, self.volume.is_some(), self.extras);
         let Layout { corner, foot, hand, .. } = self.player;
-        Layout { words: self.words.is_some(), corner, foot, hand, ..layout }
+        Layout { words: self.words.player.is_some(), corner, foot, hand, ..layout }
     }
 
     /// How far aside the small view in this slot is.
@@ -401,6 +402,50 @@ impl Verse {
     fn around(&self) -> impl Iterator<Item = (&str, f32, bool)> {
         let from = |i: usize| self.from + i as f32;
         self.lines.iter().enumerate().map(move |(i, l)| (l.as_str(), from(i), i == self.now))
+    }
+}
+
+/// Something that's called out behind the words, or about to be.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Call {
+    pub words: String,
+    /// How much of it shows, and how many of its letters are out.
+    pub seen: f32,
+    pub sung: f32,
+}
+
+/// The words of the song right now, the way each place has them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Voices {
+    pub player: Option<Verse>,
+    pub small: Option<Verse>,
+    pub call: Option<Call>,
+}
+
+impl Voices {
+    /// Without `motion` they go from line to line and word to word, with nothing
+    /// in between.
+    pub fn at(h: &Heard, time: f64, how: Sung, motion: bool) -> Self {
+        let verse = |l: &Lyrics| {
+            let m = l.moment(time);
+            if motion {
+                return Some(Verse::new(l, m, how));
+            }
+            let sung = m.sung.map(|n| m.word.map_or(n, |(_, to, _)| to as f32));
+            let word = m.word.map(|(a, b, _)| (a, b, 9.0));
+            Some(Verse::new(l, Moment { at: m.at.ceil(), sung, word, ..m }, how))
+        };
+        let call = h.called(time).0.map(|c| {
+            let words = h.small.echoes[c.which].line.words.clone();
+            let all = words.chars().count() as f32;
+            let whole = |v: f32, all: f32| if motion || v <= 0.0 { v } else { all };
+            Call {
+                words,
+                seen: step(whole(c.seen, 1.0), 30.0),
+                sung: step(whole(c.sung, all), 10.0),
+            }
+        });
+        Self { player: verse(&h.player.words), small: verse(&h.small.words), call }
     }
 }
 
@@ -2350,7 +2395,7 @@ impl<'a> Pen<'a> {
                     self.name(&p.name, &texts.small_title, WHITE, r, p.slides[0])?;
                 }
                 Thing::Words => {
-                    let Some(v) = &scene.words else { continue };
+                    let Some(v) = &scene.words.small else { continue };
                     // while nobody sings, there's room for what it's called
                     let titled = scene.small.of(Thing::Title).is_some();
                     let rest = (!titled).then_some((p.name.as_str(), p.slides[0]));
@@ -2358,8 +2403,21 @@ impl<'a> Pen<'a> {
                     self.verse(v, r, Rows::One, rest)?;
                 }
                 Thing::Bars => {
-                    let r = rect(left, 11.0, right, 29.0);
-                    self.bars(&p.bars, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
+                    // they make room for what's called out, and are at the end
+                    // of it otherwise
+                    let call = scene.words.call.as_ref().filter(|_| scene.small.calls);
+                    let first = scene.small.things[0] == Thing::Bars;
+                    let from = if first { left } else { right - BARS_WIDE };
+                    let r = rect(from, 11.0, from + BARS_WIDE, 29.0);
+                    let c = self.bar_tint(scene.bars, p.what.accent);
+                    // one after the other, as they share the room
+                    self.see *= (1.0 - 2.0 * call.map_or(0.0, |c| c.seen)).max(0.0);
+                    self.bars(&p.bars, r, scene.bars, c)?;
+                    if let Some(call) = call {
+                        self.see = self.seen * (2.0 * call.seen - 1.0).max(0.0);
+                        let r = rect(left, 8.0, right, 32.0);
+                        self.sweep(&call.words, &texts.artist, c, r, true, Some(call.sung), 0.0)?;
+                    }
                 }
                 Thing::Time => {
                     self.text(&clock(p.position), &texts.time_middle, thin(WHITE, 0.72), r);
@@ -2533,7 +2591,7 @@ impl<'a> Pen<'a> {
             }
             Spot::Words => {
                 let r = rect(left, y - VERSE, right, y + VERSE);
-                let v = scene.words.as_ref();
+                let v = scene.words.player.as_ref();
                 v.map(|v| self.verse(v, r, Rows::Two { centred: false }, None)).transpose()?;
             }
             Spot::Nothing => {}
@@ -2592,7 +2650,7 @@ impl<'a> Pen<'a> {
             }
         }
         let top = Page::Player(l).height() - 51.0;
-        match (l.foot(), &scene.words) {
+        match (l.foot(), &scene.words.player) {
             (Spot::Words, Some(v)) => {
                 let r = rect(20.0, top - 1.0, WIDTH - 20.0, top + 2.0 * VERSE - 1.0);
                 self.verse(v, r, Rows::Two { centred: true }, None)?;

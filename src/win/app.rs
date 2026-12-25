@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
+use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side};
@@ -19,7 +20,7 @@ use island::gadgets::{self as gadget, Gadget};
 use island::history::{self, Entry, History, Id, Kind};
 use island::keys::{Deed, Shortcut, Way, towards};
 use island::live::User;
-use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Moment, Wanted};
+use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::panel::{Act, Dial, Menu, Part, Pick, ROUNDS, Toggle, minutes, stepped, stepped_round};
@@ -29,8 +30,8 @@ use island::places::{
 use island::power::Power;
 use island::roam::Roam;
 use island::settings::{
-    Accent, Colours, Extra, From, Hears, Look, Middle, Names, Settings, Shape, Spot, Tabs, Thing,
-    Turns, Wheel,
+    Accent, Adlibs, Censor, Colours, Extra, From, Hears, Look, Middle, Names, Settings, Shape,
+    Spot, Tabs, Thing, Turns, Wheel,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{Hand, Slime, near_handle, on_handle};
@@ -66,7 +67,7 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn, Verse,
+    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, Turn, Voices,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -391,6 +392,8 @@ struct App {
     thrown: bool,
     /// The words of the song, once they were looked for.
     words: Option<(Wanted, Option<Lyrics>)>,
+    /// The same the way they're wanted, and what that was.
+    heard: Option<(Heard, (Adlibs, Adlibs, Censor))>,
     lookup: Lookup,
     /// How long a record has turned, and how fast it does from 0 to 1.
     spun: f32,
@@ -654,6 +657,7 @@ impl App {
             slime: Slime::default(),
             thrown: false,
             words: None,
+            heard: None,
             lookup: Lookup::new(window),
             windows_accent: store::accent().map_or(PEACH, lifted),
             skipped: None,
@@ -1062,7 +1066,9 @@ impl App {
 
     /// What's where on the small island.
     fn small(&self) -> Small {
-        Small::new(&self.settings, self.lyrics().is_some())
+        let h = self.heard();
+        let calls = h.is_some_and(|h| !h.small.echoes.is_empty());
+        Small::new(&self.settings, h.is_some(), calls)
     }
 
     /// Whether the words of a song have a place at all, or nobody asks for them.
@@ -1077,10 +1083,26 @@ impl App {
         words.as_ref().filter(|_| of.title == song.title && of.artist == song.artist)
     }
 
+    /// The same, for the player and for the small island.
+    fn heard(&self) -> Option<&Heard> {
+        self.lyrics().and(self.heard.as_ref()).map(|(h, _)| h)
+    }
+
+    /// Takes out what nobody wants to see, once for each song.
+    fn hear_words(&mut self) {
+        let (player, small) = Heard::ways(&self.settings);
+        let wanted = (player, small, self.settings.censor);
+        if self.heard.as_ref().is_some_and(|(_, w)| *w == wanted) {
+            return;
+        }
+        let heard = self.lyrics().map(|l| (Heard::new(l, &self.settings), wanted));
+        self.heard = heard;
+    }
+
     /// Looks for the words of a new song.
     fn find_words(&mut self) {
         if !self.wants_words() {
-            self.words = None;
+            (self.words, self.heard) = (None, None);
             return;
         }
         let Some(s) = self.listening.last() else { return };
@@ -1098,21 +1120,22 @@ impl App {
             // those that are there stay until others are found, unless it's another version
             let old = self.words.take().filter(|(w, _)| w.is_same_song(&wanted));
             self.words = Some((wanted, old.and_then(|(_, l)| l)));
+            self.heard = None;
         }
     }
 
-    /// Where the song is in its words.
-    fn moment(&self) -> Option<Moment> {
-        let l = self.lyrics()?;
-        let time = self.listening.last()?.position(self.now()) + self.settings.early;
-        let m = l.moment(time as f64);
-        if self.motion {
-            return Some(m);
-        }
-        // from line to line and word to word, with nothing in between
-        let sung = m.sung.map(|n| m.word.map_or(n, |(_, to, _)| to as f32));
-        let word = m.word.map(|(a, b, _)| (a, b, 9.0));
-        Some(Moment { at: m.at.ceil(), sung, word, ..m })
+    /// Where the song is, for its words.
+    fn sung_to(&self) -> f64 {
+        let at = self.listening.last().map_or(0.0, |s| s.position(self.now()));
+        (at + self.settings.early) as f64
+    }
+
+    /// The words right now, or the next ones if there `always` should be some.
+    fn voices(&self, always: bool) -> Option<Voices> {
+        let h = self.heard()?;
+        let time = self.sung_to();
+        let time = if always { h.player.words.with_words(time) } else { time };
+        Some(Voices::at(h, time, self.settings.sung, self.motion))
     }
 
     fn accent(&self) -> Colour {
@@ -1223,6 +1246,7 @@ impl App {
             return;
         }
         self.glides.line.aim(self.chat_from as f32);
+        self.hear_words();
         self.brain.small = self.small();
         self.brain.hint = self.settings.tabs;
         let mut pose = self.brain.pose(self.settings.look, view);
@@ -1401,7 +1425,13 @@ impl App {
         {
             within(PROGRESS.as_secs_f64());
         }
-        if let (true, true, Some(m)) = (playing, self.sings(), self.moment()) {
+        if let (true, true, Some(h)) = (playing, self.sings(), self.heard()) {
+            let (time, small) = (self.sung_to(), view == View::Song);
+            let m = if small { &h.small } else { &h.player }.words.moment(time);
+            if let Some(s) = h.called(time).1.filter(|_| small) {
+                let least = if self.motion { SINGS } else { NAMES }.as_secs_f64();
+                within(s.max(least));
+            }
             within(m.next.unwrap_or(f64::MAX));
             // a line that's too long is on its way to its end
             if self.motion {
@@ -1641,11 +1671,7 @@ impl App {
             bars: set.bars,
             accent: self.accent(),
             pair: set.pair,
-            words: self
-                .moment()
-                .filter(|_| song || player)
-                .zip(self.lyrics())
-                .map(|(m, l)| Verse::new(l, m, set.sung)),
+            words: self.voices(false).filter(|_| song || player).unwrap_or_default(),
             small: self.brain.small,
             player: Layout::of(None, false, set, true),
             bare: set.tabs == Tabs::Hidden,
@@ -3766,7 +3792,7 @@ impl App {
             Event::Words => {
                 for (song, words) in self.lookup.found.try_iter().collect::<Vec<_>>() {
                     if self.words.as_ref().is_some_and(|(w, _)| *w == song) {
-                        self.words = Some((song, words));
+                        (self.words, self.heard) = (Some((song, words)), None);
                     }
                 }
             }
@@ -3947,12 +3973,8 @@ impl App {
             ],
             // names stand still there
             playing: playing.map(|p| Playing { slides: [None; 3], ..p }),
-            verse: self.lyrics().zip(self.listening.last()).filter(|_| self.previews()).map(
-                |(l, s)| {
-                    let time = (s.position(self.now()) + self.settings.early) as f64;
-                    Verse::new(l, l.moment(l.with_words(time)), self.settings.sung)
-                },
-            ),
+            voices: self.previews().then(|| self.voices(true)).flatten(),
+            calls: self.heard().is_some_and(|h| !h.small.echoes.is_empty()),
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
             updates: self.updater.able != Able::Store,

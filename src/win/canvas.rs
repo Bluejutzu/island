@@ -527,13 +527,14 @@ mod tests {
     use crate::win::carry::Picture;
     use crate::win::ink::*;
     use crate::win::sound::Volume;
+    use island::adlibs::Heard;
     use island::brain::{Brain, Main, Notice, Signals, View, art, side};
     use island::flow::Flow;
     use island::lyrics::Lyrics;
     use island::marks::{Logo, Mark};
     use island::places::{self, Area, Button, Chat, Hit, Layout, Slider, Small, Step, Tab};
     use island::power::Power;
-    use island::settings::{Extras, Look, Tabs};
+    use island::settings::{Adlibs, Censor, Extras, Look, Settings, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
     use island::talk::Question;
@@ -1142,9 +1143,11 @@ mod tests {
         let record = shaped(Shape::Record, 40.0, Drawn::Line, BarPaint::Song);
         let round = shaped(Shape::Round, 0.0, Drawn::Dots, BarPaint::White);
         let lyrics = Lyrics::sample();
-        let verse = |time: f64, how| Verse::new(&lyrics, lyrics.moment(time), how);
+        let verse = |time: f64, how| {
+            Voices::at(&Heard::new(&lyrics, &Settings::default()), time, how, true)
+        };
         let placed = |time: f64, how, corner, foot, hand| {
-            let words = Some(verse(time, how));
+            let words = verse(time, how);
             let (playing, volume) = (Some(song.clone()), volume(62, false));
             let layout = Layout { corner, foot, hand, ..Layout::default() };
             let s = Scene { playing, volume, words, player: layout, ..empty(LIP) };
@@ -1152,7 +1155,16 @@ mod tests {
         };
         let sung = |time: f64, how| placed(time, how, Spot::Bars, Spot::Words, Hand::Left);
         let pill = |things, wide: f32, time: f64, how| {
-            let (words, small) = (Some(verse(time, how)), Small { things, wide });
+            let (words, small) = (verse(time, how), Small { things, wide, calls: false });
+            let s = Scene { playing: Some(song.clone()), words, small, ..empty(LIP) };
+            settle(edge, None, None, s)
+        };
+        let called = |time: f64, wide: f32, censor| {
+            let things = [Thing::Cover, Thing::Words, Thing::Bars];
+            let adlibs = Adlibs::Apart;
+            let set = Settings { small: things, adlibs, censor, ..Settings::default() };
+            let words = Voices::at(&Heard::new(&lyrics, &set), time, Sung::Word, true);
+            let small = Small { things, wide, calls: true };
             let s = Scene { playing: Some(song.clone()), words, small, ..empty(LIP) };
             settle(edge, None, None, s)
         };
@@ -1183,6 +1195,10 @@ mod tests {
             ("compact-words-end", pill([cover_, words, bars_], 270.0, 5.4, Sung::Word)),
             ("compact-words-line", pill([cover_, words, bars_], 340.0, 4.0, Sung::Line)),
             ("compact-words-one", pill([cover_, words, bars_], 270.0, 4.0, Sung::One)),
+            ("compact-calls", called(1.0, 340.0, Censor::Off)),
+            ("compact-calls-waits", called(5.8, 340.0, Censor::Off)),
+            ("compact-calls-sung", called(6.9, 340.0, Censor::Off)),
+            ("compact-calls-narrow", called(7.7, 270.0, Censor::Off)),
             ("compact-both", pill([title, cover_, words], 420.0, 4.0, Sung::Word)),
             ("compact-time", pill([bars_, title, time], 270.0, 4.0, Sung::Word)),
             ("held", held(player(edge, song.clone(), volume(62, false)), 1.0)),
