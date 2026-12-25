@@ -345,7 +345,11 @@ fn lastwave(v: &Value) -> Option<Lyrics> {
     let time = |v: &Value| v.as_f64().map(|t| t / 1000.0);
     let all = v["lines"].as_array()?.iter();
     // who sings in the background would only push the others away
-    let (behind, all): (Vec<_>, Vec<_>) = all.partition(|l| l["isBg"] == true);
+    let (mut behind, mut all): (Vec<_>, Vec<_>) = all.partition(|l| l["isBg"] == true);
+    // unless there's nobody else
+    if all.iter().all(|l| l["text"].as_str().is_none_or(|t| t.trim().is_empty())) {
+        std::mem::swap(&mut behind, &mut all);
+    }
     let line = |l: &Value| {
         let (words, end) = (tidy(l["text"].as_str()?), time(&l["end"]));
         let none = Vec::new();
@@ -638,5 +642,11 @@ mod tests {
         assert_eq!(ends, [(0, 5, 1.2), (6, 9, 2.0)]);
         assert!(l.lines[1].beats.is_empty());
         assert_eq!(w.read(Page::Lastwave, page(91_000).as_bytes()), None);
+        assert_eq!(l.echoes.len(), 1);
+        // with nobody in front, those behind are the song
+        let only = page(200_000).replace("\"isBg\":false", "\"isBg\":true");
+        let only = only.replace("\"no words\"", "\"\"");
+        let l = w.read(Page::Lastwave, only.as_bytes()).unwrap();
+        assert_eq!((l.lines[0].words.as_str(), l.echoes.len()), ("Would you", 0));
     }
 }
