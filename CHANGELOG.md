@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.3
+
 - **Read ahead in fast songs.** On the small island the next line now waits right behind the
   one that's sung, and the words you've already heard make way for it sooner. You can also
   make the island wider than before, and all of that goes to the lyrics and adlibs.
