@@ -22,6 +22,10 @@ use super::window::LOADS_MESSAGE;
 
 /// How often one on its way is looked at.
 const OFTEN: u32 = 700;
+/// How long after a download its browser is asked to close, and then again. It still
+/// looks at the file for a moment, and stays open for that.
+const ASK_TO_CLOSE: [Duration; 3] =
+    [Duration::from_millis(1500), Duration::from_secs(3), Duration::from_secs(5)];
 /// How many times it's asked who has a file.
 const ASKS: u8 = 6;
 /// As many of those that are done as anyone looks back at.
@@ -312,14 +316,23 @@ impl Behind {
     /// What it was hidden for is done.
     pub fn close(mut self) {
         self.small.clear(); // they go with the others
-        for w in std::mem::take(&mut self.windows) {
-            let w = HWND(w as *mut _);
-            unsafe {
-                // it may want to ask something first
-                let _ = ShowWindowAsync(w, SW_SHOWMINNOACTIVE);
-                let _ = PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0));
-            }
+        let windows = std::mem::take(&mut self.windows);
+        for w in &windows {
+            // small at first, as it may want to ask something
+            let _ = unsafe { ShowWindowAsync(HWND(*w as *mut _), SW_SHOWMINNOACTIVE) };
         }
+        thread::spawn(move || {
+            for wait in ASK_TO_CLOSE {
+                thread::sleep(wait);
+                for w in &windows {
+                    let w = HWND(*w as *mut _);
+                    // whoever opens it meanwhile wants to keep it
+                    if unsafe { IsIconic(w) }.as_bool() {
+                        let _ = unsafe { PostMessageW(Some(w), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+                    }
+                }
+            }
+        });
     }
 }
 

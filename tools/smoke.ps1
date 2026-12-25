@@ -32,6 +32,9 @@ public static class Win {
   [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr p);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint id);
   public static int Seen(int[] of) { int n = 0; EnumWindows((h, p) => { uint id; GetWindowThreadProcessId(h, out id); if (IsWindowVisible(h) && Array.IndexOf(of, (int)id) >= 0) n++; return true; }, IntPtr.Zero); return n; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  public static string All(int[] of) { var all = new StringBuilder(); EnumWindows((h, p) => { uint id; GetWindowThreadProcessId(h, out id); if (Array.IndexOf(of, (int)id) >= 0) { var c = new StringBuilder(80); var t = new StringBuilder(80); GetClassName(h, c, 80); GetWindowText(h, t, 80); all.Append(h + " " + c + " '" + t + "'" + (IsWindowVisible(h) ? " seen" : "") + (IsIconic(h) ? " small" : "") + "; "); } return true; }, IntPtr.Zero); return all.ToString(); }
   public static bool There(string n) { var h = FindWindow(null, n); return h != IntPtr.Zero && IsWindowVisible(h); }
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathName(string s, StringBuilder l, uint n);
@@ -893,8 +896,8 @@ try {
     Until { Test-Path $film } 60; Pump 1500; Picture "36e-download-done"
     Check "until all of it is there" ((Get-Item $film -ErrorAction SilentlyContinue).Length -eq 200 * 65536) "$((Get-Item $film -ErrorAction SilentlyContinue).Length) bytes"
     # Edge itself goes on without a window, as it likes to
-    Until { -not [Win]::IsWindow($window) }
-    Check "then the browser closes" ($window -ne 0 -and -not [Win]::IsWindow($window)) "window $window"
+    Until { -not [Win]::IsWindow($window) } 20
+    Check "then the browser closes" ($window -ne 0 -and -not [Win]::IsWindow($window)) "window $window of $([Win]::All(@(Get-Process msedge -ErrorAction SilentlyContinue).Id))"
     Pump 3000; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36f-downloads-recent"
     Press 0x1B; Move-To $middle 600 800
     # waiting for it to stop could take forever, as it waits for someone itself
