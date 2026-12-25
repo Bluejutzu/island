@@ -348,8 +348,8 @@ impl Desk {
                     continue;
                 }
                 403 => {
-                    let why = "Spotify only answers with Premium, and whom you added to your app";
-                    return Err(Some(Link::No(why)));
+                    let ours = self.kept().is_some_and(|(client, _)| client == CLIENT);
+                    return Err(Some(Link::No(refused(&page, ours))));
                 }
                 429 => {
                     self.rests = Some(Instant::now());

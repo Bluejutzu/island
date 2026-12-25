@@ -25,7 +25,7 @@ use island::live::User;
 use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
-use island::next::{Order, is_client};
+use island::next::{CLIENT, Order, is_client};
 use island::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, stepped, stepped_round,
 };
@@ -2099,21 +2099,18 @@ impl App {
         }
     }
 
-    /// Connects Spotify with the number that was copied or used before, or lets go of it.
+    /// Connects Spotify, or lets go of it. That's with the island's own app there, unless
+    /// the number of another was copied, now or before.
     fn link_spotify(&mut self) {
         if matches!(self.scout.link, next::Link::On | next::Link::Waits) {
             return self.scout.unlink();
         }
         let copied = others::pasted(self.windows.island).map(|c| c.trim().to_owned());
         if let Some(id) = copied.filter(|c| is_client(c) && *c != self.settings.client) {
-            self.change(|s| s.client = id);
+            self.change(|s| s.client = if id == CLIENT { String::new() } else { id });
         }
-        if self.settings.client.is_empty() {
-            let why = "Copy the Client ID of your app first: 32 letters and digits";
-            self.scout.link = next::Link::No(why);
-        } else {
-            self.scout.link(&self.settings.client);
-        }
+        let own = Some(self.settings.client.as_str()).filter(|c| !c.is_empty());
+        self.scout.link(own.unwrap_or(CLIENT));
     }
 
     fn name_beside(&self) -> Option<Second> {

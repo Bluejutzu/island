@@ -276,7 +276,7 @@ with a password in it is too.
 | `letters`     | How large its lyrics are, from 0.7 to 1.4                | 1.00         |
 | `next`        | The song after this one beside the island: `hide`, at the `end` or `always` | hide |
 | `soon`        | How many seconds before the end that is, from 5 to 60    | 20           |
-| `spotify`     | The Client ID of [your own app at Spotify](#the-next-song) | none       |
+| `spotify`     | The Client ID of [your own app at Spotify](#the-next-song), instead of the island’s | none |
 | `accent`      | Of switches and marks. The file lists what there is      | peach        |
 | `drawn`       | The bars as `bars`, `dots` or a `line`                   | bars         |
 | `paint`       | Their colour: like the `song`, `white` or your `accent`  | song         |
@@ -338,16 +338,17 @@ If it ever has to stop, it starts again by itself and writes down why, in `islan
 
 ### The next song
 
-Windows doesn't tell apps what plays next, but Spotify does if you connect it. Spotify only
-lets a new app in for its owner and a few people they add, so you make one of your own. That
-takes Spotify Premium and about two minutes:
+Windows doesn't tell apps what plays next, but Spotify does if you connect it: turn on *Show
+the next song* under *Settings › Player › Songs*, click *Connect* and say yes in your browser.
 
-1. Turn on *Show the next song* under *Settings › Player › Songs*.
-2. *Your app at Spotify › Open* takes you to Spotify's dashboard. Make an app there with any
+Until Spotify has allowed the island for everyone, that only works for a few people who were
+added by hand. If it doesn't let you in, make an app of your own there. That takes Spotify
+Premium and about two minutes:
+
+1. *An app of your own there › Open* takes you to Spotify's dashboard. Make an app with any
    name, choose *Web API*, and use the address from *Its redirect address › Copy*, which is
    `http://127.0.0.1:8898/island`.
-3. Copy the *Client ID* of that app, click *Connect* in the settings, and say yes in your
-   browser.
+2. Copy the *Client ID* of that app and click *Connect* in the settings again.
 
 The island may only see what plays and what's next. The key to that stays on your PC,
 encrypted for your account, and *Disconnect* deletes it.
