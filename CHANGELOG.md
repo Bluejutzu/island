@@ -22,6 +22,11 @@ its text from here.
   either all the time or shortly before the end. If the two islands are connected, the colours
   of both songs run into each other. Turn it on under *Player › Songs*. To know your queue it
   needs Spotify connected; without that it works while you play an album in order.
+- **A big player to lean back with.** The new button at the bottom left of the player opens
+  it up: a large cover with everything to control it on the left, and all of the lyrics on
+  the right. Adlibs sit below their line in the colour of the song. Click a line to start
+  from there, or scroll to read ahead. It stays open until you close it. How it opens and how
+  large the lyrics are is up to you, under *Player › Open*, and it can have a shortcut.
 
 ## 0.3.2
 

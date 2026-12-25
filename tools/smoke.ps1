@@ -272,6 +272,14 @@ try {
     Click-At -116 152 400; Heard "shuffle on"
     Click-At 116 152 400; Heard "repeat all"; Picture "11a-player-shuffle"
     Busy "stays light while the colours flow" 900
+    # there's a big one as well, to lean back
+    Click-At -181 152 1600; Picture "11ab-big-player"
+    Shows "the big player opens" 0 380
+    Click-At -248 356 300; Heard "pause"; Click-At -248 356 300; Heard "play"
+    Move-To $middle 600 2500; Shows "and stays open when the pointer leaves" 0 380
+    Picture "11ac-big-player-alone"
+    Click-At 340 362 1500; Shows "until it's made small again" 0 380 "Behind"
+    Move-To $middle 100 600; Shows "which leaves the player" 0 150
     Click-At 84 197 1100
     Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
     Click-At 145 37 900

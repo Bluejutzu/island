@@ -127,8 +127,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Words,
                 "Lyrics",
-                "Only if you put them on the island: the title of each song, who sings it and how \
-                 long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
+                "Only if you put them on the island, or while the big player is open: the title \
+                 of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
                  Lyrics lives, if the first doesn’t know when each word is sung. Nothing else \
                  goes along, but both see your IP address, as any site does. You can choose only \
                  one of them under Player, Lyrics. The words are never saved.",

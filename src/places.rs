@@ -5,6 +5,7 @@
 use std::cell::Cell;
 
 use crate::brain::{Asking, View};
+use crate::large;
 use crate::settings::{self, Card, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
 use crate::stats::Kind;
 
@@ -104,6 +105,13 @@ pub enum Button {
     By,
     Entry(usize),
     Source(usize),
+    /// From the player to the big one, and back.
+    Larger,
+    Smaller,
+    /// A line of the lyrics there, which starts the song from it.
+    Line(usize),
+    /// The song after this one.
+    Then,
     /// The cover, which brings up the app that plays.
     Cover,
     /// The speaker.
@@ -672,6 +680,8 @@ pub enum Page {
     /// The overview.
     Home(Cards),
     Player(Layout),
+    /// The same with a large cover and all of the words.
+    Large(Layout),
     /// The music page while nothing plays.
     Nothing,
     /// What's known about a song, an album or an artist.
@@ -780,7 +790,7 @@ impl Page {
     pub fn tab(self) -> Tab {
         match self {
             Self::Home(_) => Tab::Home,
-            Self::Player(_) | Self::Nothing | Self::Stats(_) => Tab::Music,
+            Self::Player(_) | Self::Large(_) | Self::Nothing | Self::Stats(_) => Tab::Music,
             Self::Going(_) | Self::Chat(_) => Tab::Going,
             Self::Shelf(_) => Tab::Shelf,
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
@@ -789,9 +799,14 @@ impl Page {
         }
     }
 
+    pub fn width(self) -> f32 {
+        if matches!(self, Self::Large(_)) { large::WIDE } else { WIDTH }
+    }
+
     /// Without the tabs.
     pub fn height(self) -> f32 {
         match self {
+            Self::Large(_) => large::HIGH,
             Self::Player(l) => {
                 let row = if l.length.is_some() { ROW } else { 0.0 };
                 150.0 + row + if l.foot() == Spot::Nothing { 0.0 } else { WORDS }
@@ -867,9 +882,36 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         }
         _ => return Vec::new(),
     };
+    // nothing but the song there
+    let tabs = if matches!(page, Page::Large(_)) { &[] } else { Tab::all() };
     let mut list: Vec<_> =
-        Tab::all().iter().copied().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
+        tabs.iter().copied().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
     match page {
+        Page::Large(l) => {
+            let (c, y, foot) = (large::COVER, 356.0, 362.0);
+            list.extend([
+                (Button::Previous, Area::around(84.0, y, 20.0)),
+                (Button::Toggle, Area::around(132.0, y, 23.0)),
+                (Button::Next, Area::around(180.0, y, 20.0)),
+                (Button::Cover, c),
+                (Button::Smaller, Area::around(720.0, foot, 16.0)),
+            ]);
+            if l.extras.has(Extra::Modes) {
+                list.push((Button::Shuffle, Area::around(40.0, y, 17.0)));
+                list.push((Button::Repeat, Area::around(224.0, y, 17.0)));
+            }
+            let mut x = 684.0;
+            for (extra, button) in [(Extra::Genius, Button::Genius), (Extra::Stats, Button::Stats)]
+            {
+                if l.extras.has(extra) {
+                    list.push((button, Area::around(x, foot, 16.0)));
+                    x -= 35.0;
+                }
+            }
+            if l.volume {
+                list.push((Button::Mute, Area::new(x - 110.0, foot - 11.0, x - 88.0, foot + 11.0)));
+            }
+        }
         Page::Player(l) => {
             let y = Page::Player(Layout { foot: Spot::Nothing, ..l }).height() - 32.0;
             list.extend([
@@ -884,6 +926,9 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
             if l.extras.has(Extra::Genius) {
                 list.push((Button::Genius, Area::around(411.0, y, 18.0)));
+            }
+            if l.extras.has(Extra::Large) {
+                list.push((Button::Larger, Area::around(29.0, y, 18.0)));
             }
             if l.extras.has(Extra::Stats) {
                 // where the other one would be without it
@@ -996,6 +1041,18 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
 pub fn tracks(view: View) -> Vec<(Slider, Track)> {
     match view {
         View::Level(slider) => vec![(slider, Track { left: 50.0, right: 246.0, y: 23.0 })],
+        View::Open(Page::Large(l)) => {
+            let mut list = Vec::new();
+            if l.length.is_some() {
+                let (left, right) = (large::COVER.left, large::COVER.right);
+                list.push((Slider::Progress, Track { left, right, y: 303.0 }));
+            }
+            if let Some(a) = area(view, Button::Mute) {
+                let left = a.right + 4.0;
+                list.push((Slider::Volume, Track { left, right: left + 62.0, y: a.middle().1 }));
+            }
+            list
+        }
         View::Open(Page::Player(l)) => {
             let mut list = Vec::new();
             if let Some(length) = l.length {
@@ -1160,6 +1217,7 @@ mod tests {
                         let volume = on;
                         let l = Layout { length, volume, extras, words: on, corner, foot, hand };
                         list.push(View::Open(Page::Player(l)));
+                        list.push(View::Open(Page::Large(l)));
                     }
                 }
             }
@@ -1243,6 +1301,7 @@ mod tests {
     fn everything_fits_on_its_page() {
         for view in views() {
             let (width, height) = match view {
+                View::Open(page @ Page::Large(_)) => (page.width(), page.height()),
                 View::Open(page) => (WIDTH, page.height() + TABS),
                 View::Guide(step) => (WIDTH, step.height()),
                 View::Asks(asking) => (WIDTH, asks_height(asking)),

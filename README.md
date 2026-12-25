@@ -82,6 +82,10 @@ around* in the settings does that again.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
   rude words can turn into stars.
+- **The big player**, for when you want to lean back: a large cover on the left, and all of the
+  lyrics on the right, which move along with the song. Adlibs have a small line of their own.
+  Click a line to start from there, scroll to read ahead, and it stays open while you do
+  something else. Its button is at the bottom left of the player.
 - **Next up**: the next song on a small island of its own with its cover and colours, always
   or shortly before the end. Joined to the first, the colours of both songs run into each
   other. Click it to go there. It needs [Spotify connected](#the-next-song), or an album you
@@ -109,7 +113,7 @@ around* in the settings does that again.
   their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 32 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. 33 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
@@ -250,7 +254,7 @@ with a password in it is too.
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
 | `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
-| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, and `stats` or `no stats` | all |
+| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, and `big` or `no big` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |
 | `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
@@ -266,6 +270,10 @@ with a password in it is too.
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
 | `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
 | `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |
+| `big`         | The big player opens with its `button`, or `always` instead of the small one | button |
+| `keeps`       | Whether it stays open when the pointer leaves: `on` or `off` | on       |
+| `aside`       | Whether adlibs have lines of their own there: `on` or `off` | on        |
+| `letters`     | How large its lyrics are, from 0.7 to 1.4                | 1.00         |
 | `next`        | The song after this one beside the island: `hide`, at the `end` or `always` | hide |
 | `soon`        | How many seconds before the end that is, from 5 to 60    | 20           |
 | `spotify`     | The Client ID of [your own app at Spotify](#the-next-song) | none       |

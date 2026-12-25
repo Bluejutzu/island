@@ -17,6 +17,7 @@ pub mod genius;
 pub mod history;
 pub mod hooks;
 pub mod keys;
+pub mod large;
 pub mod live;
 pub mod lyrics;
 pub mod marks;

@@ -6,12 +6,13 @@ use std::collections::hash_map::Entry;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
-use island::adlibs::{Heard, Place};
+use island::adlibs::{Heard, Place, Shown};
 use island::agents::Agent;
 use island::badge::is_round;
 use island::brain::{Asking, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
+use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
@@ -52,6 +53,8 @@ pub const GREY: Paint = [1.0, 1.0, 1.0, 0.66];
 pub const FAINT: Paint = [1.0, 1.0, 1.0, 0.34];
 /// How bright words are that nobody has sung yet, and how soft the way there is.
 const DIM: f32 = 0.38;
+/// For what isn't as important, on top of colours.
+const SOFTER: Paint = [1.0, 1.0, 1.0, 0.6];
 const SOFT: f32 = 14.0;
 pub const GROOVE: Paint = [1.0, 1.0, 1.0, 0.16];
 pub const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
@@ -212,6 +215,7 @@ pub struct Scene {
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
     pub home: Option<HomeFace>,
+    pub large: Option<LargeFace>,
     /// The time, while it shows, and whether it does on the small island.
     pub ticks: bool,
     pub now: Option<Now>,
@@ -262,6 +266,7 @@ impl Scene {
             second: None,
             left: None,
             home: None,
+            large: None,
             ticks: false,
             going: Vec::new(),
             chat: None,
@@ -551,6 +556,28 @@ impl Verse {
     }
 }
 
+/// The big player, apart from what the small one has as well.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LargeFace {
+    pub layout: Layout,
+    /// All the words, once they're known, or why there are none.
+    pub verses: Option<Arc<Verses>>,
+    pub why: &'static str,
+    /// The line that's sung, on its way from the last, and how many of its letters are.
+    pub at: f32,
+    pub now: Option<usize>,
+    pub sung: Option<f32>,
+    /// How much of what's called out behind the lines around it is out.
+    pub calls: Vec<(usize, f32)>,
+    /// How far someone looks ahead or back, and whether they do.
+    pub looks: f32,
+    pub browses: bool,
+    /// The line the pointer is on.
+    pub over: Option<usize>,
+    /// What comes next.
+    pub then: Option<String>,
+}
+
 /// Something that's called out behind the words, or about to be.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Call {
@@ -806,6 +833,9 @@ pub struct Texts {
     write: IDWriteFactory,
     pub title: IDWriteTextFormat,
     pub small_title: IDWriteTextFormat,
+    /// A line of the big player, and what's called out below it.
+    pub verse: IDWriteTextFormat,
+    pub call: IDWriteTextFormat,
     pub artist: IDWriteTextFormat,
     pub time: IDWriteTextFormat,
     pub tiny: IDWriteTextFormat,
@@ -840,6 +870,8 @@ pub struct Ink {
     /// What a moving shape's content is cut to. Has to outlive the drawing.
     mask: Option<(ID2D1Layer, Option<ID2D1Geometry>)>,
     prints: [Option<Print>; 2],
+    /// The large one, only while the big player shows.
+    print: Option<Print>,
     /// Of the song after that.
     coming: Option<Print>,
     /// The song's colours, and how large that picture is.
@@ -1008,6 +1040,7 @@ impl Ink {
                 factory: factory.clone(),
                 mask: None,
                 prints: [None, None],
+                print: None,
                 coming: None,
                 flow: [None, None],
                 marks: RefCell::default(),
@@ -1023,6 +1056,7 @@ impl Ink {
     pub fn forget(&mut self) {
         self.mask = None;
         self.prints = [None, None];
+        self.print = None;
         self.coming = None;
         self.flow = [None, None];
         self.pictures.clear();
@@ -1099,6 +1133,16 @@ impl Ink {
             .map(|(words, format)| t.width(words, format).unwrap_or(0.0).ceil())
     }
 
+    /// All the words of a song, broken into lines that fit when they're this large.
+    pub fn verses(&self, s: &Shown, size: f32) -> Verses {
+        let measure = |words: &str, call: bool| {
+            let format = if call { &self.texts.call } else { &self.texts.verse };
+            let ends = self.texts.letters(words, format).unwrap_or_default();
+            ends.into_iter().skip(1).collect()
+        };
+        Verses::new(s, WORDS.right - WORDS.left, size, &measure)
+    }
+
     /// The song's colours, for a place this large with its top left corner at `at`.
     pub fn flow_brush(
         &mut self,
@@ -1144,7 +1188,7 @@ impl Ink {
         scene: &Scene,
     ) -> Result<()> {
         let Some(p) = &scene.playing else { return Ok(()) };
-        self.print(t, p, place.m11)?;
+        self.print(t, p, place.m11, false)?;
         self.collect(t, scene)?;
         let mut pen = Pen::new(self, t, place, 9.0)?;
         (pen.seen, pen.see) = (seen, seen);
@@ -1162,7 +1206,7 @@ impl Ink {
         scene: &Scene,
     ) -> Result<()> {
         let Some(p) = &scene.playing else { return Ok(()) };
-        self.print(t, p, place.m11)?;
+        self.print(t, p, place.m11, false)?;
         self.collect(t, scene)?;
         let mut pen = Pen::new(self, t, place, 9.0)?;
         pen.song(p, scene)?;
@@ -1287,7 +1331,7 @@ impl Ink {
                 return Ok(());
             }
             if let Some(p) = &scene.playing {
-                self.print(t, p, world.m11)?;
+                self.print(t, p, world.m11, scene.seen[21] > 0.0)?;
             }
             if let Some(Second::Next(Coming { cover: Some(cover), .. }, _)) = &scene.second {
                 reprint(&mut self.coming, t, cover, 28.0 * world.m11)?;
@@ -1426,10 +1470,21 @@ impl Ink {
     }
 
     /// Makes sure both sizes of the cover are ready.
-    fn print(&mut self, t: &ID2D1RenderTarget, playing: &Playing, scale: f32) -> Result<()> {
+    fn print(
+        &mut self,
+        t: &ID2D1RenderTarget,
+        playing: &Playing,
+        scale: f32,
+        large: bool,
+    ) -> Result<()> {
         let Some(cover) = &playing.what.cover else { return Ok(()) };
         for (slot, units) in self.prints.iter_mut().zip([28.0, 72.0]) {
             reprint(slot, t, cover, units * scale)?;
+        }
+        if large {
+            reprint(&mut self.print, t, cover, (COVER.right - COVER.left) * scale)?;
+        } else {
+            self.print = None;
         }
         Ok(())
     }
@@ -1714,7 +1769,7 @@ impl<'a> Pen<'a> {
         let pages = scene.seen[6..13]
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
-            .chain(&scene.seen[19..]);
+            .chain(&scene.seen[19..21]);
         let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
@@ -1726,7 +1781,8 @@ impl<'a> Pen<'a> {
         self.acts(scene, world, middle);
         if let Some(a) = scene.ring {
             // measured from where the shape ends up, as clicks are
-            self.enter(then(stretch(1.0, middle - WIDTH / 2.0, gap), world), 1.0);
+            let wide = if let View::Open(page) = scene.view { page.width() } else { WIDTH };
+            self.enter(then(stretch(1.0, middle - wide / 2.0, gap), world), 1.0);
             let r = rect(a.left - 1.0, a.top - 1.0, a.right + 1.0, a.bottom + 1.0);
             let round = ((a.bottom - a.top) / 2.0 + 1.0).min(13.0);
             self.line_box(r, round, 1.6, self.tint());
@@ -1747,11 +1803,16 @@ impl<'a> Pen<'a> {
             self.enter(place(WIDTH, page.height(), gap, player), player);
             self.player(p, View::Open(page), scene)?;
         }
-        self.enter(world, song.max(player));
+        let large = scene.seen[21];
+        if let Some(f) = scene.large.as_ref().filter(|_| large > 0.0) {
+            self.enter(place(WIDE, HIGH, gap, large), large);
+            self.large(f, p, scene)?;
+        }
+        self.enter(world, song.max(player).max(large));
         let art = scene.art;
         // there may be none on the small island
         if self.see > 0.0 && art.side > 2.0 {
-            let along = scene.along(1) * (1.0 - player);
+            let along = scene.along(1) * (1.0 - player.max(large));
             self.cover(p, middle - width / 2.0 + art.x + along, gap + art.y, art.side)?;
         }
         Ok(())
@@ -3397,6 +3458,196 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// The buttons that both players have.
+    fn steer(&mut self, p: &Playing, view: View, scene: &Scene) -> Result<()> {
+        let accent = full(p.what.accent);
+        for (button, can) in [
+            (Button::Previous, p.what.previous),
+            (Button::Toggle, p.what.toggle),
+            (Button::Next, p.what.next),
+        ] {
+            let Some(a) = area(view, button) else { continue };
+            let ((x, y), over) = (a.middle(), can && scene.over(button));
+            if over {
+                self.pill(GROOVE, of(a));
+            }
+            let c = if can { WHITE } else { FAINT };
+            let press = if over && scene.pressed { 0.86 } else { 1.0 };
+            self.icon(button, p.what.playing, c, x, y, press)?;
+        }
+        if let Some(a) = area(view, Button::Genius) {
+            let ((x, y), over) = (a.middle(), scene.over(Button::Genius));
+            let by = if over && scene.pressed { 0.64 } else { 0.72 };
+            let c = if over { YELLOW } else { thin(WHITE, 0.45) };
+            if let Some(m) = Mark::named("genius") {
+                self.mark(m, c, x, y, 24.0 * by)?;
+            }
+        }
+        if let Some(a) = area(view, Button::Stats) {
+            let ((x, y), over) = (a.middle(), scene.over(Button::Stats));
+            let by = if over && scene.pressed { 0.9 } else { 1.0 };
+            let c = if over { SPOTIFY } else { thin(WHITE, 0.45) };
+            for (i, high) in [6.0, 14.0, 10.0].into_iter().enumerate() {
+                let x = x + (i as f32 - 1.0) * 5.0 * by;
+                self.line((x, y + 6.0 * by), (x, y + (7.0 - high) * by), 2.6 * by, c);
+            }
+        }
+        let repeat = p.what.repeat;
+        let again = if repeat == Some(Repeat::One) { sign::REPEAT_ONE } else { sign::REPEAT };
+        for (button, sign, on) in [
+            (Button::Shuffle, sign::SHUFFLE, p.what.shuffle),
+            (Button::Repeat, again, repeat.map(|r| r != Repeat::Off)),
+        ] {
+            let (Some(on), Some(a)) = (on, area(view, button)) else { continue };
+            if scene.over(button) {
+                self.pill(GROOVE, of(a));
+            }
+            let (x, y) = a.middle();
+            self.sign(sign, true, if on { accent } else { GREY }, x, y);
+            if on {
+                self.dot(accent, x, y + 13.0, 1.6);
+            }
+        }
+        Ok(())
+    }
+
+    /// The big player. Its cover is drawn on its own, as it travels there.
+    fn large(&mut self, f: &LargeFace, p: &Playing, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Large(f.layout));
+        let texts = &self.ink.texts;
+        let accent = full(p.what.accent);
+        let (left, right) = (COVER.left, COVER.right);
+        self.see = self.seen * p.fresh;
+        let [_, title, artist] = p.slides;
+        self.name(&p.what.title, &texts.title, WHITE, rect(left, 242.0, right, 266.0), title)?;
+        self.name(&p.what.artist, &texts.artist, SOFTER, rect(left, 266.0, right, 287.0), artist)?;
+        self.see = self.seen;
+        if let Some(t) = track(view, Slider::Progress) {
+            self.bar(view, Slider::Progress, p.part, accent, scene);
+            let length = p.what.timeline.map_or(0.0, |t| t.length);
+            let r = rect(left, t.y + 6.0, right, t.y + 24.0);
+            self.text(&clock(p.position), &texts.time, SOFTER, r);
+            self.text(&clock(length), &texts.time_right, SOFTER, r);
+        }
+        self.steer(p, view, scene)?;
+        if let Some(a) = area(view, Button::Smaller) {
+            let c = if scene.over(Button::Smaller) { WHITE } else { thin(WHITE, 0.45) };
+            self.corners(a.middle(), false, c);
+        }
+        let volume = scene.own.as_ref().map(|o| o.volume).or(scene.volume);
+        if let (Some(v), Some(t)) = (&volume, track(view, Slider::Volume)) {
+            let c = if scene.over(Button::Mute) { WHITE } else { SOFTER };
+            self.speaker(t.left - 23.0, t.y, v, c)?;
+            self.bar(view, Slider::Volume, v.part(), WHITE, scene);
+        }
+        if let Some(title) = &f.then {
+            let a = THEN;
+            let over = scene.over(Button::Then);
+            let r = rect(a.left, a.top, a.right, a.bottom);
+            let c = if over { WHITE } else { SOFTER };
+            self.text("Next", &texts.time, thin(WHITE, 0.42), r);
+            self.text(title, &texts.time, c, rect(a.left + 32.0, a.top, a.right, a.bottom));
+        }
+        match &f.verses {
+            Some(v) if !v.lines.is_empty() => self.verses(f, v, p)?,
+            _ => {
+                // the music instead
+                let y = (WORDS.top + WORDS.bottom) / 2.0;
+                let r = rect(WORDS.left + 40.0, y - 64.0, WORDS.right - 40.0, y + 48.0);
+                self.bars(&p.wave, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
+                let r = rect(WORDS.left, y + 66.0, WORDS.right, y + 88.0);
+                self.text(f.why, &texts.hint, thin(WHITE, 0.5), r);
+            }
+        }
+        self.see = self.seen;
+        Ok(())
+    }
+
+    /// All the words of a song, around the line that's sung.
+    fn verses(&mut self, f: &LargeFace, v: &Verses, p: &Playing) -> Result<()> {
+        let seen = self.see * p.fresh;
+        let (by, room) = (v.size, (WORDS.right - WORDS.left) / v.size);
+        self.clip(rect(WORDS.left - 12.0, 0.0, WORDS.right + 8.0, HIGH));
+        let scrolled = v.scrolled(f.at) + f.looks;
+        for (i, l) in v.lines.iter().enumerate() {
+            let top = l.top - scrolled;
+            if top + l.high < WORDS.top - 8.0 || top > WORDS.bottom + 8.0 {
+                continue;
+            }
+            // how much it's the one that's sung
+            let near = (1.0 - (i as f32 - f.at).abs()).clamp(0.0, 1.0);
+            let past = i as f32 <= f.at - 0.5;
+            // whoever looks around wants to read all of them
+            let rest = if past { 0.26 } else { 0.46 } + if f.browses { 0.2 } else { 0.0 };
+            let rest = if f.over == Some(i) { 0.85 } else { rest };
+            let sung = f.sung.filter(|_| f.now == Some(i));
+            let bright = if sung.is_some() { 1.0 } else { rest + (1.0 - rest) * near };
+            // it grows a little from its left end
+            let zoom = 0.955 + 0.045 * near;
+            let format = &self.ink.texts.verse;
+            // from here on in units of the words, around their middle
+            let half = ROW * l.words.len().max(1) as f32 / 2.0;
+            let middle = top + half * by;
+            let grown = then(stretch(zoom * by, WORDS.left, middle), self.place);
+            unsafe { self.t.SetTransform(&grown) };
+            if l.words.is_empty() {
+                self.see = seen * bright * Verses::seen(middle);
+                self.text("♪", format, WHITE, rect(0.0, -half, room, half));
+            }
+            for (n, row) in l.words.iter().enumerate() {
+                let y = ROW * n as f32 - half;
+                self.see = seen * bright * Verses::seen(middle + (y + ROW / 2.0) * by);
+                let wide = self.ink.texts.width(&row.words, format)?.max(1.0);
+                let end = match sung.map(|s| row.lit(s)) {
+                    Some(n) if n >= row.letters() as f32 => None,
+                    Some(n) => {
+                        let x = self.ink.texts.until(&row.words, n, format)?;
+                        Some(x * (wide + SOFT) / wide)
+                    }
+                    None => None,
+                };
+                let r = rect(-4.0, y, room + 8.0, y + ROW);
+                self.glow(&row.words, format, WHITE, r, (0.0, wide), end);
+            }
+            // what's called out is smaller, and in the colour of the song
+            let lit = f.calls.iter().find(|(n, _)| *n == i).map(|(_, lit)| *lit);
+            let format = &self.ink.texts.call;
+            for (n, row) in l.calls.iter().enumerate() {
+                let y = half + CALL * n as f32;
+                let see = if lit.is_some() { near.max(0.55) } else { rest * 0.9 };
+                self.see = seen * see * Verses::seen(middle + (y + CALL / 2.0) * by);
+                let wide = self.ink.texts.width(&row.words, format)?.max(1.0);
+                let end = match lit.map(|s| row.lit(s)) {
+                    Some(n) if n < row.letters() as f32 => {
+                        let x = self.ink.texts.until(&row.words, n, format)?;
+                        Some(x * (wide + SOFT) / wide)
+                    }
+                    _ => None,
+                };
+                let c = full(p.what.accent);
+                let r = rect(-4.0, y, room + 8.0, y + CALL);
+                self.glow(&row.words, format, c, r, (1.0, wide), end);
+            }
+        }
+        unsafe { self.t.SetTransform(&self.place) };
+        self.unclip();
+        self.see = seen;
+        Ok(())
+    }
+
+    /// Two corners that point out to grow, or in to shrink.
+    fn corners(&self, (x, y): (f32, f32), out: bool, c: Paint) {
+        for s in [1.0, -1.0] {
+            let at = |d: f32| (x + d * s, y - d * s);
+            let (tip, end) = if out { (6.2, 1.8) } else { (1.6, 6.4) };
+            let arm = if out { -4.4 } else { 4.4 };
+            let (tx, ty) = at(tip);
+            self.line((tx, ty), at(end), 1.6, c);
+            self.line((tx, ty), (tx + arm * s, ty), 1.6, c);
+            self.line((tx, ty), (tx, ty - arm * s), 1.6, c);
+        }
+    }
+
     /// The words of a song around the line that's sung. `rest` stands in for a
     /// line where nobody sings.
     fn verse(
@@ -3665,52 +3916,10 @@ impl<'a> Pen<'a> {
             let end = rect(t.right, t.y - 10.0, WIDTH - 20.0, t.y + 10.0);
             self.text(&length, &texts.time_right, GREY, end);
         }
-        for (button, can) in [
-            (Button::Previous, p.what.previous),
-            (Button::Toggle, p.what.toggle),
-            (Button::Next, p.what.next),
-        ] {
-            let Some(a) = area(view, button) else { continue };
-            let ((x, y), over) = (a.middle(), can && scene.over(button));
-            if over {
-                self.pill(GROOVE, of(a));
-            }
-            let c = if can { WHITE } else { FAINT };
-            let press = if over && scene.pressed { 0.86 } else { 1.0 };
-            self.icon(button, p.what.playing, c, x, y, press)?;
-        }
-        if let Some(a) = area(view, Button::Genius) {
-            let ((x, y), over) = (a.middle(), scene.over(Button::Genius));
-            let by = if over && scene.pressed { 0.64 } else { 0.72 };
-            let c = if over { YELLOW } else { thin(WHITE, 0.45) };
-            if let Some(m) = Mark::named("genius") {
-                self.mark(m, c, x, y, 24.0 * by)?;
-            }
-        }
-        if let Some(a) = area(view, Button::Stats) {
-            let ((x, y), over) = (a.middle(), scene.over(Button::Stats));
-            let by = if over && scene.pressed { 0.9 } else { 1.0 };
-            let c = if over { SPOTIFY } else { thin(WHITE, 0.45) };
-            for (i, high) in [6.0, 14.0, 10.0].into_iter().enumerate() {
-                let x = x + (i as f32 - 1.0) * 5.0 * by;
-                self.line((x, y + 6.0 * by), (x, y + (7.0 - high) * by), 2.6 * by, c);
-            }
-        }
-        let repeat = p.what.repeat;
-        let again = if repeat == Some(Repeat::One) { sign::REPEAT_ONE } else { sign::REPEAT };
-        for (button, sign, on) in [
-            (Button::Shuffle, sign::SHUFFLE, p.what.shuffle),
-            (Button::Repeat, again, repeat.map(|r| r != Repeat::Off)),
-        ] {
-            let (Some(on), Some(a)) = (on, area(view, button)) else { continue };
-            if scene.over(button) {
-                self.pill(GROOVE, of(a));
-            }
-            let (x, y) = a.middle();
-            self.sign(sign, true, if on { accent } else { GREY }, x, y);
-            if on {
-                self.dot(accent, x, y + 13.0, 1.6);
-            }
+        self.steer(p, view, scene)?;
+        if let Some(a) = area(view, Button::Larger) {
+            let c = if scene.over(Button::Larger) { WHITE } else { thin(WHITE, 0.45) };
+            self.corners(a.middle(), true, c);
         }
         let top = Page::Player(l).height() - 51.0;
         match (l.foot(), &scene.words.player) {
@@ -4051,12 +4260,16 @@ impl<'a> Pen<'a> {
 
     fn cover(&mut self, p: &Playing, x: f32, y: f32, side: f32) -> Result<()> {
         let place = rect(x, y, x + side, y + side);
-        let radius = side * 0.22;
+        // a large one isn't a bubble
+        let radius = side.min(72.0) * 0.22 + (side - 72.0).max(0.0) * 0.04;
         let badge = p.badge.as_ref().filter(|b| b.seen > 0.0);
         // it grows out of the corner, and hangs over it a little
         let bite = badge.map(|b| {
-            let size = (12.0 + (side - 28.0) * 12.0 / 44.0) * b.seen;
-            let (half, gap) = (size / 2.0, (1.1 + side / 60.0) * b.seen);
+            let size = match side {
+                ..72.0 => 12.0 + (side - 28.0) * 12.0 / 44.0,
+                _ => 24.0 + (side - 72.0) * 0.07,
+            } * b.seen;
+            let (half, gap) = (size / 2.0, (1.1 + side.min(110.0) / 60.0) * b.seen);
             let (cx, cy) = (place.right - half * 0.76, place.bottom - half * 0.76);
             let side = b.picture.width as usize;
             Bite { x: cx, y: cy, half, gap, round: is_round(side, &b.picture.pixels) }
@@ -4074,7 +4287,10 @@ impl<'a> Pen<'a> {
             }
         };
         // the largest side is the open one; anything on the way down uses it too
-        let print = &self.ink.prints[(side > 36.0) as usize];
+        let print = match side {
+            73.0.. if self.ink.print.is_some() => &self.ink.print,
+            _ => &self.ink.prints[(side > 36.0) as usize],
+        };
         let print = print.as_ref().filter(|b| Some(b.cover) == p.what.cover.as_ref().map(|c| c.id));
         if print.is_none() || p.fresh * self.see < 1.0 {
             unsafe { self.t.FillGeometry(&shape, self.colour(GROOVE), None) };
@@ -4302,6 +4518,8 @@ impl Texts {
                 signs: from(&signs, 16.0, normal, middle)?,
                 small_signs: from(&signs, 14.0, normal, middle)?,
                 time_middle: make(12.0, normal, middle)?,
+                verse: make(22.0, DWRITE_FONT_WEIGHT_BOLD, left)?,
+                call: make(15.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
                 title: make(17.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
                 small_title: make(14.0, DWRITE_FONT_WEIGHT_MEDIUM, left)?,
                 artist: make(14.0, DWRITE_FONT_WEIGHT_NORMAL, left)?,
