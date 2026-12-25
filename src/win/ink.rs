@@ -22,7 +22,7 @@ use island::power::Power;
 use island::settings::{
     Bars, Drawn, Extras, Look, Paint as Paint2, Pair, Shape, Spot, Sung, Thing,
 };
-use island::slime::Splash;
+use island::slime::{BELOW, HANDLE, Splash};
 use island::song::{Colour, PEACH, Repeat, Song, clock};
 use island::talk::Question;
 use island::tasks::{State, TaskFace};
@@ -51,7 +51,7 @@ pub const TILE: Paint = [1.0, 1.0, 1.0, 0.09];
 pub const DARK: Paint = [0.12, 0.08, 0.06, 1.0];
 /// The one of a timer, and of a task without an icon.
 const RING: f32 = 8.0;
-const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
+pub const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
 const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
 /// Genius' own.
 const YELLOW: Paint = [1.0, 1.0, 0.392, 1.0];
@@ -199,6 +199,10 @@ pub struct Scene {
     pub strip: f32,
     /// Someone is listening or watching, and something is on the shelf.
     pub dots: [f32; 3],
+    /// There's nothing of the tabs until they come out.
+    pub bare: bool,
+    /// How much of the handle below shows, and whether the pointer is on it.
+    pub handle: (f32, f32),
     /// What the pointer is on, and whether the button is down on it.
     pub hover: Option<Hit>,
     pub pressed: bool,
@@ -252,6 +256,8 @@ impl Scene {
             tab: 0.0,
             strip: 0.0,
             dots: [0.0; 3],
+            bare: false,
+            handle: (0.0, 0.0),
             hover: None,
             pressed: false,
         }
@@ -995,6 +1001,28 @@ impl Ink {
                 t.FillGeometry(whole, &brush, None);
             } else {
                 t.FillGeometry(whole, &brush, None);
+            }
+            let (seen, on) = scene.handle;
+            let left = scene.bent.map_or(1.0, |b| b.seen());
+            if seen * left > 0.0 {
+                let bottom = gap + height;
+                let bottom = scene.bent.map_or(bottom, |b| b.at(0.0, bottom).1);
+                let top = bottom + BELOW - 4.0 * (1.0 - seen);
+                let (wide, high) = (HANDLE.0 + 6.0 * on, HANDLE.1);
+                let paint = |c: Paint, r: D2D_RECT_F, round: f32| -> Result<()> {
+                    let brush = t.CreateSolidColorBrush(&solid(c), None)?;
+                    let r = D2D1_ROUNDED_RECT { rect: r, radiusX: round, radiusY: round };
+                    t.FillRoundedRectangle(&r, &brush);
+                    Ok(())
+                };
+                let around =
+                    |x: f32, a: f32, b: f32| rect(middle - x, top + a, middle + x, top + b);
+                // too faint to see, but clicks don't fall through it
+                paint([0.0, 0.0, 0.0, 0.012], around(wide / 2.0 + 8.0, -BELOW, high + 5.0), 6.0)?;
+                paint(thin(full(BLACK), seen * left), around(wide / 2.0, 0.0, high), high / 2.0)?;
+                let line = thin(WHITE, (0.5 + 0.4 * on) * seen * left);
+                let half = wide / 2.0 - 12.0;
+                paint(line, around(half, high / 2.0 - 1.75, high / 2.0 + 1.75), 1.75)?;
             }
             if scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0) {
                 return Ok(());
@@ -2275,7 +2303,8 @@ impl<'a> Pen<'a> {
         let y = between(30.0, 15.0);
         let x = |i: f32| WIDTH / 2.0 + Tab::along(i, between(13.0, APART));
         let (wide, high) = (between(14.0, 48.0) / 2.0, between(4.0, 28.0) / 2.0);
-        let mark = thin(WHITE, between(0.7, GROOVE[3]));
+        let hint = if scene.bare { out } else { 1.0 };
+        let mark = thin(WHITE, between(0.7, GROOVE[3]) * hint);
         let along = x(scene.tab);
         self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
         let signs = [sign::MUSIC, sign::GOING, sign::SHELF, sign::CLOCK, sign::CONTROLS];
@@ -2285,7 +2314,7 @@ impl<'a> Pen<'a> {
             let x = x(i as f32) + room;
             let near = 1.0 - (scene.tab - i as f32).abs().min(1.0);
             // the marked one is a dot already
-            self.dot(thin(WHITE, 0.34 * (1.0 - out) * (1.0 - near)), x, y, 2.0);
+            self.dot(thin(WHITE, 0.34 * hint * (1.0 - out) * (1.0 - near)), x, y, 2.0);
             let lift: f32 = if scene.over(Button::Tab(t)) { 0.8 } else { 0.5 };
             let there = ((out - 0.35) / 0.65).max(0.0);
             self.sign(sign, false, thin(WHITE, lift.max(near) * there), x, y);

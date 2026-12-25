@@ -9,7 +9,7 @@ use island::apps::{self, Card, Kind, Who};
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
-use island::keys::Shortcut;
+use island::keys::{Deed, Shortcut, Wrong};
 use island::lyrics::Lyrics;
 use island::motion::Pose;
 use island::panel::*;
@@ -66,6 +66,8 @@ pub enum Event {
     /// The title bar was taken hold of, or an edge.
     Grab(u32),
     Key(u16, Shortcut),
+    /// The same while it's held down.
+    Again(u16, Shortcut),
     Typed(char),
     /// In notches, up is more than 0.
     Wheel(f32),
@@ -80,6 +82,8 @@ pub enum Event {
 }
 
 thread_local! {
+    /// The next keys are for something, and not for the window.
+    static RECORDS: Cell<bool> = const { Cell::new(false) };
     static EVENTS: RefCell<Vec<(isize, Event)>> = const { RefCell::new(Vec::new()) };
     /// How large the settings were the last time.
     static LAST: Cell<(f32, f32)> = const { Cell::new(USUAL) };
@@ -136,12 +140,18 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             note(Event::Up(x, y));
             let _ = unsafe { ReleaseCapture() };
         }
-        WM_KEYDOWN => note(Event::Key(w.0 as u16, held(w.0 as u16))),
-        // with Alt, which Windows also has some use for
-        WM_SYSKEYDOWN => {
-            note(Event::Key(w.0 as u16, held(w.0 as u16)));
+        WM_KEYDOWN | WM_SYSKEYDOWN => {
+            let key = w.0 as u16;
+            let again = l.0 >> 30 & 1 != 0;
+            note(if again { Event::Again(key, held(key)) } else { Event::Key(key, held(key)) });
+            // with Alt, Windows also has some use for it, but not for the keys
+            // someone is choosing
+            if message == WM_KEYDOWN || RECORDS.get() {
+                return LRESULT(0);
+            }
             return unsafe { DefWindowProcW(window, message, w, l) };
         }
+        WM_SYSCOMMAND if RECORDS.get() && w.0 & 0xFFF0 == SC_KEYMENU as usize => {}
         // or it beeps, except for the window's own menu
         WM_SYSCHAR if w.0 != 0x20 => {}
         WM_ACTIVATE if w.0 & 0xFFFF == 0 => note(Event::Behind),
@@ -252,6 +262,7 @@ impl Easel {
 
 mod sign {
     pub const CLOCK: char = '\u{E916}';
+    pub const KEYS: char = '\u{E765}';
     pub const CUP: char = '\u{EC32}';
     pub const HIDE: char = '\u{ED1A}';
     pub const SHOW: char = '\u{E7B3}';
@@ -367,7 +378,7 @@ impl MenuWindow {
                 self.pressed = false;
                 return self.choose(self.find(x, y));
             }
-            Event::Key(k, _) => match VIRTUAL_KEY(k) {
+            Event::Key(k, _) | Event::Again(k, _) => match VIRTUAL_KEY(k) {
                 VK_DOWN | VK_RIGHT | VK_TAB => self.hover = self.menu.after(self.hover, false),
                 VK_UP | VK_LEFT => self.hover = self.menu.after(self.hover, true),
                 VK_RETURN | VK_SPACE => return self.choose(self.hover),
@@ -538,8 +549,8 @@ pub struct Facts {
     pub settings: Settings,
     /// It starts with Windows.
     pub starts: bool,
-    /// Another app has the keys that should open the island.
-    pub keys_taken: bool,
+    /// Another app has the keys of these.
+    pub keys_taken: [bool; Deed::COUNT],
     pub screens: Vec<Screen>,
     /// The one the island is on.
     pub screen: usize,
@@ -596,8 +607,8 @@ pub enum Wish {
     Set(Dial),
     /// Both at once, with the arrow keys.
     Step(Dial, f32),
-    /// These keys open the island from now on.
-    Keys(Option<Shortcut>),
+    /// These keys do that from now on, or none.
+    Keys(Deed, Option<Shortcut>),
     /// This app may be on the island from now on, or not any more.
     Flip(String, Kind),
     /// Lets one of them ask on the island, or not any more.
@@ -762,9 +773,65 @@ impl Lists {
             words: 0.0,
             scroll,
             store: !f.updates,
+            keyed:
+                Deed::ALL.iter().map(|d| f.settings.keys.of(*d).is_some()).collect::<Vec<_>>()[..]
+                    .try_into()
+                    .unwrap_or([true; Deed::COUNT]),
             room,
         }
     }
+}
+
+/// Someone is about to press the keys for something.
+#[derive(Clone, Debug, PartialEq)]
+struct Records {
+    what: Deed,
+    /// The last ones they tried, and why those aren't it.
+    tried: Option<(Shortcut, No)>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum No {
+    Wrong(Wrong),
+    /// They type this here.
+    Types(String),
+    /// Something else has them. The same keys again take them away from it.
+    Has(Deed),
+}
+
+impl No {
+    fn words(&self, keys: Shortcut) -> String {
+        match self {
+            Self::Wrong(w) => w.words(keys),
+            Self::Types(c) => format!("{} types {c} on your keyboard. Try others", keys.write()),
+            Self::Has(d) => {
+                format!("Those are for “{}”. Press them again to use them here instead", d.name())
+            }
+        }
+    }
+}
+
+/// What some keys type on this keyboard. AltGr is Ctrl and Alt for Windows, and
+/// without this nobody could write € or @ any more.
+fn types(k: Shortcut) -> Option<String> {
+    if !k.ctrl || !k.alt || k.win {
+        return None;
+    }
+    let mut keys = [0_u8; 256];
+    for (key, on) in [(VK_CONTROL, true), (VK_MENU, true), (VK_SHIFT, k.shift)] {
+        keys[key.0 as usize] = if on { 0x80 } else { 0 };
+    }
+    let mut out = [0_u16; 8];
+    let n = unsafe {
+        let layout = GetKeyboardLayout(0);
+        let code = MapVirtualKeyExW(k.key as u32, MAPVK_VK_TO_VSC, Some(layout));
+        // 4: without changing what's typed next
+        ToUnicodeEx(k.key as u32, code, &keys, &mut out, 4, Some(layout))
+    };
+    // below 0 it's an accent that waits for its letter
+    let text = String::from_utf16_lossy(&out[..n.unsigned_abs().clamp(0, 8) as usize]);
+    let text: String = text.chars().filter(|c| !c.is_control() && !c.is_whitespace()).collect();
+    (!text.is_empty()).then_some(text)
 }
 
 pub struct SettingsWindow {
@@ -785,8 +852,8 @@ pub struct SettingsWindow {
     sure: Option<Part>,
     /// Where the Tab key is.
     focus: Option<Touch>,
-    /// The next keys are the new shortcut.
-    records: bool,
+    /// The next keys are for this.
+    records: Option<Records>,
     flowed: f32,
     last: Instant,
     seen: Option<Facts>,
@@ -869,7 +936,7 @@ impl SettingsWindow {
             lists: Lists::default(),
             sure: None,
             focus: None,
-            records: false,
+            records: None,
             flowed: 20.0,
             last: Instant::now(),
             seen: None,
@@ -967,6 +1034,10 @@ impl SettingsWindow {
         if self.sure != Some(p) {
             self.sure = None;
         }
+        // a click on anything else is done with that
+        if self.records.is_some() && !matches!(p, Part::Keys(_)) {
+            self.stop_recording();
+        }
         match p {
             Part::Section(s) => {
                 // a click on the one that's open goes back to its start
@@ -1024,17 +1095,69 @@ impl SettingsWindow {
                 self.sure = None;
                 return Some(Wish::Click(p));
             }
-            Part::Shortcut if self.records => {
-                self.records = false;
-                return Some(Wish::Keys(f.settings.shortcut));
+            Part::Keys(d) if self.records.as_ref().is_some_and(|r| r.what == d) => {
+                return self.keep_keys();
             }
-            Part::Shortcut => {
-                self.records = true;
+            Part::Keys(d) => {
+                self.records = Some(Records { what: d, tried: None });
+                RECORDS.set(true);
                 return Some(Wish::Click(p));
             }
             other => return Some(Wish::Click(other)),
         }
         None
+    }
+
+    /// The next keys are for this window, whatever they do otherwise.
+    pub fn chooses_keys(&self) -> bool {
+        self.records.is_some()
+    }
+
+    fn stop_recording(&mut self) {
+        self.records = None;
+        RECORDS.set(false);
+    }
+
+    /// Everything stays as it was.
+    fn keep_keys(&mut self) -> Option<Wish> {
+        let d = self.records.as_ref()?.what;
+        self.stop_recording();
+        let f = self.seen.as_ref()?;
+        Some(Wish::Keys(d, f.settings.keys.of(d)))
+    }
+
+    /// Someone pressed these while the keys for something are being chosen.
+    fn record(&mut self, k: Shortcut) -> Option<Wish> {
+        let Records { what, tried } = self.records.clone()?;
+        let alone = !(k.win || k.ctrl || k.alt || k.shift);
+        if alone && VIRTUAL_KEY(k.key) == VK_ESCAPE {
+            return self.keep_keys();
+        }
+        if alone && matches!(VIRTUAL_KEY(k.key), VK_BACK | VK_DELETE) {
+            self.stop_recording();
+            return Some(Wish::Keys(what, None));
+        }
+        if k.is_half() {
+            return None;
+        }
+        let other = self.seen.as_ref().and_then(|f| f.settings.keys.who(k));
+        let no = if let Some(w) = k.wrong() {
+            Some(No::Wrong(w))
+        } else if let Some(c) = types(k) {
+            Some(No::Types(c))
+        } else {
+            // asked for twice, they change hands
+            other
+                .filter(|d| *d != what)
+                .map(No::Has)
+                .filter(|no| tried.as_ref() != Some(&(k, no.clone())))
+        };
+        if let Some(no) = no {
+            self.records = Some(Records { what, tried: Some((k, no)) });
+            return None;
+        }
+        self.stop_recording();
+        Some(Wish::Keys(what, Some(k)))
     }
 
     /// On to the next thing with the Tab key, or back.
@@ -1060,6 +1183,8 @@ impl SettingsWindow {
         let lists = match to {
             Touch::Part(Part::Card(_) | Part::Add(_)) => Some(CARDS),
             Touch::Part(Part::Entry(_)) if self.section == Section::History => Some(ENTRIES),
+            // with the words above the first of them
+            Touch::Part(Part::Keys(_) | Part::NoKeys(_)) => Some(KEYS + 42.0),
             _ => None,
         };
         if let Some(top) = lists.filter(|_| n.opened == Opened::List) {
@@ -1145,24 +1270,10 @@ impl SettingsWindow {
                 self.look_for(words);
                 None
             }
-            Event::Key(k, held) if self.records => {
-                let alone = !(held.win || held.ctrl || held.alt || held.shift);
-                let now = self.seen.as_ref().and_then(|f| f.settings.shortcut);
-                let keys = match VIRTUAL_KEY(k) {
-                    VK_ESCAPE if alone => now,
-                    VK_BACK | VK_DELETE if alone => None,
-                    _ if held.fits() => Some(held),
-                    // only half of it so far
-                    _ => return Ok(None),
-                };
-                self.records = false;
-                Some(Wish::Keys(keys))
-            }
-            Event::Behind if self.records => {
-                self.records = false;
-                self.seen.as_ref().map(|f| Wish::Keys(f.settings.shortcut))
-            }
-            Event::Key(k, held) => {
+            Event::Again(..) if self.records.is_some() => None,
+            Event::Key(_, held) if self.records.is_some() => self.record(held),
+            Event::Behind if self.records.is_some() => self.keep_keys(),
+            Event::Key(k, held) | Event::Again(k, held) => {
                 let page = self.room().high - CARDS;
                 match VIRTUAL_KEY(k) {
                     // Alt and F4 and such are for Windows
@@ -1307,7 +1418,7 @@ impl SettingsWindow {
             lists: &self.lists,
             sure: self.sure,
             focus: self.focus,
-            records: self.records,
+            records: self.records.as_ref(),
             n: self.counts(f),
             marks: &self.marks,
             hover: self.hover,
@@ -1378,6 +1489,7 @@ impl Hold {
 
 impl Drop for SettingsWindow {
     fn drop(&mut self) {
+        RECORDS.set(false);
         let _ = unsafe { DestroyWindow(self.window) };
     }
 }
@@ -1388,7 +1500,7 @@ struct Frame<'a> {
     lists: &'a Lists,
     sure: Option<Part>,
     focus: Option<Touch>,
-    records: bool,
+    records: Option<&'a Records>,
     n: Counts,
     marks: &'a Marks,
     hover: Option<Touch>,
@@ -1399,6 +1511,57 @@ struct Frame<'a> {
 }
 
 impl Frame<'_> {
+    /// One line of what keys can do.
+    fn deed(&self, pen: &Pen, f: &Facts, d: Deed, a: Area) {
+        let texts = &pen.ink.texts;
+        let now = self.records.filter(|r| r.what == d);
+        let keys = f.settings.keys.of(d);
+        let taken = keys.is_some() && f.keys_taken[d as usize];
+        pen.rounded(TILE, of(a), 13.0);
+        if now.is_some() {
+            pen.line_box(of(a), 13.0, 1.4, pen.tint());
+        }
+        let (about, wrong) = match now {
+            Some(Records { tried: Some((k, no)), .. }) => (no.words(*k), true),
+            Some(_) if keys.is_some() => {
+                ("Escape keeps the old ones, Delete is for none".into(), false)
+            }
+            Some(_) => ("Escape leaves it as it is".into(), false),
+            None if taken => ("Another app has these keys, so choose others".into(), true),
+            None => (d.about().into(), false),
+        };
+        let (left, right) = (a.left + 16.0, a.right - 262.0);
+        // what's asked for needs no second line
+        let one = about.is_empty();
+        let (top, high) = if one { (a.top + 10.0, 26.0) } else { (a.top + 3.0, 21.0) };
+        pen.text(d.name(), &texts.small_title, WHITE, rect(left, top, right, top + high));
+        let below = rect(left, a.top + 22.0, right, a.bottom - 4.0);
+        pen.text(&about, &texts.time, if wrong { AMBER } else { GREY }, below);
+        let button = Area {
+            left: a.right - 252.0,
+            right: a.right - 48.0,
+            top: a.top + 7.0,
+            bottom: a.bottom - 7.0,
+        };
+        let over = self.over(Part::Keys(d));
+        let (back, front) = match (over, keys.is_some() || now.is_some()) {
+            (true, _) => (pen.tint(), DARK),
+            (_, true) => (GROOVE, WHITE),
+            _ => (TILE, GREY),
+        };
+        pen.rounded(back, of(button), 11.0);
+        let words = match (now, keys) {
+            (Some(_), _) => "Press the keys".into(),
+            (_, Some(k)) => k.write(),
+            _ => "Add keys".into(),
+        };
+        pen.text(&words, &texts.label, front, of(button));
+        if keys.is_some() {
+            let c = if self.over(Part::NoKeys(d)) { WHITE } else { GREY };
+            pen.sign(sign::CROSS, false, c, a.right - 26.0, a.middle().1);
+        }
+    }
+
     fn over(&self, p: Part) -> bool {
         self.hover == Some(Touch::Part(p)) && self.held.is_none_or(|h| h == Touch::Part(p))
     }
@@ -1457,6 +1620,7 @@ impl Frame<'_> {
                 Section::Shelf => sign::SHELF,
                 Section::Updates => sign::UPDATES,
                 Section::General => sign::GEAR,
+                Section::Keys => sign::KEYS,
                 _ => sign::MUSIC,
             };
             let c = if s == home { WHITE } else { GREY };
@@ -1578,8 +1742,8 @@ impl Frame<'_> {
                     let r = rect(a.left, a.bottom - 32.0, a.right, a.bottom - 8.0);
                     pen.text(words, &texts.label, WHITE, r);
                 }
-                let about = "Otherwise they come out at the bottom edge";
-                toggle(&pen, Toggle::Tabs, "Always show the tabs", about);
+                before(&pen, "Tabs", Pick::Tabs);
+                pick(&pen, Pick::Tabs);
                 let about = "On the small island, while nothing else is going on";
                 toggle(&pen, Toggle::Clock, "Show the time", about);
                 before(&pen, "Accent", Pick::Accent);
@@ -1875,18 +2039,25 @@ impl Frame<'_> {
                 }
             }
             Section::Keys => {
-                let keys = set.shortcut.map_or("Off".into(), Shortcut::write);
-                let (about, go) = match set.shortcut {
-                    _ if self.records => {
-                        ("Escape keeps the old ones, Delete is for none", "Press the keys")
+                let about = "They work wherever you are, also while the island is out of sight.";
+                label(&pen, about, 66.0);
+                pen.clip(rect(0.0, KEYS - 4.0, room.wide, room.high));
+                for (i, (name, all)) in Deed::GROUPS.iter().enumerate() {
+                    let y = deeds(&self.n, i);
+                    let r = rect(start + 2.0, y + 6.0, end, y + 28.0);
+                    pen.text(name, &texts.artist, GREY, r);
+                    for d in *all {
+                        let a = deed(&self.n, *d);
+                        if a.bottom > KEYS - 10.0 && a.top < room.high {
+                            self.deed(&pen, f, *d, a);
+                        }
                     }
-                    Some(_) if f.keys_taken => {
-                        ("Another app has these keys. Click to choose others", &*keys)
-                    }
-                    _ => ("From anywhere, and again to close it. Click to choose others", &*keys),
-                };
-                row(&pen, Part::Shortcut, "Open the island", about, go);
-                label(&pen, "Once it’s open", 134.0);
+                }
+                pen.unclip();
+                self.scrolled(&pen, KEYS);
+            }
+            Section::Mouse => {
+                label(&pen, "Once it’s open", 66.0);
                 for (i, (key, words)) in [
                     ("Tab", "The next page, with Shift the one before"),
                     ("Arrows", "From button to button, and along a bar"),
@@ -1897,18 +2068,18 @@ impl Frame<'_> {
                 .into_iter()
                 .enumerate()
                 {
-                    let y = 166.0 + 36.0 * i as f32;
+                    let y = 98.0 + 36.0 * i as f32;
                     let cap = rect(start, y, start + 74.0, y + 28.0);
                     pen.rounded(TILE, cap, 8.0);
                     pen.text(key, &texts.label, WHITE, cap);
                     pen.text(words, &texts.artist, GREY, rect(start + 90.0, y, end, y + 28.0));
                 }
                 let about = "On the page with the clock, just type a timer. These windows know the same keys.";
-                pen.text(about, &texts.time, FAINT, rect(start + 2.0, 346.0, end, 370.0));
+                pen.text(about, &texts.time, FAINT, rect(start + 2.0, 278.0, end, 302.0));
                 pick(&pen, Pick::Wheel);
-                label(&pen, "The wheel, on a song", 380.0);
+                label(&pen, "The wheel, on a song", 314.0);
                 pick(&pen, Pick::Middle);
-                label(&pen, "A click with the wheel", 460.0);
+                label(&pen, "A click with the wheel", 394.0);
             }
             Section::Hiding => {
                 let all = [false, true].map(Part::Hides);
@@ -1917,7 +2088,7 @@ impl Frame<'_> {
                 let about = "A question, your turn, a timer, or something that’s done";
                 toggle(&pen, Toggle::Comes, "Come out when it needs you", about);
                 let about =
-                    "Hold it by its lower edge and throw. It splashes at the edge and is gone";
+                    "Take the handle that comes out below it, and push it up as fast as you like";
                 toggle(&pen, Toggle::Throws, "Throw it up to get rid of it", about);
                 for (i, words) in [
                     "To bring it back, rest the pointer at the top edge, where it was.",
@@ -2770,7 +2941,7 @@ mod tests {
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
-            keys_taken: false,
+            keys_taken: [false; Deed::COUNT],
             accent: PEACH,
             accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
@@ -2924,16 +3095,55 @@ mod tests {
         // past the two tabs
         act(&f, &[(VK_TAB, ""); 3]);
         let (wish, ..) = act(&f, &[(VK_RETURN, "")]);
-        assert_eq!(wish, Some(Wish::Click(Part::Shortcut)));
+        assert_eq!(wish, Some(Wish::Click(Part::Keys(Deed::Open))));
         assert_eq!(act(&f, &[(VK_CONTROL, "ctrl"), (VK_K, "")]).0, None);
         let keys = Shortcut::parse("Ctrl + Alt + K");
-        assert_eq!(act(&f, &[(VK_K, "ctrl alt")]).0, Some(Wish::Keys(keys)));
+        let new = |keys| Some(Wish::Keys(Deed::Open, keys));
+        assert_eq!(act(&f, &[(VK_K, "ctrl alt")]).0, new(keys));
         // and back out of it
-        f.settings.shortcut = keys;
+        f.settings.keys.set(Deed::Open, keys);
         act(&f, &[(VK_RETURN, "")]);
-        assert_eq!(act(&f, &[(VK_ESCAPE, "")]).0, Some(Wish::Keys(keys)));
-        assert_eq!(act(&f, &[(VK_RETURN, ""), (VK_DELETE, "")]).0, Some(Wish::Keys(None)));
+        assert_eq!(act(&f, &[(VK_ESCAPE, "")]).0, new(keys));
+        assert_eq!(act(&f, &[(VK_RETURN, ""), (VK_DELETE, "")]).0, new(None));
         assert_eq!(act(&f, &[(VK_ESCAPE, "")]).0, Some(Wish::Close));
+    }
+
+    #[test]
+    fn keys_that_are_no_good_are_turned_down() {
+        let mut f = facts();
+        let key = |text: &str| Shortcut::parse(text).unwrap();
+        let (play, open) = (Deed::Toggle, key("Win + Alt + I"));
+        f.settings.keys.set(Deed::Next, Some(key("Ctrl + Alt + N")));
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.section = Section::Keys;
+        s.frame(&f).unwrap();
+        let tried = |s: &mut SettingsWindow, k: Shortcut, again: bool| {
+            let e = if again { Event::Again(k.key, k) } else { Event::Key(k.key, k) };
+            let wish = s.handle(e).unwrap();
+            s.frame(&f).unwrap();
+            (wish, s.records.clone().and_then(|r| r.tried).map(|(_, no)| no))
+        };
+        // nothing is being chosen yet
+        assert_eq!(tried(&mut s, open, false), (None, None));
+        s.click(Part::Keys(play));
+        let bare = |k: Shortcut| Shortcut { win: false, ctrl: false, alt: false, ..k };
+        assert_eq!(tried(&mut s, bare(open), false), (None, Some(No::Wrong(Wrong::Alone))));
+        let copy = Shortcut { ctrl: true, key: VK_C.0, ..bare(open) };
+        assert_eq!(tried(&mut s, copy, false), (None, Some(No::Wrong(Wrong::Common))));
+        let quit = Shortcut { alt: true, key: VK_F4.0, ..bare(open) };
+        assert_eq!(tried(&mut s, quit, false), (None, Some(No::Wrong(Wrong::Windows))));
+        // others have these, and holding them down isn't pressing them twice
+        assert_eq!(tried(&mut s, open, false), (None, Some(No::Has(Deed::Open))));
+        assert_eq!(tried(&mut s, open, true), (None, Some(No::Has(Deed::Open))));
+        let next = key("Ctrl + Alt + N");
+        assert_eq!(tried(&mut s, next, false), (None, Some(No::Has(Deed::Next))));
+        assert_eq!(tried(&mut s, open, false), (None, Some(No::Has(Deed::Open))));
+        assert_eq!(tried(&mut s, open, false), (Some(Wish::Keys(play, Some(open))), None));
+        // a click elsewhere leaves everything as it is
+        s.click(Part::Keys(play));
+        assert!(s.chooses_keys());
+        assert_eq!(s.click(Part::Section(Section::Look)), None);
+        assert!(!s.chooses_keys() && s.section == Section::Look);
     }
 
     #[test]

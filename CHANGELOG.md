@@ -5,6 +5,19 @@ its text from here.
 
 ## Next
 
+- **Throwing it away feels right.** The island now moves as fast as your hand. Throw it hard
+  and it splats, push it gently and it sinks into the edge. It never stays bent halfway any
+  more. A small handle below the island shows where to take it.
+- **Shortcuts for everything.** *Settings › Shortcuts* has 30 things you can put on keys: the
+  next song, a timer, the microphone, the window of the chat that needs you. It tells you
+  when keys are already in use, or would get in the way of typing, other apps or Windows.
+- **Going along with you works.** With *Goes with you* the island kept hiding and coming back
+  on the spot. Now it leaves one screen and comes out on the other.
+- **Films stay undisturbed.** The island no longer comes out over a full-screen video when
+  you click something on your other monitor.
+- **The tabs stay in** when you open the island with the keyboard. And if you'd rather not
+  see the dots either, pick *Nothing* for them under *Look*.
+
 ## 0.3.0
 
 - **New icon:** a coral pill with a cover and music bars, like the island while a song plays.

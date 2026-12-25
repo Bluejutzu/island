@@ -2,7 +2,7 @@
 //! Anything missing or unreadable falls back to its default.
 
 use crate::apps::{Apps, Who};
-use crate::keys::Shortcut;
+use crate::keys::{Deed, Shortcut, Shortcuts};
 use crate::motion::Feel;
 use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
@@ -71,6 +71,16 @@ macro_rules! choice {
     };
 }
 
+choice! {
+    /// What there is of the tabs until the pointer is at the bottom edge.
+    Tabs {
+        /// One for each.
+        Dots = "hover", "Dots";
+        Hidden = "hidden", "Nothing";
+        /// They're out all the time.
+        Always = "always", "All of them";
+    }
+}
 choice! {
     /// How the bars are drawn.
     Drawn {
@@ -305,8 +315,8 @@ pub struct Settings {
     pub waves: f32,
     /// New screenshots land on the shelf.
     pub screenshots: bool,
-    /// The tabs are always out while the island is open.
-    pub tabs: bool,
+    /// The tabs of the open island.
+    pub tabs: Tabs,
     /// Say so when a colour or link is copied.
     pub copied: bool,
     pub updates: Updates,
@@ -347,8 +357,8 @@ pub struct Settings {
     pub place: f32,
     /// The time shows while nothing else does.
     pub clock: bool,
-    /// The keys that open it.
-    pub shortcut: Option<Shortcut>,
+    /// The keys that open it, and those that do other things.
+    pub keys: Shortcuts,
     pub accent: Accent,
     pub from: From,
     pub names: Names,
@@ -410,7 +420,7 @@ impl Default for Settings {
             waves: 0.6,
             screenshots: true,
             copied: true,
-            tabs: false,
+            tabs: Tabs::default(),
             updates: Updates::default(),
             commands: true,
             chats: true,
@@ -432,7 +442,7 @@ impl Default for Settings {
             size: 1.0,
             place: 0.5,
             clock: false,
-            shortcut: Some(Shortcut::USUAL),
+            keys: Shortcuts::default(),
             accent: Accent::default(),
             from: From::default(),
             names: Names::default(),
@@ -458,6 +468,7 @@ impl Default for Settings {
 impl Settings {
     pub fn parse(text: &str) -> Self {
         let mut s = Self::default();
+        let mut keyed = Vec::new();
         for line in text.trim_start_matches('\u{feff}').lines() {
             let Some((name, value)) = line.split_once('=') else { continue };
             let value = value.trim();
@@ -536,8 +547,7 @@ impl Settings {
                 "waves" => s.waves = number(0.0, 1.0).unwrap_or(s.waves),
                 "screenshots" if value == "keep" => s.screenshots = true,
                 "screenshots" if value == "ignore" => s.screenshots = false,
-                "tabs" if value == "always" => s.tabs = true,
-                "tabs" if value == "hover" => s.tabs = false,
+                "tabs" => s.tabs = Tabs::read(value).unwrap_or(s.tabs),
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
                 "player" => s.extras = Extras::parse(value),
@@ -584,8 +594,8 @@ impl Settings {
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
                 "clock" if value == "show" => s.clock = true,
                 "clock" if value == "hide" => s.clock = false,
-                "shortcut" if value == "off" => s.shortcut = None,
-                "shortcut" => s.shortcut = Shortcut::parse(value).or(s.shortcut),
+                "shortcut" => s.keys.read(Deed::Open.word(), value, &mut keyed),
+                n if n.starts_with("keys ") => s.keys.read(n[5..].trim(), value, &mut keyed),
                 "screen" if value == "pointer" => s.follows = true,
                 "screen" if !value.is_empty() => s.screen = Some(value.to_owned()),
                 _ => {}
@@ -652,7 +662,7 @@ impl Settings {
             Colours::Off => "off",
         };
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
-        let tabs = if self.tabs { "always" } else { "hover" };
+        let tabs = self.tabs.word();
         let copied = shows(self.copied);
         let player = self.extras.write();
         let guide = if self.guided { "seen" } else { "new" };
@@ -660,13 +670,15 @@ impl Settings {
         let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
         let accents = Accent::ALL.iter().map(|a| a.word()).collect::<Vec<_>>().join(", ");
-        let shortcut = self.shortcut.map_or("off".into(), Shortcut::write);
+        let shortcut = self.keys.of(Deed::Open).map_or("off".into(), Shortcut::write);
+        let keys = self.keys.write();
         format!(
             "# look: edge or floating\nlook = {look}\n\n\
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
              # shortcut: the keys that open it, such as Ctrl + Alt + F9, or off\nshortcut = {shortcut}\n\n\
+             # keys: the same for everything else, each only once\n{keys}\n\
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
              # length: seconds, bigger is slower\nlength = {:.2}\n\n\
              # song: show, or hide to keep the island small while music plays\nsong = {song}\n\n\
@@ -691,7 +703,8 @@ impl Settings {
              # player: what to show around a song, out of\n\
              # bars, volume, progress, shuffle, genius, icon\nplayer = {player}\n\n\
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
-             # tabs: hover to have them only at the bottom edge, or always\ntabs = {tabs}\n\n\
+             # tabs: hover for dots that turn into them at the bottom edge, hidden for\n\
+             # nothing until then, or always\ntabs = {tabs}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
@@ -884,14 +897,19 @@ mod tests {
             waves: 0.0,
             screenshots: false,
             copied: false,
-            tabs: true,
+            tabs: Tabs::Hidden,
             guided: true,
             extras: Extras([true, false, true, false, false, true]),
             follows: false,
             size: 1.25,
             place: 0.0,
             clock: true,
-            shortcut: Shortcut::parse("Ctrl + Alt + F9"),
+            keys: {
+                let mut keys = Shortcuts::default();
+                keys.set(Deed::Open, Shortcut::parse("Ctrl + Alt + F9"));
+                keys.set(Deed::Clock, Shortcut::parse("Win + Alt + Num 3"));
+                keys
+            },
             screen: Some(r"\\.\DISPLAY2".into()),
             accent: Accent::Mint,
             from: From::Accent,
@@ -919,6 +937,25 @@ mod tests {
     fn nonsense_becomes_defaults() {
         let s = Settings::parse("look = sideways\nbounce = NaN\nlength =\nhello\n= 3\nscreen =");
         assert_eq!(s, Settings::default());
+    }
+
+    #[test]
+    fn keys_in_the_file_are_checked_as_well() {
+        let keys = |t| Shortcut::parse(t);
+        let of = |text: &str, d| Settings::parse(text).keys.of(d);
+        // the first of two keeps them, but not from how it comes
+        let twice = "keys play = Ctrl+Alt+P\nkeys next = ctrl + alt + p";
+        assert_eq!(
+            (of(twice, Deed::Toggle), of(twice, Deed::Next)),
+            (keys("Ctrl + Alt + P"), None)
+        );
+        let usual = "keys play = Win + Alt + I";
+        assert_eq!((of(usual, Deed::Toggle), of(usual, Deed::Open)), (keys("Win + Alt + I"), None));
+        // nonsense changes nothing, and off is off
+        for text in ["shortcut = banana", "shortcut = Alt + F4", "keys dance = Ctrl + Alt + D"] {
+            assert_eq!(Settings::parse(text), Settings::default(), "{text}");
+        }
+        assert_eq!(of("shortcut = off", Deed::Open), None);
     }
 
     #[test]

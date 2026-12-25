@@ -1,10 +1,10 @@
-//! The keys that open the island from anywhere, and getting around on it with the
-//! arrows.
+//! The keys that do things from anywhere, and getting around on the island with
+//! the arrows.
 
 use crate::places::{Area, Hit};
 
 /// Windows' numbers for keys that aren't letters or digits.
-const NAMED: [(&str, u16); 14] = [
+const NAMED: [(&str, u16); 24] = [
     ("Space", 0x20),
     ("Page up", 0x21),
     ("Page down", 0x22),
@@ -15,12 +15,58 @@ const NAMED: [(&str, u16); 14] = [
     ("Right", 0x27),
     ("Down", 0x28),
     ("Insert", 0x2D),
+    ("Num 0", 0x60),
+    ("Num 1", 0x61),
+    ("Num 2", 0x62),
+    ("Num 3", 0x63),
+    ("Num 4", 0x64),
+    ("Num 5", 0x65),
+    ("Num 6", 0x66),
+    ("Num 7", 0x67),
+    ("Num 8", 0x68),
+    ("Num 9", 0x69),
     ("Plus", 0xBB),
     ("Comma", 0xBC),
     ("Minus", 0xBD),
     ("Period", 0xBE),
 ];
 const F1: u16 = 0x70;
+const F4: u16 = 0x73;
+const F13: u16 = 0x7C;
+const F24: u16 = 0x87;
+const TAB: u16 = 0x09;
+const ESCAPE: u16 = 0x1B;
+const SPACE: u16 = 0x20;
+const DELETE: u16 = 0x2E;
+/// Shift, Ctrl and Alt, Caps Lock, and the two Windows keys. Then those three
+/// again, left and right.
+const HELD: [u16; 12] = [0x10, 0x11, 0x12, 0x14, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5];
+
+/// Why some keys are no good as a shortcut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wrong {
+    /// They'd be gone for typing.
+    Alone,
+    /// Every app has a use for them.
+    Common,
+    /// Windows does something with them.
+    Windows,
+    /// Not a key that has a name here.
+    Unknown,
+}
+
+impl Wrong {
+    pub fn words(self, keys: Shortcut) -> String {
+        match self {
+            Self::Alone => "Hold Ctrl, Alt or Win as well, or you couldn’t type it any more".into(),
+            Self::Common => {
+                format!("Apps need {} themselves. Hold one more key with it", keys.write())
+            }
+            Self::Windows => "Windows needs those itself. Try others".into(),
+            Self::Unknown => "That key can’t be part of it. Try others".into(),
+        }
+    }
+}
 
 /// Some keys held, and one pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,10 +83,46 @@ impl Shortcut {
     /// Nobody else uses these, and they type nothing on any keyboard.
     pub const USUAL: Self = Self { win: true, ctrl: false, alt: true, shift: false, key: 0x49 };
 
+    /// Only what's held, with nothing pressed yet.
+    pub fn is_half(self) -> bool {
+        HELD.contains(&self.key)
+    }
+
+    /// Whether they'd be in the way of something, though Windows may allow them.
+    pub fn wrong(self) -> Option<Wrong> {
+        let Self { win, ctrl, alt, shift, key } = self;
+        let only_alt = alt && !win && !ctrl;
+        let windows = match key {
+            TAB | ESCAPE => win || ctrl || alt,
+            SPACE => win || only_alt,
+            F4 => only_alt,
+            DELETE => ctrl && alt,
+            // on their own with Win, all of them are taken or will be
+            _ => win && !ctrl && !alt && !shift,
+        };
+        let function = (F1..=F24).contains(&key);
+        if windows {
+            Some(Wrong::Windows)
+        } else if self.name().is_none() {
+            Some(Wrong::Unknown)
+        } else if !win && !ctrl && !alt {
+            match key {
+                F13..=F24 => None,
+                _ if function => Some(Wrong::Common),
+                _ => Some(Wrong::Alone),
+            }
+        } else {
+            // copy and paste, and back and forward in a browser
+            let common = ctrl && !win && !alt && !shift && (!function || key == F4);
+            let turns = only_alt && !shift && matches!(key, 0x25 | 0x27);
+            (common || turns).then_some(Wrong::Common)
+        }
+    }
+
     fn name(self) -> Option<String> {
         match self.key {
             0x30..=0x39 | 0x41..=0x5A => char::from_u32(self.key as u32).map(String::from),
-            F1..=0x87 => Some(format!("F{}", self.key - F1 + 1)),
+            F1..=F24 => Some(format!("F{}", self.key - F1 + 1)),
             k => NAMED.iter().find(|(_, key)| *key == k).map(|(n, _)| n.to_string()),
         }
     }
@@ -49,7 +131,7 @@ impl Shortcut {
     /// came without another key.
     pub fn fits(self) -> bool {
         let held = self.win || self.ctrl || self.alt;
-        self.name().is_some() && (held || (F1..=0x87).contains(&self.key))
+        self.name().is_some() && (held || (F1..=F24).contains(&self.key))
     }
 
     /// `win + alt + i`, however that's written.
@@ -65,7 +147,8 @@ impl Shortcut {
                 _ => return None,
             }
         }
-        s.fits().then_some(s)
+        // those would lock people out of what Windows does with them
+        (s.fits() && s.wrong() != Some(Wrong::Windows)).then_some(s)
     }
 
     fn key(word: &str) -> Option<u16> {
@@ -88,6 +171,145 @@ impl Shortcut {
             held.iter().filter(|(on, _)| *on).map(|(_, n)| n.to_string()).collect();
         all.extend(self.name());
         all.join(" + ")
+    }
+}
+
+/// Each thing that can have keys: its word in the settings file, its name, and
+/// what to know about it.
+macro_rules! deeds {
+    ($($group:literal { $($one:ident = $word:literal, $name:literal, $about:literal;)+ })+) => {
+        /// What keys can do from anywhere.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Deed { $($($one,)+)+ }
+
+        impl Deed {
+            pub const ALL: &[Self] = &[$($(Self::$one),+),+];
+            /// The same, by what they're about.
+            pub const GROUPS: &[(&str, &[Self])] = &[$(($group, &[$(Self::$one),+])),+];
+
+            pub fn word(self) -> &'static str {
+                match self { $($(Self::$one => $word),+),+ }
+            }
+
+            pub fn name(self) -> &'static str {
+                match self { $($(Self::$one => $name),+),+ }
+            }
+
+            pub fn about(self) -> &'static str {
+                match self { $($(Self::$one => $about),+),+ }
+            }
+        }
+    };
+}
+
+deeds! {
+    "The island" {
+        Open = "open", "Open the island", "With the keyboard on it, and again to close it";
+        Hide = "hide", "Throw it away", "And again to get it back";
+        Rest = "rest", "Hide it for an hour", "And again to get it back";
+        Turn = "turn", "Go to the next thing", "When more than one is going on";
+        Chat = "chat", "Go to the chat", "The window of the one that needs you, or was busy last";
+        Settings = "settings", "Open the settings", "This window";
+    }
+    "Music" {
+        Toggle = "play", "Play or pause", "Whatever player shows on the island";
+        Next = "next", "Next song", "";
+        Previous = "previous", "Previous song", "";
+        Louder = "louder", "Louder", "Hold them to go on";
+        Quieter = "quieter", "Quieter", "Hold them to go on";
+        Mute = "mute", "Sound off or on", "";
+        Shuffle = "shuffle", "Shuffle", "If the player can";
+        Repeat = "repeat", "Repeat", "All of them, one, or off";
+        Player = "player", "Open the player", "The app the song comes from";
+        Genius = "genius", "Look the song up", "On Genius, in your browser";
+    }
+    "Straight to a page" {
+        Music = "page music", "Music", "";
+        Going = "page going", "What’s going on", "";
+        Shelf = "page shelf", "Shelf", "";
+        Clock = "page clock", "Timers", "Type one right away, such as tea 5";
+        Controls = "page controls", "Controls", "";
+    }
+    "Timers" {
+        Focus = "focus", "Start to focus", "Rounds of work with breaks between them";
+        Stopwatch = "stopwatch", "Start the stopwatch", "";
+        Hold = "hold", "Pause the timer", "And again to go on";
+        AddMinute = "minute", "One more minute", "";
+        StopTimer = "stop", "Stop the timer", "";
+    }
+    "Your PC" {
+        Microphone = "microphone", "Microphone off or on", "For every app at once";
+        Awake = "awake", "Keep the PC awake", "And again to let it sleep";
+        Brighter = "brighter", "Brighter", "Hold them to go on";
+        Darker = "darker", "Darker", "Hold them to go on";
+    }
+}
+
+impl Deed {
+    pub const COUNT: usize = Self::ALL.len();
+
+    /// Goes on while the keys are held.
+    pub fn goes_on(self) -> bool {
+        matches!(self, Self::Louder | Self::Quieter | Self::Brighter | Self::Darker)
+    }
+
+    fn read(word: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|d| d.word() == word)
+    }
+}
+
+/// Which keys do what. No two things have the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shortcuts([Option<Shortcut>; Deed::COUNT]);
+
+impl Default for Shortcuts {
+    fn default() -> Self {
+        let mut s = Self([None; Deed::COUNT]);
+        s.set(Deed::Open, Some(Shortcut::USUAL));
+        s
+    }
+}
+
+impl Shortcuts {
+    pub fn of(&self, d: Deed) -> Option<Shortcut> {
+        self.0[d as usize]
+    }
+
+    /// What has these keys already.
+    pub fn who(&self, keys: Shortcut) -> Option<Deed> {
+        Deed::ALL.iter().copied().find(|d| self.of(*d) == Some(keys))
+    }
+
+    /// Whoever had these keys loses them.
+    pub fn set(&mut self, d: Deed, keys: Option<Shortcut>) {
+        if let Some(other) = keys.and_then(|k| self.who(k)) {
+            self.0[other as usize] = None;
+        }
+        self.0[d as usize] = keys;
+    }
+
+    /// One line of the settings file, such as `keys play`. What's written first
+    /// keeps its keys, except from how it comes.
+    pub fn read(&mut self, word: &str, value: &str, seen: &mut Vec<Deed>) {
+        let Some(d) = Deed::read(word) else { return };
+        let keys = Shortcut::parse(value);
+        let none = value.is_empty() || value == "off";
+        if keys.is_none() && !none {
+            return; // whatever that was
+        }
+        let taken = keys.and_then(|k| self.who(k)).is_some_and(|o| o != d && seen.contains(&o));
+        if !taken {
+            self.set(d, keys);
+            seen.push(d);
+        }
+    }
+
+    pub fn write(&self) -> String {
+        let line = |d: &Deed| {
+            let keys = self.of(*d).map_or("off".into(), Shortcut::write);
+            format!("keys {} = {keys}\n", d.word())
+        };
+        Deed::ALL.iter().filter(|d| **d != Deed::Open).map(line).collect()
     }
 }
 
@@ -143,6 +365,88 @@ mod tests {
             ["", "i", "Shift + I", "Alt", "Ctrl + ", "Ctrl + I + J", "Ctrl + F25", "Ctrl + ß"]
         {
             assert_eq!(Shortcut::parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn bad_keys_are_known() {
+        let key = |text: &str| {
+            let has = |w| text.contains(w);
+            let last = text.rsplit('+').next().unwrap().trim();
+            let key = match last {
+                "Tab" => TAB,
+                "Esc" => ESCAPE,
+                "Del" => DELETE,
+                "Caps" => 0x14,
+                "Ä" => 0xDE,
+                _ => Shortcut::key(last).unwrap(),
+            };
+            let (win, ctrl) = (has("Win"), has("Ctrl"));
+            Shortcut { win, ctrl, alt: has("Alt"), shift: has("Shift"), key }
+        };
+        for (why, all) in [
+            (Some(Wrong::Alone), &["K", "Shift + K", "Space", "Num 5", "Left"][..]),
+            (Some(Wrong::Common), &["F5", "Shift + F3", "Ctrl + C", "Ctrl + F4", "Alt + Left"]),
+            (
+                Some(Wrong::Windows),
+                &[
+                    "Alt + F4",
+                    "Alt + Tab",
+                    "Ctrl + Esc",
+                    "Ctrl + Shift + Esc",
+                    "Win + L",
+                    "Alt + Space",
+                    "Ctrl + Alt + Del",
+                    "Win + Tab",
+                ],
+            ),
+            (Some(Wrong::Unknown), &["Ctrl + Alt + Ä", "Esc", "Tab"]),
+            (
+                None,
+                &[
+                    "Win + Alt + I",
+                    "Ctrl + Alt + K",
+                    "Ctrl + Shift + K",
+                    "F13",
+                    "Ctrl + F9",
+                    "Alt + K",
+                    "Ctrl + Alt + Space",
+                    "Ctrl + Alt + Left",
+                    "Win + Shift + 7",
+                ],
+            ),
+        ] {
+            for text in all {
+                assert_eq!(key(text).wrong(), why, "{text}");
+                // and what's fine can be kept
+                let kept = Shortcut::parse(text);
+                assert!(why.is_some() || kept == Some(key(text)), "{text}");
+                assert!(why != Some(Wrong::Windows) || kept.is_none(), "{text}");
+            }
+        }
+        assert!(key("Ctrl + Caps").is_half() && !key("Ctrl + K").is_half());
+    }
+
+    #[test]
+    fn no_two_things_have_the_same_keys() {
+        let keys = |t| Shortcut::parse(t);
+        let mut s = Shortcuts::default();
+        s.set(Deed::Next, keys("Ctrl + Alt + N"));
+        assert_eq!(s.who(keys("Ctrl + Alt + N").unwrap()), Some(Deed::Next));
+        s.set(Deed::Toggle, keys("Ctrl + Alt + N"));
+        assert_eq!((s.of(Deed::Next), s.of(Deed::Toggle)), (None, keys("Ctrl + Alt + N")));
+        // the same again changes nothing
+        s.set(Deed::Toggle, keys("Ctrl + Alt + N"));
+        assert_eq!(s.of(Deed::Toggle), keys("Ctrl + Alt + N"));
+        s.set(Deed::Toggle, None);
+        assert_eq!(s, Shortcuts::default());
+    }
+
+    #[test]
+    fn every_deed_is_there_once() {
+        assert_eq!(Deed::GROUPS.iter().map(|(_, all)| all.len()).sum::<usize>(), Deed::COUNT);
+        for (i, d) in Deed::ALL.iter().enumerate() {
+            assert_eq!((*d as usize, Deed::read(d.word())), (i, Some(*d)));
         }
     }
 

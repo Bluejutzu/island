@@ -3,11 +3,12 @@
 
 use crate::apps::{Kind, Who};
 use crate::history::Which;
+use crate::keys::Deed;
 use crate::places::{Area, Track};
 use crate::settings::{
     Accent, Amount, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears, Lines, Look, Middle,
     NOTES, Names, PACE, Paint, Pair, Paused, ROUND, SIZES, STAYS, Settings, Shape, Spot, Sung,
-    Thing, Turns, WIDE, Wheel,
+    Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::title::When;
 use crate::tuck::AFTER;
@@ -175,7 +176,8 @@ impl Room {
     /// which nobody finds far away from their words.
     pub fn page(&self, section: Section) -> (f32, f32) {
         let (left, right) = (self.aside() + 26.0, self.wide - 32.0);
-        let most = if section.is_list() { 1280.0 } else { 720.0 };
+        let wide = section.is_list() && section != Section::Keys;
+        let most = if wide { 1280.0 } else { 720.0 };
         let spare = (right - left - most).max(0.0) / 2.0;
         (left + spare, right - spare)
     }
@@ -201,12 +203,13 @@ pub enum Section {
     History,
     General,
     Keys,
+    Mouse,
     Updates,
     Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Look,
         Self::Hiding,
         Self::Player,
@@ -222,6 +225,7 @@ impl Section {
         Self::History,
         Self::General,
         Self::Keys,
+        Self::Mouse,
         Self::Updates,
         Self::Privacy,
     ];
@@ -230,7 +234,7 @@ impl Section {
     pub const SIDE: [&[Self]; 3] = [
         &[Self::Look, Self::Player, Self::Activity, Self::Shelf],
         &[Self::Apps, Self::History],
-        &[Self::General, Self::Updates, Self::Privacy],
+        &[Self::General, Self::Keys, Self::Updates, Self::Privacy],
     ];
 
     /// Whose name it's under.
@@ -239,7 +243,7 @@ impl Section {
             Self::Hiding => Self::Look,
             Self::Small | Self::Songs | Self::Lyrics => Self::Player,
             Self::Titles | Self::Colours | Self::Bars => Self::Player,
-            Self::Keys => Self::General,
+            Self::Mouse => Self::Keys,
             other => other,
         }
     }
@@ -257,7 +261,7 @@ impl Section {
                 Self::Colours,
                 Self::Bars,
             ],
-            Self::General => &[Self::General, Self::Keys],
+            Self::Keys => &[Self::Keys, Self::Mouse],
             _ => &[],
         }
     }
@@ -293,7 +297,8 @@ impl Section {
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
-            Self::Keys => "Keys, mouse",
+            Self::Keys => "Shortcuts",
+            Self::Mouse => "Keys and mouse",
             Self::Hiding => "Hiding",
             Self::Updates => "Updates",
             Self::Privacy => "Privacy",
@@ -306,15 +311,15 @@ impl Section {
             Self::Player => "Open",
             Self::Small => "Small",
             Self::Titles => "Titles",
-            Self::Keys => "Keys",
-            Self::General => "Basics",
+            Self::Keys => "Anywhere",
+            Self::Mouse => "On it",
             other => other.name(),
         }
     }
 
     /// Goes on below the window's edge.
     pub fn is_list(self) -> bool {
-        matches!(self, Self::Apps | Self::History | Self::Privacy)
+        matches!(self, Self::Apps | Self::History | Self::Privacy | Self::Keys)
     }
 }
 
@@ -324,7 +329,6 @@ pub enum Toggle {
     Screenshots,
     Copied,
     Start,
-    Tabs,
     Peek,
     /// The `island` command may show and ask things.
     Commands,
@@ -352,7 +356,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 19;
+    const EXTRAS: usize = 18;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -362,7 +366,6 @@ impl Toggle {
             Self::Screenshots => s.screenshots,
             Self::Copied => s.copied,
             Self::Start => false,
-            Self::Tabs => s.tabs,
             Self::Peek => s.peek,
             Self::Commands => s.commands,
             Self::Caps => s.caps,
@@ -387,7 +390,6 @@ impl Toggle {
             Self::Screenshots => &mut s.screenshots,
             Self::Copied => &mut s.copied,
             Self::Start => return,
-            Self::Tabs => &mut s.tabs,
             Self::Peek => &mut s.peek,
             Self::Commands => &mut s.commands,
             Self::Caps => &mut s.caps,
@@ -413,7 +415,6 @@ impl Toggle {
             Self::Screenshots,
             Self::Copied,
             Self::Start,
-            Self::Tabs,
             Self::Peek,
             Self::Commands,
             Self::Caps,
@@ -438,21 +439,20 @@ impl Toggle {
             Self::Screenshots => 1,
             Self::Copied => 2,
             Self::Start => 3,
-            Self::Tabs => 4,
-            Self::Peek => 5,
-            Self::Commands => 6,
-            Self::Caps => 7,
-            Self::Mixer => 8,
-            Self::History => 9,
-            Self::Chats => 10,
-            Self::Second => 11,
-            Self::Swipe => 12,
-            Self::Said => 13,
-            Self::Comes => 14,
-            Self::Clock => 16,
-            Self::Throws => 15,
-            Self::Along => 17,
-            Self::Within => 18,
+            Self::Peek => 4,
+            Self::Commands => 5,
+            Self::Caps => 6,
+            Self::Mixer => 7,
+            Self::History => 8,
+            Self::Chats => 9,
+            Self::Second => 10,
+            Self::Swipe => 11,
+            Self::Said => 12,
+            Self::Comes => 13,
+            Self::Clock => 15,
+            Self::Throws => 14,
+            Self::Along => 16,
+            Self::Within => 17,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -516,6 +516,7 @@ fn spot(s: &mut Settings, foot: bool, to: Spot) {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pick {
     Accent,
+    Tabs,
     Cover,
     Names,
     /// The small island from left to right.
@@ -543,6 +544,11 @@ macro_rules! picked {
             Pick::Accent => {
                 type $kind = Accent;
                 let $at = $s.accent;
+                $do
+            }
+            Pick::Tabs => {
+                type $kind = Tabs;
+                let $at = $s.tabs;
                 $do
             }
             Pick::Cover => {
@@ -635,8 +641,9 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Accent,
+        Self::Tabs,
         Self::Hears,
         Self::Cover,
         Self::Names,
@@ -669,6 +676,7 @@ impl Pick {
     pub fn set(self, s: &mut Settings, i: usize) {
         match self {
             Self::Accent => s.accent = Accent::ALL[i],
+            Self::Tabs => s.tabs = Tabs::ALL[i],
             Self::Cover => s.cover = Shape::ALL[i],
             Self::Names => s.names = Names::ALL[i],
             Self::First => put(s, 0, Thing::ALL[i]),
@@ -847,8 +855,9 @@ pub enum Part {
     File,
     /// Everything back to how it came.
     Reset,
-    /// The keys that open the island.
-    Shortcut,
+    /// The keys for one thing, and none for it any more.
+    Keys(Deed),
+    NoKeys(Deed),
     /// Where the words of songs come from.
     Site(usize),
     /// Tells whoever makes it that something is wrong.
@@ -892,6 +901,8 @@ pub struct Counts {
     pub opened: Opened,
     /// How high the words about privacy are.
     pub words: f32,
+    /// What has keys.
+    pub keyed: [bool; Deed::COUNT],
     /// How far the list was scrolled.
     pub scroll: f32,
     /// The Microsoft Store sees to the updates.
@@ -910,11 +921,14 @@ pub const KINDS: [Option<Kind>; 5] =
 pub const CARDS: f32 = 158.0;
 pub const ENTRIES: f32 = 114.0;
 pub const WORDS: f32 = 176.0;
+pub const KEYS: f32 = 104.0;
 const CARD: (f32, f32) = (300.0, 76.0);
 const BETWEEN: f32 = 12.0;
 /// The words above some cards, and one line of the history with what's between.
 const HEADING: f32 = 34.0;
 const ENTRY: f32 = 58.0;
+/// Something keys can do.
+const LINE: f32 = 52.0;
 /// Below the last one.
 const END: f32 = 24.0;
 
@@ -977,6 +991,23 @@ pub fn entry(n: &Counts, i: usize) -> Area {
     Area { left, top, right, bottom: top + ENTRY - 6.0 }
 }
 
+/// The words above what keys can do, group by group.
+pub fn deeds(n: &Counts, group: usize) -> f32 {
+    let before = &Deed::GROUPS[..group];
+    let lines: usize = before.iter().map(|(_, all)| all.len()).sum();
+    KEYS - n.scroll + group as f32 * (HEADING + 8.0) + lines as f32 * LINE
+}
+
+/// One of them, also when it's out of sight.
+pub fn deed(n: &Counts, d: Deed) -> Area {
+    let (left, right) = n.room.page(Section::Keys);
+    let find = |all: &[Deed]| all.iter().position(|o| *o == d);
+    let mut all = Deed::GROUPS.iter().enumerate();
+    let (group, i) = all.find_map(|(g, (_, all))| Some((g, find(all)?))).unwrap_or_default();
+    let top = deeds(n, group) + HEADING + LINE * i as f32;
+    Area { left, top, right, bottom: top + LINE - 6.0 }
+}
+
 /// How many of an app's fit below it.
 pub fn lately(connects: bool, room: Room) -> usize {
     let n = Counts { opened: Opened::Card { connects, lately: 0 }, room, ..Counts::default() };
@@ -990,6 +1021,7 @@ pub fn longest(section: Section, n: &Counts) -> f32 {
         Section::Apps if n.cards > 0 => card(&n, n.cards - 1).bottom,
         Section::History if n.entries > 0 => entry(&n, n.entries - 1).bottom,
         Section::Privacy => WORDS + n.words,
+        Section::Keys => deed(&n, Deed::ALL[Deed::COUNT - 1]).bottom,
         _ => 0.0,
     };
     if n.opened == Opened::List { (end + END - n.room.high).max(0.0) } else { 0.0 }
@@ -1045,7 +1077,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Look => {
             let looks = [Look::Edge, Look::Floating].map(Part::Look);
             list.extend(looks.into_iter().zip(cells(2, 66.0, 104.0, 12.0, start)));
-            list.push((Part::Toggle(Toggle::Tabs), row(328.0)));
+            list.extend(pick(Pick::Tabs, 326.0, start + 104.0));
             list.push((Part::Toggle(Toggle::Clock), row(382.0)));
             for i in 0..Pick::Accent.names().len() {
                 let left = start + 96.0 + 34.0 * i as f32;
@@ -1186,9 +1218,21 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Reset, go(451.0)));
         }
         Section::Keys => {
-            list.push((Part::Shortcut, area(end - 200.0, 73.0, end - 10.0, 105.0)));
-            list.extend(pick(Pick::Wheel, 406.0, start));
-            list.extend(pick(Pick::Middle, 486.0, start));
+            for d in Deed::ALL {
+                let a = deed(&n, *d);
+                let cell = |left: f32, right: f32| {
+                    let a = area(end - left, a.top + 7.0, end - right, a.bottom - 7.0);
+                    in_sight(a, KEYS, &n)
+                };
+                list.extend(cell(252.0, 48.0).map(|a| (Part::Keys(*d), a)));
+                if n.keyed[*d as usize] {
+                    list.extend(cell(42.0, 10.0).map(|a| (Part::NoKeys(*d), a)));
+                }
+            }
+        }
+        Section::Mouse => {
+            list.extend(pick(Pick::Wheel, 340.0, start));
+            list.extend(pick(Pick::Middle, 420.0, start));
         }
         Section::Hiding => {
             let all = [false, true].map(Part::Hides);
@@ -1378,6 +1422,7 @@ mod tests {
                             opened,
                             words: 900.0,
                             store: screens == 1,
+                            keyed: [screens < 4; Deed::COUNT],
                             scroll: 0.0,
                             room,
                         };
@@ -1415,9 +1460,11 @@ mod tests {
     #[test]
     fn a_list_scrolls_to_its_end() {
         let n = Counts { mine: 3, cards: 48, entries: 100, ..Counts::default() };
-        for (section, last) in
-            [(Section::Apps, Part::Card(47)), (Section::History, Part::Entry(99))]
-        {
+        for (section, last) in [
+            (Section::Apps, Part::Card(47)),
+            (Section::History, Part::Entry(99)),
+            (Section::Keys, Part::Keys(Deed::Darker)),
+        ] {
             let shows = |scroll| {
                 parts(section, Counts { scroll, ..n }).into_iter().find(|(p, _)| *p == last)
             };
