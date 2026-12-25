@@ -10,7 +10,7 @@ use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
 use island::song::shades;
 use island::week::{self, Top, Week};
-use island::wraps::{Play, Plays, Sheet, Span, Wrap};
+use island::wraps::{Play, Plays, Sheet, Span, Wrap, starts_over};
 
 use super::super::calendars::{self, Calendars, stamp, wall};
 use super::super::calls::Listeners;
@@ -90,6 +90,10 @@ pub(super) struct More {
     plays: Plays,
     plays_path: PathBuf,
     asked: i64,
+    /// The day old plays were let go of.
+    tidied: i64,
+    /// How far the song was a moment ago, in seconds.
+    was_at: f32,
     wraps: [Option<Arc<Wrap>>; 2],
     /// The one that's looked at, and which of its pages.
     wrapped: Option<(Span, Sheet)>,
@@ -147,6 +151,8 @@ impl More {
             plays: Plays::parse(&store.read(WRAPS)),
             plays_path: store.path.with_file_name(WRAPS),
             asked: 0,
+            tidied: 0,
+            was_at: 0.0,
             wraps: [None, None],
             wrapped: None,
             turned: None,
@@ -1126,6 +1132,13 @@ impl App {
     fn hear_week(&mut self) {
         let now = Instant::now();
         let gone = self.more.heard_at.replace(now).map_or(0.0, |t| (now - t).as_secs_f32());
+        // the same song once more is another time it played
+        let time = self.now();
+        let at = self.listening.last().and_then(|s| Some((s.position(time), s.timeline?.length)));
+        let was = std::mem::replace(&mut self.more.was_at, at.map_or(0.0, |(p, _)| p));
+        if at.is_some_and(|(p, length)| starts_over(was, p, length)) {
+            self.starts_song();
+        }
         let song = self.listening.last().filter(|s| s.playing && !s.title.is_empty());
         if let Some(s) = song.filter(|_| self.settings.listening) {
             self.more.week.hear(today(), &s.title, &s.artist, gone);
@@ -1164,15 +1177,21 @@ impl App {
     /// Once a week and a month are over, there's something to look back on.
     fn tell_of_wraps(&mut self) {
         let today = today();
+        // what's too old goes, whether someone still wants wraps or not
+        if self.more.tidied != today {
+            self.more.tidied = today;
+            if self.more.plays.tidy(today) {
+                self.more.write_plays();
+            }
+        }
         // not in the middle of something else
         let busy = self.notice.is_some() || self.brain.is_open() || self.now() < 20.0;
         if !self.settings.wraps || busy || self.more.asked == today {
             return;
         }
         self.more.asked = today;
-        let old = self.more.plays.tidy(today);
         let news = self.more.plays.news(today);
-        if old || news.is_some() {
+        if news.is_some() {
             self.more.write_plays();
         }
         let words = match news {

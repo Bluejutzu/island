@@ -3,9 +3,8 @@
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use island::lyrics::{Lyrics, Page, Wanted};
@@ -66,6 +65,10 @@ impl Kept {
     }
 }
 
+fn is_on(keeps: &Mutex<bool>) -> MutexGuard<'_, bool> {
+    keeps.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn age(file: &Path) -> Option<Duration> {
     let at = fs::metadata(file).and_then(|m| m.modified()).ok()?;
     // a clock that was set back makes it new
@@ -74,7 +77,8 @@ fn age(file: &Path) -> Option<Duration> {
 
 pub struct Lookup {
     ask: Sender<Wanted>,
-    keeps: Arc<AtomicBool>,
+    /// Held while they're written or deleted, so nothing is written after it was switched off.
+    keeps: Arc<Mutex<bool>>,
     pub found: Receiver<(Wanted, Option<Lyrics>)>,
 }
 
@@ -84,7 +88,7 @@ impl Lookup {
         let (ask, asked) = channel::<Wanted>();
         let (tell, found) = channel();
         let window = window.0 as isize;
-        let keeps = Arc::new(AtomicBool::new(false));
+        let keeps = Arc::new(Mutex::new(false));
         let keep = keeps.clone();
         std::thread::spawn(move || {
             // lrclib.net and Lastwave
@@ -96,8 +100,7 @@ impl Lookup {
                 while let Ok(newer) = asked.try_recv() {
                     song = newer;
                 }
-                let keep = keep.load(Ordering::Relaxed);
-                let before = keep.then(|| kept.find(&song)).flatten();
+                let before = is_on(&keep).then(|| kept.find(&song)).flatten();
                 let known = before.is_some();
                 let ask = |page, address: &str| {
                     let rest = &mut rests[(page == Page::Lastwave) as usize];
@@ -109,8 +112,12 @@ impl Lookup {
                     answer.ok()
                 };
                 let words = before.or_else(|| song.find(ask));
-                if let Some(words) = words.as_ref().filter(|_| keep && !known) {
-                    kept.keep(&song, words);
+                if let Some(words) = words.as_ref().filter(|_| !known) {
+                    // someone may have switched it off while this was looked up
+                    let on = is_on(&keep);
+                    if *on {
+                        kept.keep(&song, words);
+                    }
                 }
                 if tell.send((song, words)).is_err() {
                     return;
@@ -124,7 +131,8 @@ impl Lookup {
 
     /// Whether the words stay on this PC for a while. If not, those that did go.
     pub fn keeps(&self, on: bool) {
-        self.keeps.store(on, Ordering::Relaxed);
+        let mut keeps = is_on(&self.keeps);
+        *keeps = on;
         if !on {
             store::forget_words();
         }

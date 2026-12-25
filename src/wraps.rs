@@ -71,6 +71,13 @@ impl Play {
     }
 }
 
+/// Whether the same song began again, from where it was a moment ago and where it is now.
+/// Going back a bit in the middle of it isn't that.
+pub fn starts_over(before: f32, now: f32, length: f32) -> bool {
+    let edge = (length / 4.0).min(15.0);
+    now < edge && before > length - edge && now < before
+}
+
 /// How long a look back is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Span {
@@ -617,6 +624,17 @@ mod tests {
         assert!(p.tidy(MONDAY + KEEPS));
         assert!(p.is_empty());
         assert_eq!(Plays::default().write(), "");
+    }
+
+    #[test]
+    fn a_song_on_repeat_counts_each_time() {
+        assert!(starts_over(199.8, 0.3, 200.0));
+        // some players let one flow into the next
+        assert!(starts_over(188.0, 0.0, 200.0));
+        assert!(!starts_over(100.0, 0.0, 200.0));
+        assert!(!starts_over(199.0, 150.0, 200.0));
+        assert!(!starts_over(10.0, 10.5, 200.0));
+        assert!(!starts_over(0.0, 0.0, 0.0));
     }
 
     #[test]
