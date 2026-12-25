@@ -18,6 +18,26 @@ pub struct Screen {
     pub area: Area,
     pub scale: f32,
     pub main: bool,
+    /// Where on its top edge the island is, from 0 to 1.
+    pub place: f32,
+}
+
+impl Screen {
+    /// The middle of the island, twice as far from the left in pixels as it is,
+    /// as the middle of a screen can be half a pixel.
+    pub fn middle_twice(&self) -> i32 {
+        let wide = self.area[2] - self.area[0];
+        // an open one and what's beside it fit at either end
+        let room = ((250.0 * self.scale) as i32).min(wide / 2);
+        let twice = 2.0 * room as f32 + (wide - 2 * room) as f32 * 2.0 * self.place;
+        // on whole pixels at any place
+        (twice.round() as i32 & !1) + (wide & 1)
+    }
+
+    /// The same in units.
+    pub fn middle(&self) -> f32 {
+        self.middle_twice() as f32 / 2.0 / self.scale
+    }
 }
 
 pub fn all() -> Vec<Screen> {
@@ -58,6 +78,7 @@ fn describe(m: HMONITOR) -> Option<Screen> {
         area: area(info.monitorInfo.rcMonitor),
         scale: dpi.max(96) as f32 / 96.0,
         main: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+        place: 0.5,
     })
 }
 

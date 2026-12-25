@@ -1,11 +1,13 @@
 pub mod app;
 mod canvas;
 mod carry;
+pub mod crash;
 mod gadgets;
 mod hear;
 mod ink;
 mod light;
 mod media;
+mod now;
 mod others;
 mod package;
 mod panel;

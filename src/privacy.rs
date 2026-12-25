@@ -72,8 +72,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Pc,
                 "Your PC",
                 "The pointer, whether something fills the screen, volume, brightness, batteries, \
-                 Caps Lock and, while the island hides, whether a mouse button is down. No other \
-                 keys, except what you type into the island itself.",
+                 Caps Lock and, while the island hides, whether a mouse button is down. Windows \
+                 tells it when you press the keys that open it. It knows no other keys, except \
+                 what you type while it’s open that way or you type into it.",
             ),
         ],
     ),
@@ -98,7 +99,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Folder,
                 "Elsewhere",
                 "Pictures you convert with bmux and an update on its way, in your local app data. \
-                 One entry to start with Windows. And if you connect Claude Code or Codex, its \
+                 One entry to start with Windows. If the island ever has to stop, the reason and \
+                 the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",
             ),
         ],
@@ -125,7 +127,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Globe,
                 "Links",
                 "A link you copied opens in your browser when you click its note, just as it is. \
-                 The island doesn’t visit it.",
+                 The island doesn’t visit it. “Something’s wrong?” under Updates opens a page \
+                 on GitHub in your browser with the island’s version filled in, and you decide \
+                 what to send.",
             ),
             item(
                 Sign::Shield,

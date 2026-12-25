@@ -74,6 +74,8 @@ pub enum Button {
     /// Where a timer can be typed.
     Field,
     Stopwatch,
+    /// Rounds of work and breaks.
+    Focus,
     /// A file on the shelf, counted from the first one in sight.
     Tile(usize),
     Remove(usize),
@@ -490,7 +492,8 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             list.push((Button::StopTimer, Area::new(342.0, 24.0, 420.0, 66.0)));
         }
         Page::Clock(presets) => {
-            list.push((Button::Field, Area::new(20.0, 18.0, 300.0, 56.0)));
+            list.push((Button::Field, Area::new(20.0, 18.0, 220.0, 56.0)));
+            list.push((Button::Focus, Area::new(230.0, 18.0, 300.0, 56.0)));
             list.push((Button::Stopwatch, Area::new(310.0, 18.0, 420.0, 56.0)));
             let n = presets.clamp(1, PRESETS);
             let wide = (400.0 - 10.0 * (n - 1) as f32) / n as f32;
@@ -557,6 +560,19 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// What the arrows can go to: every button and bar, except for the tabs, which
+/// have a key of their own.
+pub fn stops(view: View) -> Vec<(Hit, Area)> {
+    let bar = |t: Track| Area::new(t.left - 6.0, t.y - 11.0, t.right + 6.0, t.y + 11.0);
+    let buttons = buttons(view).into_iter();
+    let buttons = buttons.filter(|(b, _)| !matches!(b, Button::Tab(_) | Button::All));
+    let mut list: Vec<_> = buttons.map(|(b, a)| (Hit::Button(b), a)).collect();
+    list.extend(tracks(view).into_iter().map(|(s, t)| (Hit::Bar(s, 0.0), bar(t))));
+    // as one reads
+    list.sort_by_key(|(_, a)| ((a.middle().1 / 14.0) as i32, a.left as i32));
+    list
 }
 
 pub fn area(view: View, button: Button) -> Option<Area> {

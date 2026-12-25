@@ -9,6 +9,7 @@ use island::apps::{self, Card, Kind, Who};
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
 use island::history::{self, Entry, Id, Which};
+use island::keys::Shortcut;
 use island::motion::Pose;
 use island::panel::*;
 use island::places::{Area, Page, WIDTH};
@@ -61,7 +62,7 @@ pub enum Event {
     Leave,
     /// The title bar was taken hold of, or an edge.
     Grab(u32),
-    Key(u16),
+    Key(u16, Shortcut),
     Typed(char),
     /// In notches, up is more than 0.
     Wheel(f32),
@@ -83,6 +84,18 @@ thread_local! {
 
 pub fn take_events() -> Vec<(HWND, Event)> {
     EVENTS.take().into_iter().map(|(w, e)| (HWND(w as *mut _), e)).collect()
+}
+
+/// A key with those that are held right now.
+fn held(key: u16) -> Shortcut {
+    let down = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+    Shortcut {
+        win: down(VK_LWIN) || down(VK_RWIN),
+        ctrl: down(VK_CONTROL),
+        alt: down(VK_MENU),
+        shift: down(VK_SHIFT),
+        key,
+    }
 }
 
 extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -120,7 +133,14 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
             note(Event::Up(x, y));
             let _ = unsafe { ReleaseCapture() };
         }
-        WM_KEYDOWN => note(Event::Key(w.0 as u16)),
+        WM_KEYDOWN => note(Event::Key(w.0 as u16, held(w.0 as u16))),
+        // with Alt, which Windows also has some use for
+        WM_SYSKEYDOWN => {
+            note(Event::Key(w.0 as u16, held(w.0 as u16)));
+            return unsafe { DefWindowProcW(window, message, w, l) };
+        }
+        // or it beeps, except for the window's own menu
+        WM_SYSCHAR if w.0 != 0x20 => {}
         WM_ACTIVATE if w.0 & 0xFFFF == 0 => note(Event::Behind),
         WM_CLOSE => note(Event::Close),
         WM_ERASEBKGND => return LRESULT(1),
@@ -232,6 +252,7 @@ mod sign {
     pub const CUP: char = '\u{EC32}';
     pub const HIDE: char = '\u{ED1A}';
     pub const SHOW: char = '\u{E7B3}';
+    pub const KEYS: char = '\u{E765}';
     pub const GEAR: char = '\u{E713}';
     pub const POWER: char = '\u{E7E8}';
     pub const OPEN: char = '\u{E8A7}';
@@ -346,7 +367,7 @@ impl MenuWindow {
                 self.pressed = false;
                 return self.choose(self.find(x, y));
             }
-            Event::Key(k) => match VIRTUAL_KEY(k) {
+            Event::Key(k, _) => match VIRTUAL_KEY(k) {
                 VK_DOWN | VK_RIGHT | VK_TAB => self.hover = self.menu.after(self.hover, false),
                 VK_UP | VK_LEFT => self.hover = self.menu.after(self.hover, true),
                 VK_RETURN | VK_SPACE => return self.choose(self.hover),
@@ -515,6 +536,8 @@ pub struct Facts {
     pub settings: Settings,
     /// It starts with Windows.
     pub starts: bool,
+    /// Another app has the keys that should open the island.
+    pub keys_taken: bool,
     pub screens: Vec<Screen>,
     /// The one the island is on.
     pub screen: usize,
@@ -566,6 +589,10 @@ pub enum Wish {
     Dial(Dial, f32),
     /// The bar was let go.
     Set(Dial),
+    /// Both at once, with the arrow keys.
+    Step(Dial, f32),
+    /// These keys open the island from now on.
+    Keys(Option<Shortcut>),
     /// This app may be on the island from now on, or not any more.
     Flip(String, Kind),
     /// Lets one of them ask on the island, or not any more.
@@ -732,8 +759,12 @@ pub struct SettingsWindow {
     held: Option<Touch>,
     grab: Option<Hold>,
     lists: Lists,
-    /// Clearing the history takes a second click.
-    sure: bool,
+    /// What can't be undone takes a second click.
+    sure: Option<Part>,
+    /// Where the Tab key is.
+    focus: Option<Touch>,
+    /// The next keys are the new shortcut.
+    records: bool,
     flowed: f32,
     last: Instant,
     seen: Option<Facts>,
@@ -811,7 +842,9 @@ impl SettingsWindow {
             held: None,
             grab: None,
             lists: Lists::default(),
-            sure: false,
+            sure: None,
+            focus: None,
+            records: false,
             flowed: 20.0,
             last: Instant::now(),
             seen: None,
@@ -864,7 +897,16 @@ impl SettingsWindow {
         self.since = Instant::now();
         let from = (self.room().aside() + 8.0, top);
         self.before = self.easel.sheet.copy().ok().filter(|_| self.motion).map(|b| (b, from));
-        self.sure = false;
+        self.sure = None;
+        // what stays on the next page keeps the focus
+        let section = self.section;
+        let stays = |t: &Touch| match t {
+            Touch::Part(Part::Section(_)) => true,
+            Touch::Part(Part::Kind(_)) => section == Section::Apps,
+            Touch::Part(Part::Which(_)) => section == Section::History,
+            _ => false,
+        };
+        self.focus = self.focus.filter(stays);
         self.marks.scroll.aim(0.0);
         self.marks.scroll.jump();
     }
@@ -896,8 +938,8 @@ impl SettingsWindow {
     fn click(&mut self, p: Part) -> Option<Wish> {
         let f = self.seen.clone()?;
         let shown = apps::found(&f.cards, self.lists.kind, &self.lists.words);
-        if p != Part::Clear {
-            self.sure = false;
+        if self.sure != Some(p) {
+            self.sure = None;
         }
         match p {
             Part::Section(s) => {
@@ -947,14 +989,61 @@ impl SettingsWindow {
                 self.section = Section::History;
                 self.turn_page(0.0);
             }
-            Part::Clear if !self.sure => self.sure = true,
-            Part::Clear => {
-                self.sure = false;
+            Part::Clear | Part::Reset if self.sure.is_none() => self.sure = Some(p),
+            Part::Clear | Part::Reset => {
+                self.sure = None;
+                return Some(Wish::Click(p));
+            }
+            Part::Shortcut if self.records => {
+                self.records = false;
+                return Some(Wish::Keys(f.settings.shortcut));
+            }
+            Part::Shortcut => {
+                self.records = true;
                 return Some(Wish::Click(p));
             }
             other => return Some(Wish::Click(other)),
         }
         None
+    }
+
+    /// On to the next thing with the Tab key, or back.
+    fn go_on(&mut self, back: bool) {
+        let Some(f) = &self.seen else { return };
+        let n = self.counts(f);
+        let all = stops(self.section, n);
+        let same = |t: &Touch| match (t, self.focus) {
+            (Touch::Dial(a, _), Some(Touch::Dial(b, _))) => *a == b,
+            (Touch::Part(a), Some(Touch::Part(b))) => *a == b,
+            _ => false,
+        };
+        let count = all.len();
+        let next = match all.iter().position(|(t, _)| same(t)) {
+            Some(i) if back => (i + count - 1) % count,
+            Some(i) => (i + 1) % count,
+            None if back => count - 1,
+            None => 0,
+        };
+        let (to, a) = all[next];
+        self.focus = Some(to);
+        // on a list it may be out of sight
+        let lists = match to {
+            Touch::Part(Part::Card(_) | Part::Add(_)) => Some(CARDS),
+            Touch::Part(Part::Entry(_)) if self.section == Section::History => Some(ENTRIES),
+            _ => None,
+        };
+        if let Some(top) = lists.filter(|_| n.opened == Opened::List) {
+            let (least, most) = (a.bottom + 14.0 - n.room.high, a.top - top - 4.0);
+            let now = self.marks.scroll.to();
+            self.marks.scroll.aim(now.clamp(least.max(0.0).min(most.max(0.0)), most.max(0.0)));
+        }
+    }
+
+    /// The next page, or the one before.
+    fn beside(&mut self, back: bool) {
+        let all = Section::ALL;
+        let by = if back { all.len() - 1 } else { 1 };
+        self.click(Part::Section(all[(self.section as usize + by) % all.len()]));
     }
 
     fn look_for(&mut self, words: String) {
@@ -997,6 +1086,7 @@ impl SettingsWindow {
                 None
             }
             Event::Down(x, y) => {
+                self.focus = None;
                 self.held = self.find(x, y);
                 match self.held {
                     Some(Touch::Dial(d, part)) => Some(Wish::Dial(d, part)),
@@ -1013,6 +1103,8 @@ impl SettingsWindow {
                 self.scroll_by(by * -110.0);
                 None
             }
+            // a button that has the focus takes the space bar
+            Event::Typed(' ') if self.focus.is_some_and(|t| t != Touch::Part(Part::Search)) => None,
             Event::Typed(c) if lists => {
                 let mut words = self.lists.words.clone();
                 match c {
@@ -1023,9 +1115,55 @@ impl SettingsWindow {
                 self.look_for(words);
                 None
             }
-            Event::Key(k) => {
+            Event::Key(k, held) if self.records => {
+                let alone = !(held.win || held.ctrl || held.alt || held.shift);
+                let now = self.seen.as_ref().and_then(|f| f.settings.shortcut);
+                let keys = match VIRTUAL_KEY(k) {
+                    VK_ESCAPE if alone => now,
+                    VK_BACK | VK_DELETE if alone => None,
+                    _ if held.fits() => Some(held),
+                    // only half of it so far
+                    _ => return Ok(None),
+                };
+                self.records = false;
+                Some(Wish::Keys(keys))
+            }
+            Event::Behind if self.records => {
+                self.records = false;
+                self.seen.as_ref().map(|f| Wish::Keys(f.settings.shortcut))
+            }
+            Event::Key(k, held) => {
                 let page = self.room().high - CARDS;
                 match VIRTUAL_KEY(k) {
+                    // Alt and F4 and such are for Windows
+                    _ if held.alt => {}
+                    VK_TAB if held.ctrl => self.beside(held.shift),
+                    VK_TAB => self.go_on(held.shift),
+                    VK_RETURN | VK_SPACE if self.focus.is_some() => {
+                        return Ok(match self.focus {
+                            Some(Touch::Part(Part::Search)) => {
+                                // the space goes into the words, and Enter opens the first
+                                let opens = VIRTUAL_KEY(k) == VK_RETURN;
+                                let found = opens && !self.lists.words.is_empty();
+                                if found { self.click(Part::Card(0)) } else { None }
+                            }
+                            Some(Touch::Part(p)) => self.click(p),
+                            _ => None,
+                        });
+                    }
+                    key @ (VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN) if self.focus.is_some() => {
+                        let less = matches!(key, VK_LEFT | VK_UP);
+                        match (self.focus, &self.seen) {
+                            (Some(Touch::Dial(d, _)), Some(f))
+                                if matches!(key, VK_LEFT | VK_RIGHT) =>
+                            {
+                                let by = if less { -0.05 } else { 0.05 };
+                                let part = (d.of(&f.settings) + by).clamp(0.0, 1.0);
+                                return Ok(Some(Wish::Step(d, part)));
+                            }
+                            _ => self.go_on(less),
+                        }
+                    }
                     VK_ESCAPE if self.back() => {}
                     VK_ESCAPE if lists && !self.lists.words.is_empty() => {
                         self.look_for(String::new());
@@ -1133,6 +1271,8 @@ impl SettingsWindow {
             section: self.section,
             lists: &self.lists,
             sure: self.sure,
+            focus: self.focus,
+            records: self.records,
             n: self.counts(f),
             marks: &self.marks,
             hover: self.hover,
@@ -1211,7 +1351,9 @@ impl Drop for SettingsWindow {
 struct Frame<'a> {
     section: Section,
     lists: &'a Lists,
-    sure: bool,
+    sure: Option<Part>,
+    focus: Option<Touch>,
+    records: bool,
     n: Counts,
     marks: &'a Marks,
     hover: Option<Touch>,
@@ -1284,6 +1426,7 @@ impl Frame<'_> {
                 Section::History => sign::HISTORY,
                 Section::Shelf => sign::SHELF,
                 Section::General => sign::GEAR,
+                Section::Keys => sign::KEYS,
                 Section::Hiding => sign::HIDE,
                 Section::Updates => sign::UPDATES,
             };
@@ -1393,21 +1536,28 @@ impl Frame<'_> {
                 }
                 let about = "Otherwise they come out at the bottom edge";
                 toggle(&pen, Toggle::Tabs, "Always show the tabs", about);
+                let about = "On the small island, while nothing else is going on";
+                toggle(&pen, Toggle::Clock, "Show the time", about);
                 if f.screens.len() > 1 {
                     let cells: Vec<_> =
                         (0..f.screens.len()).filter_map(|i| place(Part::Screen(i))).collect();
-                    let names: Vec<_> = (0..cells.len())
+                    let mut names: Vec<_> = (0..cells.len())
                         .map(|i| {
                             let main = if f.screens[i].main { " (main)" } else { "" };
                             format!("{}{main}", i + 1)
                         })
                         .collect();
+                    let count = cells.len();
+                    let cells: Vec<_> = cells.into_iter().chain(place(Part::Follow)).collect();
+                    names.push("Goes with you".into());
                     let names: Vec<_> = names.iter().map(String::as_str).collect();
                     let y = cells[0].middle().1;
                     let r = rect(start + 2.0, y - 12.0, start + 96.0, y + 12.0);
                     pen.text("Screen", &texts.artist, WHITE, r);
                     let at = self.marks.screen.now().min(cells.len() as f32 - 1.0);
-                    pen.choices(&cells, &names, at, |i| self.over(Part::Screen(i)));
+                    pen.choices(&cells, &names, at, |i| {
+                        self.over(if i < count { Part::Screen(i) } else { Part::Follow })
+                    });
                 }
             }
             Section::Songs => {
@@ -1560,9 +1710,47 @@ impl Frame<'_> {
                         "Everything here as text, and a little more",
                         "Open",
                     ),
+                    (
+                        Part::Reset,
+                        "Start over",
+                        "Everything here back to how it came. The shelf and the history stay",
+                        if self.sure == Some(Part::Reset) { "Sure?" } else { "Reset" },
+                    ),
                 ] {
                     row(&pen, part, words, about, go);
                 }
+            }
+            Section::Keys => {
+                let keys = set.shortcut.map_or("Off".into(), Shortcut::write);
+                let (about, go) = match set.shortcut {
+                    _ if self.records => {
+                        ("Escape keeps the old ones, Delete is for none", "Press the keys")
+                    }
+                    Some(_) if f.keys_taken => {
+                        ("Another app has these keys. Click to choose others", &*keys)
+                    }
+                    _ => ("From anywhere, and again to close it. Click to choose others", &*keys),
+                };
+                row(&pen, Part::Shortcut, "Open the island", about, go);
+                label(&pen, "Once it’s open", 134.0);
+                for (i, (key, words)) in [
+                    ("Tab", "The next page, with Shift the one before"),
+                    ("Arrows", "From button to button, and along a bar"),
+                    ("Enter", "Press the button"),
+                    ("Space", "Play or pause"),
+                    ("Esc", "Close it, and go on where you were"),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let y = 166.0 + 36.0 * i as f32;
+                    let cap = rect(start, y, start + 74.0, y + 28.0);
+                    pen.rounded(TILE, cap, 8.0);
+                    pen.text(key, &texts.label, WHITE, cap);
+                    pen.text(words, &texts.artist, GREY, rect(start + 90.0, y, end, y + 28.0));
+                }
+                let about = "On the page with the clock, just type a timer. These windows know the same keys.";
+                pen.text(about, &texts.time, FAINT, rect(start + 2.0, 350.0, end, 374.0));
             }
             Section::Hiding => {
                 let all = [false, true].map(Part::Hides);
@@ -1590,6 +1778,8 @@ impl Frame<'_> {
                 row(&pen, Part::News, "What’s new", about, "Show");
                 let about = "It’s open source under the MIT licence";
                 row(&pen, Part::Licences, "Licences", about, "Open");
+                let about = "Opens a page on GitHub, where you say what happened";
+                row(&pen, Part::Report, "Something’s wrong?", about, "Tell us");
                 if f.updates {
                     let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
                     let names = ["Install", "Tell me", "Never look"];
@@ -1623,8 +1813,10 @@ impl Frame<'_> {
                 m => format!("{m:.0} min"),
             };
             let after = format!("After {:.1} s", set.after);
+            let size = format!("Size {:.0}%", set.size * 100.0);
             let words = match d {
                 Dial::After => &after,
+                Dial::Size => &size,
                 Dial::Every => &every,
                 Dial::Stays => &stays,
                 _ => d.name(),
@@ -1632,7 +1824,14 @@ impl Frame<'_> {
             pen.text(words, &texts.artist, WHITE, r);
             let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
             let over = is(self.held) || (self.held.is_none() && is(self.hover));
-            pen.groove(track, d.of(set), full(PEACH), over);
+            if d == Dial::Place {
+                // a place rather than an amount, so nothing fills up
+                pen.groove(track, 0.0, full(PEACH), over);
+                let x = track.left + (track.right - track.left) * d.of(set);
+                pen.pill(full(PEACH), rect(x - 14.0, track.y - 5.0, x + 14.0, track.y + 5.0));
+            } else {
+                pen.groove(track, d.of(set), full(PEACH), over);
+            }
         }
         match (self.section, self.n.opened) {
             (Section::Apps | Section::History, Opened::Entry) => {
@@ -1642,6 +1841,11 @@ impl Frame<'_> {
             (Section::Apps, _) => self.directory(&mut pen, f, &list)?,
             (Section::History, _) => self.history(&mut pen, f, &list)?,
             _ => {}
+        }
+        pen.settle();
+        if let Some(a) = self.focus.and_then(|t| self.ring(t, &list)) {
+            let r = rect(a.left - 3.0, a.top - 3.0, a.right + 3.0, a.bottom + 3.0);
+            pen.line_box(r, 14.0, 1.8, full(PEACH));
         }
         // folded in, the names come out one by one
         if let Some(Touch::Part(Part::Section(s))) = self.hover
@@ -1669,6 +1873,19 @@ impl Frame<'_> {
             ink.preview(t, then(stretch(BY, left, top), world), shown, &scene)?;
         }
         Ok(())
+    }
+
+    /// Around what the Tab key is at.
+    fn ring(&self, t: Touch, list: &[(Part, Area)]) -> Option<Area> {
+        match t {
+            Touch::Part(p) => list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a),
+            Touch::Dial(d, _) => {
+                let all = dials(self.section, self.n.room);
+                let (_, t) = all.into_iter().find(|(o, _)| *o == d)?;
+                let (top, bottom) = (t.y - 9.0, t.y + 9.0);
+                Some(Area { left: t.left - 6.0, top, right: t.right + 6.0, bottom })
+            }
+        }
     }
 
     /// All apps, the ones that were there first.
@@ -1959,8 +2176,9 @@ impl Frame<'_> {
         pen.choices(&cells, &names, self.marks.which.now(), |i| self.over(all[i]));
         if let Some(a) = place(Part::Clear).filter(|_| !f.history.is_empty()) {
             let over = self.over(Part::Clear);
+            let sure = self.sure == Some(Part::Clear);
             pen.rounded(
-                if self.sure {
+                if sure {
                     full(PEACH)
                 } else if over {
                     GROOVE
@@ -1970,8 +2188,8 @@ impl Frame<'_> {
                 of(a),
                 11.0,
             );
-            let words = if self.sure { "Sure?" } else { "Clear" };
-            pen.text(words, &texts.label, if self.sure { DARK } else { WHITE }, of(a));
+            let words = if sure { "Sure?" } else { "Clear" };
+            pen.text(words, &texts.label, if sure { DARK } else { WHITE }, of(a));
         }
         let (left, right) = self.n.room.page(Section::History);
         if self.n.entries == 0 {
@@ -2235,6 +2453,10 @@ mod tests {
 
     const NOW: u64 = 1_798_121_109;
 
+    fn press(key: u16) -> Event {
+        Event::Key(key, Shortcut { win: false, ctrl: false, alt: false, shift: false, key })
+    }
+
     fn entries() -> Vec<Entry> {
         use history::Kind::*;
         let entry =
@@ -2314,7 +2536,13 @@ mod tests {
     }
 
     fn facts() -> Facts {
-        let screen = |main| Screen { name: "x".into(), area: [0, 0, 1920, 1080], scale: 1.0, main };
+        let screen = |main| Screen {
+            name: "x".into(),
+            area: [0, 0, 1920, 1080],
+            scale: 1.0,
+            place: 0.5,
+            main,
+        };
         Facts {
             settings: Settings::default(),
             starts: true,
@@ -2334,6 +2562,7 @@ mod tests {
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updates: true,
+            keys_taken: false,
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
         }
     }
@@ -2401,7 +2630,7 @@ mod tests {
         folded.settings.sidebar = false;
         s.hover = Some(Touch::Part(Part::Section(Section::Colours)));
         show(&mut s, &folded, "folded");
-        s.easel.sheet = Sheet::new(SIZE { cx: 760, cy: 556 }).unwrap();
+        s.easel.sheet = Sheet::new(SIZE { cx: LEAST.0 as i32, cy: LEAST.1 as i32 }).unwrap();
         for (name, by) in [("small", 0.0), ("small-scrolled", 300.0), ("small-end", 1e6)] {
             s.scroll_by(by);
             show(&mut s, &f, name);
@@ -2436,6 +2665,59 @@ mod tests {
     }
 
     #[test]
+    fn the_keyboard_is_enough() {
+        let mut f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        let mut act = |f: &Facts, keys: &[(VIRTUAL_KEY, &str)]| {
+            let mut wish = None;
+            for (k, held) in keys {
+                let on = |w| held.contains(w);
+                let (win, ctrl, alt, shift) = (on("win"), on("ctrl"), on("alt"), on("shift"));
+                let e = Event::Key(k.0, Shortcut { win, ctrl, alt, shift, key: k.0 });
+                wish = s.handle(e).unwrap();
+            }
+            s.frame(f).unwrap();
+            (wish, s.section, s.focus)
+        };
+        let part = |p| Some(Touch::Part(p));
+        act(&f, &[]);
+        assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Look(Look::Edge)));
+        let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
+        assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
+        let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
+        assert!(matches!(focus, Some(Touch::Dial(Dial::Pace, _))), "{focus:?}");
+        assert!(matches!(wish, Some(Wish::Step(Dial::Pace, p)) if p < Dial::Pace.of(&f.settings)));
+        // round to the names of the pages
+        let back = [(VK_TAB, "shift"); 4];
+        assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
+        let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
+        assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
+        assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).1, Section::Look);
+        // what was chosen on a page isn't any more on the next
+        let to = [(VK_TAB, "ctrl"); Section::Apps as usize];
+        assert_eq!(act(&f, &to).1, Section::Apps);
+        let on = |f: &Option<Touch>| matches!(f, Some(Touch::Part(Part::Kind(_))));
+        assert!((0..20).any(|_| on(&act(&f, &[(VK_TAB, "")]).2)));
+        assert_eq!(act(&f, &[(VK_TAB, "ctrl")]).2, None);
+        let to = [(VK_TAB, "ctrl"); Section::ALL.len() - 1 - Section::Apps as usize];
+        assert_eq!(act(&f, &to).1, Section::Look);
+        // new keys: the first half of them is not enough
+        let to = [(VK_TAB, "ctrl"); Section::Keys as usize];
+        assert_eq!(act(&f, &to).1, Section::Keys);
+        let (wish, ..) = act(&f, &[(VK_TAB, ""), (VK_RETURN, "")]);
+        assert_eq!(wish, Some(Wish::Click(Part::Shortcut)));
+        assert_eq!(act(&f, &[(VK_CONTROL, "ctrl"), (VK_K, "")]).0, None);
+        let keys = Shortcut::parse("Ctrl + Alt + K");
+        assert_eq!(act(&f, &[(VK_K, "ctrl alt")]).0, Some(Wish::Keys(keys)));
+        // and back out of it
+        f.settings.shortcut = keys;
+        act(&f, &[(VK_RETURN, "")]);
+        assert_eq!(act(&f, &[(VK_ESCAPE, "")]).0, Some(Wish::Keys(keys)));
+        assert_eq!(act(&f, &[(VK_RETURN, ""), (VK_DELETE, "")]).0, Some(Wish::Keys(None)));
+        assert_eq!(act(&f, &[(VK_ESCAPE, "")]).0, Some(Wish::Close));
+    }
+
+    #[test]
     fn the_directory_opens_and_goes_back() {
         let f = facts();
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
@@ -2457,20 +2739,26 @@ mod tests {
         assert_eq!((lists, scroll), (Lists::default(), 220.0));
         let (_, lists, scroll) = act(&"net\u{8}tf".chars().map(Event::Typed).collect::<Vec<_>>());
         assert_eq!((lists.words.as_str(), scroll), ("netf", 0.0));
-        let (_, lists, _) = act(&[Event::Key(VK_RETURN.0)]);
+        let (_, lists, _) = act(&[press(VK_RETURN.0)]);
         assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
         // letters are for the list only
-        let (_, lists, _) = act(&[Event::Typed('x'), Event::Key(VK_ESCAPE.0)]);
+        let (_, lists, _) = act(&[Event::Typed('x'), press(VK_ESCAPE.0)]);
         assert_eq!((lists.card, lists.words.as_str()), (None, "netf"));
-        let (wish, lists, _) = act(&[Event::Key(VK_ESCAPE.0)]);
+        let (wish, lists, _) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((wish, lists), (None, Lists::default()));
-        assert_eq!(act(&[Event::Key(VK_ESCAPE.0)]).0, Some(Wish::Close));
+        // the same with the Tab key at the search
+        act(&[press(VK_TAB.0)]);
+        act(&"netf".chars().map(Event::Typed).collect::<Vec<_>>());
+        let (_, lists, _) = act(&[press(VK_RETURN.0)]);
+        assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
+        act(&[press(VK_ESCAPE.0), press(VK_ESCAPE.0)]);
+        assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // what was opened further down leads back to there
         act(&click((60.0, 312.0)));
         act(&[Event::Wheel(-2.0)]);
         let (_, lists, scroll) = act(&click((300.0, 400.0)));
         assert!(lists.card.is_some() && scroll == 0.0);
-        let (_, lists, scroll) = act(&[Event::Key(VK_ESCAPE.0)]);
+        let (_, lists, scroll) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((lists.card, scroll), (None, 220.0));
         // the history, and one line of it
         act(&click((60.0, 346.0)));
@@ -2509,9 +2797,9 @@ mod tests {
     #[test]
     fn a_menu_answers_once() {
         let mut m = MenuWindow::open(Menu::main(&[5], false, false, false, false), false).unwrap();
-        m.handle(Event::Key(VK_DOWN.0));
-        assert_eq!(m.handle(Event::Key(VK_RETURN.0)), Some(Act::Timer(5)));
-        assert_eq!(m.handle(Event::Key(VK_RETURN.0)), None);
+        m.handle(press(VK_DOWN.0));
+        assert_eq!(m.handle(press(VK_RETURN.0)), Some(Act::Timer(5)));
+        assert_eq!(m.handle(press(VK_RETURN.0)), None);
         assert_eq!(m.frame().unwrap(), None);
     }
 }

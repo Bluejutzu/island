@@ -33,6 +33,7 @@ windows = { version = "0.101", features = [
     "Win32_Devices_DeviceAndDriverInstallation",
     "Win32_Devices_Display",
     "Win32_Devices_Properties",
+    "Win32_Globalization",
     "Win32_Graphics_Direct2D_Common",
     "Win32_Graphics_Direct2D",
     "Win32_Graphics_DirectWrite",
