@@ -126,6 +126,8 @@ const SHOWS: f64 = 9.0;
 const CHAT: usize = 16;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
+/// Seconds after its start before it tells you of something.
+const TELLS: f64 = 8.0;
 /// Seconds after its start in which nobody asks for the settings.
 const SETTLES: f64 = 20.0;
 /// The number its shortcut goes by.
@@ -156,6 +158,8 @@ enum Tap {
     Open(Tab),
     Link(String),
     Update,
+    /// Adds the hooks an older version didn't know of.
+    Renew(Agent),
     /// Shows what went wrong.
     Log,
     /// Opens the page of this chat, or brings up where this task runs.
@@ -348,6 +352,8 @@ struct App {
     /// The same for the settings window, which looks at it often.
     past: Rc<Vec<(Id, Entry)>>,
     links: [Link; 2],
+    /// It said about these that they're from an older version.
+    told_links: [bool; 2],
     /// The icons of apps by name or file, once they're there.
     icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
@@ -613,6 +619,7 @@ impl App {
             listeners: [None, None],
             past: Rc::default(),
             links: Agent::ALL.map(store::link),
+            told_links: [false; 2],
             history: store.read_history(),
             hover: None,
             icons: HashMap::new(),
@@ -1749,6 +1756,27 @@ impl App {
         }
     }
 
+    /// A connection an older version made knows less, such as no chats at all, and
+    /// nobody would look for that in the settings.
+    fn tell_of_old_links(&mut self) {
+        let busy = self.notice.is_some() || self.guide.is_some() || self.now() < TELLS;
+        if busy {
+            return;
+        }
+        let set = &self.settings;
+        let quiet = |a: &Agent| set.quiet.iter().any(|q| q.eq_ignore_ascii_case(a.app()));
+        let old = |a: &Agent| {
+            let i = *a as usize;
+            self.links[i] == Link::Old && !self.told_links[i] && !quiet(a)
+        };
+        // one note at a time, so the next one waits until this is gone
+        if let Some(agent) = Agent::ALL.into_iter().find(old).filter(|_| set.commands) {
+            self.told_links[agent as usize] = true;
+            let words = format!("{} can do more now, click to add it", agent.name());
+            self.say_for(agent.logo(), words, Icon::Words, Tap::Renew(agent));
+        }
+    }
+
     /// Remembers what's in the middle and beside it, for when that goes.
     fn see_beside(&mut self) {
         if let Some(new) = self.second().and_then(|a| self.second_of(&a)) {
@@ -2005,6 +2033,7 @@ impl App {
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::Update) => self.get_update(),
+                    Some(Tap::Renew(agent)) => self.connect(agent, true),
                     Some(Tap::Log) => others::open(&crash::log().to_string_lossy()),
                     Some(Tap::Task(id)) => self.go_to(Going::Task(id)),
                     Some(Tap::Nothing) | None => {}
@@ -2253,7 +2282,7 @@ impl App {
             }
             Button::Forget => {
                 if let Some(id) = self.chat.take() {
-                    self.tasks.end(&id);
+                    self.tasks.dismiss(&id);
                     self.see_tasks();
                 }
                 if self.all().is_empty() {
@@ -2264,7 +2293,7 @@ impl App {
                 Some(Going::Song) => self.toggle(),
                 Some(Going::Timer) => self.end_timer(),
                 Some(Going::Task(id)) => {
-                    self.tasks.end(&id);
+                    self.tasks.dismiss(&id);
                     self.see_tasks();
                 }
                 None => {}
@@ -2989,7 +3018,7 @@ impl App {
                 self.say_for(logo, words, Icon::Ended(well), Tap::Nothing);
             }
             Said::Drop(id) => {
-                self.tasks.end(&id);
+                self.tasks.dismiss(&id);
                 self.see_tasks();
             }
             Said::Shelf(files) => {
@@ -3309,7 +3338,9 @@ impl App {
         let gone = |h: &Home| !others::is_open(HWND(h.window as *mut _));
         let gone: Vec<_> =
             self.homes.iter().filter(|(_, h)| gone(h)).map(|(id, _)| id.clone()).collect();
-        gone.iter().for_each(|id| _ = self.tasks.end(id));
+        let now = self.now();
+        gone.iter().for_each(|id| self.tasks.lose(id, now));
+        self.tell_of_old_links();
         self.see_tasks();
         self.forget_lines();
         self.see_update();

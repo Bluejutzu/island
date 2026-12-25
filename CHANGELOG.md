@@ -8,6 +8,11 @@ its text from here.
 - **New icon:** a coral pill with a cover and music bars, like the island while a song plays.
 - **Open source under the MIT licence.** *Settings › Updates* shows it, along with the
   licences of everything the island uses.
+- **Chats that were already running show up.** Claude Code and Codex are now listed as soon
+  as they do something, even if the island started in the middle of their turn. Before, they
+  stayed away until your next message.
+- **Connected them with 0.1.0?** That connection couldn't show chats yet. The island now
+  tells you, and a click adds what's missing.
 - **Open it from the keyboard.** Win + Alt + I brings the island up wherever you are, and
   Tab, the arrows and Enter do the rest. Pick other keys under *Settings › Keyboard*. The
   settings work without a mouse now, too.

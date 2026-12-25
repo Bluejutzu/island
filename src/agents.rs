@@ -266,8 +266,11 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         manner: manner(word("permission_mode")).into(),
         ..Detail::default()
     };
+    // the island may hear of a chat for the first time in the middle of a turn
+    let title = || Some(clean(last(folder), 30)).filter(|t| !t.is_empty()).unwrap_or(name.into());
     let news = || News {
         id: chat.clone(),
+        title: title(),
         chat: true,
         known: true,
         logo: agent.logo(),
@@ -292,11 +295,9 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         "Stop" => turn(State::Done, "is done", turn::plain(word("last_assistant_message"))),
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
-            let title = clean(last(folder), 30);
-            let title = if title.is_empty() { name.into() } else { title };
             let about = clean(word("session_title"), 60);
             let detail = Detail { asked: turn::plain(word("prompt")), ..known() };
-            Said::Task(News { title, about, known: false, detail, ..news() })
+            Said::Task(News { about, known: false, detail, ..news() })
         }
         "PreToolUse" => match tool {
             "AskUserQuestion" => {
@@ -444,6 +445,7 @@ mod tests {
         ] {
             let n = task("PreToolUse", tool, input);
             assert_eq!((n.about.as_str(), n.state, n.known), (about, State::Busy, true));
+            assert_eq!(n.title, "shop");
             assert!(n.words.is_empty());
         }
         let edit = json!({ "file_path": "a.ts", "old_string": "a\nb", "new_string": "a\nc\nd" });
