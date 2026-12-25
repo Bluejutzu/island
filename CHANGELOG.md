@@ -23,11 +23,11 @@ its text from here.
 - **The weather**, if you turn it on: now, the next hours and the next days, for where you
   are and up to eight places you name and put in order. It can sit on the small island and
   tell you before it rains. Your PC works out which town you're in, and only that is told to
-  Open-Meteo, who make the forecast.
+  Open-Meteo, who make the forecast, unless you pick *Precise*.
 - **See what you change.** Change a setting and the part of the island it's about opens for
   four seconds, or until you close it.
-- **A way back.** Whatever you changed has a small arrow beside it that brings back how it
-  was. *General* resets all settings, *Privacy* deletes everything the island ever saved.
+- **A way back.** Sliders, counters and dropdowns you changed have a small arrow beside them
+  that brings back how they came. *General* resets all settings, *Privacy* deletes everything the island ever saved.
   Both ask once more.
 - **Stay over full screen.** Under *Look › Hiding* you can pick apps the island stays on top
   of when they fill the screen, from those that run right now or by their file.
