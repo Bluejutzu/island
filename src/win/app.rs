@@ -12,7 +12,7 @@ use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side};
-use island::brain::{IDLE, MORE, SKY};
+use island::brain::{IDLE, MORE, SIDE, SKY};
 use island::call::Call;
 use island::clip::Clip;
 use island::ease::Glide;
@@ -25,7 +25,7 @@ use island::lyrics::{LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::panel::{
-    Act, Dial, Menu, Part, Pick, ROUNDS, Section, Toggle, minutes, stepped, stepped_round,
+    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, stepped, stepped_round,
 };
 use island::places::{
     self, APPS, Button, GOING, Hit, Knows, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
@@ -33,11 +33,11 @@ use island::places::{
 use island::power::Power;
 use island::roam::Roam;
 use island::settings::{
-    Accent, Adlibs, Censor, Colours, Extra, From, Hears, Look, Middle, Names, Settings, Shape,
-    Spot, Tabs, Thing, Turns, Wheel,
+    Accent, Adlibs, Censor, Colours, Extra, From, Hears, Look, Middle, Names, OVER, Settings,
+    Shape, Spot, Tabs, Thing, Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
-use island::slime::{Hand, Slime, near_handle, on_handle};
+use island::slime::{self, Hand, Slime, near_handle, on_handle};
 use island::song::{Colour, Listening, PEACH, Repeat, Song, lifted, shades};
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
@@ -45,7 +45,7 @@ use island::stats::{Goal, Sheet};
 use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::Timer;
-use island::title::{REST, Ride, Slide, When};
+use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::update::{Able, Newest, Status, Updates, Version};
 use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
@@ -72,14 +72,15 @@ use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    Icon, LinkFace, Note, Playing, Scene, Second, ShelfFace, SkyFace, StatsFace, Turn, Voices,
-    WeatherFace,
+    Icon, LinkFace, NAMED, Note, Playing, Scene, Second, ShelfFace, SkyFace, StatsFace, Turn,
+    Voices, WeatherFace,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
 use super::media::{Ask, Media};
 use super::now;
 use super::others::{self, Bmux};
+use super::over::{self, Picker};
 use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::pipe::{self, News, Whence};
@@ -106,6 +107,10 @@ const PROGRESS: Duration = Duration::from_millis(100);
 /// Long names glide smoother than that.
 /// The same for words that light up.
 const SINGS: Duration = Duration::from_millis(16);
+/// The widest island for the name of a song, in units.
+const NAME: f32 = 220.0;
+/// How long what was changed in the settings stays open, in seconds.
+const PREVIEW: f64 = 4.0;
 const NAMES: Duration = Duration::from_millis(25);
 
 /// How long a new song shows when songs are hidden otherwise, in seconds.
@@ -505,6 +510,10 @@ struct App {
     /// last said that it's going to rain.
     airs: Vec<Air>,
     lookout: Lookout,
+    picker: Picker,
+    /// What runs and what it's called, as of when, while the settings show it.
+    running: (Vec<String>, Option<Instant>),
+    called: HashMap<String, String>,
     place: usize,
     rained: Option<f64>,
     finder: Finder,
@@ -556,6 +565,13 @@ struct App {
     shown: bool,
     /// When this song came up.
     song_since: f64,
+    /// Since when its name is on an island of its own, and whether there's no need
+    /// for that any more.
+    named: (Option<f64>, bool),
+    /// Since when the pointer rests at the lower edge.
+    at_edge: Option<Instant>,
+    /// The open page lies over the settings, which are still being used.
+    lies_over: bool,
     sound: Option<Sound>,
     started: Instant,
     starts: bool,
@@ -770,6 +786,9 @@ impl App {
             looked: Vec::new(),
             airs: Vec::new(),
             lookout: Lookout::new(window),
+            picker: Picker::new(window),
+            running: (Vec::new(), None),
+            called: HashMap::new(),
             place: 0,
             rained: None,
             finder: Finder::new(window),
@@ -807,6 +826,9 @@ impl App {
             shelf: store.read_shelf(),
             shown: false,
             song_since: 0.0,
+            named: (None, true),
+            at_edge: None,
+            lies_over: false,
             voices: Vec::new(),
             voices_at: None,
             volume: sound.as_ref().and_then(Sound::volume),
@@ -1009,6 +1031,7 @@ impl App {
                 (title, about.into(), f.text.clone())
             }
             Second::Task(f, _) => (f.title.clone(), f.about.clone(), f.text.clone()),
+            Second::Name(name, ..) => (name.clone(), String::new(), String::new()),
         };
         Some(GoingFace { what, title, about, text })
     }
@@ -1611,7 +1634,12 @@ impl App {
         if self.away {
             pose = away(self.settings.look, pose);
         }
-        let second = self.second().map(|_| self.settings.pair);
+        self.see_name(view, playing);
+        let second = match self.name_beside() {
+            Some(Second::Name(_, wide, _)) => Some((wide + 2.0 * NAMED).clamp(72.0, NAME)),
+            _ => self.second().map(|_| SIDE),
+        };
+        let second = second.map(|wide| (self.settings.pair, wide));
         let small = self.brain.small;
         self.body.aim(pose, art(view, pose, small), side(pose, view, second, small));
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
@@ -1686,6 +1714,60 @@ impl App {
         let all = &self.sound.as_ref()?.voices;
         let mut own = all.iter().filter(|v| apps::plays(app, &v.path));
         own.find(|v| v.active).map(|v| v.process)
+    }
+
+    /// A song that's sung before anyone could read its name shows that beside it.
+    fn see_name(&mut self, view: View, playing: bool) {
+        let now = self.now();
+        let since = now - self.song_since;
+        match self.named {
+            (Some(from), _) if self.name_at(now - from).is_none() || view != View::Song => {
+                self.named = (None, true);
+            }
+            (None, false) => {
+                let small = self.small();
+                let sung = small.of(Thing::Title).is_none() && small.of(Thing::Words).is_some();
+                let time = self.sung_to();
+                let starts = self.heard().is_some_and(|h| h.small.words.moment(time).at > -1.0);
+                // the player and the small island had it as well
+                let read = matches!(view, View::Open(places::Page::Player(_)))
+                    || since >= self.reads_for();
+                if !self.settings.intro || read {
+                    self.named.1 = true;
+                } else if view == View::Song && playing && sung && starts {
+                    self.named = (Some(now), true);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Seconds it takes to read the name of the song where the words come up.
+    fn reads_for(&self) -> f64 {
+        let titles = self.settings.titles;
+        let room = self.small().title().map_or(f32::MAX, |(left, right)| right - left);
+        let long = self.lengths[0] > room && titles.when != When::Never && self.motion;
+        // once through, at its own pace
+        if long { REST + (self.lengths[0] / titles.pace.max(1.0)) as f64 } else { READ }
+    }
+
+    /// How far the name on its own island has gone, until it was there long enough.
+    fn name_at(&self, time: f64) -> Option<f32> {
+        // its end gets clear of where it fades
+        let room = NAME - 2.0 * NAMED;
+        let wide = self.lengths[0];
+        let gone = title::once(if wide > room { wide + 18.0 } else { wide }, room, time)?;
+        Some(if self.motion { step(gone, 8.0) } else { 0.0 })
+    }
+
+    fn name_beside(&self) -> Option<Second> {
+        let waits = |a: &Going| match a {
+            Going::Task(id) => self.tasks.get(id).is_some_and(|t| t.state == State::Waiting),
+            _ => false,
+        };
+        let from = self.named.0.filter(|_| !self.second().is_some_and(|a| waits(&a)))?;
+        let gone = self.name_at(self.now() - from)?;
+        Some(Second::Name(self.name_of(self.listening.last()?), self.lengths[0], gone))
     }
 
     /// Whether the colours are on the move.
@@ -1824,6 +1906,14 @@ impl App {
         }
         if let Some(s) = self.listening.changes_in(now) {
             within(s);
+        }
+        if let Some(from) = self.named.0 {
+            // it glides, or just stays for a while
+            let still = self.lengths[0] <= NAME - 2.0 * NAMED || !self.motion;
+            within(if still { READ - (now - from) + 0.01 } else { NAMES.as_secs_f64() }.max(0.02));
+        }
+        if let Some(t) = self.at_edge.filter(|_| self.handle == Reach::Far) {
+            within(slime::RESTS - t.elapsed().as_secs_f64() + 0.01);
         }
         let player = matches!(view, View::Open(places::Page::Player(_)));
         if let (_, Some(s)) = self.slides(view == View::Song, player) {
@@ -2208,7 +2298,8 @@ impl App {
 
     /// Remembers what's in the middle and beside it, for when that goes.
     fn see_beside(&mut self) {
-        if let Some(new) = self.second().and_then(|a| self.second_of(&a)) {
+        let name = self.name_beside();
+        if let Some(new) = name.or_else(|| self.second().and_then(|a| self.second_of(&a))) {
             self.beside = Some(new);
         } else if !self.body.side().out() {
             self.beside = None;
@@ -2249,7 +2340,9 @@ impl App {
             d = d.min(distance(side.pose(target), middle + side.x, 0.0, x, y));
         }
         // the handle hangs below it, and leads nowhere else
-        self.handle = self.reaches(x - middle, y, d);
+        self.at_edge =
+            (d <= 0.0 && near_handle(target, y)).then(|| self.at_edge.unwrap_or_else(Instant::now));
+        self.handle = self.reaches(x - middle, y);
         if self.handle == Reach::On {
             d = 0.0;
         }
@@ -2262,7 +2355,18 @@ impl App {
         self.over = d <= 0.0;
         self.near = d <= NEAR;
         let top = y;
-        self.brain.pointer(d, busy, (x, y), self.now());
+        // what's below can still be used, so it gets out of the way
+        if self.brain.shows_until().is_none() || self.settings_window.is_none() {
+            self.lies_over = false;
+        } else if self.lies_over && d <= NEAR {
+            self.brain.close();
+        }
+        super::window::lets_through(self.lies_over);
+        if !self.lies_over {
+            self.brain.pointer(d, busy, (x, y), self.now());
+        } else if self.brain.shows_until().is_some_and(|t| self.now() >= t) {
+            self.brain.close();
+        }
         let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
         if self.held.is_none() && self.hand.is_none() {
             let page = if let View::Open(page) = self.view() { page.height() } else { 0.0 };
@@ -2338,16 +2442,17 @@ impl App {
         view && self.settings.throws && !self.slime.is_off()
     }
 
-    /// `x` counts from its middle, and `d` is how far off it the pointer is.
-    fn reaches(&self, x: f32, y: f32, d: f32) -> Reach {
+    /// `x` counts from its middle.
+    fn reaches(&self, x: f32, y: f32) -> Reach {
         let p = self.body.target();
+        let rests = |t: Instant| t.elapsed().as_secs_f64() >= slime::RESTS;
         if self.hand.is_some() {
             Reach::On
         } else if !self.can_throw(None) || self.held.is_some() || self.dropping {
             Reach::Far
         } else if self.handle != Reach::Far && on_handle(p, x, y) {
             Reach::On
-        } else if d <= 0.0 && near_handle(p, y) {
+        } else if self.at_edge.is_some_and(|t| self.handle != Reach::Far || rests(t)) {
             Reach::Near
         } else {
             Reach::Far
@@ -2602,7 +2707,7 @@ impl App {
             let moved = screens::pointer().map_or(0, |(x, _)| x - p.from) as f32;
             let far = p.far || moved.abs() / self.screen.scale > DRAG;
             self.glides.pulled.aim(0.0);
-            match self.second().filter(|_| p.beside) {
+            match self.second().filter(|_| p.beside && self.named.0.is_none()) {
                 _ if shoved || far && self.settings.swipe => {}
                 Some(second) => self.unfold(second),
                 None => match self.main() {
@@ -3323,7 +3428,7 @@ impl App {
             };
             self.go_to_screen(to)?;
             // there may be a film on that one
-            self.taken = screens::taken(&self.screen, &self.windows);
+            self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
         }
         Ok(())
     }
@@ -4020,7 +4125,7 @@ impl App {
         self.see_tasks();
         self.forget_lines();
         self.see_update();
-        self.taken = screens::taken(&self.screen, &self.windows);
+        self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
         self.follow_screen()?;
         Ok(())
     }
@@ -4254,6 +4359,11 @@ impl App {
             }
             Event::Stats => self.hear_stats(),
             Event::Weather => self.hear_weather(),
+            Event::Picked => {
+                for file in self.picker.picked.try_iter().collect::<Vec<_>>() {
+                    self.stay_over(file, true);
+                }
+            }
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
                 self.hearing.device_changed();
@@ -4278,6 +4388,7 @@ impl App {
                     if self.listening.update(song, now) {
                         self.fades.fresh.again();
                         self.song_since = now;
+                        self.named = (None, false);
                         self.measure_names();
                         let plays = self.listening.last().is_some_and(|s| s.playing);
                         if plays && self.settings.peek && !self.settings.show_song {
@@ -4393,13 +4504,52 @@ impl App {
         Ok(next)
     }
 
+    /// Whether the island stays over this program when that fills the screen.
+    fn stay_over(&mut self, file: String, on: bool) {
+        self.change(|s| {
+            s.over.retain(|o| !same_app(o, &file));
+            if on && s.over.len() < OVER {
+                s.over.push(file);
+            }
+        });
+        self.taken = screens::taken(&self.screen, &self.windows, &self.settings.over);
+    }
+
+    /// The programs the island stays over and a few others that run, with names.
+    fn programs(&mut self) -> [Vec<(String, String)>; 2] {
+        const RUNNING: usize = 6;
+        const FRESH: Duration = Duration::from_secs(2);
+        let shows = self.settings_window.as_ref().map(SettingsWindow::section);
+        if shows != Some(Section::Hiding) {
+            self.running = (Vec::new(), None);
+            return Default::default();
+        }
+        if self.running.1.is_none_or(|t| t.elapsed() > FRESH) {
+            self.running = (over::running(), Some(Instant::now()));
+        }
+        let own = self.settings.over.clone();
+        let mut others = self.running.0.clone();
+        others.retain(|f| !own.iter().any(|o| same_app(o, f)));
+        others.truncate(RUNNING);
+        [own, others].map(|files| {
+            let name = |file: String| {
+                let name = self.called.entry(file.clone());
+                let name = name.or_insert_with(|| others::name_of(&file)).clone();
+                (file, name)
+            };
+            files.into_iter().map(name).collect()
+        })
+    }
+
     fn facts(&mut self) -> Facts {
+        let [over, running] = self.programs();
         let spoke = self.history.speakers();
         let (chosen, quiet) = (&self.settings.apps, &self.settings.quiet);
         let cards = apps::directory(chosen, &self.apps, &spoke, quiet);
         let mut logos: Vec<_> = cards.iter().filter(|c| c.seen).map(|c| &c.logo).collect();
         logos.extend(self.past.iter().map(|(_, e)| &e.logo));
         let mut logos: Vec<_> = logos.into_iter().filter(|l| !l.is_empty()).cloned().collect();
+        logos.extend(over.iter().chain(&running).map(|(file, _)| file.clone()));
         logos.sort();
         logos.dedup();
         logos.retain(|l| Mark::named(l).is_none());
@@ -4436,6 +4586,8 @@ impl App {
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
             updates: self.updater.able != Able::Store,
+            over,
+            running,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
                 Some(Told::Nowhere) => Some(String::new()),
@@ -4515,7 +4667,79 @@ impl App {
     }
 
     /// Does what was asked for in the settings window.
+    /// Does what someone chose in the settings, and shows what became of it.
     fn grant(&mut self, wish: Wish) -> Result<()> {
+        let section = self.settings_window.as_ref().map(SettingsWindow::section);
+        let (dial, part) = match &wish {
+            Wish::Dial(d, _) | Wish::Step(d, _) | Wish::Set(d) => (Some(*d), None),
+            Wish::Click(
+                p @ (Part::Look(_)
+                | Part::Pick(..)
+                | Part::Toggle(_)
+                | Part::Less(_)
+                | Part::More(_)
+                | Part::UsualTimes(_)),
+            ) => (None, Some(*p)),
+            Wish::Places(_) => (None, None),
+            _ => return self.fulfil(wish),
+        };
+        self.fulfil(wish)?;
+        if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
+            self.sample(sample);
+        }
+        Ok(())
+    }
+
+    /// Opens what was just changed, for a while.
+    fn sample(&mut self, sample: Sample) {
+        let now = self.now();
+        let busy = self.guide.is_some() || !self.questions.is_empty() || self.keys.is_some();
+        if busy || self.typing.is_some() || !self.can_call() {
+            return;
+        }
+        let Sample::Page(tab) = sample else {
+            self.brain.close();
+            self.calls_until = now + PREVIEW;
+            return;
+        };
+        let there = match tab {
+            Tab::Music => self.listening.song(now).is_some(),
+            Tab::Going => !self.all().is_empty(),
+            Tab::Weather => self.settings.weather,
+            _ => true,
+        };
+        if !there {
+            return;
+        }
+        // someone opened it already
+        let open = self.brain.page_open();
+        if open == Some(tab) && self.brain.shows_until().is_none() {
+            return;
+        }
+        let Screen { area, scale, .. } = self.screen;
+        // as much room as the largest of them needs
+        let (half, high) = (places::WIDTH / 2.0 + 40.0, 250.0);
+        let middle = self.screen.middle();
+        let over = |x: i32, y: i32| {
+            let x = (x - area[0]) as f32 / scale - middle;
+            x.abs() < half && y >= area[1] && ((y - area[1]) as f32 / scale) < high
+        };
+        // it mustn't come up right where someone is working
+        if screens::pointer().is_some_and(|(x, y)| over(x, y)) {
+            return;
+        }
+        if open != Some(tab) {
+            self.open(tab);
+        }
+        self.brain.show(tab, now + PREVIEW);
+        let window = self.settings_window.as_ref().and_then(|s| screens::area_of(s.window));
+        self.lies_over = window.is_some_and(|[left, top, right, _]| {
+            let x = (area[0] as f32 + middle * scale) as i32;
+            over(x.clamp(left, right.max(left)), top)
+        });
+    }
+
+    fn fulfil(&mut self, wish: Wish) -> Result<()> {
         let part = match wish {
             Wish::Close => {
                 self.settings_window = None;
@@ -4531,6 +4755,7 @@ impl App {
             Wish::Step(d, part) => {
                 d.set(&mut self.settings, part);
                 self.save();
+                self.follow_settings();
                 self.find_screen()?;
                 return Ok(());
             }
@@ -4542,6 +4767,7 @@ impl App {
             }
             Wish::Set(d) => {
                 self.save();
+                self.follow_settings();
                 if matches!(d, Dial::Bounce | Dial::Pace) {
                     // so there's something to see
                     let (icon, tap) = (Icon::Look, Tap::Open(Tab::Music));
@@ -4565,6 +4791,10 @@ impl App {
             }
             Wish::Connect(agent) => {
                 self.connect(agent, self.links[agent as usize] != Link::On);
+                return Ok(());
+            }
+            Wish::Over(file, on) => {
+                self.stay_over(file, on);
                 return Ok(());
             }
             Wish::Places(all) => {
@@ -4606,6 +4836,11 @@ impl App {
             Part::Fold => self.change(|s| s.sidebar = !s.sidebar),
             Part::Site(i) => others::open([LRCLIB, LASTWAVE][i]),
             Part::Origin(s) => others::open(s.home()),
+            Part::Browse => {
+                if let Some(s) = &self.settings_window {
+                    self.picker.ask(s.window);
+                }
+            }
             Part::Location => others::open(LOCATION),
             Part::Forecasts => others::open(SITE),
             Part::Towns => others::open(island::weather::LIST),
@@ -4638,7 +4873,11 @@ impl App {
             | Part::Unplace(_)
             | Part::Find
             | Part::Found(_)
-            | Part::Here => {}
+            | Part::Here
+            | Part::Usual(_)
+            | Part::Leaves(_)
+            | Part::Stays(_)
+            | Part::UsualPick(_) => {}
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
@@ -4647,6 +4886,20 @@ impl App {
                     *m = if i >= ROUNDS { stepped_round(*m, up) } else { stepped(*m, up) };
                 }
             }),
+            Part::UsualTimes(rounds) => self.change(|s| {
+                let usual = Settings::default();
+                if rounds { s.focus = usual.focus } else { s.timers = usual.timers }
+            }),
+            Part::Delete => {
+                self.history.clear();
+                self.shelf.clear();
+                self.settings = Settings { guided: true, ..Settings::default() };
+                self.follow_settings();
+                self.find_screen()?;
+                self.see_history();
+                self.links = Agent::ALL.map(store::let_go);
+                self.store.forget();
+            }
             Part::Guide => {
                 self.settings_window = None;
                 self.brain.close();

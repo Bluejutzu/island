@@ -365,7 +365,11 @@ pub struct Settings {
     pub throws: bool,
     /// Those of them that may not.
     pub quiet: Vec<String>,
-    /// Keep a list of who was on the island, and what for.
+    /// The files of programs it stays over when they fill the screen.
+    pub over: Vec<String>,
+    /// The name of a song gets a place of its own when it's sung right away.
+    pub intro: bool,
+    /// Keep a list of the apps that used the island, and what for.
     pub history: bool,
     /// The names of the pages show in the settings, not only their icons.
     pub sidebar: bool,
@@ -470,6 +474,7 @@ impl Default for Settings {
             comes: true,
             throws: true,
             quiet: Vec::new(),
+            over: Vec::new(),
             history: true,
             sidebar: true,
             guided: false,
@@ -479,6 +484,7 @@ impl Default for Settings {
             place: 0.5,
             clock: false,
             weather: false,
+            intro: true,
             places: vec![Place::Here],
             near: Near::default(),
             degrees: Degrees::default(),
@@ -560,6 +566,10 @@ impl Settings {
                 "comes" if value == "on" => s.comes = true,
                 "comes" if value == "off" => s.comes = false,
                 "quiet" => s.quiet = words(value),
+                "over" => {
+                    let files = value.split(';').map(str::trim).filter(|f| !f.is_empty());
+                    s.over = files.take(OVER).map(String::from).collect();
+                }
                 "history" if value == "keep" => s.history = true,
                 "history" if value == "off" => s.history = false,
                 "sidebar" if value == "names" => s.sidebar = true,
@@ -645,6 +655,7 @@ impl Settings {
                 }
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
+                "intro" => s.intro = value != "hide",
                 "weather" => s.weather = value == "show",
                 "places" => s.places = Place::list(value),
                 "near" => s.near = Near::read(value).unwrap_or(s.near),
@@ -695,6 +706,7 @@ impl Settings {
         let throws = if self.throws { "on" } else { "off" };
         let swipe = if self.swipe { "on" } else { "off" };
         let quiet = self.quiet.join(", ");
+        let over = self.over.join("; ");
         let history = if self.history { "keep" } else { "off" };
         let sidebar = if self.sidebar { "names" } else { "icons" };
         let paused = match self.paused {
@@ -726,6 +738,7 @@ impl Settings {
         let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
         let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
+        let intro = shows(self.intro);
         let (places, near) = (Place::write(&self.places), self.near.word());
         let degrees = self.degrees.word();
         let accents = Accent::ALL.iter().map(|a| a.word()).collect::<Vec<_>>().join(", ");
@@ -736,6 +749,7 @@ impl Settings {
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
+             # intro: show the name of a song on its own when it's sung right away, or hide\nintro = {intro}\n\n\
              # weather: show a page with it, or hide\nweather = {weather}\n\n\
              # places: here, or two numbers and a name, with ; between them\nplaces = {places}\n\n\
              # near: what is told of where you are: only the town, or exact\nnear = {near}\n\n\
@@ -787,7 +801,8 @@ impl Settings {
              # throws: on to throw it at the top edge to get rid of it, or off\nthrows = {throws}\n\n\
              # hears: what the bars listen to, only the player or everything\nhears = {}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
-             # history: keep a list of who was on the island, or off\nhistory = {history}\n\n\
+             # over: programs it stays over in full screen, such as vlc.exe; chrome.exe\nover = {over}\n\n\
+             # history: keep a list of the apps that used the island, or off\nhistory = {history}\n\n\
              # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
@@ -849,6 +864,16 @@ impl Settings {
             self.focus[1],
         )
     }
+}
+
+/// How many programs it can stay over.
+pub const OVER: usize = 12;
+
+/// Whether two files are the same program, which moves to another folder with an
+/// update now and then.
+pub fn same_app(a: &str, b: &str) -> bool {
+    let name = |f: &str| f.rsplit(['\\', '/']).next().unwrap_or(f).to_lowercase();
+    name(a) == name(b)
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -953,6 +978,7 @@ mod tests {
             updates: Updates::Alone,
             commands: false,
             quiet: vec!["Claude".into(), "npm".into()],
+            over: vec![r"C:\Program Files\VLC\vlc.exe".into(), "chrome.exe".into()],
             history: false,
             sidebar: false,
             paused: Paused::Stays,
@@ -997,6 +1023,7 @@ mod tests {
             place: 0.0,
             clock: true,
             weather: true,
+            intro: false,
             places: vec![
                 Place::Set { at: At { lat: 48.14, lon: 11.58 }, name: "At home".into() },
                 Place::Here,

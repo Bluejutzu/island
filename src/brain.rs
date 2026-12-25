@@ -12,6 +12,8 @@ pub const REACH: f32 = 140.0;
 /// How wide the island is while a song plays.
 /// The same for the time.
 pub const IDLE: f32 = 142.0;
+/// How wide the second island is, unless there's a name on it.
+pub const SIDE: f32 = 96.0;
 /// The weather alone, and what it adds beside the time.
 pub const SKY: f32 = 92.0;
 pub const MORE: f32 = 62.0;
@@ -392,7 +394,8 @@ pub fn solid(pose: Pose) -> f32 {
 }
 
 /// Whatever else is going on splits off from what's in the middle.
-pub fn side(main: Pose, view: View, second: Option<Pair>, small: Small) -> Side {
+/// The second one gets this `wide`.
+pub fn side(main: Pose, view: View, second: Option<(Pair, f32)>, small: Small) -> Side {
     // without the pointer, which shouldn't push it away
     let middle = match view {
         View::Song => small.wide,
@@ -400,11 +403,11 @@ pub fn side(main: Pose, view: View, second: Option<Pair>, small: Small) -> Side 
         View::Task(width) => width,
         _ => 0.0,
     };
-    let Some(pair) = second.filter(|_| middle > 0.0) else {
+    let Some((pair, width)) = second.filter(|_| middle > 0.0) else {
         let height = main.height * 0.8;
         return Side { x: 0.0, width: (main.width * 0.7).min(96.0), height };
     };
-    let (width, height) = (96.0, main.height);
+    let height = main.height;
     // the shoulders of the two meet at the edge of the screen
     let apart = match pair {
         Pair::Joined => 13.0,
@@ -565,7 +568,12 @@ mod tests {
             let [a, b] = [&away, &on].map(|brain| {
                 let p = brain.pose(look, View::Song);
                 let art = art(View::Song, p, small);
-                (p, art.x - p.width / 2.0, art.y, side(p, View::Song, Some(Pair::Apart), small))
+                (
+                    p,
+                    art.x - p.width / 2.0,
+                    art.y,
+                    side(p, View::Song, Some((Pair::Apart, SIDE)), small),
+                )
             });
             assert!(b.0.width > a.0.width);
             assert_eq!((a.1, a.2, a.3), (b.1, b.2, b.3));
@@ -738,13 +746,13 @@ mod tests {
         for (look, view) in [Look::Edge, Look::Floating].map(|l| views.map(|v| (l, v))).concat() {
             let main = b.pose(look, view);
             let small = Small::default();
-            let s = side(main, view, Some(Pair::Apart), small);
+            let s = side(main, view, Some((Pair::Apart, SIDE)), small);
             let p = s.pose(main);
             let gap = s.x - (p.width + main.width) / 2.0;
             assert!((8.0..=30.0).contains(&gap), "{gap}");
             assert!(
                 !side(main, View::Song, None, small).out()
-                    && !side(main, View::Rest, Some(Pair::Apart), small).out()
+                    && !side(main, View::Rest, Some((Pair::Apart, SIDE)), small).out()
             );
             // hidden, it's smaller than what hides it
             let hidden = side(main, View::Song, None, small);

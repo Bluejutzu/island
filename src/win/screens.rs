@@ -1,5 +1,6 @@
 use island::brain::{Area, covers_most, is_full_screen};
 use island::power::Power;
+use island::settings::same_app;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
@@ -10,6 +11,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::BOOL;
 
 use super::from_wide;
+use super::over::program_of;
 use super::window::Windows;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -93,24 +95,26 @@ pub fn pointer() -> Option<(i32, i32)> {
 }
 
 /// Whether a game, a film or a presentation wants this screen to itself. It goes
-/// on while someone works on another screen, or in a small window above it.
-pub fn taken(screen: &Screen, windows: &Windows) -> bool {
+/// on while someone works on another screen, or in a small window above it. Those
+/// in `over` don't mind the island.
+pub fn taken(screen: &Screen, windows: &Windows, over: &[String]) -> bool {
     unsafe {
-        if SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_PRESENTATION_MODE) {
+        let front = GetForegroundWindow();
+        let shares = !front.is_invalid() && fills(front, screen) && lets_in(front, over);
+        if !shares && SHQueryUserNotificationState().is_ok_and(|s| s == QUNS_PRESENTATION_MODE) {
             return true;
         }
-        let front = GetForegroundWindow();
         if !front.is_invalid() {
             let here = area_of(front).is_some_and(|a| covers_any(a, screen.area));
             if windows.owns(front) && here {
                 return false; // someone called it up
             }
-            if !windows.owns(front) && fills(front, screen) {
+            if !windows.owns(front) && !shares && fills(front, screen) {
                 return true;
             }
         }
         // from the top down, until something hides the rest
-        let mut look = Look { screen, front, found: false };
+        let mut look = Look { screen, front, over, found: false };
         let _ = EnumWindows(Some(each_below), LPARAM(&raw mut look as isize));
         look.found
     }
@@ -119,7 +123,14 @@ pub fn taken(screen: &Screen, windows: &Windows) -> bool {
 struct Look<'a> {
     screen: &'a Screen,
     front: HWND,
+    over: &'a [String],
     found: bool,
+}
+
+/// Whether its program is one of those the island stays over.
+fn lets_in(w: HWND, over: &[String]) -> bool {
+    // most have none, and asking for the program takes a moment
+    !over.is_empty() && program_of(w).is_some_and(|p| over.iter().any(|o| same_app(o, &p)))
 }
 
 extern "system" fn each_below(w: HWND, look: LPARAM) -> BOOL {
@@ -136,20 +147,20 @@ extern "system" fn each_below(w: HWND, look: LPARAM) -> BOOL {
     if !ordinary && w != look.front {
         return true.into();
     }
-    look.found = w != look.front && fills(w, screen);
+    look.found = w != look.front && fills(w, screen) && !lets_in(w, look.over);
     let hides = area_of(w).is_some_and(|a| covers_most(a, screen.area));
     (!look.found && !hides).into()
 }
 
 /// On another desktop, or an app that Windows only keeps ready.
-fn is_cloaked(w: HWND) -> bool {
+pub fn is_cloaked(w: HWND) -> bool {
     let mut how = 0_u32;
     let size = size_of::<u32>() as u32;
     let got = unsafe { DwmGetWindowAttribute(w, DWMWA_CLOAKED, (&raw mut how).cast(), size) };
     got.is_ok() && how != 0
 }
 
-fn area_of(w: HWND) -> Option<Area> {
+pub fn area_of(w: HWND) -> Option<Area> {
     let mut r = RECT::default();
     unsafe { GetWindowRect(w, &mut r) }.ok().map(|()| area(r))
 }

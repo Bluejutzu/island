@@ -273,6 +273,7 @@ mod sign {
     pub const GEAR: char = '\u{E713}';
     pub const POWER: char = '\u{E7E8}';
     pub const OPEN: char = '\u{E8A7}';
+    pub const BIN: char = '\u{E74D}';
     pub const FOLDER: char = '\u{E8B7}';
     pub const COPY: char = '\u{E8C8}';
     pub const CROSS: char = '\u{E711}';
@@ -587,6 +588,10 @@ pub struct Facts {
     /// The town Windows says the PC is in, or nothing if it doesn't say. `None`
     /// until someone asked.
     pub here: Option<String>,
+    /// The programs the island stays over, and others that run: their files and
+    /// what they're called.
+    pub over: Vec<(String, String)>,
+    pub running: Vec<(String, String)>,
 }
 
 impl Facts {
@@ -629,6 +634,8 @@ impl Facts {
 /// What was asked for in the settings window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Wish {
+    /// The island stays over this program, or doesn't any more.
+    Over(String, bool),
     Click(Part),
     Dial(Dial, f32),
     /// The bar was let go.
@@ -763,6 +770,9 @@ impl Lists {
         };
         Counts {
             screens: f.screens.len(),
+            changed: changed(&f.settings),
+            over: f.over.len(),
+            running: f.running.len(),
             timers: f.settings.timers.len(),
             mine: found.iter().filter(|i| f.cards[**i].seen).count(),
             cards: found.len(),
@@ -945,6 +955,10 @@ impl SettingsWindow {
         Ok(s)
     }
 
+    pub fn section(&self) -> Section {
+        self.section
+    }
+
     pub fn shows_player(&self) -> bool {
         use Section::{Bars, Lyrics, Player, Small};
         matches!(self.section, Player | Small | Bars | Lyrics)
@@ -1112,6 +1126,14 @@ impl SettingsWindow {
                     }
                 });
             }
+            Part::Leaves(i) => {
+                self.focus = None;
+                return f.over.get(i).map(|(file, _)| Wish::Over(file.clone(), false));
+            }
+            Part::Stays(i) => {
+                self.focus = None;
+                return f.running.get(i).map(|(file, _)| Wish::Over(file.clone(), true));
+            }
             Part::Here => return self.set_places(|all| all.push(Place::Here)),
             Part::Unplace(i) => {
                 self.focus = None;
@@ -1167,8 +1189,12 @@ impl SettingsWindow {
                 self.section = Section::History;
                 self.turn_page(0.0);
             }
-            Part::Clear | Part::Reset if self.sure.is_none() => self.sure = Some(p),
-            Part::Clear | Part::Reset => {
+            Part::Usual(d) => return Some(Wish::Step(d, d.usual())),
+            Part::UsualPick(p) => {
+                return Some(Wish::Click(Part::Pick(p, p.of(&Settings::default()))));
+            }
+            Part::Clear | Part::Reset | Part::Delete if self.sure.is_none() => self.sure = Some(p),
+            Part::Clear | Part::Reset | Part::Delete => {
                 self.sure = None;
                 return Some(Wish::Click(p));
             }
@@ -1754,7 +1780,7 @@ impl Frame<'_> {
         } else {
             None
         };
-        if self.section.is_list() {
+        if self.section.is_list() || self.section == Section::Hiding {
             let all: Vec<_> = f.pictures.iter().map(|(_, e)| Some(e.clone())).collect();
             ink.collect_icons(t, &all)?;
         }
@@ -2056,9 +2082,24 @@ impl Frame<'_> {
 
     /// One line of a page.
     fn row(&self, pen: &Pen, f: &Facts, row: Line, a: Area) {
+        self.line_of(pen, f, row, a);
+        // back to how it came
+        if let Some((part, a)) = usual(row, a, &self.n) {
+            let (x, y) = a.middle();
+            let over = self.over(part);
+            if over {
+                pen.rounded(LIT, of(a), 9.0);
+            }
+            pen.back_arrow(x, y, if over { pen.tint() } else { GREY });
+        }
+    }
+
+    fn line_of(&self, pen: &Pen, f: &Facts, row: Line, a: Area) {
         let (set, texts) = (&f.settings, &pen.ink.texts);
         let (left, y) = (a.left + 18.0, a.middle().1);
         let back = |over: bool| pen.rounded(if over { LIT } else { TILE }, of(a), 14.0);
+        // what it's called makes room for the arrow
+        let undo = usual(row, a, &self.n).map(|(_, a)| a);
         match row {
             Line::Head(words) => {
                 let r = rect(a.left + 2.0, a.bottom - 27.0, a.right, a.bottom - 5.0);
@@ -2075,18 +2116,19 @@ impl Frame<'_> {
             Line::Pick(p, name, about) => {
                 back(false);
                 let v = value(a);
+                let right = undo.map_or(v.left - 10.0, |a| a.left);
                 let stars = match set.censor {
                     Censor::Off => "Everything as it’s sung".into(),
                     c => format!("“Bullshit” shows as “{}”", censored("Bullshit", c)),
                 };
                 let about = if p == Pick::Censor { &stars } else { about };
-                self.says(pen, a, left, v.left - 10.0, name, about);
+                self.says(pen, a, left, right, name, about);
                 self.chosen(pen, f, p, v);
             }
             Line::Count(d, name, about) => {
                 back(false);
                 let [less, more] = steps(a);
-                self.says(pen, a, left, less.left - 10.0, name, about);
+                self.says(pen, a, left, undo.map_or(less.left - 10.0, |a| a.left), name, about);
                 pen.rounded(GROOVE, rect(less.left, less.top, more.right, more.bottom), 10.0);
                 let r = rect(less.right, less.top, more.left, more.bottom);
                 pen.text(&d.words(set), &texts.label, WHITE, r);
@@ -2100,7 +2142,7 @@ impl Frame<'_> {
                 back(false);
                 let v = value(a);
                 let track = Track { left: v.left - 70.0, right: v.right - 74.0, y };
-                self.says(pen, a, left, track.left - 10.0, name, "");
+                self.says(pen, a, left, undo.map_or(track.left - 10.0, |a| a.left), name, "");
                 let r = rect(track.right + 8.0, y - 12.0, a.right - 18.0, y + 12.0);
                 pen.text(&d.words(set), &texts.time_right, GREY, r);
                 let is = |t: Option<Touch>| matches!(t, Some(Touch::Dial(o, _)) if o == d);
@@ -2249,6 +2291,31 @@ impl Frame<'_> {
                     pen.sign(sign::CROSS, false, GREY, a.right - 24.0, y);
                 }
             }
+            Line::Over(i) | Line::Runs(i) => {
+                let on = matches!(row, Line::Over(_));
+                let all = if on { &f.over } else { &f.running };
+                let Some((file, name)) = all.get(i) else { return };
+                let over = self.over(if on { Part::Leaves(i) } else { Part::Stays(i) });
+                if on || over {
+                    pen.rounded(if over && !on { LIT } else { TILE }, of(a), 14.0);
+                }
+                // without a picture there's still a sign
+                let _ = tile(pen, f, file, sign::APPS, a.left + 29.0, y, 32.0);
+                let left = a.left + 58.0;
+                let r = rect(left, y - 12.0, a.right - 230.0, y + 11.0);
+                pen.text(name, &texts.small_title, WHITE, r);
+                let short = file.rsplit('\\').next().unwrap_or(file);
+                let r = rect(a.right - 230.0, y - 12.0, a.right - 46.0, y + 11.0);
+                pen.text(short, &texts.time_right, GREY, r);
+                let x = a.right - 24.0;
+                if on {
+                    pen.sign(sign::CROSS, false, if over { WHITE } else { GREY }, x, y);
+                } else {
+                    let c = if over { pen.tint() } else { GREY };
+                    pen.line((x - 5.0, y), (x + 5.0, y), 1.7, c);
+                    pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
+                }
+            }
             Line::Found(i) => {
                 let Some((name, land, _)) = self.lists.found.get(i) else { return };
                 let over = self.over(Part::Found(i));
@@ -2347,12 +2414,13 @@ impl Frame<'_> {
                 ("Open-Meteo", "The forecasts. Gets these places and nothing about you", "Visit")
             }
             Part::Towns => ("GeoNames", "The names of towns, in a list on your PC", "Visit"),
+            Part::Browse => ("Another app", "Pick the file of its program", "Browse"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (
-                "Start over",
-                "Everything here back to how it came. The shelf and the history stay",
-                if self.sure == Some(Part::Reset) { "Sure?" } else { "Reset" },
+                "Reset all settings",
+                "Everything back to how it came. The shelf and the history stay",
+                if self.sure == Some(Part::Reset) { "Sure?" } else { "Reset all" },
             ),
         };
         (name.into(), about, go)
@@ -2513,11 +2581,18 @@ impl Frame<'_> {
             (
                 Part::Log,
                 sign::HISTORY,
-                "Who was on the island",
-                "The history lists them all",
+                "Which apps used the island",
+                "The history lists every time",
                 "History",
             ),
             (Part::Files, sign::FOLDER, "Everything it saves", "In one folder, as text", "Open"),
+            (
+                Part::Delete,
+                sign::BIN,
+                "Delete everything it saved",
+                "Settings, history, connections and the shelf’s list. Your files stay",
+                if self.sure == Some(Part::Delete) { "Sure?" } else { "Delete all" },
+            ),
         ];
         for (part, sign, words, about, go) in rows {
             let Some((_, a)) = list.iter().find(|(p, _)| *p == part) else { continue };
@@ -2528,7 +2603,7 @@ impl Frame<'_> {
             pen.text(words, &texts.small_title, WHITE, r);
             let r = rect(left, a.top + 16.0, right, a.bottom + 3.0);
             pen.text(about, &texts.time, GREY, r);
-            let over = self.over(part);
+            let over = self.over(part) || self.sure == Some(part);
             pen.rounded(if over { pen.tint() } else { GROOVE }, of(*a), 11.0);
             pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(*a));
         }
@@ -3066,6 +3141,11 @@ mod tests {
             main,
         };
         Facts {
+            over: vec![(r"C:\VLC\vlc.exe".into(), "VLC media player".into())],
+            running: vec![
+                (r"C:\Chrome\chrome.exe".into(), "Google Chrome".into()),
+                (r"C:\Code\Code.exe".into(), "Visual Studio Code".into()),
+            ],
             settings: Settings::default(),
             starts: true,
             screens: vec![screen(true), screen(false)],
@@ -3127,6 +3207,23 @@ mod tests {
             s.section = section;
             s.hover = parts(section, s.counts(&f)).last().map(|(p, _)| Touch::Part(*p));
             show(&mut s, &f, &format!("{section:?}").to_lowercase());
+        }
+        // what was changed has a way back
+        let mut other = facts();
+        other.settings.timers = vec![3, 7, 20];
+        for d in Dial::ALL {
+            d.set(&mut other.settings, 0.8);
+        }
+        for p in [Pick::Drawn, Pick::Colours, Pick::Tabs, Pick::Titles] {
+            p.set(&mut other.settings, 2);
+        }
+        for section in [Section::Look, Section::Bars, Section::Colours, Section::Shelf] {
+            s.section = section;
+            s.hover = parts(section, s.counts(&other))
+                .into_iter()
+                .map(|(p, _)| Touch::Part(p))
+                .find(|t| matches!(t, Touch::Part(Part::Usual(_) | Part::UsualTimes(_))));
+            show(&mut s, &other, &format!("{section:?}-changed").to_lowercase());
         }
         // places to be moved about, and others to be found
         let mut sky = facts();
