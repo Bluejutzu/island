@@ -41,8 +41,7 @@ fn samples(wav: &[u8]) -> Option<(usize, usize, std::ops::Range<usize>)> {
 /// many seconds, for as long as a timer is heard.
 pub fn render(wav: &[u8], loud: f32, every: Option<f32>) -> Option<Vec<u8>> {
     let (rate, channels, all) = samples(wav)?;
-    let once: Vec<i16> =
-        wav[all].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+    let once: Vec<i16> = wav[all].as_chunks().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
     let whole = |seconds: f32| (seconds * rate as f32) as usize / channels * channels;
     let (apart, long) = match every {
         Some(s) => (whole(s).max(once.len()).max(channels), whole(LONG)),
@@ -96,7 +95,7 @@ mod tests {
     fn read(w: &[u8]) -> Vec<i16> {
         let (rate, channels, all) = samples(w).unwrap();
         assert_eq!((rate, channels), (2000, 2));
-        w[all].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect()
+        w[all].as_chunks().0.iter().map(|b| i16::from_le_bytes(*b)).collect()
     }
 
     #[test]
