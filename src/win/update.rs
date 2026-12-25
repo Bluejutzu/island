@@ -185,7 +185,7 @@ fn is_genuine(key: &[u8; 64], what: &[u8], signature: &[u8; 64]) -> bool {
 }
 
 /// Downloads something no larger than `most`.
-fn get(address: &str, most: usize) -> Result<Vec<u8>> {
+pub fn get(address: &str, most: usize) -> Result<Vec<u8>> {
     let failed = || windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL);
     let (kind, rest) = address.split_once("://").ok_or_else(failed)?;
     let (host, path) = rest.split_at(rest.find('/').unwrap_or(rest.len()));

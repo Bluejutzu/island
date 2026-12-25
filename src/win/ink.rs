@@ -15,10 +15,11 @@ use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
     self, APART, ASKED, Area, Button, Chat, DETAIL, Hit, LINE, LINKS, Layout, Page, SMALL, STEP,
-    Slider, Step, TABS, Tab, Track, WIDTH, area, small_names, track,
+    Slider, Step, TABS, Tab, Track, VERSE, WIDTH, area, small_names, track,
 };
 use island::power::Power;
-use island::settings::{Extra, Extras, Look};
+use island::settings::{Bars, Drawn, Extra, Extras, Look, Paint as Paint2, Pair, Shape};
+use island::slime::Splash;
 use island::song::{Colour, PEACH, Repeat, Song, clock};
 use island::talk::Question;
 use island::tasks::{State, TaskFace};
@@ -143,8 +144,16 @@ pub struct Scene {
     pub tint: f32,
     pub playing: Option<Playing>,
     pub extras: Extras,
-    /// The bars rise from the bottom.
-    pub below: bool,
+    /// How the bars look.
+    pub bars: Bars,
+    pub accent: Colour,
+    /// How the second island sits next to the first.
+    pub pair: Pair,
+    /// The words of the song, in the player and on the small island.
+    pub words: Option<Verse>,
+    pub small_words: Option<Verse>,
+    /// While it's thrown, held or on its way back.
+    pub bent: Option<Splash>,
     pub timer: Option<Face>,
     /// What another program is busy with.
     pub task: Option<TaskFace>,
@@ -196,7 +205,7 @@ impl Scene {
         Self {
             pose,
             art: art(View::Rest, pose),
-            side: side(pose, View::Rest, false),
+            side: side(pose, View::Rest, None),
             moving: false,
             view: View::Rest,
             seen: [0.0; View::COUNT],
@@ -205,7 +214,12 @@ impl Scene {
             tint: 0.0,
             playing: None,
             extras: Extras::default(),
-            below: false,
+            bars: Bars::default(),
+            accent: PEACH,
+            pair: Pair::Apart,
+            words: None,
+            small_words: None,
+            bent: None,
             timer: None,
             task: None,
             task_by: None,
@@ -240,7 +254,8 @@ impl Scene {
     /// How the player is laid out for what plays.
     pub fn layout(&self, p: &Playing) -> Layout {
         let length = p.what.timeline.map(|t| t.length);
-        Layout::new(length, self.volume.is_some(), self.extras)
+        let layout = Layout::new(length, self.volume.is_some(), self.extras);
+        Layout { words: self.words.is_some(), ..layout }
     }
 
     /// How far aside the small view in this slot is.
@@ -280,6 +295,8 @@ pub struct Turn {
 pub struct ChatFace {
     pub task: TaskFace,
     pub by: Option<Emblem>,
+    /// What the program with the chat is called, if its window can be found.
+    pub home: Option<String>,
     pub turn: TurnFace,
     pub size: Chat,
     /// How many lines the answer has, and how many of them were scrolled by.
@@ -319,6 +336,30 @@ pub struct Playing {
     /// Fades in the title and cover of a new song.
     pub fresh: f32,
     pub badge: Option<Badge>,
+    /// What it's called on the small island.
+    pub name: String,
+    /// Of its cover, and how far that has turned.
+    pub shape: Shape,
+    pub turned: f32,
+}
+
+/// The lines of a song around the one that's sung.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Verse {
+    pub lines: Vec<String>,
+    /// Which one the first of these is, and where the song is, counted in lines.
+    pub first: f32,
+    pub at: f32,
+    /// How far the one that's sung has glided, if it's too long.
+    pub slide: Option<Slide>,
+}
+
+impl Verse {
+    /// Each line with how far it is from its place.
+    fn around(&self) -> impl Iterator<Item = (&str, f32)> {
+        let from = |i: usize| self.first + i as f32 - self.at;
+        self.lines.iter().enumerate().map(move |(i, l)| (l.as_str(), from(i)))
+    }
 }
 
 /// The icon of the app that plays, on the corner of the cover.
@@ -514,6 +555,8 @@ pub struct Texts {
     pub hint: IDWriteTextFormat,
     pub big: IDWriteTextFormat,
     pub label: IDWriteTextFormat,
+    /// A line of a song.
+    pub verse: IDWriteTextFormat,
     pub number: IDWriteTextFormat,
     pub heading: IDWriteTextFormat,
     /// Goes on in the next line.
@@ -544,6 +587,17 @@ pub struct Ink {
     /// The marks drawn so far, by name.
     marks: RefCell<HashMap<&'static str, ID2D1PathGeometry>>,
     pub texts: Texts,
+    /// The colour of switches and marks.
+    pub accent: Colour,
+}
+
+/// What to fill: the first island as it is and as it's bent, the second one, and
+/// both in one once they're joined.
+pub struct Shapes {
+    pub mask: ID2D1PathGeometry,
+    pub first: ID2D1PathGeometry,
+    pub second: Option<ID2D1PathGeometry>,
+    pub joined: Option<ID2D1PathGeometry>,
 }
 
 /// Paints with one brush in one place.
@@ -697,6 +751,7 @@ impl Ink {
                 pictures: Vec::new(),
                 round,
                 texts: Texts::new()?,
+                accent: PEACH,
             })
         }
     }
@@ -822,30 +877,46 @@ impl Ink {
 
     /// `world` places units on the screen's pixels, `scale` of them to a unit.
     /// `middle` is the middle of the island in units. `side` is the shape of
-    /// the second island while that's out.
+    /// the second island while that's out, or of both once they're joined.
     pub fn draw(
         &mut self,
         t: &ID2D1RenderTarget,
-        shape: &ID2D1PathGeometry,
-        side: Option<&ID2D1PathGeometry>,
+        shapes: &Shapes,
         scene: &Scene,
         world: Matrix3x2,
         middle: f32,
     ) -> Result<()> {
+        let Shapes { mask: shape, first, second: side, joined } = shapes;
+        self.accent = scene.accent;
         unsafe {
             let brush = t.CreateSolidColorBrush(&solid(full(BLACK)), None)?;
             t.SetTransform(&world);
-            if let Some(side) = side {
+            if let Some(side) = side.as_ref().filter(|_| joined.is_none()) {
                 t.FillGeometry(side, &brush, None);
             }
             let Pose { width, height, gap, .. } = scene.pose;
+            let whole = joined.as_ref().unwrap_or(first);
             if let Some(flow) = scene.flow.filter(|_| scene.tint > 0.0) {
                 // painted only once, or its soft edge would get harder
                 let at = (middle - width / 2.0, gap);
-                let brush = self.flow_brush(t, flow, (width, height), at, scene.tint)?;
-                t.FillGeometry(shape, &brush, None);
+                // joined, they flow on into the second one
+                let past = scene.side.x + (scene.side.width - width) / 2.0;
+                let wide = width + if joined.is_some() { past.max(0.0) } else { 0.0 };
+                let (at, size) = match scene.bent {
+                    // they spread along with everything else
+                    Some(b) => {
+                        let (by, low) = b.size();
+                        let left = b.at(-width / 2.0, 0.0).0.min(-width / 2.0 * by);
+                        let right = b.at(wide - width / 2.0, 0.0).0;
+                        let high = (gap + height) * low.max(1.0) + 8.0;
+                        ((middle + left, 0.0), (right - left, high))
+                    }
+                    None => (at, (wide, height)),
+                };
+                let brush = self.flow_brush(t, flow, size, at, scene.tint)?;
+                t.FillGeometry(whole, &brush, None);
             } else {
-                t.FillGeometry(shape, &brush, None);
+                t.FillGeometry(whole, &brush, None);
             }
             if scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0) {
                 return Ok(());
@@ -855,8 +926,28 @@ impl Ink {
             }
             self.collect(t, scene)?;
             t.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            // what's written gets squashed as well, and soon can't be read
+            let (world, clear) = match scene.bent {
+                Some(b) => {
+                    let ((wide, low), rise) = (b.size(), b.rise());
+                    let to = Matrix3x2 {
+                        m11: wide,
+                        m12: 0.0,
+                        m21: 0.0,
+                        m22: low,
+                        m31: middle * (1.0 - wide),
+                        m32: -rise * low,
+                    };
+                    (then(to, world), b.seen())
+                }
+                None => (world, 1.0),
+            };
+            if clear <= 0.0 {
+                return Ok(());
+            }
+            t.SetTransform(&world);
             self.mask = None;
-            if scene.moving {
+            if scene.moving || scene.bent.is_some() {
                 self.mask = Some((t.CreateLayer(None)?, Some(shape.cast()?)));
             }
             // only what's inside these bounds gets wiped the next time
@@ -868,7 +959,7 @@ impl Ink {
                     geometricMask: ManuallyDrop::new(shape.clone()),
                     maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
                     maskTransform: stretch(1.0, 0.0, 0.0),
-                    opacity: 1.0,
+                    opacity: clear,
                     ..Default::default()
                 };
                 t.PushLayer(&mask, layer);
@@ -891,8 +982,9 @@ impl Ink {
                 t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
                 let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
                 // arrives as it gets clear of the first one
+                let read = clear;
                 let clear = (x - scene.pose.width / 2.0) / (width * 0.5);
-                let see = clear.clamp(0.0, 1.0);
+                let see = clear.clamp(0.0, 1.0) * read;
                 let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
                 t.SetTransform(&place);
                 let mut pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
@@ -978,11 +1070,24 @@ impl<'a> Pen<'a> {
         }
     }
 
+    pub fn tint(&self) -> Paint {
+        full(self.ink.accent)
+    }
+
+    /// The colour of a song's bars.
+    pub fn bar_tint(&self, how: Bars, song: Colour) -> Paint {
+        match how.paint {
+            Paint2::Song => full(song),
+            Paint2::White => thin(WHITE, 0.92),
+            Paint2::Accent => self.tint(),
+        }
+    }
+
     /// On or off, up to `right`, with `y` in the middle.
     pub fn switch(&self, on: f32, right: f32, y: f32) {
         let x = right - 32.0;
         self.pill(GROOVE, rect(x, y - 9.0, right, y + 9.0));
-        self.pill(thin(full(PEACH), on), rect(x, y - 9.0, right, y + 9.0));
+        self.pill(thin(self.tint(), on), rect(x, y - 9.0, right, y + 9.0));
         self.dot(full(mix([1.0; 3], BLACK, on)), x + 9.0 + 14.0 * on, y, 6.5);
     }
 
@@ -1160,7 +1265,7 @@ impl<'a> Pen<'a> {
             self.enter(then(stretch(1.0, middle - WIDTH / 2.0, gap), world), 1.0);
             let r = rect(a.left - 1.0, a.top - 1.0, a.right + 1.0, a.bottom + 1.0);
             let round = ((a.bottom - a.top) / 2.0 + 1.0).min(13.0);
-            self.line_box(r, round, 1.6, full(PEACH));
+            self.line_box(r, round, 1.6, self.tint());
         }
         let Some(p) = &scene.playing else { return Ok(()) };
         let (song, player) = (scene.seen[1], scene.seen[6]);
@@ -1310,15 +1415,73 @@ impl<'a> Pen<'a> {
     }
 
     /// Dancing bars that fill a place from side to side.
-    pub fn bars(&self, heights: &[f32], r: D2D_RECT_F, below: bool, c: Paint) {
+    pub fn bars(&self, heights: &[f32], r: D2D_RECT_F, how: Bars, c: Paint) -> Result<()> {
         let step = (r.right - r.left) / (heights.len() as f32 - 0.52);
         let high = r.bottom - r.top;
-        for (i, h) in heights.iter().enumerate() {
-            let x = r.left + step * i as f32;
-            let gone = high * (1.0 - h);
-            let (top, bottom) = if below { (gone, 0.0) } else { (gone / 2.0, gone / 2.0) };
-            self.pill(c, rect(x, r.top + top, x + 0.48 * step, r.bottom - bottom));
+        let half = 0.24 * step;
+        let x = |i: usize| r.left + step * i as f32 + half;
+        match how.drawn {
+            Drawn::Bars => {
+                for (i, h) in heights.iter().enumerate() {
+                    let gone = high * (1.0 - h);
+                    let (top, bottom) =
+                        if how.below { (gone, 0.0) } else { (gone / 2.0, gone / 2.0) };
+                    let (left, right) = (x(i) - half, x(i) + half);
+                    self.pill(c, rect(left, r.top + top, right, r.bottom - bottom));
+                }
+            }
+            Drawn::Dots => {
+                // from the bottom they jump, otherwise they grow
+                for (i, h) in heights.iter().enumerate() {
+                    let (y, size) = if how.below {
+                        (r.bottom - half - (high - 2.0 * half) * h, half * 1.15)
+                    } else {
+                        ((r.top + r.bottom) / 2.0, half * (0.55 + 1.35 * h))
+                    };
+                    self.dot(c, x(i), y, size);
+                }
+            }
+            Drawn::Line => {
+                let points: Vec<_> = heights
+                    .iter()
+                    .enumerate()
+                    .map(|(i, h)| {
+                        let up = if i % 2 == 0 { -0.5 } else { 0.5 };
+                        let y = if how.below {
+                            r.bottom - 1.0 - (high - 2.0) * h
+                        } else {
+                            (r.top + r.bottom) / 2.0 + (high - 2.0) * h * up
+                        };
+                        Vector2 { x: x(i), y }
+                    })
+                    .collect();
+                let wide = if high > 24.0 { 2.4 } else { 1.8 };
+                self.curve(&points, wide, c)?;
+            }
         }
+        Ok(())
+    }
+
+    /// A soft line through all of these, from left to right.
+    fn curve(&self, points: &[Vector2], wide: f32, c: Paint) -> Result<()> {
+        let Some(first) = points.first() else { return Ok(()) };
+        unsafe {
+            let path = self.ink.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            sink.BeginFigure(*first, D2D1_FIGURE_BEGIN_HOLLOW);
+            for w in points.windows(2) {
+                let middle = (w[0].x + w[1].x) / 2.0;
+                sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                    point1: Vector2 { x: middle, y: w[0].y },
+                    point2: Vector2 { x: middle, y: w[1].y },
+                    point3: w[1],
+                });
+            }
+            sink.EndFigure(D2D1_FIGURE_END_OPEN);
+            sink.Close()?;
+            self.t.DrawGeometry(&path, self.colour(c), wide, &self.ink.round);
+        }
+        Ok(())
     }
 
     pub fn sign(&self, sign: char, large: bool, c: Paint, x: f32, y: f32) {
@@ -1475,7 +1638,7 @@ impl<'a> Pen<'a> {
             Icon::Shelf => self.sign(sign::SHELF, true, WHITE, 28.0, 20.0),
             Icon::Look => self.sign(sign::LOOK, true, WHITE, 28.0, 20.0),
             Icon::Caps(on) => {
-                let c = if *on { full(PEACH) } else { [1.0, 1.0, 1.0, 0.45] };
+                let c = if *on { self.tint() } else { [1.0, 1.0, 1.0, 0.45] };
                 let arrow = [
                     (28.0, 11.0),
                     (35.0, 18.5),
@@ -1498,7 +1661,7 @@ impl<'a> Pen<'a> {
             }
             Icon::Words => self.sign(sign::WORDS, true, WHITE, 28.0, 20.0),
             Icon::Clock => self.sign(sign::CLOCK, true, WHITE, 28.0, 20.0),
-            Icon::Update => self.sign(sign::UPDATE, true, full(PEACH), 28.0, 20.0),
+            Icon::Update => self.sign(sign::UPDATE, true, self.tint(), 28.0, 20.0),
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
                 self.rounded(full(c), rect(16.0, 9.0, 38.0, 31.0), 6.0);
@@ -1586,7 +1749,7 @@ impl<'a> Pen<'a> {
             self.sign(sign::MUSIC, false, c, wide - 27.0, 20.0);
         } else {
             let r = rect(wide - 41.0, 11.0, wide - 14.0, 29.0);
-            self.bars(&p.bars, r, scene.below, c);
+            self.bars(&p.bars, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
         }
         Ok(())
     }
@@ -1779,6 +1942,17 @@ impl<'a> Pen<'a> {
             self.text(&turn.files, &self.ink.texts.time, GREY, r);
         }
         self.settle();
+        // what the arrow does
+        if let Some(a) = area(view, Button::Window).filter(|_| scene.over(Button::Window)) {
+            let words = match &chat.home {
+                Some(h) if !h.is_empty() => format!("Go to {h}"),
+                _ => "Go to its window".into(),
+            };
+            let wide = self.ink.measure_small(&words) + 20.0;
+            let r = rect(a.right - wide, a.bottom + 1.0, a.right, a.bottom + 23.0);
+            self.rounded([0.2, 0.2, 0.22, 1.0], r, 9.0);
+            self.text(&words, &self.ink.texts.time_middle, WHITE, r);
+        }
         Ok(())
     }
 
@@ -1798,7 +1972,7 @@ impl<'a> Pen<'a> {
         let r = rect(22.0, DETAIL, WIDTH - 22.0, DETAIL + LINE * a.lines as f32 + 1.0);
         self.text(&q.detail, &texts.long, GREY, r);
         for (i, words) in q.answers.iter().enumerate() {
-            let (back, ink) = if i == 0 { (full(PEACH), DARK) } else { (GROOVE, WHITE) };
+            let (back, ink) = if i == 0 { (self.tint(), DARK) } else { (GROOVE, WHITE) };
             self.button(Button::Answer(i), words, back, ink, view, scene);
         }
         Ok(())
@@ -1831,7 +2005,7 @@ impl<'a> Pen<'a> {
             let r = of(a);
             let edge = match &c.typed {
                 _ if c.wrong => RED,
-                Some(_) => full(PEACH),
+                Some(_) => self.tint(),
                 None => GROOVE,
             };
             self.rounded(TILE, r, 12.0);
@@ -1846,7 +2020,7 @@ impl<'a> Pen<'a> {
             if let Some(t) = &c.typed {
                 let wide = self.ink.measure(t).min(inside.right - inside.left);
                 let x = inside.left + wide + 1.5;
-                self.line((x, r.top + 11.0), (x, r.bottom - 11.0), 1.4, full(PEACH));
+                self.line((x, r.top + 11.0), (x, r.bottom - 11.0), 1.4, self.tint());
             }
         }
         self.arrive(1);
@@ -1999,7 +2173,7 @@ impl<'a> Pen<'a> {
         }
         self.arrive(row + 1);
         let about = if c.awake { "The screen stays on" } else { "Sleeps as usual" };
-        chip(self, Button::Awake, sign::CUP, c.awake.then_some(full(PEACH)), "Keep awake", about);
+        chip(self, Button::Awake, sign::CUP, c.awake.then_some(self.tint()), "Keep awake", about);
         let y = page.batteries();
         let wide = 400.0 / c.batteries.len().clamp(1, 3) as f32;
         for (i, (name, percent)) in c.batteries.iter().take(3).enumerate() {
@@ -2061,11 +2235,21 @@ impl<'a> Pen<'a> {
         self.see = self.seen * p.fresh;
         let (left, right) = small_names(bars);
         let r = rect(left, 0.0, right, 40.0);
-        self.name(&p.what.title, &self.ink.texts.small_title, WHITE, r, p.slides[0])?;
+        let format = &self.ink.texts.small_title;
+        match &scene.small_words {
+            Some(v) => {
+                for (words, from) in v.around().filter(|(_, from)| from.abs() < 0.9) {
+                    self.see = self.seen * p.fresh * (1.0 - from.abs() * 1.1).max(0.0);
+                    let r = rect(r.left, r.top + 22.0 * from, r.right, r.bottom + 22.0 * from);
+                    self.name(words, format, WHITE, r, v.slide.filter(|_| from.abs() < 0.5))?;
+                }
+            }
+            None => self.name(&p.name, format, WHITE, r, p.slides[0])?,
+        }
         self.see = self.seen;
         if bars {
             let r = rect(229.0, 11.0, 256.0, 29.0);
-            self.bars(&p.bars, r, scene.below, full(p.what.accent));
+            self.bars(&p.bars, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
         }
         Ok(())
     }
@@ -2087,7 +2271,8 @@ impl<'a> Pen<'a> {
         // the sound, and how loud it is
         if l.extras.has(Extra::Bars) {
             let y = l.right().0;
-            self.bars(&p.wave, rect(310.0, y - 19.0, 420.0, y + 19.0), scene.below, accent);
+            let r = rect(310.0, y - 19.0, 420.0, y + 19.0);
+            self.bars(&p.wave, r, scene.bars, self.bar_tint(scene.bars, p.what.accent))?;
         }
         let volume = scene.own.as_ref().map(|o| o.volume).or(scene.volume);
         if let (Some(v), Some(t)) = (&volume, track(view, Slider::Volume)) {
@@ -2141,6 +2326,23 @@ impl<'a> Pen<'a> {
                 self.dot(accent, x, y + 13.0, 1.6);
             }
         }
+        if let (true, Some(v)) = (l.words, &scene.words) {
+            let top = Page::Player(l).height() - 51.0;
+            self.clip(rect(0.0, top - 6.0, WIDTH, top + 2.0 * VERSE + 4.0));
+            for (words, from) in v.around().filter(|(_, f)| (-1.0..2.0).contains(f)) {
+                // sung, the next one, and those on their way in and out
+                let see = match from {
+                    f if f < 0.0 => 1.0 + f,
+                    f if f < 1.0 => 1.0 - 0.6 * f,
+                    f => 0.4 * (2.0 - f),
+                };
+                self.see = self.seen * see;
+                let y = top + VERSE * from;
+                let words = if words.is_empty() { "♪" } else { words };
+                self.text(words, &texts.verse, WHITE, rect(20.0, y, WIDTH - 20.0, y + VERSE));
+            }
+            self.unclip();
+        }
         Ok(())
     }
 
@@ -2154,7 +2356,7 @@ impl<'a> Pen<'a> {
             Step::Welcome => {
                 let icons = [
                     (sign::MUSIC, WIDTH / 2.0 - 46.0, 40.0, -14.0, WHITE),
-                    (sign::SHELF, WIDTH / 2.0, 32.0, 0.0, full(PEACH)),
+                    (sign::SHELF, WIDTH / 2.0, 32.0, 0.0, self.tint()),
                     (sign::CLOCK, WIDTH / 2.0 + 46.0, 40.0, 14.0, WHITE),
                 ];
                 for (i, (sign, x, y, turned, c)) in icons.into_iter().enumerate() {
@@ -2180,7 +2382,7 @@ impl<'a> Pen<'a> {
                     let on = g.look == look;
                     let r = self.back(Button::Pick(i), a, if on { GROOVE } else { TILE }, scene);
                     if on {
-                        self.line_box(r, 14.0, 1.6, full(PEACH));
+                        self.line_box(r, 14.0, 1.6, self.tint());
                     }
                     self.small_screen(look, a.middle().0, r.top + 10.0);
                     let words_at = rect(r.left, r.bottom - 28.0, r.right, r.bottom - 6.0);
@@ -2209,7 +2411,7 @@ impl<'a> Pen<'a> {
                     self.see *= 0.35 + 0.65 * on;
                     let r = rect(26.0, t.y - 11.0, t.left - 8.0, t.y + 11.0);
                     self.text(words, &texts.artist, WHITE, r);
-                    self.bar(view, slider, g.levels[i], full(PEACH), scene);
+                    self.bar(view, slider, g.levels[i], self.tint(), scene);
                 }
             }
             Step::Shows => {
@@ -2238,7 +2440,7 @@ impl<'a> Pen<'a> {
                 for (i, (sign, words)) in tips.into_iter().enumerate() {
                     let y = 70.0 + 30.0 * i as f32;
                     self.spring(i + 2, 64.0, y, 0.0);
-                    self.sign(sign, true, full(PEACH), 64.0, y);
+                    self.sign(sign, true, self.tint(), 64.0, y);
                     self.arrive(3 + i);
                     self.text(words, &texts.artist, WHITE, rect(92.0, y - 12.0, 424.0, y + 12.0));
                 }
@@ -2251,7 +2453,7 @@ impl<'a> Pen<'a> {
         for i in 0..Step::ALL.len() {
             let near = 1.0 - (g.dot - i as f32).abs().min(1.0);
             let wide = 6.0 + 12.0 * near;
-            let c = [mix([1.0; 3], PEACH, near), [0.3 + 0.7 * near; 3]];
+            let c = [mix([1.0; 3], self.ink.accent, near), [0.3 + 0.7 * near; 3]];
             let c = [c[0][0], c[0][1], c[0][2], c[1][0]];
             self.pill(c, rect(x, y - 3.0, x + wide, y + 3.0));
             x += wide + 8.0;
@@ -2265,7 +2467,7 @@ impl<'a> Pen<'a> {
             Step::Done => "Done",
             _ => "Next",
         };
-        self.button(Button::Go, go, full(PEACH), DARK, view, scene);
+        self.button(Button::Go, go, self.tint(), DARK, view, scene);
         Ok(())
     }
 
@@ -2306,7 +2508,7 @@ impl<'a> Pen<'a> {
             let own = match i {
                 2 => [0.36, 0.62, 1.0],
                 3 => [0.42, 0.85, 0.55],
-                _ => mark.map_or(PEACH, |m| m.colour),
+                _ => mark.map_or(self.ink.accent, |m| m.colour),
             };
             let come = ((self.age - 0.3 - 0.09 * i as f32) / 0.65).clamp(0.0, 1.0);
             let part = ease(SPRING, come);
@@ -2466,14 +2668,24 @@ impl<'a> Pen<'a> {
             let side = b.picture.width as usize;
             Bite { x: cx, y: cy, half, gap, round: is_round(side, &b.picture.pixels) }
         });
-        let shape = tile(&self.ink.factory, place, radius, bite)?;
+        let (cx, cy) = (x + side / 2.0, y + side / 2.0);
+        let (shape, bite) = match p.shape {
+            Shape::Rounded => (tile(&self.ink.factory, place, radius, bite)?, bite),
+            // the corner is further in, and so is what sits on it
+            Shape::Round | Shape::Record => {
+                let bite = bite.map(|b| {
+                    let out = (side / 2.0 - b.half * 0.3) * std::f32::consts::FRAC_1_SQRT_2;
+                    Bite { x: cx + out, y: cy + out, ..b }
+                });
+                (disc(&self.ink.factory, (cx, cy), side / 2.0, bite)?, bite)
+            }
+        };
         // the largest side is the open one; anything on the way down uses it too
         let print = &self.ink.prints[(side > 36.0) as usize];
         let print = print.as_ref().filter(|b| Some(b.cover) == p.what.cover.as_ref().map(|c| c.id));
         if print.is_none() || p.fresh * self.see < 1.0 {
             unsafe { self.t.FillGeometry(&shape, self.colour(GROOVE), None) };
             let u = side / 28.0;
-            let (cx, cy) = (x + side / 2.0, y + side / 2.0);
             let at = |dx: f32, dy: f32| Vector2 { x: cx + dx * u, y: cy + dy * u };
             unsafe {
                 let brush = self.colour(full(p.what.accent));
@@ -2487,8 +2699,17 @@ impl<'a> Pen<'a> {
         if let Some(print) = print {
             let by = side / print.side as f32;
             let see = self.see * p.fresh;
-            let brush = picture_brush(self.t, &print.bitmap, stretch(by, x, y), see)?;
+            let to = match p.shape {
+                Shape::Record => then(stretch(by, x, y), around(cx, cy, 1.0, p.turned, 0.0)),
+                _ => stretch(by, x, y),
+            };
+            let brush = picture_brush(self.t, &print.bitmap, to, see)?;
             unsafe { self.t.FillGeometry(&shape, &brush, None) };
+            if p.shape == Shape::Record {
+                let half = side / 2.0;
+                self.dot([0.0, 0.0, 0.0, 0.35 * p.fresh], cx, cy, half * 0.36);
+                self.dot(thin(full(BLACK), p.fresh), cx, cy, half * 0.17);
+            }
         }
         if let (Some(b), Some(at)) = (badge, bite)
             && let Some((_, bitmap)) =
@@ -2514,6 +2735,68 @@ struct Bite {
     round: bool,
 }
 
+/// A round cover, without what the badge bites off.
+fn disc(
+    f: &ID2D1Factory,
+    (x, y): (f32, f32),
+    radius: f32,
+    bite: Option<Bite>,
+) -> Result<ID2D1PathGeometry> {
+    let point = |x: f32, y: f32| Vector2 { x, y };
+    // where both circles meet
+    let ends = bite.and_then(|b| {
+        // a square one needs more room for its corners
+        let out = b.half * if b.round { 1.0 } else { 1.2 } + b.gap;
+        let (dx, dy) = (b.x - x, b.y - y);
+        let far = dx.hypot(dy);
+        let along = (radius * radius - out * out + far * far) / (2.0 * far);
+        let aside = (radius * radius - along * along).max(0.0).sqrt();
+        let at = |side: f32| {
+            point(x + (dx * along - dy * side) / far, y + (dy * along + dx * side) / far)
+        };
+        (aside > 0.0 && b.half > 0.0).then(|| (at(aside), at(-aside), out))
+    });
+    use std::f32::consts::TAU;
+    unsafe {
+        let path = f.CreatePathGeometry()?;
+        let sink = path.Open()?;
+        let angle = |p: Vector2, x: f32, y: f32| (p.y - y).atan2(p.x - x);
+        match ends.zip(bite) {
+            Some(((from, to, out), b)) => {
+                sink.BeginFigure(from, D2D1_FIGURE_BEGIN_FILLED);
+                let (start, end) = (angle(from, x, y), angle(to, x, y));
+                arc(&sink, (x, y), radius, start, start + (end - start).rem_euclid(TAU));
+                // back along the badge
+                let (start, end) = (angle(to, b.x, b.y), angle(from, b.x, b.y));
+                arc(&sink, (b.x, b.y), out, start, start - (start - end).rem_euclid(TAU));
+            }
+            None => {
+                sink.BeginFigure(point(x + radius, y), D2D1_FIGURE_BEGIN_FILLED);
+                arc(&sink, (x, y), radius, 0.0, TAU);
+            }
+        }
+        sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+        sink.Close()?;
+        Ok(path)
+    }
+}
+
+/// Around a middle, from one angle to another, clockwise from the right.
+unsafe fn arc(sink: &ID2D1GeometrySink, (x, y): (f32, f32), r: f32, from: f32, to: f32) {
+    let parts = ((to - from).abs().ceil() as usize).max(3);
+    let turn = (to - from) / parts as f32;
+    let reach = r * 4.0 / 3.0 * (turn / 4.0).tan();
+    let at = |a: f32, out: f32| {
+        let (sin, cos) = a.sin_cos();
+        Vector2 { x: x + r * cos - out * sin, y: y + r * sin + out * cos }
+    };
+    for i in 0..parts {
+        let (a, b) = (from + turn * i as f32, from + turn * (i + 1) as f32);
+        let (point1, point2, point3) = (at(a, reach), at(b, -reach), at(b, 0.0));
+        unsafe { sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1, point2, point3 }) };
+    }
+}
+
 /// A rounded square, without its lower right corner where something bites it.
 fn tile(
     f: &ID2D1Factory,
@@ -2527,20 +2810,7 @@ fn tile(
         let sink = path.Open()?;
         sink.BeginFigure(Vector2 { x: r.left, y: r.top + radius }, D2D1_FIGURE_BEGIN_FILLED);
         let line = |x: f32, y: f32| sink.AddLine(Vector2 { x, y });
-        // around a middle, from one angle to another, clockwise from the right
-        let arc = |x: f32, y: f32, r: f32, from: f32, to: f32| {
-            let turn = (to - from) / 3.0;
-            let reach = r * 4.0 / 3.0 * (turn / 4.0).tan();
-            let at = |a: f32, out: f32| {
-                let (sin, cos) = a.sin_cos();
-                Vector2 { x: x + r * cos - out * sin, y: y + r * sin + out * cos }
-            };
-            for i in 0..3 {
-                let (a, b) = (from + turn * i as f32, from + turn * (i + 1) as f32);
-                let (point1, point2, point3) = (at(a, reach), at(b, -reach), at(b, 0.0));
-                sink.AddBezier(&D2D1_BEZIER_SEGMENT { point1, point2, point3 });
-            }
-        };
+        let arc = |x: f32, y: f32, r: f32, from: f32, to: f32| arc(&sink, (x, y), r, from, to);
         arc(r.left + radius, r.top + radius, radius, PI, PI + QUARTER);
         line(r.right - radius, r.top);
         arc(r.right - radius, r.top + radius, radius, -QUARTER, 0.0);
@@ -2647,6 +2917,7 @@ impl Texts {
                 note: make(15.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 hint: make(13.0, DWRITE_FONT_WEIGHT_NORMAL, middle)?,
                 big: make(32.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, left)?,
+                verse: make(14.0, DWRITE_FONT_WEIGHT_MEDIUM, middle)?,
                 label: make(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, middle)?,
                 number: make(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, right)?,
                 write,

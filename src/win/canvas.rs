@@ -2,7 +2,9 @@
 
 use island::brain::solid;
 use island::motion::{Pose, Side};
-use island::outline::{Outline, Segment, grown, outline};
+use island::outline::{Neck, Outline, Segment, grown, neck, outline};
+use island::settings::Pair;
+use island::slime::Splash;
 use island::tasks::TaskFace;
 use island::turn::TurnFace;
 use windows::Win32::Foundation::{D2DERR_RECREATE_TARGET, HWND, POINT, RECT, SIZE};
@@ -16,12 +18,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Error, Result};
 use windows_numerics::{Matrix3x2, Vector2};
 
-use super::ink::{Ink, Scene};
+use super::ink::{Ink, Scene, Shapes};
 use super::screens::Screen;
 use super::window::Windows;
 
 /// Room for the open island, its bounce and its shadow, in units of 1/96 inch.
-const ROOM: (f32, f32) = (700.0, 400.0);
+const ROOM: (f32, f32) = (1000.0, 400.0);
+/// How far to each side it may spread.
+pub const SPREAD: f32 = ROOM.0 / 2.0 - 20.0;
 
 /// The shadow is this many faint copies of the shape, each larger than the last.
 const SHADOW_RINGS: i32 = 9;
@@ -170,6 +174,10 @@ impl Drop for Sheet {
     }
 }
 
+/// All that makes the outline: the first island, the second and how it's joined,
+/// and what bends them.
+type Drawn = (Pose, Option<(Side, Pair)>, Option<Splash>);
+
 pub struct Canvas {
     factory: ID2D1Factory,
     ink: Ink,
@@ -178,7 +186,7 @@ pub struct Canvas {
     shadow: Sheet,
     screen: Screen,
     /// The shape that's on the sheets now, and the pixels it takes up.
-    drawn: Option<(Pose, Option<Side>, RECT)>,
+    drawn: Option<(Drawn, RECT)>,
     /// How solid the windows are.
     opacity: u8,
     /// The windows haven't seen these sheets yet.
@@ -273,11 +281,15 @@ impl Canvas {
 
     /// The pixels a pose can touch, shadow included. In rough steps, because
     /// Direct2D has to start over whenever the size changes.
-    fn reach(&self, p: Pose, side: Option<Side>) -> RECT {
+    fn reach(&self, p: Pose, side: Option<Side>, bent: Option<Splash>) -> RECT {
         let (size, s) = (self.island.size, self.screen.scale);
         let past = side.map_or(0.0, |s| s.x + s.width / 2.0);
         let half = past.max(p.width / 2.0) + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
         let bottom = p.gap + p.height + SHADOW_REACH + SHADOW_DROP + 2.0;
+        let (half, bottom) = match bent {
+            Some(b) => (b.at(half, 0.0).0.max(half), bottom * b.size().1.max(1.0) + 12.0),
+            None => (half, bottom),
+        };
         let up = |v: f32| ((v * s).ceil() as i32 + 31) & !31;
         let left = (size.cx / 2 - up(half)).max(0);
         RECT { left, top: 0, right: size.cx - left, bottom: up(bottom).clamp(1, size.cy) }
@@ -292,15 +304,32 @@ impl Canvas {
             }
         };
         let pose = scene.pose;
+        let drawn = self.drawn.take(); // until all of it worked
         let middle = self.middle();
         let side = Some(scene.side).filter(|s| s.out());
-        let shape = self.geometry(&outline(pose, middle, 0.0))?;
-        let second =
-            side.map(|s| self.geometry(&outline(s.pose(pose), middle + s.x, 0.0))).transpose()?;
-        let reach = self.reach(pose, side);
+        let bent = scene.bent.map(|b| (b, middle));
+        let shape = self.geometry(&outline(pose, middle, 0.0), None)?;
+        let first = match bent {
+            Some(_) => self.geometry(&outline(pose, middle, 0.0), bent)?,
+            None => shape.clone(),
+        };
+        // joined, both have the same corners
+        let joins = scene.pair == Pair::Joined;
+        let next = side.map(|s| (if joins { s.joined(pose) } else { s.pose(pose) }, middle + s.x));
+        let second = next.map(|(p, x)| self.geometry(&outline(p, x, 0.0), bent)).transpose()?;
+        // a shape of both, `by` larger and `drop` lower
+        let both = |(p, x): (Pose, f32), by: f32, drop: f32| {
+            let [a, b] = [(pose, middle), (p, x)].map(|(p, x)| {
+                let p = if by > 0.0 { grown(p, by, drop) } else { p };
+                outline(p, x, 0.0)
+            });
+            self.figures(&[a, b], neck(pose, middle, p, x, by, drop), bent)
+        };
+        let joined = next.filter(|_| joins).map(|n| both(n, 0.0, 0.0)).transpose()?;
+        let reach = self.reach(pose, side, scene.bent);
         // what was there before has to be wiped too
-        let pixels = match self.drawn {
-            Some((.., r)) => RECT {
+        let pixels = match drawn {
+            Some((_, r)) => RECT {
                 left: r.left.min(reach.left),
                 top: 0,
                 right: r.right.max(reach.right),
@@ -310,8 +339,8 @@ impl Canvas {
                 RECT { left: 0, top: 0, right: self.island.size.cx, bottom: self.island.size.cy }
             }
         };
-        let shadow = self.drawn.is_none_or(|(p, s, _)| (p, s) != (pose, side));
-        self.drawn = None; // until all of it worked
+        let now = (pose, side.map(|s| (s, scene.pair)), scene.bent);
+        let shadow = drawn.is_none_or(|(d, _)| d != now);
         let s = self.screen.scale;
         let world =
             Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s, m31: -pixels.left as f32, m32: 0.0 };
@@ -324,17 +353,24 @@ impl Canvas {
                 let size = (pose.height / 40.0).clamp(0.35, 1.0);
                 for ring in 1..=SHADOW_RINGS {
                     let by = size * SHADOW_REACH * ring as f32 / SHADOW_RINGS as f32;
+                    if let Some(n) = next.filter(|_| joins) {
+                        t.FillGeometry(&both(n, by, size * SHADOW_DROP)?, &ink, None);
+                        continue;
+                    }
                     let ring = |p: Pose, x: f32| {
-                        self.geometry(&outline(grown(p, by, size * SHADOW_DROP), x, 0.0))
+                        self.geometry(&outline(grown(p, by, size * SHADOW_DROP), x, 0.0), bent)
                     };
                     let first = ring(pose, middle)?;
-                    let Some(s) = side else {
+                    let Some((s, (p, x))) = side.zip(next).filter(|_| bent.is_none()) else {
                         t.FillGeometry(&first, &ink, None);
+                        if let Some((p, x)) = next {
+                            t.FillGeometry(&ring(p, x)?, &ink, None);
+                        }
                         continue;
                     };
                     // each up to halfway, so it isn't darker where the two meet
                     let half = (pose.width / 2.0 + s.x - s.width / 2.0) / 2.0 + middle;
-                    let second = ring(s.pose(pose), middle + s.x)?;
+                    let second = ring(p, x)?;
                     for (shape, left, right) in [(first, 0.0, half), (second, half, ROOM.0 + 1.0)] {
                         let part = D2D_RECT_F { left, top: 0.0, right, bottom: ROOM.1 + 1.0 };
                         t.PushAxisAlignedClip(&part, D2D1_ANTIALIAS_MODE_ALIASED);
@@ -346,41 +382,77 @@ impl Canvas {
             })?;
         }
         let ink = &mut self.ink;
-        draw(&target, &self.island, pixels, |t| {
-            ink.draw(t, &shape, second.as_ref(), scene, world, middle)
-        })?;
+        let shapes = Shapes { mask: shape, first, second, joined };
+        draw(&target, &self.island, pixels, |t| ink.draw(t, &shapes, scene, world, middle))?;
         if scene.tint > 0.0 {
             self.island.avoid_holes(pixels);
         }
         if shadow {
             self.shadow.cut_out(&mut self.island, pixels);
         }
-        self.drawn = Some((pose, side, reach));
+        self.drawn = Some((now, reach));
         Ok(Changed { pixels, shadow })
     }
 
-    fn geometry(&self, o: &Outline) -> Result<ID2D1PathGeometry> {
+    fn geometry(&self, o: &Outline, bent: Option<(Splash, f32)>) -> Result<ID2D1PathGeometry> {
+        self.figures(std::slice::from_ref(o), None, bent)
+    }
+
+    /// Everything that's in at least one of these, bent around that middle.
+    fn figures(
+        &self,
+        all: &[Outline],
+        neck: Option<Neck>,
+        bent: Option<(Splash, f32)>,
+    ) -> Result<ID2D1PathGeometry> {
         let point = |x: f32, y: f32| Vector2 { x, y };
         unsafe {
             let path = self.factory.CreatePathGeometry()?;
             let sink = path.Open()?;
-            sink.BeginFigure(point(o.start.0, o.start.1), D2D1_FIGURE_BEGIN_FILLED);
-            let mut at = o.start;
-            for s in o.segments {
-                match s {
-                    Segment::Line { x, y } => sink.AddLine(point(x, y)),
-                    Segment::Arc { x, y, .. } => {
-                        let [a, b] = s.controls(at);
-                        sink.AddBezier(&D2D1_BEZIER_SEGMENT {
-                            point1: point(a.0, a.1),
-                            point2: point(b.0, b.1),
-                            point3: point(x, y),
-                        });
-                    }
+            sink.SetFillMode(D2D1_FILL_MODE_WINDING);
+            if let Some((splash, middle)) = bent {
+                let lines = all.iter().map(Outline::points).chain(neck.iter().map(Neck::points));
+                for line in lines {
+                    let line: Vec<_> = line
+                        .into_iter()
+                        .map(|(x, y)| {
+                            let (x, y) = splash.at(x - middle, y);
+                            point(middle + x, y)
+                        })
+                        .collect();
+                    sink.BeginFigure(line[0], D2D1_FIGURE_BEGIN_FILLED);
+                    sink.AddLines(&line[1..]);
+                    sink.EndFigure(D2D1_FIGURE_END_CLOSED);
                 }
-                at = s.end();
+                sink.Close()?;
+                return Ok(path);
             }
-            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            for o in all {
+                sink.BeginFigure(point(o.start.0, o.start.1), D2D1_FIGURE_BEGIN_FILLED);
+                let mut at = o.start;
+                for s in o.segments {
+                    match s {
+                        Segment::Line { x, y } => sink.AddLine(point(x, y)),
+                        Segment::Arc { x, y, .. } => {
+                            let [a, b] = s.controls(at);
+                            sink.AddBezier(&D2D1_BEZIER_SEGMENT {
+                                point1: point(a.0, a.1),
+                                point2: point(b.0, b.1),
+                                point3: point(x, y),
+                            });
+                        }
+                    }
+                    at = s.end();
+                }
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            }
+            if let Some(n) = neck {
+                // the same way round as the others: down on the left, up on the right
+                let line: Vec<_> = n.points().iter().map(|p| point(p.0, p.1)).collect();
+                sink.BeginFigure(line[0], D2D1_FIGURE_BEGIN_FILLED);
+                sink.AddLines(&line[1..]);
+                sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            }
             sink.Close()?;
             Ok(path)
         }
@@ -519,6 +591,9 @@ mod tests {
         });
         let accent = cover.as_ref().map_or(PEACH, |c| c.accent());
         Playing {
+            name: title.into(),
+            shape: island::settings::Shape::Rounded,
+            turned: 0.0,
             what: Song {
                 title: title.into(),
                 artist: "Harbour Lights".into(),
@@ -607,7 +682,7 @@ mod tests {
         let mut seen = [0.0; View::COUNT];
         seen[view.slot()] = if view == View::Rest { 0.0 } else { 1.0 };
         let art = art(view, pose);
-        let side = side(pose, view, scene.second.is_some());
+        let side = side(pose, view, scene.second.as_ref().map(|_| scene.pair));
         let tab = view.tab().map_or(0.0, |t| t as usize as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         Scene { view, pose, art, side, seen, tab, level, ..scene }
@@ -735,6 +810,8 @@ mod tests {
     #[test]
     #[ignore]
     fn pictures() {
+        use island::settings::{Bars, Drawn, Paint as BarPaint, Shape};
+        use island::slime::Slime;
         let long = "A Very Long Song Title That Can’t Possibly Fit in Here (Remastered)";
         let mut paused = playing(long, None, Some(4000.0));
         (paused.what.playing, paused.what.next, paused.bars) = (false, false, vec![0.2; 5]);
@@ -877,7 +954,8 @@ mod tests {
             let (few, many) = amount.counts();
             (p.bars, p.wave) = (spread(&p.wave, few), spread(&p.wave, many));
             let s = if open { player(edge, p, volume(62, false)) } else { compact(edge, p) };
-            Scene { below: amount == Amount::Many, ..s }
+            let below = amount == Amount::Many;
+            Scene { bars: Bars { below, ..s.bars }, ..s }
         };
         let task_face = |title: &str, state, about: &str, mark: Option<Mark>| {
             let mut all = Tasks::staying(60.0);
@@ -947,7 +1025,8 @@ mod tests {
             let window = state != State::Failed;
             let size = Chat { asked, answer, steps: turn.steps.len(), files, window };
             let scrolled = if long > answer { 1.0 } else { 0.0 };
-            let chat = Some(ChatFace { task, by, turn, size, long, scrolled });
+            let home = window.then(|| "Windows Terminal".to_owned());
+            let chat = Some(ChatFace { task, by, home, turn, size, long, scrolled });
             settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) })
         };
         let done = "Found it: applyCoupon ran before the shipping was taken off, so the coupon \
@@ -1014,6 +1093,49 @@ mod tests {
             let (time, day) = ("14:05".into(), "Fri 25".into());
             Some(Now { time, date: "Friday, December 25, 2026".into(), day })
         };
+        let joined = |s: Scene, look| {
+            let s = settle(look, None, None, Scene { pair: Pair::Joined, ..s });
+            coloured(s, cover().palette())
+        };
+        // thrown away, that long ago
+        let thrown = |s: Scene, ago: f32| {
+            let mut slime = Slime::default();
+            slime.splat(1.0);
+            for _ in 0..(ago * 200.0) as usize {
+                slime.step(0.005);
+            }
+            Scene { bent: slime.splash(s.pose, SPREAD), ..s }
+        };
+        let held = |s: Scene, up: f32| {
+            let mut slime = Slime::default();
+            slime.hold(up);
+            (0..200).for_each(|_| slime.step(0.005));
+            Scene { bent: slime.splash(s.pose, SPREAD), ..s }
+        };
+        let shaped = |shape, turned, drawn, paint| {
+            let p = Playing { shape, turned, ..song.clone() };
+            let s = compact(edge, p.clone());
+            let bars = Bars { drawn, paint, ..s.bars };
+            let open = Scene { bars, ..player(edge, p, volume(62, false)) };
+            (Scene { bars, ..s }, open)
+        };
+        let record = shaped(Shape::Record, 40.0, Drawn::Line, BarPaint::Song);
+        let round = shaped(Shape::Round, 0.0, Drawn::Dots, BarPaint::White);
+        let lines =
+            ["Lanterns on the water", "I count them one by one", "", "Until the tide has gone"];
+        let verse = |at: f32| Verse {
+            lines: lines.map(str::to_owned).to_vec(),
+            first: 0.0,
+            at,
+            slide: None,
+        };
+        let sung = |at: f32| {
+            let words = Some(verse(at));
+            let (playing, volume) = (Some(song.clone()), volume(62, false));
+            let s = Scene { playing, volume, words, ..empty(LIP) };
+            coloured(settle(edge, Some(Tab::Music), None, s), cover().palette())
+        };
+        let small_sung = Scene { small_words: Some(verse(1.0)), ..compact(edge, song.clone()) };
         let ringed = |s: Scene, b: Button| Scene { ring: place(s.view, b), hover: over(b), ..s };
         let views = [
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
@@ -1021,6 +1143,26 @@ mod tests {
             ("ring", ringed(player(edge, song.clone(), volume(62, false)), Button::Next)),
             ("ring-clock", ringed(clock(None, false), Button::Focus)),
             ("compact", compact(edge, song.clone())),
+            ("joined", joined(with_timer(edge, None, Some(song.clone())), edge)),
+            ("joined-float", joined(with_timer(float, None, Some(song.clone())), float)),
+            ("joined-task", joined(task(true, Mark::named("docker")), edge)),
+            ("compact-record", record.0),
+            ("player-record", record.1),
+            ("compact-round", round.0),
+            ("player-round", round.1),
+            ("player-words", sung(1.0)),
+            ("player-words-next", sung(0.5)),
+            ("player-words-first", sung(-1.0)),
+            ("compact-words", small_sung),
+            ("held", held(player(edge, song.clone(), volume(62, false)), 0.3)),
+            ("thrown-1", thrown(player(edge, song.clone(), volume(62, false)), 0.05)),
+            ("thrown-2", thrown(player(edge, song.clone(), volume(62, false)), 0.12)),
+            ("thrown-3", thrown(player(edge, song.clone(), volume(62, false)), 0.22)),
+            ("thrown-4", thrown(player(edge, song.clone(), volume(62, false)), 0.4)),
+            (
+                "thrown-small",
+                thrown(joined(with_timer(edge, None, Some(song.clone())), edge), 0.12),
+            ),
             ("compact-long", compact(edge, paused.clone())),
             ("compact-off", scene(edge, false, Some(song.clone()))),
             ("player", player(edge, song.clone(), volume(62, false))),

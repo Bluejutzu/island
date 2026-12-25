@@ -1,6 +1,8 @@
 //! The outline, as lines and quarter circles. One path covers both looks: grown
 //! out of the screen edge, and floating below it.
 
+use std::f32::consts::PI;
+
 use crate::motion::Pose;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,6 +94,34 @@ pub fn outline(p: Pose, center: f32, top: f32) -> Outline {
     }
 }
 
+/// Close enough together that nobody sees the corners between them.
+const POINTS: f32 = 3.0;
+
+impl Outline {
+    /// The same as many points, for shapes that get bent.
+    pub fn points(&self) -> Vec<(f32, f32)> {
+        let (mut all, mut at) = (vec![self.start], self.start);
+        for s in self.segments {
+            let (end, [a, b]) = (s.end(), s.controls(at));
+            let far = (end.0 - at.0).hypot(end.1 - at.1) * 1.2;
+            let count = ((far / POINTS).ceil() as usize).clamp(1, 400);
+            for i in 1..=count {
+                let t = i as f32 / count as f32;
+                let u = 1.0 - t;
+                let mix = |p: f32, a: f32, b: f32, q: f32| {
+                    u * u * u * p + 3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t * q
+                };
+                all.push(match s {
+                    Segment::Line { .. } => (at.0 + (end.0 - at.0) * t, at.1 + (end.1 - at.1) * t),
+                    Segment::Arc { .. } => (mix(at.0, a.0, b.0, end.0), mix(at.1, a.1, b.1, end.1)),
+                });
+            }
+            at = end;
+        }
+        all
+    }
+}
+
 /// The same shape `by` larger all round and `drop` lower, for its shadow. At the
 /// screen edge it stays attached, so no light shows above it.
 pub fn grown(p: Pose, by: f32, drop: f32) -> Pose {
@@ -102,6 +132,125 @@ pub fn grown(p: Pose, by: f32, drop: f32) -> Pose {
     } else {
         let (height, gap) = (p.height + 2.0 * by, p.gap + drop - by);
         Pose { width, height, radius, shoulder: p.shoulder - by, gap }
+    }
+}
+
+/// A corner of one of two shapes: the middle of its circle, and how large that is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Corner {
+    x: f32,
+    y: f32,
+    radius: f32,
+}
+
+/// Where a round curve goes from one shape to another: it touches both, so there
+/// is no edge where they meet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bow {
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub radius: f32,
+}
+
+/// What joins the second island to the first, as if both were one drop.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Neck {
+    pub below: Bow,
+    /// For those that float. Others hang from the edge, up there it's straight.
+    pub above: Option<Bow>,
+    pub top: f32,
+}
+
+/// Straight lines instead of a curve, too short to see.
+const BENDS: usize = 20;
+
+impl Bow {
+    /// `up` for the one below, whose dent goes up.
+    fn points(&self, up: bool) -> Vec<(f32, f32)> {
+        let (dx, dy) = (self.to.0 - self.from.0, self.to.1 - self.from.1);
+        let far = dx.hypot(dy).max(0.01);
+        let off = (self.radius * self.radius - far * far / 4.0).max(0.0).sqrt();
+        let off = if up { off } else { -off };
+        let x = (self.from.0 + self.to.0) / 2.0 - dy / far * off;
+        let y = (self.from.1 + self.to.1) / 2.0 + dx / far * off;
+        let angle = |p: (f32, f32)| (p.1 - y).atan2(p.0 - x);
+        let (a, b) = (angle(self.from), angle(self.to));
+        let turn = (b - a + PI).rem_euclid(2.0 * PI) - PI;
+        (0..=BENDS)
+            .map(|i| {
+                let (sin, cos) = (a + turn * i as f32 / BENDS as f32).sin_cos();
+                (x + self.radius * cos, y + self.radius * sin)
+            })
+            .collect()
+    }
+}
+
+impl Neck {
+    pub fn points(&self) -> Vec<(f32, f32)> {
+        let mut all = self.below.points(true);
+        match self.above {
+            Some(a) => all.extend(a.points(false).into_iter().rev()),
+            None => all.extend([(self.below.to.0, self.top), (self.below.from.0, self.top)]),
+        }
+        all
+    }
+}
+
+/// How deep the dent between them is.
+const DENT: f32 = 9.0;
+
+/// `None` while they're so close that nothing has to be filled.
+fn bow(a: Corner, b: Corner, by: f32) -> Option<Bow> {
+    let apart = (b.x - a.x) / 2.0;
+    if apart <= 0.0 {
+        return None;
+    }
+    // as large as it takes for the dent to have this depth
+    let r = (a.radius + b.radius) / 2.0;
+    let q = (apart * apart - 2.0 * r * DENT + DENT * DENT) / (2.0 * DENT);
+    let (to_a, to_b) = (a.radius + q, b.radius + q);
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let far = dx.hypot(dy);
+    let along = (to_a * to_a - to_b * to_b + far * far) / (2.0 * far);
+    let out = to_a * to_a - along * along;
+    let radius = q - by;
+    if radius <= 0.5 || out <= 0.0 {
+        return None;
+    }
+    // the middle of the curve is as far from both corners as it takes to touch them
+    let out = out.sqrt();
+    let (x, y) = (a.x + (dx * along - dy * out) / far, a.y + (dy * along + dx * out) / far);
+    let touch = |c: Corner, to: f32| {
+        let part = (c.radius + by) / to;
+        (c.x + (x - c.x) * part, c.y + (y - c.y) * part)
+    };
+    Some(Bow { from: touch(a, to_a), to: touch(b, to_b), radius })
+}
+
+/// Between two shapes in the order they stand, around `x` and `next`. `by` and
+/// `drop` are those of a shadow, or 0.
+pub fn neck(p: Pose, x: f32, second: Pose, next: f32, by: f32, drop: f32) -> Option<Neck> {
+    let corner = |p: Pose, x: f32| {
+        let radius = p.radius.min(p.height).min(p.width / 2.0).max(0.0);
+        Corner { x, y: p.gap + p.height - radius + drop, radius }
+    };
+    let (mut a, mut b) = (corner(p, x), corner(second, next));
+    a.x += p.width / 2.0 - a.radius;
+    b.x -= second.width / 2.0 - b.radius;
+    let below = bow(a, b, by)?;
+    let above = (p.shoulder < 0.0).then(|| {
+        // the same upside down
+        let middle = |p: Pose| p.gap + p.height / 2.0 + drop;
+        let over = |c: Corner, p: Pose| Corner { y: 2.0 * middle(p) - c.y, ..c };
+        let flat = |c: Corner| Corner { y: -c.y, ..c };
+        let back = |(x, y): (f32, f32)| (x, -y);
+        let b = bow(flat(over(a, p)), flat(over(b, second)), by)?;
+        Some(Bow { from: back(b.from), to: back(b.to), ..b })
+    });
+    let top = if by > 0.0 && p.shoulder >= 0.0 { 0.0 } else { p.gap };
+    match above {
+        Some(None) => None,
+        above => Some(Neck { below, above: above.flatten(), top }),
     }
 }
 
@@ -174,6 +323,39 @@ mod tests {
                 }
                 at = s.end();
             }
+        }
+    }
+
+    #[test]
+    fn a_neck_touches_both_sides() {
+        for shoulder in [14.0, -20.0] {
+            let main = Pose { width: 270.0, height: 40.0, radius: 20.0, shoulder, gap: 10.0 };
+            let second = Pose { width: 96.0, ..main };
+            for apart in [6.0, 12.0, 16.0] {
+                let next = 135.0 + apart + 48.0;
+                for (by, drop) in [(0.0, 0.0), (6.0, 3.0)] {
+                    let Some(n) = neck(main, 0.0, second, next, by, drop) else {
+                        assert!(by > 0.0, "{apart}");
+                        continue;
+                    };
+                    let (x, y) = n.below.from;
+                    // on the circle of the first one's corner
+                    let far = (x - 115.0).hypot(y - 30.0 - drop);
+                    assert!((far - 20.0 - by).abs() < 0.01, "{far}");
+                    assert!((n.below.from.1 - n.below.to.1).abs() < 0.01);
+                    assert!((n.below.to.0 - (135.0 + apart / 2.0) * 2.0 + x).abs() < 0.01);
+                    assert_eq!(n.above.is_some(), shoulder < 0.0);
+                    // the dent is in the middle, and stays above both corners
+                    let list = n.points();
+                    assert!((list[4].0 - 135.0 - apart / 2.0).abs() < 0.01 && list[4].1 < y);
+                    assert!(list.iter().all(|p| p.0 >= x - 0.01 && p.1 <= y + 0.01));
+                    if let Some(a) = n.above {
+                        assert!((a.from.1 + y - 60.0 - 2.0 * drop).abs() < 0.01);
+                    }
+                }
+            }
+            // on its way out from behind, there's nothing to fill
+            assert_eq!(neck(main, 0.0, second, 10.0, 0.0, 0.0), None);
         }
     }
 

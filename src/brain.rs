@@ -3,7 +3,7 @@
 
 use crate::motion::{Art, Pose, Side};
 use crate::places::{self, Chat, HINT, Layout, Page, Slider, Step, TABS, Tab};
-use crate::settings::Look;
+use crate::settings::{Look, Pair};
 
 /// The pointer starts to matter this close.
 pub const REACH: f32 = 140.0;
@@ -363,7 +363,7 @@ pub fn solid(pose: Pose) -> f32 {
 }
 
 /// Whatever else is going on splits off from what's in the middle.
-pub fn side(main: Pose, view: View, second: bool) -> Side {
+pub fn side(main: Pose, view: View, second: Option<Pair>) -> Side {
     // without the pointer, which shouldn't push it away
     let middle = match view {
         View::Song => SONG,
@@ -371,13 +371,17 @@ pub fn side(main: Pose, view: View, second: bool) -> Side {
         View::Task(width) => width,
         _ => 0.0,
     };
-    if middle == 0.0 || !second {
+    let Some(pair) = second.filter(|_| middle > 0.0) else {
         let height = main.height * 0.8;
         return Side { x: 0.0, width: (main.width * 0.7).min(96.0), height };
-    }
+    };
     let (width, height) = (96.0, main.height);
     // the shoulders of the two meet at the edge of the screen
-    let apart = if main.shoulder < 0.0 { 12.0 } else { 26.0 };
+    let apart = match pair {
+        Pair::Joined => 13.0,
+        Pair::Apart if main.shoulder < 0.0 => 12.0,
+        Pair::Apart => 26.0,
+    };
     Side { x: middle / 2.0 + apart + width / 2.0, width, height }
 }
 
@@ -450,9 +454,9 @@ mod tests {
                 assert_eq!(solid(from), 1.0, "{view:?}");
                 let to = away(look, from);
                 assert_eq!((solid(to), to.gap, to.height), (0.0, 0.0, 0.0));
-                let (a, b) = (art(view, from), side(from, view, false));
+                let (a, b) = (art(view, from), side(from, view, None));
                 let mut body = crate::motion::Body::new(from, a, b);
-                body.aim(to, art(View::Rest, to), side(to, View::Rest, false));
+                body.aim(to, art(View::Rest, to), side(to, View::Rest, None));
                 let (mut before, mut frames) = (from.height, 0);
                 while body.moving() {
                     body.step(1.0 / 60.0, Default::default());
@@ -500,7 +504,7 @@ mod tests {
             let [a, b] = [&away, &on].map(|brain| {
                 let p = brain.pose(look, View::Song);
                 let art = art(View::Song, p);
-                (p, art.x - p.width / 2.0, art.y, side(p, View::Song, true))
+                (p, art.x - p.width / 2.0, art.y, side(p, View::Song, Some(Pair::Apart)))
             });
             assert!(b.0.width > a.0.width);
             assert_eq!((a.1, a.2, a.3), (b.1, b.2, b.3));
@@ -635,13 +639,16 @@ mod tests {
         let views = [View::Song, View::Timer, View::Task(200.0)];
         for (look, view) in [Look::Edge, Look::Floating].map(|l| views.map(|v| (l, v))).concat() {
             let main = b.pose(look, view);
-            let s = side(main, view, true);
+            let s = side(main, view, Some(Pair::Apart));
             let p = s.pose(main);
             let gap = s.x - (p.width + main.width) / 2.0;
             assert!((8.0..=30.0).contains(&gap), "{gap}");
-            assert!(!side(main, View::Song, false).out() && !side(main, View::Rest, true).out());
+            assert!(
+                !side(main, View::Song, None).out()
+                    && !side(main, View::Rest, Some(Pair::Apart)).out()
+            );
             // hidden, it's smaller than what hides it
-            let hidden = side(main, View::Song, false);
+            let hidden = side(main, View::Song, None);
             assert!(hidden.width < main.width && hidden.height < main.height);
         }
     }

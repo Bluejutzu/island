@@ -13,6 +13,9 @@ pub const TABS: f32 = 38.0;
 pub const HINT: f32 = 16.0;
 /// What the row with the progress bar takes up, when there is one.
 const ROW: f32 = 34.0;
+/// The two lines of a song's words below its buttons, and how far apart they are.
+const WORDS: f32 = 50.0;
+pub const VERSE: f32 = 21.0;
 /// Files next to each other on the shelf.
 pub const SHOWN: usize = 5;
 /// The most timers to choose from that fit in a row.
@@ -246,13 +249,15 @@ pub struct Layout {
     /// There is a volume to change.
     pub volume: bool,
     pub extras: Extras,
+    /// Its words are known.
+    pub words: bool,
 }
 
 impl Layout {
     /// Without what nobody wants to see.
     pub fn new(length: Option<f32>, volume: bool, extras: Extras) -> Self {
         let length = length.filter(|_| extras.has(Extra::Progress));
-        Self { length, volume: volume && extras.has(Extra::Volume), extras }
+        Self { length, volume: volume && extras.has(Extra::Volume), extras, words: false }
     }
 
     /// The middle height of the bars and of the volume, which share the right side.
@@ -367,8 +372,10 @@ impl Page {
     /// Without the tabs.
     pub fn height(self) -> f32 {
         match self {
-            Self::Player(l) if l.length.is_some() => 184.0,
-            Self::Player(_) => 184.0 - ROW,
+            Self::Player(l) => {
+                let row = if l.length.is_some() { ROW } else { 0.0 };
+                150.0 + row + if l.words { WORDS } else { 0.0 }
+            }
             Self::Nothing | Self::Going(0) => 78.0,
             Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
@@ -440,7 +447,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         Tab::ALL.into_iter().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
     match page {
         Page::Player(l) => {
-            let y = page.height() - 32.0;
+            let y = Page::Player(Layout { words: false, ..l }).height() - 32.0;
             list.extend([
                 (Button::Previous, Area::around(160.0, y, 22.0)),
                 (Button::Toggle, Area::around(220.0, y, 24.0)),
@@ -617,7 +624,8 @@ mod tests {
         for on in [false, true] {
             for length in [None, Some(200.0), Some(9000.0)] {
                 for extras in [Extras::default(), Extras::NONE] {
-                    list.push(View::Open(Page::Player(Layout { length, volume: on, extras })));
+                    let l = Layout { length, volume: on, extras, words: on };
+                    list.push(View::Open(Page::Player(l)));
                 }
             }
             for (light, gadgets, apps) in [(false, true, 0), (true, false, 1), (true, true, APPS)] {

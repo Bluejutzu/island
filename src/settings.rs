@@ -4,6 +4,7 @@
 use crate::apps::{Apps, Who};
 use crate::keys::Shortcut;
 use crate::motion::Feel;
+use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
 use crate::tuck::AFTER;
 use crate::update::Updates;
@@ -44,6 +45,138 @@ impl Amount {
     }
 }
 
+/// A few to choose from, each with its word in the file and its name in the
+/// settings. The first is how it comes.
+macro_rules! choice {
+    ($(#[$about:meta])* $name:ident { $($(#[$note:meta])* $one:ident = $word:literal, $words:literal;)+ }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub enum $name {
+            #[default]
+            $($(#[$note])* $one,)+
+        }
+
+        impl $name {
+            pub const ALL: &[Self] = &[$(Self::$one),+];
+            pub const NAMES: &[&str] = &[$($words),+];
+
+            pub fn word(self) -> &'static str {
+                match self { $(Self::$one => $word),+ }
+            }
+
+            fn read(word: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|o| o.word() == word)
+            }
+        }
+    };
+}
+
+choice! {
+    /// How the bars are drawn.
+    Drawn {
+        Bars = "bars", "Bars";
+        Dots = "dots", "Dots";
+        Line = "line", "A line";
+    }
+}
+choice! {
+    /// Whose colour they have.
+    Paint {
+        Song = "song", "Like the song";
+        White = "white", "White";
+        Accent = "accent", "Your accent";
+    }
+}
+choice! {
+    /// What's next to the cover on the small island.
+    Names {
+        Title = "title", "The title";
+        Both = "both", "Title and artist";
+    }
+}
+choice! {
+    /// Where the words of a song show.
+    Words {
+        Off = "off", "Nowhere";
+        Player = "player", "In the player";
+        Everywhere = "everywhere", "On the pill as well";
+    }
+}
+choice! {
+    Shape {
+        Rounded = "rounded", "Rounded";
+        Round = "round", "Round";
+        /// Turns while it plays.
+        Record = "record", "A record";
+    }
+}
+choice! {
+    /// Where the colours behind a song come from.
+    From {
+        Cover = "cover", "The cover";
+        Accent = "accent", "Your accent";
+    }
+}
+choice! {
+    /// How the second island sits next to the first.
+    Pair {
+        Apart = "apart", "On its own";
+        Joined = "joined", "Joined to the first";
+    }
+}
+choice! {
+    /// What the bars listen to.
+    Hears {
+        Player = "player", "Only the player";
+        Everything = "everything", "The whole PC";
+    }
+}
+choice! {
+    /// What the wheel does on the small island and in the player.
+    Wheel {
+        Volume = "volume", "The volume";
+        Songs = "songs", "Other songs";
+        Nothing = "nothing", "Nothing";
+    }
+}
+choice! {
+    /// What a click with the middle button does.
+    Middle {
+        Toggle = "pause", "Play, pause";
+        Next = "next", "Next song";
+        Mute = "mute", "Mute";
+        Nothing = "nothing", "Nothing";
+    }
+}
+choice! {
+    /// The colour of switches, marks and buttons.
+    Accent {
+        Peach = "peach", "Peach";
+        Rose = "rose", "Rose";
+        Lilac = "lilac", "Lilac";
+        Sky = "sky", "Sky";
+        Mint = "mint", "Mint";
+        Lemon = "lemon", "Lemon";
+        Windows = "windows", "Like Windows";
+        Song = "song", "Like the song";
+    }
+}
+
+impl Accent {
+    /// The ones that don't depend on anything.
+    pub fn own(self) -> Option<Colour> {
+        Some(match self {
+            Self::Peach => PEACH,
+            Self::Rose => [1.0, 0.62, 0.72],
+            Self::Lilac => [0.78, 0.70, 1.0],
+            Self::Sky => [0.56, 0.80, 1.0],
+            Self::Mint => [0.56, 0.90, 0.72],
+            Self::Lemon => [1.0, 0.87, 0.47],
+            Self::Windows | Self::Song => return None,
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bars {
     pub amount: Amount,
@@ -51,11 +184,19 @@ pub struct Bars {
     pub below: bool,
     /// How easily they jump, from 0 to 1.
     pub lively: f32,
+    pub drawn: Drawn,
+    pub paint: Paint,
 }
 
 impl Default for Bars {
     fn default() -> Self {
-        Self { amount: Amount::Normal, below: false, lively: 0.5 }
+        Self {
+            amount: Amount::Normal,
+            below: false,
+            lively: 0.5,
+            drawn: Drawn::default(),
+            paint: Paint::default(),
+        }
     }
 }
 
@@ -152,6 +293,8 @@ pub struct Settings {
     pub after: f32,
     /// And when it has something to say.
     pub comes: bool,
+    /// Held by its lower edge, it can be thrown away.
+    pub throws: bool,
     /// Those of them that may not.
     pub quiet: Vec<String>,
     /// Keep a list of who was on the island, and what for.
@@ -171,7 +314,24 @@ pub struct Settings {
     pub clock: bool,
     /// The keys that open it.
     pub shortcut: Option<Shortcut>,
+    pub accent: Accent,
+    pub from: From,
+    pub names: Names,
+    pub words: Words,
+    pub cover: Shape,
+    pub pair: Pair,
+    pub wheel: Wheel,
+    pub hears: Hears,
+    pub middle: Middle,
+    /// Seconds a few words show.
+    pub notes: f32,
+    /// Minutes of work and of a break.
+    pub focus: [u32; 2],
 }
+
+/// Seconds a few words can show, and minutes a round of work or a break takes.
+pub const NOTES: (f32, f32) = (1.5, 10.0);
+pub const ROUND: (u32, u32) = (1, 180);
 
 /// How much smaller or larger it can be.
 pub const SIZES: (f32, f32) = (0.8, 1.5);
@@ -213,6 +373,7 @@ impl Default for Settings {
             hides: false,
             after: 0.7,
             comes: true,
+            throws: true,
             quiet: Vec::new(),
             history: true,
             sidebar: true,
@@ -223,6 +384,17 @@ impl Default for Settings {
             place: 0.5,
             clock: false,
             shortcut: Some(Shortcut::USUAL),
+            accent: Accent::default(),
+            from: From::default(),
+            names: Names::default(),
+            words: Words::default(),
+            cover: Shape::default(),
+            pair: Pair::default(),
+            wheel: Wheel::default(),
+            hears: Hears::default(),
+            middle: Middle::default(),
+            notes: 3.5,
+            focus: [25, 5],
         }
     }
 }
@@ -270,6 +442,9 @@ impl Settings {
                 "shows" if value == "always" => s.hides = false,
                 "shows" if value == "hover" => s.hides = true,
                 "after" => s.after = number(AFTER.0, AFTER.1).unwrap_or(s.after),
+                "throws" if value == "on" => s.throws = true,
+                "throws" if value == "off" => s.throws = false,
+                "hears" => s.hears = Hears::read(value).unwrap_or(s.hears),
                 "comes" if value == "on" => s.comes = true,
                 "comes" if value == "off" => s.comes = false,
                 "quiet" => s.quiet = words(value),
@@ -319,6 +494,24 @@ impl Settings {
                         s.timers = some;
                     }
                 }
+                "accent" => s.accent = Accent::read(value).unwrap_or(s.accent),
+                "from" => s.from = From::read(value).unwrap_or(s.from),
+                "names" => s.names = Names::read(value).unwrap_or(s.names),
+                "words" => s.words = Words::read(value).unwrap_or(s.words),
+                "cover" => s.cover = Shape::read(value).unwrap_or(s.cover),
+                "pair" => s.pair = Pair::read(value).unwrap_or(s.pair),
+                "wheel" => s.wheel = Wheel::read(value).unwrap_or(s.wheel),
+                "middle" => s.middle = Middle::read(value).unwrap_or(s.middle),
+                "drawn" => s.bars.drawn = Drawn::read(value).unwrap_or(s.bars.drawn),
+                "paint" => s.bars.paint = Paint::read(value).unwrap_or(s.bars.paint),
+                "notes" => s.notes = number(NOTES.0, NOTES.1).unwrap_or(s.notes),
+                "focus" => {
+                    let both = value.split_once(',').and_then(|(work, rest)| {
+                        Some([work.trim().parse().ok()?, rest.trim().parse().ok()?])
+                    });
+                    let both = both.map(|b: [u32; 2]| b.map(|m| m.clamp(ROUND.0, ROUND.1)));
+                    s.focus = both.unwrap_or(s.focus);
+                }
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
                 "clock" if value == "show" => s.clock = true,
@@ -361,6 +554,7 @@ impl Settings {
         let showing = if self.hides { "hover" } else { "always" };
         let after = self.after;
         let comes = if self.comes { "on" } else { "off" };
+        let throws = if self.throws { "on" } else { "off" };
         let swipe = if self.swipe { "on" } else { "off" };
         let quiet = self.quiet.join(", ");
         let history = if self.history { "keep" } else { "off" };
@@ -397,6 +591,7 @@ impl Settings {
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
         let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
+        let accents = Accent::ALL.iter().map(|a| a.word()).collect::<Vec<_>>().join(", ");
         let shortcut = self.shortcut.map_or("off".into(), Shortcut::write);
         format!(
             "# look: edge or floating\nlook = {look}\n\n\
@@ -443,12 +638,26 @@ impl Settings {
              shows = {showing}\n\n\
              # after: how many seconds it has to rest there\nafter = {after:.2}\n\n\
              # comes: on to come out by itself when it needs you, or off\ncomes = {comes}\n\n\
+             # throws: on to throw it at the top edge to get rid of it, or off\nthrows = {throws}\n\n\
+             # hears: what the bars listen to, only the player or everything\nhears = {}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
              # history: keep a list of who was on the island, or off\nhistory = {history}\n\n\
              # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
-             # screen: empty for the main one, or pointer to go along with that\nscreen = {screen}\n",
+             # screen: empty for the main one, or pointer to go along with that\nscreen = {screen}\n\n\
+             # accent: of switches and marks: {accents}\naccent = {}\n\n\
+             # from: where the colours behind a song come from: cover or accent\nfrom = {}\n\n\
+             # names: on the small island, the title or both, with who sings it\nnames = {}\n\n\
+             # words: of the song, from lrclib.net: off, player or everywhere\nwords = {}\n\n\
+             # cover: rounded, round or record\ncover = {}\n\n\
+             # drawn: the bars as bars, dots or a line\ndrawn = {}\n\n\
+             # paint: the bars like the song, white or accent\npaint = {}\n\n\
+             # pair: the second island apart from the first, or joined\npair = {}\n\n\
+             # wheel: changes the volume, goes to other songs, or nothing\nwheel = {}\n\n\
+             # middle: a click with that button: pause, next, mute or nothing\nmiddle = {}\n\n\
+             # notes: how many seconds a few words show, 1.5 to 10\nnotes = {:.1}\n\n\
+             # focus: minutes of work and of a break\nfocus = {}, {}\n",
             self.feel.bounce,
             self.feel.length,
             self.titles.every,
@@ -457,7 +666,21 @@ impl Settings {
             self.strength,
             self.speed,
             self.waves,
-            self.stays
+            self.stays,
+            self.hears.word(),
+            self.accent.word(),
+            self.from.word(),
+            self.names.word(),
+            self.words.word(),
+            self.cover.word(),
+            self.bars.drawn.word(),
+            self.bars.paint.word(),
+            self.pair.word(),
+            self.wheel.word(),
+            self.middle.word(),
+            self.notes,
+            self.focus[0],
+            self.focus[1],
         )
     }
 }
@@ -550,7 +773,13 @@ mod tests {
                 with: vec!["Spotify.exe".into(), "a_b!App".into()],
                 without: vec!["Chrome".into()],
             },
-            bars: Bars { amount: Amount::Many, below: true, lively: 0.8 },
+            bars: Bars {
+                amount: Amount::Many,
+                below: true,
+                lively: 0.8,
+                drawn: Drawn::Line,
+                paint: Paint::White,
+            },
             own_volume: true,
             mixer: false,
             chats: false,
@@ -562,6 +791,8 @@ mod tests {
             hides: true,
             after: 1.25,
             comes: false,
+            throws: false,
+            hears: Hears::Everything,
             caps: false,
             timers: vec![3, 45],
             colours: Colours::Still,
@@ -579,6 +810,16 @@ mod tests {
             clock: true,
             shortcut: Shortcut::parse("Ctrl + Alt + F9"),
             screen: Some(r"\\.\DISPLAY2".into()),
+            accent: Accent::Mint,
+            from: From::Accent,
+            names: Names::Both,
+            words: Words::Everywhere,
+            cover: Shape::Record,
+            pair: Pair::Joined,
+            wheel: Wheel::Songs,
+            middle: Middle::Mute,
+            notes: 6.5,
+            focus: [50, 10],
         };
         assert_eq!(Settings::parse(&s.write()), s);
         assert_eq!(Settings::parse(&s.write().replace('\n', "\r\n")), s);

@@ -16,6 +16,12 @@ pub fn page(title: &str, artist: &str) -> Option<String> {
     Some(format!("https://genius.com/{all}"))
 }
 
+/// The title and whoever sings it, without what players add to them.
+pub fn plainly(title: &str, artist: &str) -> (String, String) {
+    let (title, guests) = plain(title);
+    (title, names(artist, &guests).into_iter().next().unwrap_or_default())
+}
+
 /// The same words in Genius' own search.
 pub fn search(title: &str, artist: &str) -> String {
     let mut to = String::from("https://genius.com/search?q=");

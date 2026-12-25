@@ -169,6 +169,13 @@ impl Cover {
     }
 }
 
+/// The same colour, but light enough to read on black and for dark words on it.
+pub fn lifted(c: Colour) -> Colour {
+    let light = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let part = ((0.55 - light) / (1.0 - light).max(0.01)).max(0.0);
+    c.map(|v| v + (1.0 - v) * part)
+}
+
 fn shade(c: Colour, by: f32) -> Colour {
     c.map(|v| v * by)
 }
@@ -590,6 +597,14 @@ mod tests {
         assert!(blue[2] > blue[0] + 0.1 && light(blue) > 0.49, "{blue:?}");
         let grey = Cover::new(10, 10, &[[90, 90, 90, 255]; 100], false).unwrap().accent();
         assert_eq!(grey, [0.92, 0.92, 0.94]);
+    }
+
+    #[test]
+    fn any_accent_can_be_read() {
+        let light = |c: Colour| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        let blue = lifted([0.0, 0.47, 0.83]);
+        assert!(blue[2] > blue[0] && (0.54..0.57).contains(&light(blue)), "{blue:?}");
+        assert!(light(lifted([0.0; 3])) > 0.54 && lifted(PEACH) == PEACH);
     }
 
     #[test]
