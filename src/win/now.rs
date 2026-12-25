@@ -62,6 +62,20 @@ pub fn day(t: &SYSTEMTIME) -> String {
     date(t, ENUM_DATE_FORMATS_FLAGS(0), w!("ddd d"))
 }
 
+/// `Dec 14 – Dec 20`, or `December 2026` for a whole month.
+pub fn between(from: &SYSTEMTIME, to: &SYSTEMTIME, month: bool) -> String {
+    let short = |t| date(t, ENUM_DATE_FORMATS_FLAGS(0), w!("d MMM"));
+    if month {
+        return date(from, ENUM_DATE_FORMATS_FLAGS(0), w!("MMMM yyyy"));
+    }
+    format!("{} – {}", short(from), short(to))
+}
+
+/// The name of a day, and only how it starts.
+pub fn day_name(t: &SYSTEMTIME, short: bool) -> String {
+    date(t, ENUM_DATE_FORMATS_FLAGS(0), if short { w!("ddd") } else { w!("dddd") })
+}
+
 /// People here write 3,5 and not 3.5.
 pub fn writes_commas() -> bool {
     let mut out = [0u16; 8];

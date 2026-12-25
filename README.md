@@ -343,6 +343,8 @@ with a password in it is too.
 | `in call`     | `show` calls, or `hide`                                  | show         |
 | `ahead`       | Minutes to count down before a meeting, up to 30, or 0   | 10           |
 | `listening`   | `count` what you listen to, or `off`                     | off          |
+| `wraps`       | `on` for a look back at each week and month, or `off`    | off          |
+| `lyrics kept` | keep lyrics on this PC for 30 days, `on` or `off`        | on           |
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |

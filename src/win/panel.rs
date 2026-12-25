@@ -2950,7 +2950,10 @@ impl Frame<'_> {
             Part::Calendar => ("Add a calendar", "Copy its link first, then", "Paste"),
             Part::Colour => ("Pick a colour", "From anywhere on the screen, and copy it", "Pick"),
             Part::Week => ("Your week", "The songs and artists you listened to most", "Show"),
-            Part::Unweek => ("Delete what was counted", "The songs of the last month", "Delete"),
+            Part::Unweek => {
+                ("Delete what was counted", "The list of the week and the wraps", "Delete")
+            }
+            Part::Wrap => ("Your wrap", "The last week and month, in colour", "Show"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
             _ => (

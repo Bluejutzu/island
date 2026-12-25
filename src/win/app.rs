@@ -55,6 +55,7 @@ use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::update::{Able, Newest, Status, Updates, Version};
 use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
+use island::wraps::Span;
 use island::zones::City;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
@@ -81,7 +82,7 @@ use super::hear::{Hearing, Whom};
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
     HomeFace, Icon, LargeFace, LinkFace, NAME, NAMED, Note, Pinned, Playing, QuickFace, Scene,
-    Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace, Turn, Voices, WeatherFace,
+    Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace, Turn, Voices, WeatherFace, WrapFace,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -148,6 +149,8 @@ const NOTCH: f32 = 0.04;
 const SCROLLS: f32 = 84.0;
 /// By then everything on a page that arrives one by one has.
 const ARRIVED: f32 = 1.2;
+/// The same for a page of a look back, where artists run for their places.
+const LOOKED: f32 = 4.2;
 /// The pointer has to go this far, in units, before a file comes along.
 const DRAG: f32 = 5.0;
 /// This close to it the pointer keeps the island from hiding.
@@ -216,6 +219,8 @@ enum Tap {
     /// The list with downloads, and hiding the browser that has this one.
     Loads,
     Behind(String),
+    /// The look back at the week, or the month.
+    Wrap(Span),
 }
 
 /// The weather somewhere, as far as it's known.
@@ -360,6 +365,8 @@ struct Glides {
     load: [Glide; 2],
     /// Where the song's colours are black: at the top, or at the bottom.
     black: Glide,
+    /// How strong those colours are.
+    strong: Glide,
     /// The first line of a chat's answer.
     line: Glide,
     /// How far down the page of a song is scrolled.
@@ -415,12 +422,13 @@ impl Glides {
             handle,
             load,
             black,
+            strong,
             line,
             page,
             look,
             browse,
         } = self;
-        [tab, strip, step, colours, pulled, turn, act, black, line, page, look, browse]
+        [tab, strip, step, colours, pulled, turn, act, black, strong, line, page, look, browse]
             .into_iter()
             .chain(switches)
             .chain(links)
@@ -662,6 +670,7 @@ struct App {
     /// What some keys bring up to type into, and how it looked last.
     bar: Option<Bar>,
     old_bar: Option<QuickFace>,
+    old_wrap: Option<WrapFace>,
     keys: Option<Keys>,
     /// The keys that Windows listens for, and which of them another app has.
     listens: [Option<Shortcut>; Deed::COUNT],
@@ -763,12 +772,17 @@ fn step(v: f32, of: f32) -> f32 {
     (v * of).round() / of
 }
 
+fn looks_back(view: View) -> bool {
+    matches!(view, View::Open(places::Page::Wrap(_)))
+}
+
 /// Whether the view's things arrive one by one.
 fn arrives(view: View) -> bool {
     let tab = view.tab();
     let page = View::Open(places::Page::Stats(places::Stats::default()));
     matches!(view, View::Guide(_))
         || view.slot() == page.slot()
+        || looks_back(view)
         || tab.is_some_and(|t| t != Tab::Music)
 }
 
@@ -845,6 +859,7 @@ impl App {
             glides: Glides {
                 handle: [resting(0.0); 2],
                 load: [resting(0.0); 2],
+                strong: resting(settings.strength),
                 black: resting((settings.black == Black::Bottom) as u8 as f32),
                 tab: resting(0.0),
                 strip: resting(0.0),
@@ -978,6 +993,7 @@ impl App {
             typing: None,
             bar: None,
             old_bar: None,
+            old_wrap: None,
             keys: None,
             listens: [None; Deed::COUNT],
             keys_taken: [false; Deed::COUNT],
@@ -1097,6 +1113,7 @@ impl App {
             board: self.board(),
             panes: self.panes(),
             week: self.week_board(),
+            wrap: self.wrap_size(),
             meetings: self.meetings_board(),
             dropping: self.dropping,
             presets: self.settings.timers.len().min(PRESETS),
@@ -1299,6 +1316,7 @@ impl App {
             return;
         };
         match self.view().tab() {
+            Some(Tab::Music) if self.turn_wrap(by > 0) => {}
             Some(tab) => {
                 if let Some(next) = tab.beside(by) {
                     self.open(next);
@@ -2009,7 +2027,14 @@ impl App {
         }
         let music = view == View::Song || is_player(view);
         let coloured = music || self.guide_shows(view);
-        self.fades.tint.show(coloured && self.settings.colours != Colours::Off);
+        // looking back is all about colours, whatever the player looks like
+        let back = looks_back(view);
+        self.fades.tint.show(back || coloured && self.settings.colours != Colours::Off);
+        self.glides.strong.aim(if back { 1.0 } else { self.settings.strength });
+        let song = self.listening.last().map(|s| self.colours_of(s));
+        if let Some(colours) = if back { Some(self.wrap_colours()) } else { song } {
+            self.blend_to(colours);
+        }
         self.fades.fresh.show(true);
         self.fades.badge.show(true);
         self.fades.hue.show(true);
@@ -2283,10 +2308,16 @@ impl App {
         Some(Second::Name(self.name_of(self.listening.last()?), self.lengths[0], gone))
     }
 
+    /// Whether they may. A look back has colours whatever the player looks like.
+    fn flowing(&self, view: View) -> bool {
+        let colours = self.settings.colours;
+        self.motion && (colours == Colours::Flow || colours == Colours::Off && looks_back(view))
+    }
+
     /// Whether the colours are on the move.
     fn flows(&self, view: View, playing: bool) -> bool {
         let there = is_player(view) || self.guide_shows(view) || (view == View::Song && playing);
-        there && self.motion && self.settings.colours == Colours::Flow
+        self.flowing(view) && (there || looks_back(view))
     }
 
     fn dances(&self, view: View, playing: bool) -> bool {
@@ -2470,7 +2501,8 @@ impl App {
     /// Seconds since the current view came up.
     fn age(&self) -> f32 {
         let since = self.view_since.elapsed().as_secs_f32();
-        if self.motion && arrives(self.view) && since < ARRIVED { since } else { 9.0 }
+        let long = if looks_back(self.view) { LOOKED } else { ARRIVED };
+        if self.motion && arrives(self.view) && since < long { since } else { 9.0 }
     }
 
     /// Whether the words of the song are on show.
@@ -2491,7 +2523,7 @@ impl App {
             || self.glides.all().any(|g| g.moving())
             || self.slime.moving()
             || self.hand.is_some()
-            || self.age() < ARRIVED
+            || self.age() < LOOKED
     }
 
     fn palette(&self) -> [Colour; 4] {
@@ -2647,6 +2679,7 @@ impl App {
             board,
             call,
             quick,
+            wrap,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2695,8 +2728,8 @@ impl App {
             age: self.age(),
             flow: (tint > 0.0).then(|| Flow {
                 colours: self.palette(),
-                time: if set.colours == Colours::Flow && self.motion { self.flowed } else { STILL },
-                strength: set.strength,
+                time: if self.flowing(self.view) { self.flowed } else { STILL },
+                strength: self.glides.strong.now(),
                 waves: set.waves,
                 turned: self.glides.black.now(),
                 then: None,
@@ -2716,6 +2749,7 @@ impl App {
             left,
             home: home.then(|| self.home_face()),
             board: board.then(|| self.board_face()),
+            wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
             count: if going { self.all().len() } else { 0 },
@@ -3187,6 +3221,7 @@ impl App {
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Notes) => self.open_pane(places::Pane::Notes),
                     Some(Tap::Copied) => self.open_pane(places::Pane::Copied),
+                    Some(Tap::Wrap(span)) => self.open_wrap(Some(span)),
                     Some(Tap::Loads) => self.open_pane(places::Pane::Loads),
                     Some(Tap::Behind(part)) => self.hide_browser(&part),
                     Some(Tap::Link(link)) => others::open(&link),
@@ -3479,6 +3514,7 @@ impl App {
             // these are only there together with what knows them
             Button::All
             | Button::Pane(_)
+            | Button::Span(_)
             | Button::Row(_)
             | Button::RowEnd(_)
             | Button::Write
@@ -3635,9 +3671,6 @@ impl App {
         self.see_voices();
         self.measure_names();
         self.find_words();
-        if let Some(s) = self.listening.last() {
-            self.blend_to(self.colours_of(s));
-        }
         if !self.settings.throws && !self.slime.is_off() {
             self.hand = None;
             self.slime.let_go();
@@ -3924,6 +3957,9 @@ impl App {
             Deed::Notes => return self.call_pane(places::Pane::Notes),
             Deed::Copied => return self.call_pane(places::Pane::Copied),
             Deed::Loads => return self.call_pane(places::Pane::Loads),
+            Deed::Wrap if !self.settings.wraps => {
+                return self.show_settings(Section::Songs);
+            }
             Deed::Week if !self.settings.listening => {
                 return self.show_settings(Section::Songs);
             }
@@ -4023,6 +4059,10 @@ impl App {
             Deed::Week => {
                 self.call_up(Some(Tab::Music))?;
                 self.open_week();
+            }
+            Deed::Wrap => {
+                self.call_up(Some(Tab::Music))?;
+                self.open_wrap(None);
             }
             Deed::Join => _ = self.click_more(Button::Join),
             Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Notes => {}
@@ -4189,6 +4229,10 @@ impl App {
             VK_LEFT | VK_RIGHT if matches!(at, Some(Hit::Bar(..))) => {
                 let Some(Hit::Bar(slider, _)) = at else { return };
                 return self.nudge(slider, if key == VK_LEFT { -1.0 } else { 1.0 });
+            }
+            VK_LEFT | VK_RIGHT if matches!(view, View::Open(places::Page::Wrap(_))) => {
+                _ = self.turn_wrap(key == VK_RIGHT);
+                return;
             }
             VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN => {
                 let all = self.stops();
@@ -4883,6 +4927,12 @@ impl App {
         let by_notches = |v: &sound::Voice| v.change(notches * NOTCH);
         if let Some(Hit::Bar(Slider::App(i), _) | Hit::Button(Button::App(i))) = self.hover {
             self.set_voice(Some(i), by_notches);
+        } else if matches!(view, View::Open(places::Page::Wrap(_))) {
+            // one page for each turn of the wheel
+            if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
+                self.skipped = Some(Instant::now());
+                self.turn_wrap(by < 0);
+            }
         } else if matches!(view, View::Open(places::Page::Board(_))) {
             self.scroll_board(-by.signum() as isize);
         } else if view.tab() == Some(Tab::Shelf) {
@@ -5328,9 +5378,6 @@ impl App {
                     }
                 }
                 if let Some(song) = self.media.news() {
-                    if let Some(s) = &song {
-                        self.blend_to(self.colours_of(s));
-                    }
                     let now = self.now();
                     if self.listening.update(song, now) {
                         self.fades.fresh.again();
@@ -5919,6 +5966,7 @@ impl App {
             Part::Uncalendar(i) => self.remove_calendar(i),
             Part::Colour => self.pick_colour(),
             Part::Week => self.open_week(),
+            Part::Wrap => self.open_wrap(None),
             Part::Unweek => {
                 self.forget_week();
                 self.tell_of_change("What was counted is gone".into(), None);
