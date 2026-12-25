@@ -6,7 +6,7 @@ $tty = -not $env:CI -and -not [Console]::IsOutputRedirected
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 if (Get-Variable PSStyle -ErrorAction SilentlyContinue) { $PSStyle.OutputRendering = "Ansi" }
 $marks = @{ next = [char]0x25B8; ok = [char]0x2713; failed = [char]0x2717; full = [string][char]0x2588; left = [string][char]0x2591 }
-$checks = @{ title = ""; file = ""; plan = @(); at = -1; said = $false; done = @(); since = [DateTime]::Now; began = [DateTime]::Now }
+$checks = @{ title = ""; file = ""; plan = @(); at = -1; said = $false; done = @(); tried = @(); since = [DateTime]::Now; began = [DateTime]::Now }
 
 function Paint($text, $how) {
   $code = @{ green = 32; red = "1;31"; dim = 90; bold = 1; yellow = 33 }[$how]
@@ -37,7 +37,14 @@ function Find-Checks($file, $as, $part) {
     if (-not $here) { continue }
     $name = $c.CommandElements[1]; $name = if ($name.Value) { $name.Value } else { "$name" }
     $name = $name -replace '\$\(.*\)|\$\w+', "$([char]0x2026)"
-    @{ name = $as[$c.GetCommandName()] -f $name; from = $c.Extent.StartOffset; to = $c.Extent.EndOffset }
+    # one for each round, if it's plain to see how many there are: foreach ($f in "a", "b")
+    $rounds = 1
+    for ($up = $c.Parent; $up; $up = $up.Parent) {
+      if ($up -isnot [Management.Automation.Language.ForEachStatementAst]) { continue }
+      $all = $up.Condition.PipelineElements[0].Expression
+      if ($all -is [Management.Automation.Language.ArrayLiteralAst]) { $rounds *= $all.Elements.Count }
+    }
+    foreach ($i in 1..$rounds) { @{ name = $as[$c.GetCommandName()] -f $name; from = $c.Extent.StartOffset; to = $c.Extent.EndOffset } }
   }
 }
 
@@ -63,10 +70,14 @@ function Show-Next($i, $name) {
 function Find-Here {
   foreach ($f in Get-PSCallStack) {
     if ($f.ScriptName -ne $checks.file) { continue }
-    for ($i = 0; $i -lt $checks.plan.Count; $i++) {
+    $here = @(for ($i = 0; $i -lt $checks.plan.Count; $i++) {
       $p = $checks.plan[$i]
-      if ($f.Position.StartOffset -lt $p.to -and $f.Position.EndOffset -gt $p.from) { return $i }
-    }
+      if ($f.Position.StartOffset -lt $p.to -and $f.Position.EndOffset -gt $p.from) { $i }
+    })
+    # in a loop the first round that's still to come, or the last if there are more than it said
+    $left = @($here | Where-Object { $_ -notin $checks.tried })
+    if ($left.Count) { return $left[0] }
+    if ($here.Count) { return $here[-1] }
   }
   $checks.at
 }
@@ -75,9 +86,11 @@ function Check($what, $ok, $saw) {
   $i = Find-Here; $took = [DateTime]::Now - $checks.since; $saw = "$saw".Trim()
   # some are only there now and then, so it can be another one than it looked like
   if (-not $tty -and ($i -ne $checks.at -or -not $checks.said)) { Show-Next $i $what }
-  $checks.done += @{ name = $what; ok = [bool]$ok; took = $took; saw = $saw; at = $i }
+  $checks.done += @{ name = $what; ok = [bool]$ok; took = $took; saw = $saw }; $checks.tried += $i
   $time = (Lasted $took).PadLeft(7)
-  $name = if ($tty -or -not $ok) { "  $what" } else { "" }
+  # what it's about in full, if that wasn't known before
+  $vague = $i -lt $checks.plan.Count -and $checks.plan[$i].name -match [char]0x2026
+  $name = if ($tty -or -not $ok -or $vague) { "  $what" } else { "" }
   if ($ok) { Write-Host "  $(Paint "$($marks.ok) ok    " green) $time$name  $(Paint $saw dim)" }
   else { Write-Host "  $(Paint "$($marks.failed) FAILED" red) $time$(Paint $name red)  saw: $saw" }
   $checks.since = [DateTime]::Now
@@ -97,8 +110,7 @@ function Step($what, $do) {
 function Stop-Checks {
   if ($tty) { Write-Progress -Activity $checks.title -Completed }
   $bad = @($checks.done | Where-Object { -not $_.ok }); $fine = $checks.done.Count - $bad.Count
-  $tried = @($checks.done | ForEach-Object { $_.at })
-  $never = @(0..$checks.plan.Count | Where-Object { $_ -lt $checks.plan.Count -and $_ -notin $tried } | ForEach-Object { $checks.plan[$_].name })
+  $never = @(0..$checks.plan.Count | Where-Object { $_ -lt $checks.plan.Count -and $_ -notin $checks.tried } | ForEach-Object { $checks.plan[$_].name })
   # an error ended it all: nothing after that one was tried
   $broke = $checks.said -and $checks.at -lt $checks.plan.Count -and $checks.plan[$checks.at].name -in $never
   $sum = "$fine ok, $($bad.Count) failed$(if ($never) { ", $($never.Count) not tried" }) in $(Lasted ([DateTime]::Now - $checks.began))"
