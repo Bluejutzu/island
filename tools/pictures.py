@@ -181,6 +181,8 @@ if STORE:
 
 banner()
 scene("song-and-timer", "song-timer")
+scene("big-player", "large", 1840, 960)
+scene("overview", "home", high=420)
 scene("going-on", "going")
 scene("song-page", "stats-song")
 scene("artist-page", "stats-artist")
