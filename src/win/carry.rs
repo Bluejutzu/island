@@ -171,6 +171,20 @@ pub struct Picture {
 }
 
 impl Picture {
+    /// The same, but it fades away towards both sides.
+    pub fn faded(&self) -> Self {
+        let wide = self.width.max(1) as usize;
+        let seen: Vec<u32> = (0..wide)
+            .map(|x| {
+                let near = (x.min(wide - 1 - x) as f32 / (wide as f32 * 0.16)).min(1.0);
+                (near * near * (3.0 - 2.0 * near) * 256.0) as u32
+            })
+            .collect();
+        let part = |(i, p): (usize, &[u8; 4])| p.map(|c| ((c as u32 * seen[i % wide]) >> 8) as u8);
+        let pixels = self.pixels.iter().enumerate().map(part).collect();
+        Self { path: PathBuf::new(), pixels, ..*self }
+    }
+
     /// The same small and blurred, to be shown as large as the other.
     pub fn soft(&self) -> Self {
         let (wide, high) = (self.width as usize, self.height as usize);

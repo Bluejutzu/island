@@ -615,7 +615,7 @@ impl App {
         self.stage.pick(Going::Task(note_id(last)));
         self.calls_until = self.now() + self.settings.notes as f64;
         self.say(last.text.clone(), Icon::Clock, Tap::Notes, None);
-        sound::chime();
+        self.chime();
         self.see_tasks();
     }
 

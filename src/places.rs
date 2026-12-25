@@ -367,6 +367,11 @@ impl Small {
     /// `words` when those of the song are known, `calls` when some of them have
     /// a place of their own: how far that's open, and for how many letters.
     pub fn new(s: &Settings, words: bool, calls: Option<(f32, usize)>) -> Self {
+        Self::wider(s, words, calls, 0.0)
+    }
+
+    /// The same with more room for words, if they have a place on it.
+    pub fn wider(s: &Settings, words: bool, calls: Option<(f32, usize)>, by: f32) -> Self {
         let titled = s.small.contains(&Thing::Title);
         let things = s.small.map(|t| match t {
             Thing::Bars if !s.extras.has(Extra::Bars) => Thing::Nothing,
@@ -375,13 +380,14 @@ impl Small {
             Thing::Words if !words => Thing::Title,
             t => t,
         });
+        let wide = if things.contains(&Thing::Words) { s.wide + by } else { s.wide };
         let both = things.contains(&Thing::Words) && things.contains(&Thing::Bars);
         let calls = calls.filter(|_| both);
         let bars = calls.is_none() || !s.gives;
         let (calls, letters) = calls.unwrap_or_default();
         // as much as they need, and the words of the song have the rest
-        let room = (14.0 + 7.4 * letters as f32).clamp(52.0, (s.wide * 0.34).max(80.0));
-        Self { things, wide: s.wide, calls, room, bars }
+        let room = (14.0 + 7.4 * letters as f32).clamp(52.0, (wide * 0.34).max(80.0));
+        Self { things, wide, calls, room, bars }
     }
 
     /// How wide it always is. The others share what's left.
@@ -1136,6 +1142,47 @@ fn tab(t: Tab, height: f32) -> Area {
     Area::new(x - 24.0, height + 1.0, x + 24.0, height + 29.0)
 }
 
+/// How a page is made larger to fill the big island, whose middle it stays in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fit {
+    pub zoom: f32,
+    /// Where its corner ends up.
+    pub left: f32,
+    pub top: f32,
+}
+
+impl Fit {
+    /// No text gets larger than that.
+    const MOST: f32 = 1.6;
+
+    /// A page this high.
+    pub fn of(high: f32) -> Self {
+        let zoom = (large::HIGH / high).min(Self::MOST);
+        let left = (large::WIDE - WIDTH * zoom) / 2.0;
+        Self { zoom, left, top: (large::HIGH - high * zoom) / 2.0 }
+    }
+
+    /// From a point on the big island to the same one on the page.
+    pub fn back(self, x: f32, y: f32) -> (f32, f32) {
+        ((x - self.left) / self.zoom, (y - self.top) / self.zoom)
+    }
+
+    /// And something on the page as it is on the big island.
+    pub fn place(self, a: Area) -> Area {
+        let (x, y) = (|x: f32| x * self.zoom + self.left, |y: f32| y * self.zoom + self.top);
+        Area::new(x(a.left), y(a.top), x(a.right), y(a.bottom))
+    }
+}
+
+/// What makes a page as small as usual again, beside it.
+pub const SMALLER: Area = Area::new(724.0, 10.0, 750.0, 36.0);
+
+/// A tab below the big island.
+pub fn big_tab(t: Tab) -> Area {
+    let (a, by) = (tab(t, large::HIGH), (large::WIDE - WIDTH) / 2.0);
+    Area { left: a.left + by, right: a.right + by, ..a }
+}
+
 pub fn buttons(view: View) -> Vec<(Button, Area)> {
     let page = match view {
         View::Open(page) => page,
@@ -1426,6 +1473,20 @@ pub fn hit(view: View, x: f32, y: f32) -> Option<Hit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_fills_the_big_island() {
+        for high in [78.0, 142.0, 262.0, PAGE] {
+            let f = Fit::of(high);
+            let a = f.place(Area::new(0.0, 0.0, WIDTH, high));
+            assert!(a.left >= 27.9 && a.right <= large::WIDE - 27.9 && a.top >= 0.0, "{a:?}");
+            assert!((a.middle().0 - large::WIDE / 2.0).abs() < 0.01);
+            assert!((a.middle().1 - large::HIGH / 2.0).abs() < 0.01);
+            let (x, y) = f.back(a.right, a.bottom);
+            assert!((x - WIDTH).abs() < 0.01 && (y - high).abs() < 0.01);
+            assert!(f.zoom > 1.2 && SMALLER.left > a.right - 9.0);
+        }
+    }
 
     #[test]
     fn what_is_off_leaves_no_trace() {

@@ -397,6 +397,8 @@ try {
     [Win]::Wheel(-3); Start-Sleep -Milliseconds 900; Picture "12c-stats-artist-on"
     Click-At -194 22 1200; Picture "12d-stats-back"
     Move-To $middle 600 1500
+    Set-Island "roomy" "120"; Set-Island "small" "cover, lyrics, bars" 5000; Picture "12da-lyrics-roomy"
+    Set-Island "small" "cover, title, bars"; Set-Island "roomy" "0"
     $known.Kill(); Start-Sleep -Seconds 3
     # two songs of an album in a row, so the third can be guessed
     Set-Island "next" "always"
@@ -539,17 +541,17 @@ try {
     Picture "24d-settings-small-turned" 700
     Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
     In-Settings 60 183 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
-    Pick-Setting 440 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+    Pick-Setting 500 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
-    Pick-Setting 440 0; In-Settings 300 276
+    Pick-Setting 500 0; In-Settings 300 276
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
-    [Win]::Wheel(-2); Pump 700
-    Pick-Setting 280 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Setting 504 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    In-Settings 300 564; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
-    In-Settings 300 564; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
-    [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-2); Pump 700
-    Pick-Setting 280 0; Pick-Setting 504 0; [Win]::Wheel(9); Pump 700
+    [Win]::Wheel(-3); Pump 700
+    Pick-Setting 230 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
+    Pick-Setting 454 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    In-Settings 300 514; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
+    In-Settings 300 514; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
+    [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-3); Pump 700
+    Pick-Setting 230 0; Pick-Setting 454 0; [Win]::Wheel(9); Pump 700
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 276; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
@@ -569,6 +571,7 @@ try {
     Check "its title too" ([Win]::Front() -eq "Einstellungen der Insel") ([Win]::Front())
     Picture "26-settings-german" 700
     Pick-Setting 146 0 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
+    [Win]::Wheel(-6); Pump 700; Picture "26z-settings-sounds" 700
     In-Settings 60 216 1300; Picture "26a-settings-chats" 700
     In-Settings 300 146; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 146; Check "and come back" ((Settings) -match "chats = show") "settings file"
@@ -684,6 +687,18 @@ try {
     Move-To $middle 40 300; [Win]::Wheel(-1); Pump 5000; Picture "28a-weather-next"
     Press 0x1B; Move-To $middle 600 2500; Picture "28b-weather-small"
     Set-Island "weather" "hide"; Set-Island "sky" "hide"; Set-Island "keys page weather" "off"
+
+    # any page as large as the big player
+    Set-Island "keys enlarge" "Ctrl + Alt + B"; $big = { Move-To $middle 640 300; Chord 0x11, 0x12, 0x42; Pump 900 }
+    & $big; Picture "28c-big-island"; Shows "a key opens the big island" 0 380
+    Click-At 0 640 1500; Shows "a click elsewhere closes it" 0 380 "Behind"
+    Set-Island "big closes" "never, never"
+    & $big; Click-At 0 640 1500; Shows "unless it should stay" 0 380
+    Click-At 357 23 1800; Shows "until its button makes it small" 0 380 "Behind"
+    Set-Island "big closes" "never, timer"; Set-Island "big stays" "30, 5"
+    & $big; Click-At 0 640 1200; Shows "with a timer a click doesn't matter" 0 380
+    Pump 5000; Shows "but the time does" 0 380 "Behind"
+    Set-Island "big closes" "never, click"; Set-Island "keys enlarge" "off"
 
     # other keys, and back to how it came
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()

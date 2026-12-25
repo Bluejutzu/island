@@ -66,6 +66,24 @@ macro_rules! choice {
 }
 
 choice! {
+    /// What makes the big player go away, or a big page.
+    Closes {
+        Pointer = "pointer", "When the pointer leaves";
+        Click = "click", "When you click elsewhere";
+        Timer = "timer", "After a while";
+        Never = "never", "Only when you close it";
+    }
+}
+choice! {
+    /// What one hears when a timer ends.
+    Rings {
+        Alarm = "alarm", "Windows’ alarm";
+        Chimes = "chimes", "A chime now and then";
+        Chime = "chime", "One chime";
+        Silent = "silent", "Nothing";
+    }
+}
+choice! {
     /// What there is of the tabs until the pointer is at the bottom edge.
     Tabs {
         /// One for each.
@@ -506,11 +524,23 @@ pub struct Settings {
     pub over: Vec<String>,
     /// The name of a song gets a place of its own when it's sung right away.
     pub intro: bool,
-    /// The player opens as the big one, which stays when the pointer leaves, and
-    /// has what's called out on lines of their own.
+    /// The player opens as the big one, which has what's called out on lines of
+    /// their own.
     pub big: bool,
-    pub keeps: bool,
     pub aside: bool,
+    /// When that one closes, and after how many seconds if it's by itself. The same
+    /// for any other page that's big.
+    pub closes: [Closes; 2],
+    pub stays_for: [f32; 2],
+    /// How loud the island's own sounds are, up to 1, what a timer sounds like, and
+    /// whether there's a chime for reminders and rounds of focus.
+    pub loud: f32,
+    pub rings: Rings,
+    pub chimes: bool,
+    /// How much wider the small island is while someone sings.
+    pub roomy: f32,
+    /// What the colours of songs, albums and artists do behind their pages.
+    pub tones: Colours,
     /// How large the words are there.
     pub letters: f32,
     /// Keep a list of the apps that used the island, and what for.
@@ -594,6 +624,10 @@ pub struct Settings {
 pub const EARLY: f32 = 2.0;
 /// How the small island came, and how narrow and how wide it can be.
 pub const SMALL: [Thing; 3] = [Thing::Cover, Thing::Title, Thing::Bars];
+/// More of that while someone sings, at most.
+pub const ROOMY: f32 = 200.0;
+/// Seconds that something big stays open, at least and at most.
+pub const OPEN: (f32, f32) = (5.0, 600.0);
 pub const WIDE: (f32, f32) = (270.0, 600.0);
 /// Seconds a few words can show, and minutes a round of work or a break takes.
 pub const NOTES: (f32, f32) = (1.5, 10.0);
@@ -672,8 +706,14 @@ impl Default for Settings {
             weather: false,
             intro: true,
             big: false,
-            keeps: true,
             aside: true,
+            closes: [Closes::Never, Closes::Click],
+            stays_for: [30.0; 2],
+            loud: 0.4,
+            rings: Rings::Chimes,
+            chimes: true,
+            roomy: 0.0,
+            tones: Colours::Flow,
             letters: 1.0,
             clocks: Vec::new(),
             places: vec![Place::Here],
@@ -713,6 +753,15 @@ impl Default for Settings {
             tongue: Tongue::default(),
             texts: true,
             kept: Kept::default(),
+        }
+    }
+}
+
+/// Two of them with a comma in between. Either stays as it is if it can't be read.
+fn both<T>(value: &str, to: &mut [T; 2], read: impl Fn(&str) -> Option<T>) {
+    for (to, word) in to.iter_mut().zip(value.split(',')) {
+        if let Some(v) = read(word.trim()) {
+            *to = v;
         }
     }
 }
@@ -890,7 +939,21 @@ impl Settings {
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
                 "big" => s.big = value == "always",
-                "keeps" => s.keeps = value != "off",
+                // what this was before there was more to choose from
+                "keeps" if value == "off" => s.closes[0] = Closes::Pointer,
+                "big closes" => both(value, &mut s.closes, Closes::read),
+                "big stays" => {
+                    let read = |w: &str| {
+                        Some(w.parse::<f32>().ok()?.clamp(OPEN.0, OPEN.1)).filter(|v| !v.is_nan())
+                    };
+                    both(value, &mut s.stays_for, read);
+                }
+                "loud" => s.loud = number(0.0, 1.0).unwrap_or(s.loud),
+                "rings" => s.rings = Rings::read(value).unwrap_or(s.rings),
+                "chimes" => s.chimes = value != "off",
+                "roomy" => s.roomy = number(0.0, ROOMY).unwrap_or(s.roomy),
+                "pages" if value == "still" => s.tones = Colours::Still,
+                "pages" if value == "off" => s.tones = Colours::Off,
                 "aside" => s.aside = value != "off",
                 "letters" => s.letters = number(LETTERS.0, LETTERS.1).unwrap_or(s.letters),
                 "intro" => s.intro = value != "hide",
@@ -984,11 +1047,14 @@ impl Settings {
         let rise = if self.bars.below { "bottom" } else { "middle" };
         let volume = if self.own_volume { "player" } else { "pc" };
         let (mixer, caps) = (shows(self.mixer), shows(self.caps));
-        let colours = match self.colours {
+        let [colours, tones] = [self.colours, self.tones].map(|c| match c {
             Colours::Flow => "flow",
             Colours::Still => "still",
             Colours::Off => "off",
-        };
+        });
+        let closes = self.closes.map(Closes::word).join(", ");
+        let [stays, stay] = self.stays_for;
+        let (loud, rings, roomy) = (self.loud, self.rings.word(), self.roomy);
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
         let tabs = self.tabs.word();
         let copied = shows(self.copied);
@@ -1008,7 +1074,7 @@ impl Settings {
         let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
         let intro = shows(self.intro);
         let big = if self.big { "always" } else { "button" };
-        let [keeps, aside] = [self.keeps, self.aside].map(|on| if on { "on" } else { "off" });
+        let [aside, chimes] = [self.aside, self.chimes].map(on);
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let clocks = City::write(&self.clocks);
@@ -1044,7 +1110,14 @@ impl Settings {
              # or nothing\nleft = {left}\nright = {right}\n\n\
              # intro: show the name of a song on its own when it's sung right away, or hide\nintro = {intro}\n\n\
              # big: the big player opens with its button, or always\nbig = {big}\n\n\
-             # keeps: it stays open when the pointer leaves, on or off\nkeeps = {keeps}\n\n\
+             # big closes: when the big player goes away, and any other page that's big:\n\
+             # pointer when that leaves, click elsewhere, timer, or never\nbig closes = {closes}\n\n\
+             # big stays: how many seconds for that timer, 5 to 600\nbig stays = {stays:.0}, {stay:.0}\n\n\
+             # loud: the island's own sounds, 0 to 1\nloud = {loud:.2}\n\n\
+             # rings: when a timer ends: alarm, chimes, one chime, or silent\nrings = {rings}\n\n\
+             # chimes: one for reminders and rounds of focus, on or off\nchimes = {chimes}\n\n\
+             # roomy: how much wider the small island is while someone sings, 0 to 200\nroomy = {roomy:.0}\n\n\
+             # pages: what the colours of a song, album or artist do behind it: flow, still or off\npages = {tones}\n\n\
              # aside: adlibs have lines of their own there, on or off\naside = {aside}\n\n\
              # letters: how large its lyrics are, 0.7 to 1.4\nletters = {letters:.2}\n\n\
              # weather: show a page with it, or hide\nweather = {weather}\n\n\
@@ -1380,8 +1453,14 @@ mod tests {
             weather: true,
             intro: false,
             big: true,
-            keeps: false,
             aside: false,
+            closes: [Closes::Timer, Closes::Never],
+            stays_for: [45.0, 120.0],
+            loud: 0.25,
+            rings: Rings::Alarm,
+            chimes: false,
+            roomy: 80.0,
+            tones: Colours::Still,
             letters: 1.3,
             places: vec![
                 Place::Set { at: At { lat: 48.14, lon: 11.58 }, name: "At home".into() },

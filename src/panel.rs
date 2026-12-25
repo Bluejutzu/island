@@ -9,10 +9,10 @@ use crate::lang::say;
 use crate::places::{Area, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
-    AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Code, Colours, Drawn, EARLY, EVERY,
-    Extra, From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names, Next,
-    OVER, PACE, Paint, Pair, Paused, ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs,
-    Thing, Tongue, Turns, WIDE, Wheel,
+    AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Closes, Code, Colours, Drawn, EARLY,
+    EVERY, Extra, From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names,
+    Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES, SOON, STAYS, Settings,
+    Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -486,7 +486,7 @@ pub enum Toggle {
     Intro,
     /// About the big player.
     Big,
-    Keeps,
+    Chimes,
     Aside,
     /// The weather has a page, is on the small island, and warns of rain.
     Weather,
@@ -539,7 +539,7 @@ impl Toggle {
             Self::Weather => s.weather,
             Self::Intro => s.intro,
             Self::Big => s.big,
-            Self::Keeps => s.keeps,
+            Self::Chimes => s.chimes,
             Self::Aside => s.aside,
             Self::Sky => s.sky,
             Self::Rain => s.rain,
@@ -575,7 +575,7 @@ impl Toggle {
             Self::Weather => &mut s.weather,
             Self::Intro => &mut s.intro,
             Self::Big => &mut s.big,
-            Self::Keeps => &mut s.keeps,
+            Self::Chimes => &mut s.chimes,
             Self::Aside => &mut s.aside,
             Self::Sky => &mut s.sky,
             Self::Rain => &mut s.rain,
@@ -628,7 +628,7 @@ impl Toggle {
             Self::Gives,
             Self::Home,
             Self::Big,
-            Self::Keeps,
+            Self::Chimes,
             Self::Aside,
             Self::Texts,
             Self::Notebook,
@@ -671,7 +671,7 @@ impl Toggle {
             Self::Gives => 23,
             Self::Home => 24,
             Self::Big => 25,
-            Self::Keeps => 26,
+            Self::Chimes => 26,
             Self::Aside => 27,
             Self::Texts => 28,
             Self::Notebook => 29,
@@ -863,6 +863,13 @@ pub enum Pick {
     Behind,
     /// How a picked colour is copied.
     Code,
+    /// When the big player closes, and any other big page.
+    PlayerCloses,
+    PageCloses,
+    /// What a timer sounds like.
+    Rings,
+    /// The colours behind a song, an album or an artist.
+    Tones,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -1034,6 +1041,26 @@ macro_rules! picked {
                 let $at = $s.colours;
                 $do
             }
+            Pick::PlayerCloses => {
+                type $kind = Closes;
+                let $at = $s.closes[0];
+                $do
+            }
+            Pick::PageCloses => {
+                type $kind = Closes;
+                let $at = $s.closes[1];
+                $do
+            }
+            Pick::Rings => {
+                type $kind = Rings;
+                let $at = $s.rings;
+                $do
+            }
+            Pick::Tones => {
+                type $kind = Colours;
+                let $at = $s.tones;
+                $do
+            }
             Pick::Paused => {
                 type $kind = Paused;
                 let $at = $s.paused;
@@ -1109,7 +1136,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 47] = [
+    pub const ALL: [Self; 51] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1156,6 +1183,10 @@ impl Pick {
         Self::Kept,
         Self::Behind,
         Self::Code,
+        Self::PlayerCloses,
+        Self::PageCloses,
+        Self::Rings,
+        Self::Tones,
         Self::Tongue,
     ];
 
@@ -1246,6 +1277,10 @@ impl Pick {
             Self::Kept => s.kept = Kept::ALL[i],
             Self::Behind => s.behind = After::ALL[i],
             Self::Code => s.code = Code::ALL[i],
+            Self::PlayerCloses => s.closes[0] = Closes::ALL[i],
+            Self::PageCloses => s.closes[1] = Closes::ALL[i],
+            Self::Rings => s.rings = Rings::ALL[i],
+            Self::Tones => s.tones = Colours::ALL[i],
             Self::Tongue => s.tongue = Tongue::ALL[i],
         }
     }
@@ -1283,10 +1318,17 @@ pub enum Dial {
     Letters,
     /// Minutes before a meeting.
     Ahead,
+    /// Seconds until the big player closes, and any other big page.
+    PlayerFor,
+    PageFor,
+    /// Of the island's own sounds.
+    Loud,
+    /// More width while someone sings.
+    Roomy,
 }
 
 impl Dial {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 23] = [
         Self::Bounce,
         Self::Pace,
         Self::Strength,
@@ -1306,6 +1348,10 @@ impl Dial {
         Self::Soon,
         Self::Letters,
         Self::Ahead,
+        Self::PlayerFor,
+        Self::PageFor,
+        Self::Loud,
+        Self::Roomy,
     ];
 
     /// How far along its bar it is when nobody touched it.
@@ -1326,6 +1372,11 @@ impl Dial {
             Self::Letters => format!("{:.0}%", s.letters * 100.0),
             Self::Ahead if s.ahead == 0.0 => "Not at all".into(),
             Self::Ahead => format!("{:.0} min", s.ahead),
+            Self::PlayerFor => lasts(s.stays_for[0]),
+            Self::PageFor => lasts(s.stays_for[1]),
+            Self::Loud if s.loud == 0.0 => "Off".into(),
+            Self::Roomy if s.roomy == 0.0 => "None".into(),
+            Self::Roomy => format!("+{:.0}", s.roomy),
             Self::Size => percent(s.size),
             Self::Wide => format!("{:.0}", s.wide),
             Self::Bars => s.bars.count.to_string(),
@@ -1346,6 +1397,8 @@ impl Dial {
             Self::Waves => ("Straight", "Wavy"),
             Self::Lively => ("Calm", "Wild"),
             Self::Wide => ("Narrow", "Wide"),
+            Self::Loud => ("Off", "Loud"),
+            Self::Roomy => ("None", "A lot"),
             Self::Size | Self::Letters => ("Small", "Large"),
             _ => ("Slow", "Fast"),
         }
@@ -1362,6 +1415,14 @@ impl Dial {
             Self::Soon => 5.0 / (SOON.1 - SOON.0),
             Self::Letters => 0.05 / (LETTERS.1 - LETTERS.0),
             Self::Ahead => 5.0 / AHEAD,
+            // the longer it is, the larger the steps
+            Self::PlayerFor | Self::PageFor => {
+                let now = s.stays_for[(self == Self::PageFor) as usize];
+                let up = up as u8 as f32;
+                let step =
+                    [5.0, 15.0, 60.0][(now + up > 60.0) as usize + (now + up > 180.0) as usize];
+                step / (OPEN.1 - OPEN.0)
+            }
             Self::Bars => 1.0 / (BARS.1 - BARS.0) as f32,
             _ => 0.05,
         };
@@ -1391,6 +1452,10 @@ impl Dial {
             Self::Soon => along(s.soon, SOON),
             Self::Letters => along(s.letters, LETTERS),
             Self::Ahead => s.ahead / AHEAD,
+            Self::PlayerFor => along(s.stays_for[0], OPEN),
+            Self::PageFor => along(s.stays_for[1], OPEN),
+            Self::Loud => s.loud,
+            Self::Roomy => s.roomy / ROOMY,
             Self::Bars => along(s.bars.count as f32, (BARS.0 as f32, BARS.1 as f32)),
         };
         part.clamp(0.0, 1.0)
@@ -1423,6 +1488,10 @@ impl Dial {
             Self::Soon => s.soon = along(SOON).round(),
             Self::Letters => s.letters = (along(LETTERS) * 20.0).round() / 20.0,
             Self::Ahead => s.ahead = (part * AHEAD).round(),
+            Self::PlayerFor => s.stays_for[0] = along(OPEN).round(),
+            Self::PageFor => s.stays_for[1] = along(OPEN).round(),
+            Self::Loud => s.loud = (part * 20.0).round() / 20.0,
+            Self::Roomy => s.roomy = (part * ROOMY / 10.0).round() * 10.0,
             Self::Bars => s.bars.count = along((BARS.0 as f32, BARS.1 as f32)).round() as u8,
         }
     }
@@ -1431,6 +1500,16 @@ impl Dial {
 /// What the bar for the seconds between two rounds of a title goes to. The file
 /// takes longer ones.
 const OFTEN: (f32, f32) = (EVERY.0, 120.0);
+
+/// `30 s`, `2 min` or `2 min 15 s`.
+fn lasts(seconds: f32) -> String {
+    let all = seconds.round() as u32;
+    match (all / 60, all % 60) {
+        (0, s) => format!("{s} s"),
+        (m, 0) => format!("{m} min"),
+        (m, s) => format!("{m} min {s} s"),
+    }
+}
 
 /// Something to click in the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1470,6 +1549,8 @@ pub enum Part {
     /// One of the timers, or a round of work and a break from `ROUNDS` on.
     Less(usize),
     More(usize),
+    /// Plays what a timer sounds like.
+    Hear,
     /// Shows the introduction once more.
     Guide,
     File,
@@ -1717,6 +1798,7 @@ impl Line {
             Self::Do(Part::Week) => ("Your week", "Songs and artists"),
             Self::Do(Part::Unweek) => ("Delete what was counted", ""),
             Self::Do(Part::Wrap) => ("Your wrap", "Weekly or monthly"),
+            Self::Do(Part::Hear) => ("Hear it", "What a timer sounds like"),
             Self::Do(Part::Guide) => ("Show me around", "The introduction"),
             Self::Do(Part::File) => ("Settings file", ""),
             Self::Do(Part::Reset) => ("Reset all settings", ""),
@@ -1812,6 +1894,19 @@ impl Line {
             Self::Toggle(Toggle::InCall, ..) => {
                 "discord teams zoom slack whatsapp call mute microphone voice"
             }
+            Self::Pick(Pick::PlayerCloses, ..) | Self::Count(Dial::PlayerFor, ..) => {
+                "stay keep open always pinned outside click disappear timer focus"
+            }
+            Self::Pick(Pick::PageCloses, ..) | Self::Count(Dial::PageFor, ..) => {
+                "large bigger stay keep open always pinned outside click disappear timer expanded"
+            }
+            Self::Dial(Dial::Loud, ..) | Self::Do(Part::Hear) => {
+                "sound audio sfx volume loud quiet mute alarm chime"
+            }
+            Self::Pick(Pick::Rings, ..) => "sound audio sfx alarm ring chime bell mute loud blare",
+            Self::Toggle(Toggle::Chimes, ..) => "sound audio sfx notification bell mute",
+            Self::Dial(Dial::Roomy, ..) => "wider width larger size lyrics singing",
+            Self::Pick(Pick::Tones, ..) => "colors gradient background stats artist dominant",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
                 "wrapped stats statistics review year month week top recap"
@@ -2079,6 +2174,18 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Otherwise only while nothing is going on",
                 ),
                 pick(Pick::Tabs, "Page buttons", "Before you move the pointer down to them"),
+                Head("Big island, for any page"),
+                Go(
+                    Section::Keys,
+                    "Its shortcut",
+                    "Opens the island large, or enlarges what’s open",
+                ),
+                pick(
+                    Pick::PageCloses,
+                    "The big island closes",
+                    "Escape and its shortcut always work",
+                ),
+                Count(Dial::PageFor, "The big island stays for", "After the pointer left it"),
             ]);
             list
         }
@@ -2177,11 +2284,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "It has a large cover, and all of the lyrics",
                 ),
                 toggle(Toggle::Big, "Always open the big player", "Instead of the usual one"),
-                toggle(
-                    Toggle::Keeps,
-                    "Keep the big player open",
-                    "Also when the pointer goes elsewhere",
+                pick(
+                    Pick::PlayerCloses,
+                    "The big player closes",
+                    "Escape and its shortcut always work",
                 ),
+                Count(Dial::PlayerFor, "The big player stays for", "After the pointer left it"),
                 dial(Dial::Letters, "Lyrics size in the big player", ""),
                 toggle(
                     Toggle::Aside,
@@ -2244,6 +2352,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Where you see them"),
             toggle(Toggle::Along, "Lyrics on the small island", "Where the title is otherwise"),
             toggle(Toggle::Within, "Lyrics in the open player", "Below its buttons"),
+            dial(
+                Dial::Roomy,
+                "Extra width for lyrics",
+                "The small island grows only while someone sings",
+            ),
             Head("How they look"),
             pick(
                 Pick::Sung,
@@ -2292,6 +2405,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             dial(Dial::Strength, "Strength of the colours", ""),
             dial(Dial::Speed, "Speed of the colours", ""),
             dial(Dial::Waves, "Waves in the colours", "How much they bend"),
+            Head("Pages of songs, albums and artists"),
+            pick(Pick::Tones, "Their background", "In the colours of their picture"),
         ],
         Section::Bars => vec![
             Head("How they look"),
@@ -2450,6 +2565,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Short notes"),
             toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
             Count(Dial::Notes, "How long notes stay", "For what you plug in, copy, or get done"),
+            Head("Sounds of the island"),
+            dial(Dial::Loud, "Island volume", "Only of the island’s own sounds"),
+            pick(Pick::Rings, "When a timer ends", "The island shows it either way"),
+            toggle(Toggle::Chimes, "Chime for reminders", "And between work and break"),
+            Do(Part::Hear),
             Head("Other apps"),
             toggle(
                 Toggle::Commands,
@@ -2552,8 +2672,13 @@ impl Sample {
             (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides, _))) => return None,
             (Section::Beside, ..) => Small,
             (_, Some(Dial::Letters), _) => Self::Large,
-            (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Keeps | Toggle::Aside))) => Self::Large,
-            (_, Some(Dial::Bars), _) | (Section::Small, ..) => Small,
+            (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside))) => Self::Large,
+            (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
+            // these are easier to try than to show
+            (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
+            (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {
+                return None;
+            }
             (_, _, Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives))) => Small,
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
             (_, _, Some(Part::Pick(Pick::Left | Pick::Right | Pick::Next, _))) => Small,
@@ -2705,6 +2830,16 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         }
         Line::Toggle(Toggle::KeepsLoads, ..) | Line::Pick(Pick::Behind, ..) => {
             (s.loads, "Needs downloads to show")
+        }
+        Line::Count(Dial::PlayerFor, ..) => {
+            (s.closes[0] == Closes::Timer, "Only if it closes after a while")
+        }
+        Line::Count(Dial::PageFor, ..) => {
+            (s.closes[1] == Closes::Timer, "Only if it closes after a while")
+        }
+        Line::Dial(Dial::Roomy, ..) => (Toggle::Along.of(s), "Needs lyrics on the small island"),
+        Line::Do(Part::Hear) => {
+            (s.loud > 0.0 && s.rings != Rings::Silent, "Timers are silent right now")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
         Line::Do(Part::Wrap) => (s.wraps, "Needs weekly and monthly wraps"),

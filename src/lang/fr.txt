@@ -712,12 +712,6 @@ Toujours ouvrir le grand lecteur
 Instead of the usual one
 À la place du lecteur habituel
 
-Keep the big player open
-Garder le grand lecteur ouvert
-
-Also when the pointer goes elsewhere
-Aussi quand la souris va ailleurs
-
 Lyrics size in the big player
 Taille des paroles dans le grand lecteur
 
@@ -3840,3 +3834,111 @@ Ton album
 
 {} of {}
 {} sur {}
+
+Big island
+Grande île
+
+Any page, as large as the big player
+N’importe quelle page, aussi grande que le grand lecteur
+
+Loud
+Fort
+
+Hear it
+Écouter
+
+What a timer sounds like
+Le son d’un minuteur
+
+What a timer sounds like, for a few seconds
+Le son d’un minuteur, quelques secondes
+
+Big island, for any page
+Grande île, pour toutes les pages
+
+Its shortcut
+Son raccourci
+
+Opens the island large, or enlarges what’s open
+Ouvre l’île en grand, ou agrandit ce qui est ouvert
+
+The big island closes
+La grande île se ferme
+
+Escape and its shortcut always work
+Échap et son raccourci marchent toujours
+
+The big island stays for
+La grande île reste
+
+After the pointer left it
+Après le départ du pointeur
+
+The big player closes
+Le grand lecteur se ferme
+
+The big player stays for
+Le grand lecteur reste
+
+Extra width for lyrics
+Largeur en plus pour les paroles
+
+The small island grows only while someone sings
+La petite île ne grandit que pendant le chant
+
+Their background
+Leur arrière-plan
+
+In the colours of their picture
+Aux couleurs de leur image
+
+Sounds of the island
+Sons de l’île
+
+Island volume
+Volume de l’île
+
+Only of the island’s own sounds
+Seulement pour les sons de l’île
+
+When a timer ends
+Quand un minuteur se termine
+
+The island shows it either way
+L’île l’affiche dans tous les cas
+
+Chime for reminders
+Carillon pour les rappels
+
+And between work and break
+Et entre travail et pause
+
+Only if it closes after a while
+Seulement si ça se ferme après un moment
+
+Timers are silent right now
+Les minuteurs sont muets pour l’instant
+
+When the pointer leaves
+Quand le pointeur s’en va
+
+When you click elsewhere
+Quand tu cliques ailleurs
+
+After a while
+Après un moment
+
+Only when you close it
+Seulement quand tu veux
+
+Windows’ alarm
+L’alarme de Windows
+
+A chime now and then
+Un carillon de temps en temps
+
+One chime
+Un seul carillon
+
+Play
+Écouter le son

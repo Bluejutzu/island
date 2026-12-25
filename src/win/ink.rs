@@ -10,7 +10,7 @@ use std::sync::Arc;
 use island::adlibs::{Heard, Place, Shown};
 use island::agents::Agent;
 use island::badge::is_round;
-use island::brain::{Asking, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
+use island::brain::{Asking, Big, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
 use island::lang::say;
@@ -250,6 +250,9 @@ pub struct Scene {
     pub tab: f32,
     /// How far the tabs are out, from 0, where they're only dots, to 1.
     pub strip: f32,
+    /// How much larger the pages are, up to 1, and what makes them so.
+    pub big: f32,
+    pub bigs: Big,
     /// Someone is listening or watching, and something is on the shelf.
     pub dots: [f32; 3],
     /// There's nothing of the tabs until they come out.
@@ -320,6 +323,8 @@ impl Scene {
             ring: None,
             tab: 0.0,
             strip: 0.0,
+            big: 0.0,
+            bigs: Big::No,
             dots: [0.0; 3],
             bare: false,
             handle: (0.0, 0.0),
@@ -552,6 +557,8 @@ pub struct StatsFace {
     pub picture: Option<Arc<Picture>>,
     /// The same blurred.
     pub soft: Option<Arc<Picture>>,
+    /// And once more, fading away to both sides.
+    pub faded: Option<Arc<Picture>>,
     /// Those beside its lines, by where they're from.
     pub icons: Vec<(String, Arc<Picture>)>,
     /// Nobody answered yet.
@@ -1535,6 +1542,9 @@ impl Ink {
                 reprint(&mut self.coming, t, cover, 28.0 * world.m11)?;
             }
             self.collect(t, scene)?;
+            if scene.bent.is_none() {
+                self.behind(t, &first.cast()?, scene, middle)?;
+            }
             t.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             // what's written gets squashed as well, and soon can't be read
             let (world, clear) = match scene.bent {
@@ -1626,6 +1636,71 @@ impl Ink {
     }
 
     /// The small pictures of files, as long as they're on show.
+    /// The picture of an artist behind their page. It reaches into every corner of
+    /// the island, blurred where it ends, and fades into the colours below.
+    fn behind(
+        &self,
+        t: &ID2D1RenderTarget,
+        shape: &ID2D1Geometry,
+        scene: &Scene,
+        middle: f32,
+    ) -> Result<()> {
+        let page = scene.stats.as_ref().filter(|f| f.size.kind == Sort::Artist);
+        let Some(f) = page.filter(|f| f.sheet.is_some()) else { return Ok(()) };
+        let slot = View::Open(Page::Stats(f.size)).slot();
+        let age = if scene.view.slot() == slot { scene.age } else { 9.0 };
+        let see = scene.seen[slot] * ease(DECEL, (age / LETTERS).min(1.0));
+        let kept = |p: &Option<Arc<Picture>>| {
+            let p = p.as_ref()?;
+            self.pictures.iter().find(|(o, _)| Arc::ptr_eq(o, p))
+        };
+        let (Some((p, sharp)), Some((q, soft))) = (kept(&f.faded), kept(&f.soft)) else {
+            return Ok(());
+        };
+        if see <= 0.0 {
+            return Ok(());
+        }
+        let Pose { width, gap, .. } = scene.pose;
+        let zoom = 1.0 + (places::Fit::of(PAGE).zoom - 1.0) * scene.big;
+        let foot = (BANNER - f.size.from).max(STRIP);
+        let part = ((BANNER - foot) / (BANNER - STRIP)).clamp(0.0, 1.0);
+        let (foot, high) = (foot * zoom, BANNER * zoom);
+        // faces are in the upper half
+        let tall = p.height as f32 * width / p.width.max(1) as f32;
+        let up = (tall - high).max(0.0) * 0.3 + high - foot;
+        let to =
+            |p: &Picture| stretch(width / p.width.max(1) as f32, middle - width / 2.0, gap - up);
+        let mix = |a: f32, b: f32| a + (b - a) * part;
+        let down = |c: Paint, stops: [(f32, f32); 4]| -> Result<ID2D1LinearGradientBrush> {
+            let stops = stops.map(|(position, much)| D2D1_GRADIENT_STOP {
+                position,
+                color: solid(thin(c, much * see)),
+            });
+            let ends = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                startPoint: Vector2 { x: 0.0, y: gap },
+                endPoint: Vector2 { x: 0.0, y: gap + foot + mix(34.0, 4.0) * zoom },
+            };
+            unsafe {
+                let (gamma, clamp) = (D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP);
+                let stops = t.CreateGradientStopCollection(&stops, gamma, clamp)?;
+                t.CreateLinearGradientBrush(&ends, None, &stops)
+            }
+        };
+        let fades = [(0.0, 1.0), (0.3, 1.0), (0.65, mix(0.6, 0.95)), (1.0, 0.0)];
+        let fades = down(WHITE, fades)?;
+        let clear = (1.0 - part * 1.5).max(0.0);
+        unsafe {
+            t.FillGeometry(shape, &picture_brush(t, soft, to(q), 1.0)?, &fades);
+            if clear > 0.0 {
+                t.FillGeometry(shape, &picture_brush(t, sharp, to(p), clear)?, &fades);
+            }
+            // what's written on it can be read on any picture
+            let shade = [(0.0, mix(0.2, 0.4)), (0.3, mix(0.1, 0.4)), (0.7, 0.4), (1.0, 0.0)];
+            t.FillGeometry(shape, &down(full(BLACK), shade)?, None);
+        }
+        Ok(())
+    }
+
     fn collect(&mut self, t: &ID2D1RenderTarget, scene: &Scene) -> Result<()> {
         let note = scene.note.as_ref().and_then(|n| match &n.icon {
             Icon::Photo(p) => p.as_ref(),
@@ -1645,10 +1720,9 @@ impl Ink {
         });
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
         let by = by.chain(chat).chain(more).filter_map(Emblem::picture);
-        let page = scene
-            .stats
-            .iter()
-            .flat_map(|s| s.picture.iter().chain(&s.soft).chain(s.icons.iter().map(|(_, p)| p)));
+        let page = scene.stats.iter().flat_map(|s| {
+            s.picture.iter().chain(&s.soft).chain(&s.faded).chain(s.icons.iter().map(|(_, p)| p))
+        });
         let rows = scene.board.iter().flat_map(|b| &b.rows).filter_map(|r| match &r.icon {
             RowIcon::Photo(p) => p.as_ref(),
             _ => None,
@@ -1846,7 +1920,21 @@ impl<'a> Pen<'a> {
             let top = |h: f32| gap + if h <= 46.0 { (height - h) / 2.0 } else { 0.0 };
             let along = scene.along(slot);
             let at = |s: &mut Self, w: f32, h: f32| {
-                s.enter(then(place(w, h, top(h), seen), aside(world, along)), seen)
+                let to = aside(world, along);
+                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25);
+                if !paged || scene.big <= 0.0 {
+                    return s.enter(then(place(w, h, top(h), seen), to), seen);
+                }
+                // on the big island they are larger, and in its middle
+                let high = match scene.view {
+                    View::Open(page) if slot == now => page.height(),
+                    _ => h,
+                };
+                let f = places::Fit::of(high);
+                let zoom = (1.0 + (f.zoom - 1.0) * scene.big) * (0.92 + 0.08 * seen);
+                let y = gap + f.top * scene.big + high * f.zoom / 2.0 * 0.08 * (1.0 - seen);
+                let place = then(stretch(zoom, middle - w / 2.0 * zoom, y), world);
+                s.enter(then(place, to), seen)
             };
             match slot {
                 2 => {
@@ -2018,6 +2106,8 @@ impl<'a> Pen<'a> {
             .chain([&scene.seen[16], &scene.seen[18]])
             .chain(&scene.seen[19..21])
             .chain([&scene.seen[22], &scene.seen[25]]);
+        let large = [&scene.seen[21]].into_iter().filter(|_| scene.bigs == Big::Island);
+        let pages = pages.chain(large).filter(|_| scene.bigs != Big::Player);
         let tabs = pages.copied().fold(0.0, f32::max);
         if tabs > 0.0 {
             // hangs on to the bottom edge
@@ -2025,11 +2115,21 @@ impl<'a> Pen<'a> {
             self.enter(then(stretch(1.0, middle - WIDTH / 2.0, top), world), tabs);
             self.tabs(scene);
         }
+        // the big player has one of its own
+        if scene.bigs != Big::No && !matches!(scene.view, View::Open(Page::Large(_))) {
+            self.enter(then(stretch(1.0, middle - WIDE / 2.0, gap), world), scene.big);
+            let c = if scene.over(Button::Smaller) { WHITE } else { thin(WHITE, 0.45) };
+            self.corners(places::SMALLER.middle(), false, c);
+        }
         self.dots(scene, world, middle);
         self.acts(scene, world, middle);
         if let Some(a) = scene.ring {
             // measured from where the shape ends up, as clicks are
-            let wide = if let View::Open(page) = scene.view { page.width() } else { WIDTH };
+            let wide = match scene.view {
+                View::Open(_) if scene.bigs != Big::No => WIDE,
+                View::Open(page) => page.width(),
+                _ => WIDTH,
+            };
             self.enter(then(stretch(1.0, middle - wide / 2.0, gap), world), 1.0);
             let r = rect(a.left - 1.0, a.top - 1.0, a.right + 1.0, a.bottom + 1.0);
             let round = ((a.bottom - a.top) / 2.0 + 1.0).min(13.0);
@@ -3963,7 +4063,7 @@ impl<'a> Pen<'a> {
         self.unclip();
         if artist {
             self.arrive(0);
-            self.banner(f, sheet, from, scene.pose)?;
+            self.banner(f, sheet, from)?;
         }
         self.settle();
         let gone = ((from - 26.0) / 24.0).clamp(0.0, 1.0);
@@ -3987,7 +4087,6 @@ impl<'a> Pen<'a> {
     /// Back on the left, out on the right, and the name once that's scrolled away.
     fn strip(&self, sheet: Option<&Arc<Sheet>>, gone: f32, scene: &Scene) {
         if let Some(sheet) = sheet.filter(|_| gone > 0.0) {
-            self.rounded(thin(full(BLACK), gone), rect(0.0, 0.0, WIDTH, STRIP), 0.0);
             let r = rect(50.0, 6.0, WIDTH - 50.0, 38.0);
             self.own(&sheet.name, &self.ink.texts.note, thin(WHITE, gone), r);
         }
@@ -4031,66 +4130,14 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
-    /// The picture of an artist from side to side, again in small, and the name as
-    /// large as it fits. What's below pushes that together until only a strip is
-    /// left, with the foot of the picture blurred.
-    fn banner(&self, f: &StatsFace, sheet: &Sheet, from: f32, pose: Pose) -> Result<()> {
-        let kept = |p: &Option<Arc<Picture>>| {
-            let p = p.as_ref()?;
-            self.ink.pictures.iter().find(|(o, _)| Arc::ptr_eq(o, p))
-        };
-        let (have, texts) = (kept(&f.picture), &self.ink.texts);
+    /// The picture of an artist in small, and the name as large as it fits, on the
+    /// large one that's behind all of it. What's below pushes that together until
+    /// only a strip is left.
+    fn banner(&self, f: &StatsFace, sheet: &Sheet, from: f32) -> Result<()> {
+        let texts = &self.ink.texts;
         let foot = (BANNER - from).max(STRIP);
         let part = ((BANNER - foot) / (BANNER - STRIP)).clamp(0.0, 1.0);
         let to = |a: f32, b: f32| a + (b - a) * part;
-        if let Some((p, bitmap)) = have {
-            let by = WIDTH / p.width as f32;
-            // faces are in the upper half
-            let up = (p.height as f32 * by - BANNER).max(0.0) * 0.3 + BANNER - foot;
-            let brush = picture_brush(self.t, bitmap, stretch(by, 0.0, -up), self.see)?;
-            // it has the corners of the island, which are none at the edge
-            let round = if pose.gap > 0.0 { pose.radius } else { 0.0 };
-            let place = D2D1_ROUNDED_RECT {
-                rect: rect(0.0, 0.0, WIDTH, foot + round),
-                radiusX: round,
-                radiusY: round,
-            };
-            let mode = D2D1_ANTIALIAS_MODE_ALIASED;
-            unsafe {
-                self.t.PushAxisAlignedClip(&rect(0.0, 0.0, WIDTH, foot), mode);
-                self.t.FillRoundedRectangle(&place, &brush);
-            }
-            let blurred = (part * 1.5).min(1.0);
-            if let Some((p, bitmap)) = kept(&f.soft).filter(|_| blurred > 0.0) {
-                let by = WIDTH / p.width as f32;
-                let see = self.see * blurred;
-                let brush = picture_brush(self.t, bitmap, stretch(by, 0.0, -up), see)?;
-                unsafe { self.t.FillRoundedRectangle(&place, &brush) };
-            }
-            let shade = |at: f32, much: f32| D2D1_GRADIENT_STOP {
-                position: at,
-                color: solid(thin(full(BLACK), much * self.see)),
-            };
-            let ends = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
-                startPoint: Vector2 { x: 0.0, y: 0.0 },
-                endPoint: Vector2 { x: 0.0, y: foot },
-            };
-            // at the edge it comes out of the black beside it
-            let top = if pose.gap > 0.0 { 0.25 } else { 0.8 };
-            let stops = [
-                shade(0.0, to(top, 0.45)),
-                shade(0.3, to(0.3, 0.42)),
-                shade(0.75, to(0.8, 0.42)),
-                shade(1.0, to(1.0, 0.5)),
-            ];
-            unsafe {
-                let (gamma, clamp) = (D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP);
-                let stops = self.t.CreateGradientStopCollection(&stops, gamma, clamp)?;
-                let brush = self.t.CreateLinearGradientBrush(&ends, None, &stops)?;
-                self.t.FillRoundedRectangle(&place, &brush);
-                self.t.PopAxisAlignedClip();
-            }
-        }
         let small = sheet.listeners.map(|l| format!("{} listeners a month", grouped(l)));
         let wide = texts.width(&sheet.name, &texts.huge).unwrap_or(WIDTH).max(1.0) + 1.0;
         // how large the name is there and in the strip, and how much of it fits
@@ -4100,7 +4147,7 @@ impl<'a> Pen<'a> {
         let (x, y, r) = (to(52.0, start + 13.0), to(foot - 40.0, 22.0), to(32.0, 13.0));
         let place = rect(x - r, y - r, x + r, y + r);
         self.rounded(GROOVE, place, r);
-        if let Some((p, _)) = have {
+        if let Some(p) = &f.picture {
             self.picture(p, place, r)?;
         }
         let middle = if small.is_some() { foot - 50.0 } else { foot - 40.0 };

@@ -23,6 +23,19 @@ its text from here.
   month, there's a colourful look back waiting: your minutes, your song, your artists racing for
   first place day by day, your hours, your colours, and what kind of listener you were.
 - **Lyrics are kept for 30 days,** so a song you play again has them right away, also offline.
+- **A big island for every page.** Give *Big island* a shortcut under *Shortcuts*, and whatever
+  page is open gets as large as the big player. With a song on the small island, it opens the big
+  player right away.
+- **Big things stay as long as you like.** Until you close them, until you click elsewhere, or for
+  as many seconds as you choose. The big player and the big island each have their own setting.
+- **Songs, albums and artists in their own colours.** Their pages take on the colours of the
+  picture, like the player does, and an artist's picture now reaches into the corners of the
+  island. Under *Music › Colours* they can also stand still or stay black.
+- **Timers that don't startle you.** A timer now chimes every few seconds and starts softly
+  instead of blaring. Under *General* you set how loud the island is, pick another sound or none,
+  and hear it before the next timer does.
+- **More room for lyrics, only when there are some.** The small island can grow while someone
+  sings, and has its usual size the rest of the time. It's under *Music › Lyrics*.
 - **Next up in the big player** now follows your setting: never, near the end or always. Before,
   it was there from the start of every song.
 

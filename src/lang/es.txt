@@ -712,12 +712,6 @@ Abrir siempre el reproductor grande
 Instead of the usual one
 En vez del normal
 
-Keep the big player open
-Dejar abierto el reproductor grande
-
-Also when the pointer goes elsewhere
-También cuando el ratón se va a otro sitio
-
 Lyrics size in the big player
 Tamaño de la letra en el reproductor grande
 
@@ -3840,3 +3834,111 @@ Tu álbum
 
 {} of {}
 {} de {}
+
+Big island
+Isla grande
+
+Any page, as large as the big player
+Cualquier página, tan grande como el reproductor grande
+
+Loud
+Alto
+
+Hear it
+Escucharlo
+
+What a timer sounds like
+Cómo suena un temporizador
+
+What a timer sounds like, for a few seconds
+Cómo suena un temporizador, unos segundos
+
+Big island, for any page
+Isla grande, para cualquier página
+
+Its shortcut
+Su atajo
+
+Opens the island large, or enlarges what’s open
+Abre la isla en grande o amplía lo que esté abierto
+
+The big island closes
+La isla grande se cierra
+
+Escape and its shortcut always work
+Escape y su atajo siempre funcionan
+
+The big island stays for
+La isla grande se queda
+
+After the pointer left it
+Desde que el puntero se va
+
+The big player closes
+El reproductor grande se cierra
+
+The big player stays for
+El reproductor grande se queda
+
+Extra width for lyrics
+Ancho extra para letras
+
+The small island grows only while someone sings
+La isla pequeña crece solo mientras alguien canta
+
+Their background
+Su fondo
+
+In the colours of their picture
+Con los colores de su imagen
+
+Sounds of the island
+Sonidos de la isla
+
+Island volume
+Volumen de la isla
+
+Only of the island’s own sounds
+Solo de los sonidos de la propia isla
+
+When a timer ends
+Cuando termina un temporizador
+
+The island shows it either way
+La isla lo muestra de todos modos
+
+Chime for reminders
+Aviso sonoro en recordatorios
+
+And between work and break
+Y entre trabajo y descanso
+
+Only if it closes after a while
+Solo si se cierra al cabo de un rato
+
+Timers are silent right now
+Los temporizadores están en silencio
+
+When the pointer leaves
+Cuando el puntero se va
+
+When you click elsewhere
+Al hacer clic en otra parte
+
+After a while
+Al cabo de un rato
+
+Only when you close it
+Solo cuando tú quieras
+
+Windows’ alarm
+La alarma de Windows
+
+A chime now and then
+Un aviso de vez en cuando
+
+One chime
+Un solo aviso
+
+Play
+Reproducir

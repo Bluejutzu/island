@@ -114,6 +114,18 @@ pub enum Notice {
     Note(f32),
 }
 
+/// How large an open page is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Big {
+    /// As large as it has to be.
+    #[default]
+    No,
+    /// Opened from the big player, whose shape it takes over.
+    Player,
+    /// The whole island is, whatever page is open.
+    Island,
+}
+
 /// What's in the middle while the island is closed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Main {
@@ -230,6 +242,8 @@ pub struct Brain {
     pub small: Small,
     /// What there is of the tabs while nobody needs them.
     pub hint: Tabs,
+    /// How large the open page is.
+    pub big: Big,
     open: Option<Tab>,
     near: f32,
     over: bool,
@@ -407,14 +421,20 @@ impl Brain {
             View::Asks(asking) => (places::WIDTH, places::asks_height(asking), 34.0, 22.0),
             View::Quick(q) => (places::WIDTH, q.height(), 28.0, 22.0),
             View::Rang => (350.0, 92.0, 34.0, 22.0),
-            View::Open(page @ Page::Large(_)) => (page.width(), page.height(), 40.0, 24.0),
             View::Open(page) => {
                 let strip = match self.hint {
                     _ if self.tabs => TABS,
                     Tabs::Hidden => BARE,
                     _ => HINT,
                 };
-                (page.width(), page.height() + strip, 36.0, 22.0)
+                match self.big {
+                    Big::Island => (large::WIDE, large::HIGH + strip, 40.0, 24.0),
+                    Big::Player => (large::WIDE, large::HIGH, 40.0, 24.0),
+                    Big::No if matches!(page, Page::Large(_)) => {
+                        (large::WIDE, large::HIGH, 40.0, 24.0)
+                    }
+                    Big::No => (page.width(), page.height() + strip, 36.0, 22.0),
+                }
             }
             View::Guide(step) => (places::WIDTH, step.height(), 36.0, 22.0),
         };

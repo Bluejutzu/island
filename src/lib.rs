@@ -42,6 +42,7 @@ pub mod settings;
 pub mod shelf;
 pub mod slime;
 pub mod song;
+pub mod sounds;
 pub mod spectrum;
 pub mod stage;
 pub mod stats;

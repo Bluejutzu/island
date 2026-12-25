@@ -712,12 +712,6 @@ Immer den großen Player öffnen
 Instead of the usual one
 Statt des normalen
 
-Keep the big player open
-Großen Player offen lassen
-
-Also when the pointer goes elsewhere
-Auch wenn die Maus woanders hingeht
-
 Lyrics size in the big player
 Textgröße im großen Player
 
@@ -3840,3 +3834,111 @@ Dein Album
 
 {} of {}
 {} von {}
+
+Big island
+Große Insel
+
+Any page, as large as the big player
+Jede Seite, so groß wie der große Player
+
+Loud
+Laut
+
+Hear it
+Anhören
+
+What a timer sounds like
+So klingt ein Timer
+
+What a timer sounds like, for a few seconds
+So klingt ein Timer, ein paar Sekunden lang
+
+Big island, for any page
+Große Insel, für jede Seite
+
+Its shortcut
+Ihr Tastenkürzel
+
+Opens the island large, or enlarges what’s open
+Öffnet die Insel groß oder vergrößert, was offen ist
+
+The big island closes
+Die große Insel schließt
+
+Escape and its shortcut always work
+Escape und das Tastenkürzel gehen immer
+
+The big island stays for
+Die große Insel bleibt
+
+After the pointer left it
+Nachdem der Zeiger weg ist
+
+The big player closes
+Der große Player schließt
+
+The big player stays for
+Der große Player bleibt
+
+Extra width for lyrics
+Mehr Breite für Liedtexte
+
+The small island grows only while someone sings
+Die kleine Insel wächst nur, solange gesungen wird
+
+Their background
+Ihr Hintergrund
+
+In the colours of their picture
+In den Farben ihres Bildes
+
+Sounds of the island
+Töne der Insel
+
+Island volume
+Lautstärke der Insel
+
+Only of the island’s own sounds
+Nur für die eigenen Töne der Insel
+
+When a timer ends
+Wenn ein Timer endet
+
+The island shows it either way
+Die Insel zeigt es in jedem Fall
+
+Chime for reminders
+Gong bei Erinnerungen
+
+And between work and break
+Und zwischen Arbeit und Pause
+
+Only if it closes after a while
+Nur beim Schließen nach einer Weile
+
+Timers are silent right now
+Timer sind gerade stumm
+
+When the pointer leaves
+Wenn der Zeiger weggeht
+
+When you click elsewhere
+Wenn du woanders klickst
+
+After a while
+Nach einer Weile
+
+Only when you close it
+Nur wenn du es willst
+
+Windows’ alarm
+Der Wecker von Windows
+
+A chime now and then
+Ab und zu ein Gong
+
+One chime
+Ein Gong
+
+Play
+Abspielen
