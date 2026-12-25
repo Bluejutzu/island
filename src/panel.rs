@@ -2654,7 +2654,8 @@ pub fn who(room: Room) -> Area {
     Area { left: right - 190.0, top: 66.0, right, bottom: 102.0 }
 }
 
-/// What's folded out, over everything else. It goes up if there's no room below.
+/// What's folded out, over everything else. It goes up if there's no room below,
+/// and as far down as it can if there's none above either.
 pub fn folded(section: Section, n: &Counts) -> Option<(Pick, Area)> {
     let open = n.open?;
     let is = |row: &Line| matches!(row, Line::Pick(p, ..) if *p == open);
@@ -2664,8 +2665,8 @@ pub fn folded(section: Section, n: &Counts) -> Option<(Pick, Area)> {
     };
     let high = many(open, n) as f32 * CHOICE + 12.0;
     let below = v.bottom + 6.0;
-    let top = if below + high <= n.room.high - 8.0 { below } else { v.top - 6.0 - high };
-    let top = top.min(n.room.high - 8.0 - high).max(8.0);
+    let (above, last) = (v.top - 6.0 - high, n.room.high - 8.0 - high);
+    let top = if below <= last || above < 8.0 { below.min(last).max(8.0) } else { above };
     Some((open, Area { top, bottom: top + high, ..v }))
 }
 

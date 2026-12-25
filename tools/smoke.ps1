@@ -523,12 +523,12 @@ try {
     Set-Island "wide" "270"
     In-Settings 60 315 1300; Picture "25-settings-shelf" 700
     # what's changed shows itself for a while, and has a way back
-    $before = (Settings) -match "timers = 1, 5"
-    In-Settings 953 34 1300; In-Settings 324 184 900; Picture "25a-settings-shows-timers" 700
+    $before = (Settings) -match "timers = 1, 5, 10, 25"
+    In-Settings 953 34 1300; In-Settings 889 184 900; Picture "25a-settings-shows-timers" 700
     Shows "a change shows what it's about" 0 24
-    Check "one more minute" ($before -and (Settings) -notmatch "timers = 1, 5") "settings file"
+    Check "one more minute" ($before -and (Settings) -notmatch "timers = 1, 5, 10, 25") "settings file"
     Pump 4500; Shows "and it goes again after that" 0 24 "Behind"
-    In-Settings 944 98; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5") "settings file"
+    In-Settings 944 98; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5, 10, 25") "settings file"
     Pump 4800
     In-Settings 60 434 1300; Picture "26-settings-general" 700
     In-Settings 60 216 1300; Picture "26a-settings-chats" 700
@@ -552,8 +552,8 @@ try {
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
     In-Settings 60 117 1300; In-Settings 843 34 1300; Picture "26i-settings-overview" 700
-    Pick-Setting 266 3; Check "the overview shows what you like" ((Settings) -match "overview = time, weather, song, nothing") "settings file"
-    Pick-Setting 266 0; Check "and less again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
+    Pick-Setting 146 3; Check "the overview shows what you like" ((Settings) -match "overview = song, weather, nothing, nothing") "settings file"
+    Pick-Setting 146 1; Check "and what it had again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
     In-Settings 733 34 1300; Picture "26j-settings-side-islands" 700
     Pick-Above 466 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
     Pick-Above 466 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
@@ -855,6 +855,7 @@ try {
       $l = New-Object System.Net.HttpListener; $l.Prefixes.Add("http://localhost:8753/"); $l.Start()
       while ($l.IsListening) {
         $c = $l.GetContext(); $r = $c.Response
+        if ($c.Request.Url.AbsolutePath -eq "/end") { $r.Close(); $l.Stop(); break }
         if ($c.Request.Url.AbsolutePath -ne "/film") { $r.StatusCode = 404; $r.Close(); continue }
         $r.ContentType = "video/mp4"; $r.ContentLength64 = 200 * 65536
         $r.AddHeader("Content-Disposition", 'attachment; filename="island check.mp4"')
@@ -886,11 +887,13 @@ try {
     Check "then the browser closes" (@(Get-Process msedge -ErrorAction SilentlyContinue).Count -eq 0) "$(@(Get-Process msedge -ErrorAction SilentlyContinue).Count) processes"
     Pump 3000; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36f-downloads-recent"
     Press 0x1B; Move-To $middle 600 800
-    $slow.Stop(); Remove-Item $film -ErrorAction SilentlyContinue
+    # waiting for it to stop could take forever, as it waits for someone itself
+    try { $null = Invoke-WebRequest "http://localhost:8753/end" -UseBasicParsing -TimeoutSec 5 } catch {}
+    $null = $slow.BeginStop($null, $null); Remove-Item $film -ErrorAction SilentlyContinue
 
     # and the pages in the settings that are about all that
     Open-Settings; $corner = [Win]::Corner()
-    In-Settings 60 249 1300; Picture "37-settings-calendar" 700
+    In-Settings 60 282 1300; Picture "37-settings-calendar" 700
     [System.Windows.Forms.Clipboard]::SetText("not a link"); In-Settings 945 146 900
     Check "only the link of a calendar is one" (-not (Test-Path (Join-Path $env:APPDATA "Island\calendars.key"))) "calendars file"
     In-Settings 60 315 1300; In-Settings 843 34 1300; Picture "37a-settings-downloads" 700
