@@ -2,8 +2,9 @@
 # signed file about them that installed islands look at, and their checksums.
 # Needs PowerShell 7 and Inno Setup 6. The keys come from tools\keys.ps1 and are
 # read from the environment. Without them nothing is signed, and that island
-# doesn't update itself.
-param([Parameter(Mandatory)][string]$Version, [string]$To = "dist", [string]$Kind = "release")
+# doesn't update itself. The programs that went into the installer stay in $Programs, if
+# that's given.
+param([Parameter(Mandatory)][string]$Version, [string]$To = "dist", [string]$Kind = "release", [string]$Programs)
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "$Version isn't a version like 1.2.3." }
@@ -24,22 +25,24 @@ $env:ISLAND_VERSION = $Version
 Push-Location $root
 try { cargo build --profile $Kind --locked --bins } finally { Pop-Location }
 
-$programs = Join-Path $To "programs"
-New-Item -ItemType Directory -Force $programs | Out-Null
+$keep = [bool]$Programs
+if (-not $keep) { $Programs = Join-Path $To "programs" }
+New-Item -ItemType Directory -Force $Programs | Out-Null
+$Programs = (Resolve-Path $Programs).Path
 $sign = Join-Path $PSScriptRoot "sign.ps1"
 foreach ($p in "island.exe", "island-command.exe") {
-  Copy-Item (Join-Path $root "target\$Kind\$p") $programs
-  if ($env:ISLAND_CERTIFICATE) { pwsh -NoProfile -File $sign (Join-Path $programs $p) }
+  Copy-Item (Join-Path $root "target\$Kind\$p") $Programs
+  if ($env:ISLAND_CERTIFICATE) { pwsh -NoProfile -File $sign (Join-Path $Programs $p) }
 }
 
 $inno = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $inno) { throw "Inno Setup 6 is missing: winget install JRSoftware.InnoSetup" }
-$how = @("/Qp", "/O$To", "/DPrograms=$programs")
+$how = @("/Qp", "/O$To", "/DPrograms=$Programs")
 if ($env:ISLAND_CERTIFICATE) { $how += "/DSigned", "/Sown=pwsh -NoProfile -File `$q$sign`$q `$f" }
 & $inno @how (Join-Path $root "installer\island.iss")
 
-Copy-Item (Join-Path $programs "island.exe") (Join-Path $To "island.exe")
-Remove-Item $programs -Recurse
+Copy-Item (Join-Path $Programs "island.exe") (Join-Path $To "island.exe")
+if (-not $keep) { Remove-Item $Programs -Recurse }
 $files = @("Island-Setup.exe", "island.exe")
 $sum = { (Get-FileHash (Join-Path $To $args[0]) -Algorithm SHA256).Hash.ToLower() }
 if ($key) {

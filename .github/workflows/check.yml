@@ -1,0 +1,50 @@
+name: Check
+# What needs builds of its own: the tests, and an island that updates itself. Pull requests
+# and releases both run it, with the profile that builds faster.
+on: workflow_call
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: 0
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: tests-checks-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tests-checks-
+      - run: cargo fmt --check
+      - run: python tools/notices.py --check
+      - run: cargo clippy --profile checks --all-targets -- -D warnings
+      - run: cargo test --profile checks
+        if: ${{ !cancelled() }}
+      - name: Time a frame and draw every view
+        if: ${{ !cancelled() }}
+        run: cargo test --profile checks --bin island -- --ignored --nocapture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-views
+          path: pictures
+          if-no-files-found: ignore
+  # puts it on the machine, lets it update itself and takes it off again, with keys made
+  # up for that
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: installer-checks-${{ hashFiles('Cargo.lock') }}
+          restore-keys: installer-checks-
+      - run: tools/install-check.ps1 -Kind checks

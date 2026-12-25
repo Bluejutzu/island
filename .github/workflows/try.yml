@@ -1,0 +1,43 @@
+name: Try
+# Tries programs that are built already: the artifact called island. Nothing is compiled here.
+on: workflow_call
+permissions:
+  contents: read
+jobs:
+  # tries it on a real desktop, one part on each machine
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [first, music, settings, keys, chats]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: island
+          path: programs
+      - run: tools/smoke.ps1 -Part ${{ matrix.part }} -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: pictures
+          if-no-files-found: ignore
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: island
+          path: programs
+      - run: tools/store-check.ps1 -Programs programs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-store
+          path: pictures
+          if-no-files-found: ignore

@@ -340,7 +340,8 @@ the sound and the media controls.
 player from `examples`. GitHub runs its parts side by side for every pull request and keeps
 the pictures. `cargo build --profile checks` is what it tries there: nearly a release, but
 built much faster.
-`tools/install-check.ps1` does the same for the installer and the updates.
+`tools/install-check.ps1` does the same for the installer and the updates. A release tries
+the very files it's about to publish.
 
 After a library changed, `python tools/notices.py` writes [THIRD-PARTY.txt](THIRD-PARTY.txt)
 again. `tools/pictures.py` puts the pictures up here together, and `tools/icon.py` the icon.

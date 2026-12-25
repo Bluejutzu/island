@@ -1,5 +1,5 @@
 name: Release
-# Run it by hand and pick what to do. It tests everything, builds and signs, and only
+# Run it by hand and pick what to do. It builds and signs, tries exactly those files, and only
 # then tags the version and publishes it. A pushed tag like v1.2.3 does the same for the
 # version that's in Cargo.toml. Its text comes from CHANGELOG.md, and the keys come from
 # tools/keys.ps1.
@@ -65,9 +65,7 @@ jobs:
           echo "$WHAT: Island $version, published: $publish, with your keys: $SIGNING" >> "$GITHUB_STEP_SUMMARY"
   check:
     needs: plan
-    uses: ./.github/workflows/build.yml
-    with:
-      kind: release
+    uses: ./.github/workflows/check.yml
   package:
     needs: plan
     runs-on: windows-latest
@@ -82,11 +80,23 @@ jobs:
           ISLAND_SIGNING_KEY: ${{ secrets.ISLAND_SIGNING_KEY }}
           ISLAND_CERTIFICATE: ${{ secrets.ISLAND_CERTIFICATE }}
           ISLAND_CERTIFICATE_PASSWORD: ${{ secrets.ISLAND_CERTIFICATE_PASSWORD }}
-        run: tools/package.ps1 -Version $env:VERSION -To dist
+        run: tools/package.ps1 -Version $env:VERSION -To dist -Programs programs
       - uses: actions/upload-artifact@v4
         with:
           name: release
           path: dist
+          if-no-files-found: error
+      # what the desktops try is what gets published, down to the signature
+      - name: Add the pretend music player
+        run: |
+          cargo build --release --locked --example fake_player
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory programs\examples | Out-Null
+          Copy-Item target\release\examples\fake_player.exe programs\examples
+      - uses: actions/upload-artifact@v4
+        with:
+          name: island
+          path: programs
           if-no-files-found: error
       # to hand in at the Partner Center, which signs it; nobody could install it like this
       - name: Pack it for the Microsoft Store
@@ -101,8 +111,11 @@ jobs:
           name: microsoft-store
           path: store-package
           if-no-files-found: error
+  try:
+    needs: package
+    uses: ./.github/workflows/try.yml
   publish:
-    needs: [plan, check, package]
+    needs: [plan, check, package, try]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
