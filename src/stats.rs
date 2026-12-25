@@ -11,6 +11,8 @@ use crate::lyrics::encoded;
 /// How many songs and albums the page of an artist lists.
 const POPULAR: usize = 10;
 const ALBUMS: usize = 6;
+/// No album has more than this.
+const SONGS: usize = 1000;
 /// A description ends with the sentence that gets it past this.
 const ENOUGH: usize = 420;
 /// Two versions of a song aren't further apart, in seconds.
@@ -223,7 +225,7 @@ const DEEZER: &str = "https://api.deezer.com";
 /// Deezer's number for what plays.
 fn playing(title: &str, artist: &str, length: f64, get: Get) -> Option<u64> {
     let (plain, first) = genius::plainly(title, artist);
-    let (wanted, by) = (key(title), who(&first));
+    let (wanted, by) = (key(&plain), who(&first));
     if wanted.is_empty() {
         return None;
     }
@@ -294,7 +296,11 @@ fn album(id: u64, get: Get) -> Option<Sheet> {
     };
     sheet.fact(day(&text(&v["release_date"])), "Released");
     sheet.fact(long(v["duration"].as_u64().unwrap_or(0)), "Length");
-    let songs = list(&v["tracks"]).iter();
+    // long ones have only the first songs on that page
+    let count = v["nb_tracks"].as_u64().unwrap_or(0) as usize;
+    let more = (list(&v["tracks"]).len() < count)
+        .then(|| json(get, Source::Deezer, &format!("{DEEZER}/album/{id}/tracks?limit={SONGS}")));
+    let songs = list(more.as_ref().and_then(|m| m.as_ref()).unwrap_or(&v["tracks"])).iter();
     let songs: Vec<_> = songs
         .enumerate()
         .filter_map(|(i, t)| {
@@ -704,11 +710,16 @@ mod tests {
                 "release_date":"2020-12-25"}}"#
             }
             (Source::Deezer, a) if a.ends_with("/album/7") => {
-                r#"{"title":"Whole Lotta Red","release_date":"2020-12-25","duration":3784,
+                r#"{"title":"Whole Lotta Red","release_date":"2020-12-25","duration":3784,"nb_tracks":3,
                 "link":"https://www.deezer.com/x","artist":{"id":9,"name":"Playboi Carti"},"cover_big":"c",
                 "contributors":[{"id":9,"name":"Playboi Carti"}],"tracks":{"data":[
                 {"id":5,"title":"Rockstar Made","duration":193},
                 {"id":3,"title":"Sky","duration":193}]}}"#
+            }
+            (Source::Deezer, a) if a.contains("/album/7/tracks?") => {
+                r#"{"data":[{"id":5,"title":"Rockstar Made","duration":193},
+                {"id":3,"title":"Sky","duration":193},
+                {"id":31,"title":"Over","duration":166}]}"#
             }
             (Source::Deezer, a) if a.ends_with("/artist/9") => {
                 r#"{"id":9,"name":"Playboi Carti","link":"https://www.deezer.com/x","picture_xl":"https://evil.example/dzcdn.net/p.jpg"}"#
@@ -794,13 +805,19 @@ mod tests {
     }
 
     #[test]
+    fn a_video_names_its_artist_first() {
+        assert_eq!(find(carti("Playboi Carti - Sky (Official Video)")).1.unwrap().name, "Sky");
+        assert!(find(carti("Somebody - Sky")).1.is_none());
+    }
+
+    #[test]
     fn an_album_lists_its_songs() {
         let s = find(Goal::Album(7)).1.unwrap();
         assert_eq!(s.streams.unwrap().all, 4_481_089_551);
-        assert_eq!(s.facts[1..], [("1 h 3 min".into(), "Length"), ("2".into(), "Songs")]);
+        assert_eq!(s.facts[1..], [("1 h 3 min".into(), "Length"), ("3".into(), "Songs")]);
         let songs: Vec<_> = s.entries().map(|e| (e.about.as_str(), e.text.as_str())).collect();
         // without streams it's how long they are
-        assert_eq!(songs, [("1", "3:13"), ("2", "900M")]);
+        assert_eq!(songs, [("1", "3:13"), ("2", "900M"), ("3", "2:46")]);
         assert_eq!(s.words, "Whole Lotta Red is an album.");
         assert_eq!(s.sources[0], (Source::Kworb, format!("{KWORB}/artist/AA_albums.html")));
         assert_eq!(s.sources[2], (Source::Wikipedia, "https://en.wikipedia.org/wiki/WLR".into()));
