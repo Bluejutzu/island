@@ -444,6 +444,9 @@ try {
     Pick-Setting 423 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
     In-Settings 816 34 1300; Picture "23a-settings-colours" 700
     In-Settings 756 359; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+    Pick-Setting 537 1 900; Picture "23aa-settings-colours-turned" 700
+    Check "the colours can come from above" ((Settings) -match "black = bottom") "settings file"
+    Pick-Setting 537 0; Check "or from below" ((Settings) -match "black = top") "settings file"
     In-Settings 912 34 1300; Picture "23b-settings-bars" 700
     In-Settings 932 231; In-Settings 932 231; Pick-Setting 429 1; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
@@ -752,7 +755,9 @@ try {
     Pump 4000
     $other = Start-Process mspaint -PassThru -ErrorAction SilentlyContinue
     if (-not $other) { $other = Start-Process notepad -PassThru }
-    Pump 2500; Write-Host "in front: $([Win]::Front())"
+    # it takes its time on some days, and until then you still see the chat
+    for ($i = 0; $i -lt 40 -and [Win]::GetForegroundWindow() -eq $front; $i++) { Pump 500 }
+    Pump 1500; Write-Host "in front: $([Win]::Front())"
     Hook "claude" "one" "UserPromptSubmit" ',"prompt":"my secret plan","model":"claude-opus-4-8"'
     Hook "claude" "one" "PreToolUse" ',"tool_name":"Edit","tool_input":{"file_path":"C:\\src\\shop\\cart.ts","old_string":"a","new_string":"b\\nc"}'
     Hook "claude" "one" "Stop" ',"last_assistant_message":"The **cart** adds up."'; Pump 1500; Picture "31g-turn"

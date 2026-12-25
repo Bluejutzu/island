@@ -95,6 +95,13 @@ choice! {
     }
 }
 choice! {
+    /// Where the song's colours fade into black.
+    Black {
+        Top = "top", "At the top";
+        Bottom = "bottom", "At the bottom";
+    }
+}
+choice! {
     /// How the bars are drawn.
     Drawn {
         Bars = "bars", "Bars";
@@ -372,6 +379,7 @@ pub struct Settings {
     pub strength: f32,
     pub speed: f32,
     pub waves: f32,
+    pub black: Black,
     /// New screenshots land on the shelf.
     pub screenshots: bool,
     /// The tabs of the open island.
@@ -519,6 +527,7 @@ impl Default for Settings {
             strength: 0.85,
             speed: 1.0,
             waves: 0.6,
+            black: Black::Top,
             screenshots: true,
             copied: true,
             tabs: Tabs::default(),
@@ -679,6 +688,7 @@ impl Settings {
                 "strength" => s.strength = number(0.0, 1.0).unwrap_or(s.strength),
                 "speed" => s.speed = number(0.0, 5.0).unwrap_or(s.speed),
                 "waves" => s.waves = number(0.0, 1.0).unwrap_or(s.waves),
+                "black" => s.black = Black::read(value).unwrap_or(s.black),
                 "screenshots" if value == "keep" => s.screenshots = true,
                 "screenshots" if value == "ignore" => s.screenshots = false,
                 "tabs" => s.tabs = Tabs::read(value).unwrap_or(s.tabs),
@@ -886,7 +896,8 @@ impl Settings {
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
              # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
              # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
-             # waves: how much the top edge of the colours moves, 0 to 1\nwaves = {:.2}\n\n\
+             # waves: how much the edge of the colours moves, 0 to 1\nwaves = {:.2}\n\n\
+             # black: where the colours fade into it, top or bottom\nblack = {}\n\n\
              # player: what to show around a song, out of\n\
              # bars, volume, progress, shuffle, genius, icon\nplayer = {player}\n\n\
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
@@ -953,6 +964,7 @@ impl Settings {
             self.strength,
             self.speed,
             self.waves,
+            self.black.word(),
             self.stays,
             self.hears.word(),
             self.accent.word(),
@@ -1142,6 +1154,7 @@ mod tests {
             strength: 0.3,
             speed: 2.5,
             waves: 0.0,
+            black: Black::Bottom,
             screenshots: false,
             copied: false,
             tabs: Tabs::Hidden,

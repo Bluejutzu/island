@@ -740,8 +740,20 @@ mod tests {
     }
 
     fn coloured(scene: Scene, palette: [island::song::Colour; 4]) -> Scene {
-        let flow = Flow { colours: palette, time: 20.0, strength: 0.85, waves: 0.6, then: None };
+        let flow = Flow {
+            colours: palette,
+            time: 20.0,
+            strength: 0.85,
+            waves: 0.6,
+            turned: 0.0,
+            then: None,
+        };
         Scene { flow: Some(flow), tint: 1.0, ..scene }
+    }
+
+    /// With the black at the bottom.
+    fn turned(scene: Scene) -> Scene {
+        Scene { flow: scene.flow.map(|f| Flow { turned: 1.0, ..f }), ..scene }
     }
 
     /// Opacity at a point given in units, measured from the middle of the top edge.
@@ -1420,6 +1432,15 @@ mod tests {
             ("stats-artist-half", stats(edge, Known::sample(Sort::Artist), 63.0, None)),
             ("stats-artist-on", stats(edge, Known::sample(Sort::Artist), 130.0, None)),
             ("stats-float", stats(float, Known::sample(Sort::Artist), 0.0, None)),
+            ("large-turned", turned(large(edge, 14.6, 1.0, |_| {}))),
+            (
+                "player-turned",
+                turned(coloured(player(edge, song.clone(), volume(62, false)), cover().palette())),
+            ),
+            (
+                "song-turned",
+                turned(coloured(scene(edge, false, Some(song.clone())), cover().palette())),
+            ),
             ("large", large(edge, 14.6, 1.0, |f| f.then = Some("Paper Planes".into()))),
             ("large-float", large(float, 9.3, 1.3, |f| f.over = Some(4))),
             ("large-small-words", large(edge, 14.6, 0.75, |_| {})),

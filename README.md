@@ -253,7 +253,8 @@ with a password in it is too.
 | `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
-| `waves`       | How much their top edge moves, from 0 to 1               | 0.60         |
+| `waves`       | How much their edge moves, from 0 to 1                   | 0.60         |
+| `black`       | Where they fade into black: `top` or `bottom`            | top          |
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, and `big` or `no big` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |

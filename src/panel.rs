@@ -6,9 +6,9 @@ use crate::history::Which;
 use crate::keys::Deed;
 use crate::places::{Area, Tab, Track};
 use crate::settings::{
-    Accent, Adlibs, BARS, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand, Hears,
-    LETTERS, Lines, Lip, Look, Middle, NOTES, Names, Next, OVER, PACE, Paint, Pair, Paused, ROUND,
-    SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
+    Accent, Adlibs, BARS, Black, Card, Censor, Colours, Drawn, EARLY, EVERY, Extra, From, Hand,
+    Hears, LETTERS, Lines, Lip, Look, Middle, NOTES, Names, Next, OVER, PACE, Paint, Pair, Paused,
+    ROUND, SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -642,6 +642,8 @@ pub enum Pick {
     Sung,
     Lines,
     From,
+    /// Where they fade into black.
+    Black,
     Drawn,
     Paint,
     Hears,
@@ -802,6 +804,11 @@ macro_rules! picked {
                 let $at = $s.lines;
                 $do
             }
+            Pick::Black => {
+                type $kind = Black;
+                let $at = $s.black;
+                $do
+            }
             Pick::From => {
                 type $kind = From;
                 let $at = $s.from;
@@ -892,7 +899,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 41] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -907,6 +914,7 @@ impl Pick {
         Self::Sung,
         Self::Lines,
         Self::From,
+        Self::Black,
         Self::Drawn,
         Self::Paint,
         Self::Pair,
@@ -971,6 +979,7 @@ impl Pick {
             Self::Sung => s.sung = Sung::ALL[i],
             Self::Lines => s.lines = Lines::ALL[i],
             Self::From => s.from = From::ALL[i],
+            Self::Black => s.black = Black::ALL[i],
             Self::Drawn => s.bars.drawn = Drawn::ALL[i],
             Self::Paint => s.bars.paint = Paint::ALL[i],
             Self::Pair => s.pair = Pair::ALL[i],
@@ -1559,6 +1568,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             dial(Dial::Strength, "Strength"),
             dial(Dial::Speed, "Speed"),
             dial(Dial::Waves, "Waves"),
+            pick(Pick::Black, "Black is", "The colours fade into it there"),
         ],
         Section::Bars => vec![
             Count(Dial::Bars, "How many", "On the small island. The player has more room"),
@@ -1839,7 +1849,7 @@ pub fn dot(row: Area, i: usize) -> Area {
 pub fn matters(row: Line, s: &Settings) -> bool {
     let words = Toggle::Along.of(s) || Toggle::Within.of(s);
     match row {
-        Line::Pick(Pick::From, ..) | Line::Dial(Dial::Strength | Dial::Waves, _) => {
+        Line::Pick(Pick::From | Pick::Black, ..) | Line::Dial(Dial::Strength | Dial::Waves, _) => {
             s.colours != Colours::Off
         }
         Line::Dial(Dial::Speed, _) => s.colours == Colours::Flow,
