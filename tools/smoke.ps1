@@ -429,11 +429,11 @@ try {
     Press 0x1B; Check "Escape only folds it in again" ([Win]::Front() -eq "Island settings") ([Win]::Front())
     Pick-Setting 363 2; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
     Pick-Setting 363 1; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
-    [Win]::Wheel(-3); Pump 700; Picture "23e-settings-titles" 700
-    Pick-Setting 491 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+    [Win]::Wheel(-1); Pump 700; Picture "23e-settings-titles" 700
+    Pick-Setting 423 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
     Picture "23f-settings-titles-gliding" 700
-    Pick-Setting 491 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
-    Pick-Setting 491 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+    Pick-Setting 423 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
+    Pick-Setting 423 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
     In-Settings 816 34 1300; Picture "23a-settings-colours" 700
     In-Settings 756 359; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
     In-Settings 912 34 1300; Picture "23b-settings-bars" 700

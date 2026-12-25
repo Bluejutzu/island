@@ -151,9 +151,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  scdn.co, which is Spotify’s. You allow that in your browser, at \
                  accounts.spotify.com, for an app of your own there. It only lets the island see \
                  what plays. The key for it stays on this PC, encrypted for your Windows account, \
-                 and Disconnect deletes it. Without Spotify, while an album plays in order, its \
-                 title and who sings it go to api.deezer.com. All of that uses HTTPS, and they \
-                 see your IP address, as any site does.",
+                 and Disconnect deletes it. Without Spotify, while an album plays in order, the \
+                 name of that album and of its artist go to api.deezer.com, but not which song \
+                 plays. All of that uses HTTPS, and they see your IP address, as any site does.",
             ),
             item(
                 Sign::Globe,
