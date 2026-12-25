@@ -1,0 +1,37 @@
+name: Cache
+# A new pull request can only use what main has kept, so main builds the libraries once
+# when they change. It tests nothing.
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock, .github/workflows/cache.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: cache
+jobs:
+  keep:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - for: build
+            run: cargo build --profile checks --bins --examples
+          - for: tests
+            run: cargo clippy --profile checks --all-targets; cargo test --profile checks --no-run
+          - for: installer
+            run: cargo build --profile checks --bins
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.for }}-checks-${{ hashFiles('Cargo.lock') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: ${{ matrix.run }}

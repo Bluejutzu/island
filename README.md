@@ -337,7 +337,9 @@ which `cargo test` checks on any system. `src/win` holds the windows, the drawin
 the sound and the media controls.
 
 `tools/smoke.ps1` tries the whole thing on a real desktop, with a pretend music
-player from `examples`. GitHub runs it for every pull request and keeps the pictures.
+player from `examples`. GitHub runs its parts side by side for every pull request and keeps
+the pictures. `cargo build --profile checks` is what it tries there: nearly a release, but
+built much faster.
 `tools/install-check.ps1` does the same for the installer and the updates.
 
 After a library changed, `python tools/notices.py` writes [THIRD-PARTY.txt](THIRD-PARTY.txt)

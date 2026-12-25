@@ -3,7 +3,7 @@
 # Needs PowerShell 7 and Inno Setup 6. The keys come from tools\keys.ps1 and are
 # read from the environment. Without them nothing is signed, and that island
 # doesn't update itself.
-param([Parameter(Mandatory)][string]$Version, [string]$To = "dist")
+param([Parameter(Mandatory)][string]$Version, [string]$To = "dist", [string]$Kind = "release")
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "$Version isn't a version like 1.2.3." }
@@ -22,13 +22,13 @@ if ($env:ISLAND_SIGNING_KEY) {
 }
 $env:ISLAND_VERSION = $Version
 Push-Location $root
-try { cargo build --release --locked --bins } finally { Pop-Location }
+try { cargo build --profile $Kind --locked --bins } finally { Pop-Location }
 
 $programs = Join-Path $To "programs"
 New-Item -ItemType Directory -Force $programs | Out-Null
 $sign = Join-Path $PSScriptRoot "sign.ps1"
 foreach ($p in "island.exe", "island-command.exe") {
-  Copy-Item (Join-Path $root "target\release\$p") $programs
+  Copy-Item (Join-Path $root "target\$Kind\$p") $programs
   if ($env:ISLAND_CERTIFICATE) { pwsh -NoProfile -File $sign (Join-Path $programs $p) }
 }
 

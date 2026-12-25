@@ -1,60 +1,51 @@
 name: Build
 # Pull requests are checked before they're merged, and a release checks everything again, so
-# main needs no build of its own.
+# main needs no build of its own. Everything runs at the same time, as far as it can.
 on:
   pull_request:
     paths-ignore: ["README.md", "CHANGELOG.md", "docs/**"]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      kind:
+        description: How it's built. A release tries what it ships, which takes longer
+        type: string
+        default: checks
 permissions:
   contents: read
 # a newer push to the same pull request replaces the build that's running
 concurrency:
   group: build-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
+env:
+  KIND: ${{ inputs.kind || 'checks' }}
+  CARGO_INCREMENTAL: 0
 jobs:
-  windows:
+  build:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      # what it's built on is kept, cache.yml does that for new pull requests
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             target
-          key: windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            windows-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}-
-            windows-
-      - run: cargo fmt --check
-      - run: python tools/notices.py --check
-      - run: cargo clippy --release --all-targets -- -D warnings
-      - run: cargo build --release --bins --examples
+          key: build-${{ inputs.kind || 'checks' }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: build-${{ inputs.kind || 'checks' }}-
+      - run: cargo build --profile $env:KIND --bins --examples
       - uses: actions/upload-artifact@v4
         with:
           name: island
           path: |
-            target/release/island.exe
-            target/release/island-command.exe
-      - run: cargo test --release
-      - name: Time a frame and draw every view
-        if: ${{ !cancelled() }}
-        run: cargo test --release --bin island -- --ignored --nocapture
-      - name: Try it on a real desktop
-        if: ${{ !cancelled() }}
-        run: tools/smoke.ps1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pictures
-          path: pictures
-          if-no-files-found: ignore
-  # puts it on the machine both ways, lets it update itself and takes it off again, with
-  # keys made up for that
-  installer:
+            target/${{ env.KIND }}/island.exe
+            target/${{ env.KIND }}/island-command.exe
+            target/${{ env.KIND }}/examples/fake_player.exe
+          if-no-files-found: error
+  tests:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -62,16 +53,73 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: installer-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
-      - run: cargo build --release --bins
-      - name: Try the package for the Microsoft Store
-        run: tools/store-check.ps1
-      - name: Try the installer and an update
+          key: tests-${{ inputs.kind || 'checks' }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: tests-${{ inputs.kind || 'checks' }}-
+      - run: cargo fmt --check
+      - run: python tools/notices.py --check
+      - run: cargo clippy --profile $env:KIND --all-targets -- -D warnings
+      - run: cargo test --profile $env:KIND
         if: ${{ !cancelled() }}
-        run: tools/install-check.ps1
+      - name: Time a frame and draw every view
+        if: ${{ !cancelled() }}
+        run: cargo test --profile $env:KIND --bin island -- --ignored --nocapture
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pictures-installed
+          name: pictures-views
           path: pictures
           if-no-files-found: ignore
+  # tries it on a real desktop, one part on each machine
+  desktop:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [first, music, settings, keys, chats]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: island
+          path: programs
+      - run: tools/smoke.ps1 -Part ${{ matrix.part }} -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-${{ matrix.part }}
+          path: pictures
+          if-no-files-found: ignore
+  store:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: island
+          path: programs
+      - run: tools/store-check.ps1 -Programs programs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures-store
+          path: pictures
+          if-no-files-found: ignore
+  # puts it on the machine, lets it update itself and takes it off again, with keys made
+  # up for that
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: installer-${{ inputs.kind || 'checks' }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: installer-${{ inputs.kind || 'checks' }}-
+      - run: tools/install-check.ps1 -Kind $env:KIND
