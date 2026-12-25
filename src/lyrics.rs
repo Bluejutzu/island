@@ -10,6 +10,14 @@ use crate::settings::{Lines, Sung};
 /// Who has them. Nothing is asked unless you put them on the island.
 pub const LRCLIB: &str = "https://lrclib.net";
 pub const LASTWAVE: &str = "https://clashgram.org";
+
+/// How the island introduces itself to a site. Lastwave wants to know where to
+/// find whoever asks, so it gets the address of the code as well.
+pub fn introduction(address: &str) -> String {
+    let name = concat!("Island/", env!("CARGO_PKG_VERSION"));
+    let asks = address.strip_prefix(LASTWAVE).is_some_and(|rest| rest.starts_with('/'));
+    if asks { format!("{name} (+https://github.com/Bluejutzu/island)") } else { name.into() }
+}
 /// Versions of a song this many seconds longer or shorter have other times.
 const NEAR: f64 = 3.0;
 /// Seconds the next line takes to roll in, unless it's a fast song.
@@ -422,6 +430,20 @@ mod tests {
     fn wanted(from: Lines, how: Sung) -> Wanted {
         let title = "Pothole (feat. Jaden Smith) - Remastered 2019";
         Wanted::new(title, "Tyler, The Creator", 200.4, from, how)
+    }
+
+    #[test]
+    fn only_lastwave_gets_our_address() {
+        let name = concat!("Island/", env!("CARGO_PKG_VERSION"));
+        let long = format!("{name} (+https://github.com/Bluejutzu/island)");
+        assert_eq!(introduction("https://clashgram.org/v1/lyrics?title=a"), long);
+        for other in [
+            "https://lrclib.net/api/get",
+            "https://clashgram.org.example/v1",
+            "https://github.com/x",
+        ] {
+            assert_eq!(introduction(other), name);
+        }
     }
 
     #[test]

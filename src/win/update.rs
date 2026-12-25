@@ -9,6 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
+use island::lyrics::introduction;
 use island::update::{self, Able, KEY, Newest, SETUP, Status, Version, read, unhex};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Networking::WinHttp::*;
@@ -199,7 +200,7 @@ pub fn get(address: &str, most: usize) -> Result<Vec<u8>> {
     };
     unsafe {
         let how = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
-        let name = format!("Island/{}", env!("CARGO_PKG_VERSION"));
+        let name = introduction(address);
         let all = Web::new(WinHttpOpen(&HSTRING::from(name), how, None, None, 0))?;
         WinHttpSetTimeouts(all.0, 10_000, 10_000, 10_000, 30_000)?;
         let site = Web::new(WinHttpConnect(all.0, &HSTRING::from(host), port, 0))?;
