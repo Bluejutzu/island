@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.4
+
 - **Settings you find your way around in.** They're sorted by where you'd look: everything
   about how the island looks and sits is under *Look*, such as whether a second island is
   joined to the first, and everything about songs is under *Music*.
