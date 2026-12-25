@@ -9,7 +9,7 @@ use std::sync::Arc;
 use island::adlibs::{Heard, Place};
 use island::agents::Agent;
 use island::badge::is_round;
-use island::brain::{Asking, IDLE, MORE, SKY, View, art, side};
+use island::brain::{Asking, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::lyrics::{Lyrics, Moment};
@@ -127,6 +127,7 @@ mod sign {
     pub const LOOK: char = '\u{E771}';
     pub const MENU: char = '\u{E700}';
     pub const APP: char = '\u{E767}';
+    pub const RESTART: char = '\u{E72C}';
     pub const UPDATE: char = '\u{E896}';
     pub const WORDS: char = '\u{E8BD}';
     pub const GOING: char = '\u{E7C4}';
@@ -169,6 +170,8 @@ pub struct Scene {
     /// What's where on the small island and in the player.
     pub small: Small,
     pub player: Layout,
+    /// How much of a new version is here, and how much of that shows.
+    pub load: (f32, f32),
     /// While it's thrown, held or on its way back.
     pub bent: Option<Splash>,
     pub timer: Option<Face>,
@@ -245,6 +248,7 @@ impl Scene {
             words: Voices::default(),
             small: Small::default(),
             player: Layout::default(),
+            load: (0.0, 0.0),
             bent: None,
             timer: None,
             task: None,
@@ -383,6 +387,8 @@ impl PartialEq for StatsFace {
 
 /// On both sides of a name that's alone on its island.
 pub const NAMED: f32 = 16.0;
+/// How wide its island can get.
+pub const NAME: f32 = 220.0;
 
 /// Something that's going on besides what's in the middle.
 #[derive(Clone, Debug, PartialEq)]
@@ -394,6 +400,19 @@ pub enum Second {
     /// What a song is called while it's already being sung: the words, how wide
     /// they are and how far they've gone.
     Name(String, f32, f32),
+    /// A new version is here and only needs a restart.
+    Restart,
+}
+
+impl Second {
+    /// How wide its island is.
+    pub fn wide(&self) -> f32 {
+        match self {
+            Self::Name(_, wide, _) => (wide + 2.0 * NAMED).clamp(72.0, NAME),
+            Self::Restart => SIGN,
+            _ => SIDE,
+        }
+    }
 }
 
 /// The same with a line of its own.
@@ -629,6 +648,7 @@ pub enum Icon {
     Words,
     Clock,
     Update,
+    Restart,
     Weather(Sky),
 }
 
@@ -1147,6 +1167,15 @@ impl Ink {
             } else {
                 t.FillGeometry(whole, &brush, None);
             }
+            // the bare lip and the small island fill up, pages have other things to say
+            let (part, strong) = scene.load;
+            let strong = strong * (1.0 - (height - 46.0) / 30.0).clamp(0.0, 1.0);
+            if strong > 0.0 && scene.bent.is_none() {
+                let out = scene.pose.shoulder.max(0.0);
+                let half = width / 2.0 + out;
+                let all = Area::new(middle - half, 0.0, middle + half, gap + height + 1.0);
+                fill_up(t, &first.cast()?, all, part, strong)?;
+            }
             let (seen, on) = scene.handle;
             let left = scene.bent.map_or(1.0, |b| b.seen());
             if seen * left > 0.0 {
@@ -1169,7 +1198,8 @@ impl Ink {
                 let half = wide / 2.0 - 12.0;
                 paint(line, around(half, high / 2.0 - 1.75, high / 2.0 + 1.75), 1.75)?;
             }
-            if scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0) {
+            let bare = scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0);
+            if bare && side.is_none() {
                 return Ok(());
             }
             if let Some(p) = &scene.playing {
@@ -1243,6 +1273,10 @@ impl Ink {
                     Second::Timer(face) => pen.small_timer(face, width),
                     Second::Task(task, by) => pen.small_task(task, by.as_ref(), width),
                     Second::Song => pen.small_song(scene, width),
+                    Second::Restart => {
+                        pen.sign(sign::RESTART, true, GREEN, width / 2.0, 20.0);
+                        Ok(())
+                    }
                     Second::Name(name, wide, gone) => {
                         let r = rect(NAMED, 10.0, width - NAMED, 30.0);
                         let slide = (*wide > r.right - r.left).then_some((*wide, *gone));
@@ -1319,6 +1353,40 @@ impl Ink {
 
 fn solid(c: Paint) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: c[0], g: c[1], b: c[2], a: c[3] }
+}
+
+/// Fills a shape green up to `part` of the way, with a brighter edge.
+fn fill_up(
+    t: &ID2D1RenderTarget,
+    shape: &ID2D1Geometry,
+    a: Area,
+    part: f32,
+    strong: f32,
+) -> Result<()> {
+    /// How long the edge is, and how many strips it's made of.
+    const EDGE: f32 = 36.0;
+    const STRIPS: usize = 24;
+    let end = a.left + (a.right - a.left) * part;
+    // at the end all of it is the same
+    let last = 1.0 - ((part - 0.9) / 0.1).clamp(0.0, 1.0);
+    let step = EDGE / STRIPS as f32;
+    let strip = |from: f32, to: f32, by: f32| unsafe {
+        let (from, to) = (from.max(a.left), to.min(a.right));
+        if to > from {
+            let r = rect(from, a.top, to, a.bottom);
+            t.PushAxisAlignedClip(&r, D2D1_ANTIALIAS_MODE_ALIASED);
+            let brush = t.CreateSolidColorBrush(&solid(thin(GREEN, by * strong)), None);
+            brush.map(|b| t.FillGeometry(shape, &b, None)).ok();
+            t.PopAxisAlignedClip();
+        }
+    };
+    strip(a.left, end - EDGE, 0.44);
+    for i in 0..STRIPS {
+        let along = (i as f32 + 0.5) / STRIPS as f32;
+        let from = end - EDGE + step * i as f32;
+        strip(from, from + step, 0.44 + 0.34 * along * along * last);
+    }
+    Ok(())
 }
 
 impl<'a> Pen<'a> {
@@ -1952,6 +2020,7 @@ impl<'a> Pen<'a> {
             Icon::Words => self.sign(sign::WORDS, true, WHITE, 28.0, 20.0),
             Icon::Weather(sky) => self.sky(*sky, true, (28.0, 20.0), 1.0, false),
             Icon::Clock => self.sign(sign::CLOCK, true, WHITE, 28.0, 20.0),
+            Icon::Restart => self.sign(sign::RESTART, true, GREEN, 28.0, 20.0),
             Icon::Update => self.sign(sign::UPDATE, true, self.tint(), 28.0, 20.0),
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
@@ -2084,8 +2153,8 @@ impl<'a> Pen<'a> {
                     }
                     c
                 }
-                // it never has a line of its own
-                Second::Name(..) => GREY,
+                // these never have a line of their own
+                _ => GREY,
             };
             let texts = &self.ink.texts;
             let right = if g.text.is_empty() { a.right - 8.0 } else { a.right - 72.0 };

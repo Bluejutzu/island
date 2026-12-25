@@ -52,9 +52,10 @@ and run it. It installs for you only, so it needs no administrator, and shows up
 *Installed apps* to uninstall it again. Windows doesn't know who made it, so it may warn
 about an unknown publisher: click *More info*, then *Run anyway*.
 
-It looks for a new version once a day and tells you. A click installs it. In
-*Settings › Updates* it can also do that by itself, or never look. It only installs what
-was signed with the key of this project.
+It looks for a new version once a day and tells you. A click gets it, while the island fills
+up in green, and a click on the restart button beside it switches over. In
+*Settings › Updates* it can also do that by itself, or never look. It only installs what was
+signed with the key of this project.
 
 `island.exe` from the same page is the program alone, which runs from anywhere but
 doesn't install its updates. To build it yourself, see [Building](#building).

@@ -76,7 +76,10 @@ pub enum Status {
     Looking,
     Newest,
     Found(Version),
-    Loading(Version),
+    /// So many percent of it are here.
+    Loading(Version, u8),
+    /// It's here, and takes over with a restart.
+    Ready(Version),
     Failed,
 }
 
@@ -95,7 +98,8 @@ impl Status {
             Self::Newest => ("That’s the newest there is".into(), "Check"),
             Self::Found(v) if able == Able::Loose => (format!("Version {v} is out"), "Get it"),
             Self::Found(v) => (format!("Version {v} is ready to install"), "Install"),
-            Self::Loading(v) => (format!("Getting version {v}…"), "Install"),
+            Self::Loading(v, part) => (format!("Getting version {v}, {part}%"), "Install"),
+            Self::Ready(v) => (format!("Version {v} is here, it only needs a restart"), "Restart"),
             Self::Failed => ("That didn’t work, it tries again later".into(), "Try again"),
         }
     }
@@ -161,6 +165,14 @@ pub fn read(text: &str, genuine: impl FnOnce(&[u8], &[u8; 64]) -> bool) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_says_how_far_it_is() {
+        let v = Version(1, 2, 3);
+        let words = |s: Status| s.words(Able::Installed);
+        assert_eq!(words(Status::Loading(v, 42)).0, "Getting version 1.2.3, 42%");
+        assert_eq!(words(Status::Ready(v)).1, "Restart");
+    }
 
     #[test]
     fn versions_have_an_order() {

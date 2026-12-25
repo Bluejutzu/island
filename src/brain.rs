@@ -17,6 +17,9 @@ pub const SIDE: f32 = 96.0;
 /// The weather alone, and what it adds beside the time.
 pub const SKY: f32 = 92.0;
 pub const MORE: f32 = 62.0;
+/// How high a small island beside the bare lip is, and how wide one with a sign.
+pub const LIP: f32 = 34.0;
+pub const SIGN: f32 = 46.0;
 /// The same for a timer.
 pub const TIMER: f32 = 124.0;
 /// A slip off the open island gets this long to come back...
@@ -401,18 +404,22 @@ pub fn side(main: Pose, view: View, second: Option<(Pair, f32)>, small: Small) -
         View::Song => small.wide,
         View::Timer => TIMER,
         View::Task(width) => width,
+        View::Idle(wide) => wide,
+        // the lip gets wider when the pointer is near
+        View::Rest if main.height > 0.0 => 134.0,
         _ => 0.0,
     };
     let Some((pair, width)) = second.filter(|_| middle > 0.0) else {
         let height = main.height * 0.8;
         return Side { x: 0.0, width: (main.width * 0.7).min(96.0), height };
     };
-    let height = main.height;
+    // the lip alone is too low for anything to be on it
+    let height = if view == View::Rest { LIP } else { main.height };
     // the shoulders of the two meet at the edge of the screen
     let apart = match pair {
-        Pair::Joined => 13.0,
-        Pair::Apart if main.shoulder < 0.0 => 12.0,
-        Pair::Apart => 26.0,
+        Pair::Joined if view != View::Rest => 13.0,
+        _ if main.shoulder < 0.0 => 12.0,
+        _ => 26.0,
     };
     Side { x: middle / 2.0 + apart + width / 2.0, width, height }
 }
@@ -750,10 +757,15 @@ mod tests {
             let p = s.pose(main);
             let gap = s.x - (p.width + main.width) / 2.0;
             assert!((8.0..=30.0).contains(&gap), "{gap}");
-            assert!(
-                !side(main, View::Song, None, small).out()
-                    && !side(main, View::Rest, Some((Pair::Apart, SIDE)), small).out()
-            );
+            let page = View::Open(Page::Nothing);
+            assert!(!side(main, View::Song, None, small).out());
+            assert!(!side(main, page, Some((Pair::Apart, SIDE)), small).out());
+            // beside the bare lip there's still room for something to read
+            let lip = b.pose(look, View::Rest);
+            let s = side(lip, View::Rest, Some((Pair::Joined, SIGN)), small);
+            assert!(s.out() && s.height == LIP && s.x - SIGN / 2.0 > lip.width / 2.0 + 20.0);
+            // and it goes with the island
+            assert!(!side(away(look, lip), View::Rest, Some((Pair::Apart, SIGN)), small).out());
             // hidden, it's smaller than what hides it
             let hidden = side(main, View::Song, None, small);
             assert!(hidden.width < main.width && hidden.height < main.height);
