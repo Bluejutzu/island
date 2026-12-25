@@ -9,6 +9,8 @@ use crate::settings::Look;
 pub const REACH: f32 = 140.0;
 /// How wide the island is while a song plays.
 pub const SONG: f32 = 270.0;
+/// The same for the time.
+pub const IDLE: f32 = 142.0;
 /// The same for a timer.
 pub const TIMER: f32 = 124.0;
 /// A slip off the open island gets this long to come back...
@@ -21,6 +23,8 @@ const FAR: f32 = 120.0;
 pub enum View {
     /// The thin lip.
     Rest,
+    /// The time, instead of the lip.
+    Idle,
     /// Cover, title and dancing bars.
     Song,
     Timer,
@@ -40,7 +44,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 17;
+    pub const COUNT: usize = 18;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -62,6 +66,7 @@ impl View {
             Self::Task(_) => 14,
             Self::Asks(_) => 15,
             Self::Open(Page::Chat(_)) => 16,
+            Self::Idle => 17,
         }
     }
 
@@ -124,6 +129,8 @@ pub struct Signals {
     pub apps: usize,
     pub microphone: bool,
     pub gadgets: bool,
+    /// The time shows while nothing else does.
+    pub time: bool,
 }
 
 impl Signals {
@@ -304,6 +311,7 @@ impl Brain {
                 Some(Main::Song) => View::Song,
                 Some(Main::Timer) => View::Timer,
                 Some(Main::Task(width)) => View::Task(width),
+                None if s.time => View::Idle,
                 None => View::Rest,
             },
         }
@@ -318,6 +326,7 @@ impl Brain {
                 7.0 + 4.0 * self.near + 2.0 * on,
                 5.0 + 3.0 * self.near,
             ),
+            View::Idle => (IDLE + 10.0 * on, 34.0, 16.0, 12.0),
             // these only get wider, so what's on them can stay where it is
             View::Song => (SONG + 10.0 * on, 40.0, 18.0, 14.0),
             View::Timer => (TIMER + 10.0 * on, 40.0, 18.0, 14.0),
@@ -615,6 +624,7 @@ mod tests {
         all.push(View::Guide(Step::Welcome));
         all.extend([View::Task(200.0), View::Asks(Asking::default())]);
         all.push(View::Open(Page::Chat(Chat::default())));
+        all.push(View::Idle);
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{env, fs};
 
 use island::clip::{Clip, read};
+use island::update::Version;
 use island::{apps, genius};
 use windows::Win32::Foundation::{
     CloseHandle, FILETIME, HGLOBAL, HWND, LPARAM, SYSTEMTIME, WPARAM,
@@ -33,6 +34,16 @@ pub fn open(what: &str) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL);
     }
+}
+
+/// A new page on GitHub to say what's wrong. The version is on it, for whoever
+/// writes it to see and send, or not.
+pub fn report() {
+    let words = format!("What happened?%0A%0A%0A%0AIsland {}", Version::this());
+    open(&format!(
+        "https://github.com/Bluejutzu/island/issues/new?body={}",
+        words.replace(' ', "%20")
+    ));
 }
 
 /// The song on Genius, in the browser. This is the only moment Genius hears of it.

@@ -23,6 +23,9 @@ public static class Win {
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  public static bool There(string n) { var h = FindWindow(null, n); return h != IntPtr.Zero && IsWindowVisible(h); }
   [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref P p);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern uint GetLongPathName(string s, StringBuilder l, uint n);
   public static string Long(string s) { var l = new StringBuilder(600); return s != null && GetLongPathName(s, l, 600) > 0 ? l.ToString() : s; }
@@ -70,6 +73,13 @@ function Click($button = "left") {
   [Win]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
 }
 function Press($key) { [Win]::keybd_event($key, 0, 0, [UIntPtr]::Zero); [Win]::keybd_event($key, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 350 }
+# all of them down, then up again
+function Chord([byte[]]$keys) {
+  foreach ($k in $keys) { [Win]::keybd_event($k, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+  [array]::Reverse($keys)
+  foreach ($k in $keys) { [Win]::keybd_event($k, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+  Start-Sleep -Milliseconds 1200
+}
 # waits until the pretend player has heard something new
 $script:heard = 0
 function Heard($word) {
@@ -393,11 +403,11 @@ try {
   In-Settings 60 278 1300; Picture "26a-settings-going-on" 700
   In-Settings 300 90; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
   In-Settings 300 90; Check "and come back" ((Settings) -match "chats = show") "settings file"
-  In-Settings 60 516 1300; Picture "26b-settings-privacy" 768
+  In-Settings 60 550 1300; Picture "26b-settings-privacy" 768
   [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
   In-Settings 867 90 1300; Picture "26d-settings-privacy-history" 768
-  In-Settings 60 448 1300; Picture "26e-settings-hiding" 700
-  In-Settings 60 482 1300; Picture "27-settings-updates" 700
+  In-Settings 60 482 1300; Picture "26e-settings-hiding" 700
+  In-Settings 60 516 1300; Picture "27-settings-updates" 700
   In-Settings 800 244; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
   In-Settings 568 244; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
   Move-To ($corner.X + 200) ($corner.Y - 12) 200
@@ -419,6 +429,53 @@ try {
   Move-To $middle 600 1500
   Shows "the typed timer runs" -50 20
   Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+
+  # everything from the keyboard
+  $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow()
+  Chord 0x5B, 0x12, 0x49; Picture "16a-shortcut"
+  Shows "the shortcut opens it" 0 60
+  Check "with the keyboard on it" ([Win]::GetForegroundWindow() -ne $front) "window in front"
+  foreach ($i in 1..3) { Press 0x09 }; Start-Sleep -Milliseconds 900
+  Press 0x28; Press 0x27; Picture "16b-arrows"
+  Press 0x35; Press 0x0D; Start-Sleep -Milliseconds 900; Picture "16c-typed-at-once"
+  Press 0x1B; Pump 1500
+  Check "Escape gives the keyboard back" ([Win]::GetForegroundWindow() -eq $front) "window in front"
+  Shows "a timer typed right away runs" -50 20
+  Chord 0x5B, 0x12, 0x49; Shows "it opens again" 0 60
+  Chord 0x5B, 0x12, 0x49; Shows "and the same keys close it" 0 60 "Behind"
+  Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+  & $Command timer focus; Pump 1200; Picture "16d-focus"; Shows "rounds of work start from the terminal" -50 20
+  Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+
+  # looks that change with the settings file
+  Set-Island "clock" "show"; Picture "16e-time"; Shows "the time shows if you like" -60 20
+  Set-Island "clock" "hide"; Shows "or not" -60 20 "Behind"
+  Set-Island "size" "1.5"; Click-At 0 6 1200; Picture "16f-large"
+  Shows "it can be larger" 0 95
+  Move-To $middle 600 1500; Set-Island "size" "1"
+  Set-Island "place" "0" 2000; Picture "16g-left"
+  Shows "it moves along the edge" 0 4 "Behind"
+  $left = 250 - $middle; Shows "to the left" $left 4
+  Click-At $left 6 1200; Picture "16h-left-open"; Shows "and opens there" $left 60
+  Move-To $middle 600 1500; Set-Island "place" "0.5" 2000; Shows "and comes back" 0 4
+
+  # whoever starts it again looks for it
+  $second = Start-Process $Program -PassThru
+  Check "a second one leaves" ($second.WaitForExit(5000)) "exited"
+  Pump 1500; Check "and the settings open instead" ([Win]::There("Island settings")) "in front: $([Win]::Front())"
+  Press 0x1B; Pump 500
+  if ([Win]::There("Island settings")) { & $Command settings; Pump 800; Press 0x1B; Pump 500 }
+
+  # other keys, and back to how it came
+  Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
+  In-Settings 60 448 1300
+  In-Settings 823 89; Picture "27a-settings-keys" 700
+  Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
+  Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
+  In-Settings 60 414 1300; In-Settings 868 474; Picture "27c-settings-sure" 700
+  Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
+  In-Settings 868 474; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
+  Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
 
   [System.Windows.Forms.Clipboard]::SetText("#FF8A5C"); Pump 1200; Picture "17-copied-colour"
   Shows "a copied colour shows" 0 30
@@ -614,6 +671,8 @@ try {
   Write-Host ("memory: {0:N1} MB" -f ($island.PrivateMemorySize64 / 1MB))
   $island.Refresh(); & $Program --quit; $gone = $island.WaitForExit(5000)
   Check "it leaves when asked to" $gone "quit"
+  $wrong = Join-Path $env:LOCALAPPDATA "Island\island.log"
+  Check "nothing went wrong on the way" (-not (Test-Path $wrong)) "$(Get-Content $wrong -Tail 5 -ErrorAction SilentlyContinue)"
 } finally {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }

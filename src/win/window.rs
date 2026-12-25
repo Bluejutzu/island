@@ -11,7 +11,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemServices::MK_SHIFT;
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, ReleaseCapture, SetCapture, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
@@ -41,7 +43,11 @@ pub enum Event {
     RightClick(i32, i32),
     /// While the island has the keyboard.
     Key(char),
+    /// Any key by Windows' number for it, and whether Shift is held.
+    Press(u16, bool),
     KeysLost,
+    /// The keys that open the island were pressed, wherever.
+    Shortcut,
     /// Files are held over the island, or not any more.
     DragOver(bool),
     Dropped(Vec<PathBuf>),
@@ -96,6 +102,8 @@ pub fn note(e: Event) {
                 | Event::Wheel(_)
                 | Event::Swipe(_)
                 | Event::Key(_)
+                | Event::Press(..)
+                | Event::Shortcut
                 | Event::DragOver(_)
                 | Event::Dropped(_)
         );
@@ -198,6 +206,11 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WM_MOUSEWHEEL => note(Event::Wheel((w.0 >> 16) as i16 as i32)),
         WM_RBUTTONUP => note(Event::RightClick(x, y)),
         WM_CHAR => note(Event::Key(char::from_u32(w.0 as u32).unwrap_or(' '))),
+        WM_KEYDOWN => {
+            let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+            note(Event::Press(w.0 as u16, shift));
+        }
+        WM_HOTKEY => note(Event::Shortcut),
         WM_KILLFOCUS => note(Event::KeysLost),
         // whoever copies may not be done yet, and nobody else can read or write
         // while we do

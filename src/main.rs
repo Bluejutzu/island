@@ -13,7 +13,9 @@ fn main() {
             .and_then(|mut c| c.say(&island::talk::Said::Quit, &Default::default()));
         return;
     }
-    if let Err(e) = win::app::run(word == "--updated") {
+    win::crash::watch();
+    if let Err(e) = win::app::run(&word) {
+        win::crash::note(&format!("It had to stop: {e}"));
         win::tell(&format!("Island had to stop.\n\n{e}"));
     }
 }

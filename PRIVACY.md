@@ -11,17 +11,17 @@ The same is in the settings, under *Privacy*.
 - **What you copy**: Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 - **New screenshots**: The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on.
 - **Claude Code, Codex and your terminal**: Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
-- **Your PC**: The pointer, whether something fills the screen, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. No other keys, except what you type into the island itself.
+- **Your PC**: The pointer, whether something fills the screen, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 
 ## What it saves, only on this PC
 
 - **The history**: The last 300 times an app was on the island: who, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 - **Settings and shelf**: What you choose here, and where the files on the shelf are. The files themselves stay where they were.
-- **Elsewhere**: Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
+- **Elsewhere**: Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 
 ## What goes over the internet, always with HTTPS
 
 - **Updates**: Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 - **Genius**: Only when you click its button: the song’s title and artist go to genius.com over HTTPS, once to see whether there’s a page for it, and then in your browser.
-- **Links**: A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it.
+- **Links**: A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
 - **Nothing else**: Covers come from the player and icons from your apps. The island command reaches the island inside this PC, without any network, and other PCs can’t.

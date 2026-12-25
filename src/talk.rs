@@ -39,6 +39,8 @@ pub enum Said {
     Shelf(Vec<PathBuf>),
     /// Such as `tea 5`.
     Timer(String),
+    /// Opens the settings.
+    Settings,
     /// Makes room for another version.
     Quit,
 }
@@ -228,6 +230,7 @@ impl Said {
                 files.iter().for_each(|f| line("file", &f.to_string_lossy()));
             }
             Self::Timer(text) => line("timer", text),
+            Self::Settings => line("settings", ""),
             Self::Quit => line("quit", ""),
         }
         if let Some(l) = self.logo() {
@@ -295,6 +298,7 @@ impl Said {
                 Self::Shelf(files.filter(|f| f.is_absolute()).collect())
             }
             "timer" => Self::Timer(clean(value, TITLE)),
+            "settings" => Self::Settings,
             "quit" => Self::Quit,
             _ => return None,
         })
@@ -330,7 +334,10 @@ island run [--title Build] cargo build --release
 island shelf photo.png notes.pdf
     Puts files on the shelf.
 island timer tea 5
-    Starts a timer. \"sleep 30\" pauses the music at the end instead of ringing.
+    Starts a timer. \"sleep 30\" pauses the music at the end instead of ringing,
+    and \"focus 25 5\" goes from work to a break and back.
+island settings
+    Opens the settings.
 island claude, island codex
     For the hooks of Claude Code and Codex: whose turn it is, and allow or deny
     with a click.
@@ -356,6 +363,7 @@ pub fn command(words: &[String]) -> Result<Command, String> {
         "timer" => Ok(Command::Say(Said::Timer(rest.join(" ")))),
         "claude" => Ok(Command::Hook(Agent::Claude)),
         "codex" => Ok(Command::Hook(Agent::Codex)),
+        "settings" => Ok(Command::Say(Said::Settings)),
         "quit" => Ok(Command::Say(Said::Quit)),
         "help" | "--help" | "-h" => Ok(Command::Help),
         "--version" | "-V" => Ok(Command::Version),
@@ -500,6 +508,7 @@ mod tests {
             }),
             Said::Shelf(vec![file]),
             Said::Timer("tea 5".into()),
+            Said::Settings,
             Said::Quit,
         ] {
             let text = said.write();

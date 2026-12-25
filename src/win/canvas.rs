@@ -248,7 +248,7 @@ impl Canvas {
             other => other?,
         };
         let (size, area) = (self.island.size, &self.screen.area);
-        let at = POINT { x: (area[0] + area[2] - size.cx) / 2, y: area[1] };
+        let at = POINT { x: area[0] + (self.screen.middle_twice() - size.cx) / 2, y: area[1] };
         let everything = std::mem::take(&mut self.fresh);
         let only = |r: RECT| (!everything).then_some(r);
         let opacity = (solid(scene.pose) * 255.0).round() as u8;
@@ -458,7 +458,7 @@ mod tests {
     use island::brain::{Brain, Main, Notice, Signals, View, art, side};
     use island::flow::Flow;
     use island::marks::{Logo, Mark};
-    use island::places::{self, Button, Chat, Hit, Slider, Step, Tab};
+    use island::places::{self, Area, Button, Chat, Hit, Slider, Step, Tab};
     use island::power::Power;
     use island::settings::{Amount, Extras, Look};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
@@ -479,7 +479,7 @@ mod tests {
 
     fn canvas(scale: f32) -> Canvas {
         let area = [0, 0, 1920, 1080];
-        Canvas::new(Screen { name: String::new(), area, scale, main: true }).unwrap()
+        Canvas::new(Screen { name: String::new(), area, scale, main: true, place: 0.5 }).unwrap()
     }
 
     fn drawn(scale: f32, pose: Pose) -> Canvas {
@@ -564,6 +564,10 @@ mod tests {
         settle(look, open.then_some(Tab::Music), None, Scene { playing, ..empty(LIP) })
     }
 
+    fn place(view: View, b: Button) -> Option<Area> {
+        island::places::area(view, b)
+    }
+
     /// The view that belongs to what's in the scene, once everything stands still.
     fn settle(look: Look, open: Option<Tab>, notice: Option<Notice>, scene: Scene) -> Scene {
         let mut brain = Brain::default();
@@ -597,6 +601,7 @@ mod tests {
             apps: scene.controls.as_ref().map_or(0, |c| c.apps.len()),
             microphone: scene.controls.as_ref().is_some_and(|c| c.microphone.is_some()),
             gadgets: scene.controls.as_ref().is_some_and(|c| !c.batteries.is_empty()),
+            time: scene.now.is_some(),
         });
         let pose = brain.pose(look, view);
         let mut seen = [0.0; View::COUNT];
@@ -1005,7 +1010,16 @@ mod tests {
             let p = Power { percent, plugged };
             note(&p.words(), Icon::Battery(p))
         };
+        let now = || {
+            let (time, day) = ("14:05".into(), "Fri 25".into());
+            Some(Now { time, date: "Friday, December 25, 2026".into(), day })
+        };
+        let ringed = |s: Scene, b: Button| Scene { ring: place(s.view, b), hover: over(b), ..s };
         let views = [
+            ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
+            ("idle-float", settle(float, None, None, Scene { now: now(), ..empty(LIP) })),
+            ("ring", ringed(player(edge, song.clone(), volume(62, false)), Button::Next)),
+            ("ring-clock", ringed(clock(None, false), Button::Focus)),
             ("compact", compact(edge, song.clone())),
             ("compact-long", compact(edge, paused.clone())),
             ("compact-off", scene(edge, false, Some(song.clone()))),
@@ -1065,7 +1079,7 @@ mod tests {
             ("note-caps", note("Caps Lock is on", Icon::Caps(true))),
             ("note-caps-off", note("Caps Lock is off", Icon::Caps(false))),
             ("controls-muted", controls(Some((true, None)), false, None, &[])),
-            ("nothing", scene(edge, true, None)),
+            ("nothing", Scene { now: now(), ..scene(edge, true, None) }),
             ("dots", dots),
             ("float-compact", compact(float, song.clone())),
             ("float-player", player(float, song.clone(), volume(62, false))),

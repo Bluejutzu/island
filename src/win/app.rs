@@ -11,11 +11,13 @@ use std::time::{Duration, Instant, SystemTime};
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side};
+use island::call::Call;
 use island::clip::Clip;
 use island::ease::Glide;
 use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
 use island::history::{self, Entry, History, Id, Kind};
+use island::keys::{Shortcut, Way, towards};
 use island::live::User;
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
@@ -31,11 +33,11 @@ use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
 use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
-use island::timer::{self, Timer};
+use island::timer::Timer;
 use island::title::{REST, Ride, Slide, When};
 use island::tuck::{self, Pushed, Tuck, pushed};
 use island::update::{Able, Newest, Status, Updates, Version};
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HWND};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::System::Power::{
@@ -44,13 +46,17 @@ use windows::Win32::System::Power::{
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::HiDpi::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyState, VK_CAPITAL, VK_LBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, GetKeyState, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+    MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey, VIRTUAL_KEY, VK_CAPITAL, VK_DELETE,
+    VK_DOWN, VK_ESCAPE, VK_LBUTTON, VK_LEFT, VK_NEXT, VK_PRIOR, VK_RBUTTON, VK_RETURN, VK_RIGHT,
+    VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, Result, w};
 
 use super::canvas::Canvas;
 use super::carry::{self, Picture, Pictures};
+use super::crash;
 use super::hear::Hearing;
 use super::ink::{
     AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
@@ -58,6 +64,7 @@ use super::ink::{
 };
 use super::light::Light;
 use super::media::{Ask, Media};
+use super::now;
 use super::others::{self, Bmux};
 use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
@@ -108,6 +115,10 @@ const SHOWS: f64 = 9.0;
 const CHAT: usize = 16;
 /// The end of the guide's bar for the speed of the colours.
 const FASTEST: f32 = 3.0;
+/// Seconds after its start in which nobody asks for the settings.
+const SETTLES: f64 = 20.0;
+/// The number its shortcut goes by.
+const SHORTCUT: i32 = 1;
 const LONGEST_NAME: usize = 40;
 /// More questions than this can't wait at once.
 const QUESTIONS: usize = 8;
@@ -134,6 +145,8 @@ enum Tap {
     Open(Tab),
     Link(String),
     Update,
+    /// Shows what went wrong.
+    Log,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
 }
@@ -199,6 +212,16 @@ fn presses() -> bool {
 /// Whether Caps Lock is on. That's the only key it asks about.
 fn caps_lock() -> bool {
     unsafe { GetKeyState(VK_CAPITAL.0 as i32) & 1 != 0 }
+}
+
+/// The island has the keyboard.
+struct Keys {
+    /// Gets it back afterwards.
+    before: HWND,
+    /// What the arrows are at.
+    at: Option<Hit>,
+    /// Where the pointer was then. Moving it takes over.
+    pointer: (i32, i32),
 }
 
 /// Someone is typing a timer.
@@ -395,6 +418,12 @@ struct App {
     old_timer: Option<Timer>,
     tray: Tray,
     typing: Option<Typing>,
+    keys: Option<Keys>,
+    /// The shortcut that Windows listens for, and whether another app has it.
+    listens: Option<Shortcut>,
+    keys_taken: bool,
+    /// It leaves this screen for the one the pointer is on.
+    moves: bool,
     updater: Updater,
     /// It was just updated, and nobody has heard yet.
     updated: bool,
@@ -409,21 +438,51 @@ struct App {
     windows: Windows,
 }
 
-pub fn run(updated: bool) -> Result<()> {
+/// `word` is what it was started with.
+pub fn run(word: &str) -> Result<()> {
+    let again = word == crash::AGAIN;
     unsafe {
-        // held until the program ends, so a second copy leaves quietly
-        let _only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        // held until the program ends, so there's never a second one
+        let mut only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
+        let mut there = GetLastError() == ERROR_ALREADY_EXISTS;
+        // the one that had to stop may not be quite gone
+        let since = Instant::now();
+        while again && there && since.elapsed() < Duration::from_secs(5) {
+            let _ = CloseHandle(only);
+            std::thread::sleep(Duration::from_millis(100));
+            only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
+            there = GetLastError() == ERROR_ALREADY_EXISTS;
+        }
+        if there {
+            if word.is_empty() {
+                // someone looks for it, and its settings are easier to see
+                let _ = AllowSetForegroundWindow(ASFW_ANY);
+                let _ = Call::new().and_then(|mut c| c.say(&Said::Settings, &Default::default()));
+            }
             return Ok(());
         }
         let _ = OleInitialize(None);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    App::new(updated)?.run()
+    let mut app = App::new(word == "--updated")?;
+    if again {
+        app.say("The island had to start again".into(), Icon::Ended(false), Tap::Log, None);
+    }
+    app.run()
 }
 
-fn find_screen(settings: &Settings) -> Option<Screen> {
-    screens::pick(settings.screen.as_deref())
+/// `now` is the one it's on.
+fn find_screen(settings: &Settings, now: Option<&Screen>) -> Option<Screen> {
+    let mut screen = match now {
+        Some(now) if settings.follows => screens::pick(Some(&now.name)),
+        None if settings.follows => {
+            screens::pointer().and_then(|(x, y)| screens::at(x, y)).or_else(|| screens::pick(None))
+        }
+        _ => screens::pick(settings.screen.as_deref()),
+    }?;
+    screen.scale *= settings.size;
+    screen.place = settings.place;
+    Some(screen)
 }
 
 /// Waits for it. Without a compositor that may not wait at all.
@@ -457,7 +516,7 @@ impl App {
     fn new(updated: bool) -> Result<Self> {
         let mut store = Store::new();
         let settings = store.read_if_changed().unwrap_or_default();
-        let screen = find_screen(&settings).ok_or_else(Error::from_thread)?;
+        let screen = find_screen(&settings, None).ok_or_else(Error::from_thread)?;
         let windows = Windows::new()?;
         let window = windows.island;
         let brain = Brain::default();
@@ -582,6 +641,10 @@ impl App {
             old_timer: None,
             tray: Tray::new(window)?,
             typing: None,
+            keys: None,
+            listens: None,
+            keys_taken: false,
+            moves: false,
             updater: Updater::new(window),
             updated,
             view: View::Rest,
@@ -591,6 +654,7 @@ impl App {
     }
 
     fn run(mut self) -> Result<()> {
+        self.listen(self.settings.shortcut);
         let mut look_around = Instant::now();
         loop {
             let mut m = MSG::default();
@@ -617,6 +681,7 @@ impl App {
                 look_around = now + LOOK_AROUND;
             }
             self.check_timer();
+            self.see_keys();
             self.see_shown()?;
             self.see_caps();
             let panels = self.panels()?;
@@ -685,6 +750,7 @@ impl App {
             apps: if self.settings.mixer { self.voices.len().min(APPS) } else { 0 },
             microphone: self.sound.as_ref().is_some_and(|s| s.microphone_muted().is_some()),
             gadgets: !self.gadgets.is_empty(),
+            time: self.settings.clock,
         }
     }
 
@@ -1147,6 +1213,9 @@ impl App {
         if page || matches!(view, View::Task(_)) || self.body.side().out() {
             within(self.tasks.changes_in(now).unwrap_or(f64::MAX));
         }
+        if matches!(view, View::Idle | View::Open(places::Page::Nothing)) {
+            within(now::until_next().as_secs_f64());
+        }
         if let Some((_, until)) = self.notice.filter(|(_, until)| now < *until) {
             within(until - now);
         }
@@ -1283,7 +1352,7 @@ impl App {
             note,
             rang,
             player,
-            _,
+            nothing,
             shelf,
             running,
             clock,
@@ -1293,6 +1362,7 @@ impl App {
             task,
             asks,
             chat,
+            idle,
         ] = seen.map(|s| s > 0.0);
         // while the button is down only the thing under it reacts
         let still = |h: Hit| if let Hit::Bar(s, _) = h { Hit::Bar(s, 0.0) } else { h };
@@ -1394,6 +1464,8 @@ impl App {
                 apps: (0..self.signals().apps).filter_map(|i| self.face(i)).collect(),
                 batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
             }),
+            now: (idle || nothing).then(now::now),
+            ring: self.ring(),
             guide: guide.then(|| Guide {
                 step: self.guide_step,
                 dot: self.glides.step.now(),
@@ -1483,7 +1555,7 @@ impl App {
         let Some((px, py)) = screens::pointer() else { return };
         let Screen { area, scale, .. } = self.screen;
         let units = |v: i32| v as f32 / scale;
-        let middle = units(area[2] - area[0]) / 2.0;
+        let middle = self.screen.middle();
         let (x, y) = (units(px - area[0]), units(py - area[1]));
         // measured to where the shape is going, so its own movement can't confuse it
         let target = self.body.target();
@@ -1494,7 +1566,7 @@ impl App {
         }
         // neither a drag nor typing closes anything, nor does its own menu
         let holds = self.held.is_some() || self.pull.is_some();
-        let busy = holds || self.typing.is_some() || self.menu.is_some();
+        let busy = holds || self.typing.is_some() || self.menu.is_some() || self.keys.is_some();
         let shows = self.brain.shows_until().is_some_and(|t| self.now() >= t);
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds || shows;
         self.over = d <= 0.0;
@@ -1507,6 +1579,13 @@ impl App {
             self.brain.reach_for_tabs(y, page, self.settings.tabs);
         }
         self.hover = self.find(x, y);
+        if let Some(k) = &mut self.keys {
+            // the arrows had it until the pointer moves
+            if k.pointer != (px, py) {
+                (k.pointer, k.at) = ((px, py), None);
+            }
+            self.hover = k.at.or(self.hover);
+        }
         self.follow_pull(px, top);
         match self.held {
             Some(Hit::Bar(slider, _)) => {
@@ -1597,10 +1676,14 @@ impl App {
     /// left corner.
     fn find(&self, x: f32, y: f32) -> Option<Hit> {
         let view = self.view();
-        let hit = places::hit(view, x, y)?;
-        let View::Open(places::Page::Player(_)) = view else { return Some(hit) };
-        let song = self.listening.last()?;
-        let can = match hit {
+        places::hit(view, x, y).filter(|h| self.can(*h))
+    }
+
+    /// Whether the player lets that be used.
+    fn can(&self, hit: Hit) -> bool {
+        let View::Open(places::Page::Player(_)) = self.view() else { return true };
+        let Some(song) = self.listening.last() else { return false };
+        match hit {
             Hit::Button(Button::Previous) => song.previous,
             Hit::Button(Button::Toggle) => song.toggle,
             Hit::Button(Button::Next) => song.next,
@@ -1609,8 +1692,7 @@ impl App {
             Hit::Button(Button::Cover) => !song.app.is_empty(),
             Hit::Bar(Slider::Progress, _) => song.timeline.is_some_and(|t| t.seekable),
             _ => true,
-        };
-        can.then_some(hit)
+        }
     }
 
     /// The same for a point in the window, in pixels.
@@ -1638,6 +1720,7 @@ impl App {
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::Update) => self.get_update(),
+                    Some(Tap::Log) => others::open(&crash::log().to_string_lossy()),
                     Some(Tap::Task(id)) => self.go_to(Going::Task(id)),
                     Some(Tap::Nothing) | None => {}
                 }
@@ -1808,6 +1891,7 @@ impl App {
                     self.start_timer(Timer::minutes(*minutes, now));
                 }
             }
+            Button::Focus => self.start_timer(Timer::focus(25, 5, now)),
             Button::Stopwatch => self.start_timer(Timer::stopwatch(now)),
             Button::Field => self.start_typing(),
             Button::Tile(i) => {
@@ -1915,6 +1999,7 @@ impl App {
 
     /// Passes on what others have to know about the settings.
     fn follow_settings(&mut self) {
+        self.listen(self.settings.shortcut);
         self.watch_screenshots();
         self.listening.lingers = self.settings.paused.for_long();
         self.tasks.stays = self.settings.stays as f64 * 60.0;
@@ -1978,14 +2063,19 @@ impl App {
     }
 
     fn key(&mut self, key: char) {
+        let clock = matches!(self.view(), View::Open(places::Page::Clock(_)));
+        if self.keys.is_some() && self.typing.is_none() && clock && key.is_alphanumeric() {
+            self.start_typing();
+        }
         let Some(t) = &mut self.typing else { return };
         match key {
             '\u{1b}' => self.stop_typing(),
-            '\r' => match timer::parse(&t.text) {
-                Some((label, seconds)) => {
+            // the key that brought it here
+            '\r' | ' ' if t.text.is_empty() => {}
+            '\r' => match Timer::read(&t.text, self.started.elapsed().as_secs_f64()) {
+                Some(timer) => {
                     self.stop_typing();
-                    let now = self.now();
-                    self.start_timer(Timer::start(label, seconds, now));
+                    self.start_timer(timer);
                 }
                 None => t.wrong = true,
             },
@@ -1999,6 +2089,239 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Has Windows listen for the keys that open it.
+    fn listen(&mut self, keys: Option<Shortcut>) {
+        let window = Some(self.windows.island);
+        if self.listens == keys && !self.keys_taken {
+            return;
+        }
+        if self.listens.take().is_some() {
+            let _ = unsafe { UnregisterHotKey(window, SHORTCUT) };
+        }
+        self.keys_taken = false;
+        let Some(k) = keys else { return };
+        let held =
+            [(k.win, MOD_WIN), (k.ctrl, MOD_CONTROL), (k.alt, MOD_ALT), (k.shift, MOD_SHIFT)];
+        let held = held
+            .iter()
+            .filter(|(on, _)| *on)
+            .fold(MOD_NOREPEAT, |all, (_, m)| HOT_KEY_MODIFIERS(all.0 | m.0));
+        match unsafe { RegisterHotKey(window, SHORTCUT, held, k.key as u32) } {
+            Ok(()) => self.listens = Some(k),
+            Err(_) => self.keys_taken = true,
+        }
+    }
+
+    /// The shortcut: opens it with the keyboard on it, or closes it.
+    fn call_up(&mut self) -> Result<()> {
+        if self.keys.is_some() {
+            self.brain.close();
+            self.let_keys_go();
+            return Ok(());
+        }
+        (self.paused_until, self.taken, self.moves) = (None, false, false);
+        let before = unsafe { GetForegroundWindow() };
+        let pointer = screens::pointer().unwrap_or_default();
+        self.keys = Some(Keys { before, at: None, pointer });
+        // it can't have the keyboard before it's there
+        self.see_shown()?;
+        let _ = unsafe { SetForegroundWindow(self.windows.island) };
+        if !self.windows.owns(unsafe { GetForegroundWindow() }) {
+            // it opens for the pointer at least
+            self.keys = None;
+        }
+        if !matches!(self.view(), View::Asks(_) | View::Rang | View::Guide(_) | View::Open(_)) {
+            self.open(self.signals().first());
+        }
+        Ok(())
+    }
+
+    /// Gives the keyboard back.
+    fn let_keys_go(&mut self) {
+        if let Some(k) = self.keys.take()
+            && self.windows.owns(unsafe { GetForegroundWindow() })
+        {
+            let _ = unsafe { SetForegroundWindow(k.before) };
+        }
+    }
+
+    /// Lets go of the keyboard once there's nothing left to do with it, and of
+    /// what the arrows were at once that's gone.
+    fn see_keys(&mut self) {
+        let Some(at) = self.keys.as_ref().map(|k| k.at) else { return };
+        let view = self.view();
+        if !matches!(view, View::Asks(_) | View::Rang | View::Guide(_) | View::Open(_)) {
+            self.let_keys_go();
+        } else if at.is_some_and(|at| !self.stops().iter().any(|(h, _)| *h == at))
+            && let Some(k) = &mut self.keys
+        {
+            k.at = None;
+        }
+    }
+
+    /// What the arrows can go to right now.
+    fn stops(&self) -> Vec<(Hit, places::Area)> {
+        let all = places::stops(self.view()).into_iter();
+        all.filter(|(h, _)| self.can(*h)).collect()
+    }
+
+    /// Where that is, from the left end of the widest page.
+    fn ring(&self) -> Option<places::Area> {
+        let at = self.keys.as_ref()?.at?;
+        let (_, a) = self.stops().into_iter().find(|(h, _)| *h == at)?;
+        let aside = (places::WIDTH - self.body.target().width) / 2.0;
+        Some(places::Area { left: a.left + aside, right: a.right + aside, ..a })
+    }
+
+    fn press_key(&mut self, key: VIRTUAL_KEY, shift: bool) {
+        // while someone types, letters come on their own
+        if self.typing.is_some() {
+            return;
+        }
+        let Some(at) = self.keys.as_ref().map(|k| k.at) else { return };
+        let view = self.view();
+        let to = match key {
+            VK_ESCAPE if self.chat.is_some() && view.tab() == Some(Tab::Going) => {
+                return self.look_at(None);
+            }
+            VK_ESCAPE => {
+                self.brain.close();
+                return self.let_keys_go();
+            }
+            VK_TAB => {
+                if let Some(tab) = view.tab() {
+                    let count = Tab::ALL.len();
+                    let by = if shift { count - 1 } else { 1 };
+                    self.look_at(None);
+                    self.open(Tab::ALL[(tab as usize + by) % count]);
+                    None
+                } else {
+                    let all = self.stops();
+                    let i = all.iter().position(|(h, _)| Some(*h) == at);
+                    let by = if shift { all.len().saturating_sub(1) } else { 1 };
+                    let i = i.map_or(0, |i| (i + by) % all.len());
+                    all.get(i).map(|(h, _)| *h)
+                }
+            }
+            VK_RETURN | VK_SPACE => {
+                match at {
+                    Some(Hit::Button(Button::Answer(_))) if self.asked_at.elapsed() < TOO_SOON => {}
+                    Some(Hit::Button(b)) => self.click(b),
+                    _ if key == VK_SPACE => self.toggle(),
+                    _ => {}
+                }
+                return;
+            }
+            VK_DELETE => {
+                if let Some(Hit::Button(Button::Tile(i))) = at {
+                    self.click(Button::Remove(i));
+                }
+                return;
+            }
+            VK_PRIOR => return self.wheel(120),
+            VK_NEXT => return self.wheel(-120),
+            VK_LEFT | VK_RIGHT if matches!(at, Some(Hit::Bar(..))) => {
+                let Some(Hit::Bar(slider, _)) = at else { return };
+                return self.nudge(slider, if key == VK_LEFT { -1.0 } else { 1.0 });
+            }
+            VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN => {
+                let all = self.stops();
+                let way = match key {
+                    VK_LEFT => Way::Left,
+                    VK_UP => Way::Up,
+                    VK_RIGHT => Way::Right,
+                    _ => Way::Down,
+                };
+                match all.iter().find(|(h, _)| Some(*h) == at) {
+                    Some((h, a)) => Some(towards(&all, *a, way).unwrap_or(*h)),
+                    // the button most people want first
+                    None => {
+                        let play = Hit::Button(Button::Toggle);
+                        let there = all.iter().any(|(h, _)| *h == play);
+                        if there { Some(play) } else { all.first().map(|(h, _)| *h) }
+                    }
+                }
+            }
+            _ => return,
+        };
+        if let Some(k) = &mut self.keys {
+            k.at = to;
+            k.pointer = screens::pointer().unwrap_or(k.pointer);
+        }
+    }
+
+    /// A bit along a bar.
+    fn nudge(&mut self, slider: Slider, by: f32) {
+        let now = self.now();
+        let set = &self.settings;
+        let part = match slider {
+            Slider::Progress => {
+                let Some(song) = self.listening.last() else { return };
+                let long = song.timeline.map_or(0.0, |t| t.length);
+                if long <= 0.0 {
+                    return;
+                }
+                let at = song.position(now);
+                let to = ((at + 5.0 * by) / long).clamp(0.0, 1.0);
+                if let Some(to) = self.listening.seek(to, now) {
+                    self.media.ask(Ask::Seek(to));
+                }
+                return;
+            }
+            Slider::App(i) => self.voices.get(i).map(|v| v.volume.percent as f32 / 100.0),
+            Slider::Own => {
+                self.own.and_then(|i| self.voices.get(i)).map(|v| v.volume.percent as f32 / 100.0)
+            }
+            Slider::Volume if self.own_here() => {
+                self.own.and_then(|i| self.voices.get(i)).map(|v| v.volume.percent as f32 / 100.0)
+            }
+            Slider::Volume => self.volume.map(|v| v.percent as f32 / 100.0),
+            Slider::Light => self.light.percent().map(|p| p as f32 / 100.0),
+            Slider::Strength => Some(set.strength),
+            Slider::Speed => Some(set.speed / FASTEST),
+            Slider::Waves => Some(set.waves),
+        };
+        if let Some(part) = part {
+            self.slide(slider, (part + 0.05 * by).clamp(0.0, 1.0));
+            if matches!(slider, Slider::Strength | Slider::Speed | Slider::Waves) {
+                self.save();
+            }
+        }
+    }
+
+    /// Goes along to the screen the pointer is on, once nobody needs it here.
+    fn follow_screen(&mut self) -> Result<()> {
+        if !self.settings.follows {
+            self.moves = false;
+            return Ok(());
+        }
+        let there = screens::pointer().and_then(|(x, y)| screens::at(x, y));
+        let Some(there) = there.filter(|s| s.name != self.screen.name) else {
+            self.moves = false;
+            return Ok(());
+        };
+        let busy = self.held.is_some()
+            || self.pull.is_some()
+            || self.dropping
+            || self.keys.is_some()
+            || self.typing.is_some()
+            || self.menu.is_some()
+            || self.guide.is_some()
+            || !self.questions.is_empty()
+            || self.brain.page_open().is_some();
+        self.moves = !busy && self.shown && !self.away;
+        if !self.shown {
+            // out of sight, which is the moment to go over
+            let to = Screen {
+                scale: there.scale * self.settings.size,
+                place: self.settings.place,
+                ..there
+            };
+            self.go_to_screen(to)?;
+        }
+        Ok(())
     }
 
     fn start_timer(&mut self, timer: Timer) {
@@ -2031,6 +2354,11 @@ impl App {
         if self.timer.as_mut().is_some_and(|t| t.ring(now)) {
             if self.timer.as_ref().is_some_and(Timer::sleeps) {
                 self.go_to_sleep();
+            } else if let Some((next, words)) = self.timer.as_ref().and_then(|t| t.follows(now)) {
+                sound::chime();
+                self.timer = Some(next);
+                self.calls_until = now + NOTE_SHOWS;
+                self.say(words, Icon::Clock, Tap::Open(Tab::Clock), None);
             } else {
                 sound::ring();
                 self.quiet_at = Some(now + RINGS);
@@ -2077,6 +2405,14 @@ impl App {
                     let _ = reply.send(Reply::Ok);
                     self.leaving = true;
                     self.look_around()?;
+                }
+                News::Said(said, _, _, reply) if *said == Said::Settings => {
+                    let _ = reply.send(Reply::Ok);
+                    // two that start with Windows aren't someone looking for it
+                    if self.now() > SETTLES {
+                        self.paused_until = None;
+                        self.open_settings()?;
+                    }
                 }
                 News::Said(said, from, whence, reply) => {
                     let (chat, home) = (whence.origin.chat.clone(), whence.caller.window);
@@ -2209,7 +2545,9 @@ impl App {
                 (Kind::Did, what, clean(&names.join(", "), 300), history::DONE)
             }
             Said::Timer(text) => (Kind::Did, "Started a timer".into(), text.clone(), history::DONE),
-            Said::Drop(_) | Said::Quit => (Kind::Told, String::new(), String::new(), history::OVER),
+            Said::Drop(_) | Said::Settings | Said::Quit => {
+                (Kind::Told, String::new(), String::new(), history::OVER)
+            }
         };
         let by = caller.by.map(|f| Logo::App(f.to_string_lossy().into_owned()));
         let logo = said.logo().cloned().or(by);
@@ -2338,11 +2676,11 @@ impl App {
                 self.put_on_shelf(files);
                 self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
             }
-            Said::Timer(text) => match timer::parse(&text) {
-                Some((label, seconds)) => self.start_timer(Timer::start(label, seconds, now)),
+            Said::Timer(text) => match Timer::read(&text, now) {
+                Some(timer) => self.start_timer(timer),
                 None => return false,
             },
-            Said::Ask(_) | Said::Left(_) | Said::Quit => return false,
+            Said::Ask(_) | Said::Left(_) | Said::Settings | Said::Quit => return false,
         }
         true
     }
@@ -2640,6 +2978,7 @@ impl App {
         self.forget_lines();
         self.see_update();
         self.taken = screens::taken(&self.screen, &self.windows);
+        self.follow_screen()?;
         Ok(())
     }
 
@@ -2654,10 +2993,10 @@ impl App {
             return false;
         }
         let Screen { area, scale, .. } = self.screen;
+        let middle = self.screen.middle();
         // without one, as on the lock screen, it's nowhere near
         let at = screens::pointer().map_or((f32::MAX, f32::MAX), |(x, y)| {
-            let middle = (area[2] - area[0]) as f32 / 2.0;
-            (((x - area[0]) as f32 - middle) / scale, (y - area[1]) as f32 / scale)
+            ((x - area[0]) as f32 / scale - middle, (y - area[1]) as f32 / scale)
         });
         let uses = self.held.is_some()
             || self.pull.is_some()
@@ -2668,6 +3007,7 @@ impl App {
         let rang = self.timer.as_ref().is_some_and(Timer::rang);
         let calls = !self.questions.is_empty() || rang || now < self.calls_until;
         let needed = self.guide.is_some()
+            || self.keys.is_some()
             || self.hint_until.is_some()
             || self.shown && uses
             || self.settings.comes && (calls || self.brain.shows_until().is_some());
@@ -2696,7 +3036,7 @@ impl App {
 
     /// Hides the island, or brings it back.
     fn see_shown(&mut self) -> Result<()> {
-        let free = !self.leaving && self.paused_until.is_none() && !self.taken;
+        let free = !self.leaving && self.paused_until.is_none() && !self.taken && !self.moves;
         let show = !self.is_tucked() && free;
         if show && !self.shown {
             self.shown = true;
@@ -2705,6 +3045,7 @@ impl App {
         } else if !show && self.shown && !self.away {
             // comes back closed and still
             self.stop_typing();
+            self.let_keys_go();
             self.brain = Brain::default();
             (self.held, self.hover, self.pointer_close) = (None, None, false);
             (self.pull, self.over) = (None, false);
@@ -2721,18 +3062,23 @@ impl App {
 
     fn find_screen(&mut self) -> Result<()> {
         // for a moment while screens are being changed there can be none
-        if let Some(s) = find_screen(&self.settings)
+        if let Some(s) = find_screen(&self.settings, Some(&self.screen))
             && s != self.screen
         {
-            self.canvas.move_to(s.clone())?;
-            self.light.move_to(&s);
-            if s.scale != self.screen.scale {
-                self.thumbs.clear();
-                self.icons.clear();
-            }
-            self.screen = s;
-            self.drawn = None;
+            self.go_to_screen(s)?;
         }
+        Ok(())
+    }
+
+    fn go_to_screen(&mut self, s: Screen) -> Result<()> {
+        self.canvas.move_to(s.clone())?;
+        self.light.move_to(&s);
+        if s.scale != self.screen.scale {
+            self.thumbs.clear();
+            self.icons.clear();
+        }
+        self.screen = s;
+        self.drawn = None;
         Ok(())
     }
 
@@ -2775,7 +3121,14 @@ impl App {
                 }
             }
             Event::Key(c) => self.key(c),
-            Event::KeysLost => self.stop_typing(),
+            Event::Press(key, shift) => self.press_key(VIRTUAL_KEY(key), shift),
+            Event::Shortcut => self.call_up()?,
+            Event::KeysLost => {
+                self.stop_typing();
+                if self.keys.take().is_some() && !self.over {
+                    self.brain.close();
+                }
+            }
             Event::Wheel(by) => self.wheel(by),
             Event::Swipe(by) => self.swiped(by),
             Event::DragOver(over) => self.dropping = over,
@@ -2986,7 +3339,11 @@ impl App {
             links: self.links,
             settings: self.settings.clone(),
             starts: self.starts,
-            screen: self.screens.iter().position(|s| s.name == self.screen.name).unwrap_or(0),
+            keys_taken: self.keys_taken,
+            screen: match self.screens.iter().position(|s| s.name == self.screen.name) {
+                _ if self.settings.follows => self.screens.len().min(4),
+                at => at.unwrap_or(0),
+            },
             screens: self.screens.clone(),
             palette: self.palettes[1],
             // names stand still there
@@ -3062,10 +3419,28 @@ impl App {
         let part = match wish {
             Wish::Close => {
                 self.settings_window = None;
+                // it may have been in the middle of choosing others
+                self.listen(self.settings.shortcut);
                 return Ok(());
             }
             Wish::Dial(d, part) => {
                 d.set(&mut self.settings, part);
+                if matches!(d, Dial::Size | Dial::Place) {
+                    self.find_screen()?;
+                }
+                return Ok(());
+            }
+            Wish::Step(d, part) => {
+                d.set(&mut self.settings, part);
+                self.save();
+                self.find_screen()?;
+                return Ok(());
+            }
+            Wish::Keys(keys) => {
+                self.listen(keys);
+                if self.settings.shortcut != keys {
+                    self.change(|s| s.shortcut = keys);
+                }
                 return Ok(());
             }
             Wish::Set(d) => {
@@ -3101,10 +3476,20 @@ impl App {
             Part::Look(look) => self.change(|s| s.look = look),
             Part::Screen(i) => {
                 if let Some(name) = self.screens.get(i).map(|s| s.name.clone()) {
-                    self.change(|s| s.screen = Some(name));
+                    self.change(|s| (s.screen, s.follows) = (Some(name), false));
                     self.find_screen()?;
                 }
             }
+            Part::Follow => self.change(|s| (s.screen, s.follows) = (None, true)),
+            // so they reach the window
+            Part::Shortcut => self.listen(None),
+            Part::Reset => {
+                let shortcut = Settings::default().shortcut;
+                self.change(|s| *s = Settings { guided: true, ..Settings::default() });
+                self.listen(shortcut);
+                self.find_screen()?;
+            }
+            Part::Report => others::report(),
             Part::Colours(c) => self.change(|s| s.colours = c),
             Part::Paused(how) => self.change(|s| s.paused = how),
             Part::Hides(hides) => self.tuck_in(hides),
