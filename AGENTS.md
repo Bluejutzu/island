@@ -1,0 +1,128 @@
+# For agents working on Island
+
+A dynamic island for Windows, written in Rust. It draws itself with Direct2D in layered
+windows; there's no UI framework and no web view. [README.md](README.md) says what it does and
+lists every setting. This file says how to work on it.
+
+To see what's under way, look at the open pull requests, which may build on each other, and at
+`## Next` in [CHANGELOG.md](CHANGELOG.md), which holds what isn't released yet.
+
+## Where things are
+
+`src/*.rs` is everything that doesn't need Windows: what to show when, where it sits, what a
+click lands on. It's tested on any system. `src/win` is Windows itself. Put logic in the first
+and keep the second thin. Each file starts with a line saying what it's for.
+
+| For | Look at |
+| --- | --- |
+| Which shape the island has right now | `src/brain.rs`, `src/stage.rs` |
+| Where everything sits, and what a click hits | `src/places.rs`, `src/large.rs` for the big player |
+| Settings: their names, limits and the file | `src/settings.rs` |
+| The settings window: pages, rows, search | `src/panel.rs`, drawn by `src/win/panel.rs` |
+| Shortcuts | `src/keys.rs` |
+| Texts in German, Spanish and French | `src/lang.rs`, `src/lang/*.txt` |
+| The main loop, and what a click does | `src/win/app.rs`, `src/win/app/` |
+| Everything drawn on the island | `src/win/ink.rs`, `src/win/canvas.rs` |
+| The privacy page | `src/privacy.rs`, which `PRIVACY.md` is made from |
+| The `island` command | `src/bin/island-command.rs`, `src/talk.rs`, `src/win/pipe.rs` |
+
+## Building and testing
+
+On Windows, with Rust installed:
+
+```
+cargo run --release
+cargo build --profile checks
+cargo test --lib
+cargo test --profile checks
+cargo clippy --profile checks --all-targets -- -D warnings
+cargo fmt --check
+```
+
+`checks` is nearly a release and builds in a fraction of the time, so use it while trying things.
+`cargo test --lib` is the quick one and runs on any system. The rest needs Windows, or the
+target `x86_64-pc-windows-gnu` with Wine. Wine has no icon font, so icons are boxes there.
+
+### Look at what you draw
+
+Every view can be drawn into `pictures/` as a BMP without starting the island. In PowerShell:
+
+```
+$env:PICS = "big-"
+cargo test --profile checks --bin island canvas::tests::pictures -- --ignored
+cargo test --profile checks --bin island panel_pictures -- --ignored
+```
+
+`PICS` draws only the views of the island with that in their name; without it, it's all of them.
+The second test draws the menu and the settings. `SPEAKS=de` (or `es`, `fr`) draws in that
+language. New views go into the lists in `src/win/canvas.rs` and `src/win/panel.rs`. Always look
+at the pictures after changing a layout, also in German, where words are longer.
+
+### On a real desktop
+
+`tools/smoke.ps1` starts the island, clicks through it, and takes pictures. It moves the real
+pointer, presses keys and changes the clipboard, so ask before running it on someone's PC, and
+quit their island first. GitHub runs it for every pull request, in the parts `first`, `music`,
+`settings`, `keys`, `chats` and `more`, and keeps what it saw as `pictures-<part>`.
+
+It clicks on fixed positions. **A new row in the settings moves everything below it**, by 60 for
+most rows, so go through the clicks on that page in `smoke.ps1` as well.
+
+## Adding a setting
+
+Everything new can be changed by the user, or switched off. A setting needs all of these, and
+tests catch most of what's missing:
+
+1. A field, its default, and reading and writing it in `src/settings.rs`.
+2. A row in `src/panel.rs`, on the page where someone would look for it. Its name is unique
+   across the whole window. Give it other words to be found by, and say why if it does nothing
+   right now.
+3. If it's about looks, its name in `LOOKS` in `src/profiles.rs`.
+4. Its line in the table of the README.
+5. Every new text in all three files in `src/lang`: the English line, the translation, an empty
+   line. Same order in each file, as many `{}` as in English, nothing twice.
+6. A preview: changing it shows the part of the island it changes.
+
+If it reads, keeps or sends anything new, say so in `src/privacy.rs`, then write the page again
+with `UPDATE` set to 1: `cargo test --lib the_page_says_the_same`.
+
+After a library changed: `python tools/notices.py`.
+
+## How it should feel
+
+- Controls say what they do and fit what they change: a dropdown for a choice, a counter for a
+  number, a switch for on and off. No rows of tabs. What's risky, such as deleting, is red.
+- Pages have room, and things are where a person would look for them. Nothing flies in or
+  redraws on every click.
+- Things move with springs, and can be interrupted halfway. Nothing jumps.
+- Sounds are Windows' own, and quiet. None of our own making.
+- No guesses shown as facts: no made-up timing for lyrics, no estimated numbers.
+- Everything stays on the PC unless a feature needs the internet. Then only what's needed is
+  sent, over HTTPS, and the privacy page says so.
+- The icon stays as it is.
+- Words are short and plain, for people rather than programmers, also in comments, commits and
+  the changelog. No em dashes in texts of the app.
+
+## Branches, pull requests and releases
+
+- One branch and one pull request per topic, squashed into one commit on `main`. Never push to
+  `main` directly. Several related ideas in one pull request are welcome.
+- Open pull requests as you like, but merge and release only when the owner says so.
+- If someone using the island would notice a change, it gets a line under `## Next` in
+  `CHANGELOG.md`. A release takes its text from there, so write it for them: what they can do
+  now, not what changed in the code.
+- When a check fails, find out why. Don't skip or weaken it. If nothing in the change explains
+  it, run that part again once.
+- Changes only to `README.md`, `CHANGELOG.md` or `docs/` don't run the checks.
+- When pull requests build on each other, merge the lowest first, then move the next one onto
+  `main` without the commits that were squashed.
+- Releases are the *Release* workflow, run on `main` with `patch`, `minor` or `major`. It raises
+  the version, tags it and pushes to `main` itself, so merge nothing meanwhile. Never raise the
+  version by hand. It stays at 0.x until the owner says it's time for 1.0.
+
+## Never in here
+
+The repository is public. Keep out keys, tokens, names, addresses and home towns, also in
+examples, tests and pictures. Signing keys live only in the repository's secrets and with the
+owner; `/island-keys` is ignored for that reason. The Spotify client ID in the code is no
+secret. A client secret would be, and isn't needed.
