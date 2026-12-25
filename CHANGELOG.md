@@ -5,6 +5,10 @@ its text from here.
 
 ## Next
 
+- **It stays where it is while music plays.** Now and then the island was suddenly gone right
+  after you paused or resumed a song. That's fixed, and if Windows ever has to close it, it
+  comes back by itself.
+
 ## 0.3.5
 
 - **A quick bar.** Press Ctrl + K anywhere and type. `12*8`, `5 km in miles`, `time in Tokyo`:
