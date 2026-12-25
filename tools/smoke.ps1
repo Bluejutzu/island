@@ -218,10 +218,11 @@ try {
     $moved = [Win]::Differ($bars, (Look-At ($middle + 90) 6 40 28))
     Check "the bars move" ($moved -gt 40) "$moved of 4480 changed"
     Busy "stays light while the bars dance" 600
-    $away = Look-At ($middle - 127) 6 28 28
+    # without its corners, where the colours flow by
+    $away = Look-At ($middle - 123) 8 20 14
     Move-To $middle 20 1200; Picture "6a-song-hover"
-    $moved = [Win]::Differ($away, (Look-At ($middle - 127) 6 28 28))
-    Check "the cover stays put when you hover" ($moved -lt 40) "$moved of 3136 changed"
+    $moved = [Win]::Differ($away, (Look-At ($middle - 123) 8 20 14))
+    Check "the cover stays put when you hover" ($moved -lt 40) "$moved of 1120 changed"
     Click "middle"; Heard "pause"
     Start-Sleep -Milliseconds 1200; Picture "7-song-paused"
     Click "middle"; Heard "play"
