@@ -80,7 +80,7 @@ pub struct News {
     pub about: String,
     pub state: State,
     pub chat: bool,
-    /// Nothing new begins with this.
+    /// In the middle of a turn, so it begins no new one.
     pub known: bool,
     /// To say for a moment.
     pub words: String,
@@ -171,6 +171,8 @@ pub struct Tasks {
     list: Vec<Task>,
     /// How long a chat stays when it's done, in seconds.
     pub stays: f64,
+    /// Chats that left, and until when what they do doesn't bring them back.
+    left: Vec<(String, f64)>,
 }
 
 impl Tasks {
@@ -195,9 +197,17 @@ impl Tasks {
     pub fn hear(&mut self, news: News, now: f64) -> bool {
         let News { id, title, about, state, chat, known, part, held, logo, detail, .. } = news;
         let Some(t) = self.list.iter_mut().find(|t| t.id == id) else {
-            if known || state.is_over() {
+            if known && self.left.iter().any(|(l, until)| *l == id && now < *until) {
                 return false;
             }
+            if state.is_over() {
+                // some of what it did before may still be on its way
+                if chat {
+                    self.leave(&id, now + LATE);
+                }
+                return false;
+            }
+            self.left.retain(|(l, _)| *l != id);
             let (began, since, heard) = (now, now, now);
             let mut doings = Turn::default();
             doings.hear(&about, detail, now);
@@ -222,7 +232,8 @@ impl Tasks {
             t.about.clear();
         }
         t.turn(state, now);
-        if !title.is_empty() {
+        // the folder it's in may change on the way
+        if !title.is_empty() && !(known && chat) {
             t.title = title;
         }
         if !about.is_empty() {
@@ -248,9 +259,32 @@ impl Tasks {
         self.list.remove(at).logo
     }
 
+    /// The same for a chat you've seen enough of. It comes back with your next
+    /// message there.
+    pub fn dismiss(&mut self, id: &str) {
+        self.end(id);
+        self.leave(id, f64::INFINITY);
+    }
+
+    /// For one that seems to be gone. If it isn't, it comes back by itself.
+    pub fn lose(&mut self, id: &str, now: f64) {
+        self.end(id);
+        self.leave(id, now + LATE);
+    }
+
+    fn leave(&mut self, id: &str, until: f64) {
+        self.left.retain(|(l, _)| l != id);
+        self.left.insert(0, (id.into(), until));
+        self.left.truncate(4 * MOST);
+    }
+
     pub fn forget(&mut self, now: f64) {
         let stays = self.stays;
-        self.list.retain(|t| now < t.ends(stays));
+        for t in self.list.extract_if(.., |t| now >= t.ends(stays)).collect::<Vec<_>>() {
+            if t.chat && t.state.is_over() {
+                self.leave(&t.id, now + LATE);
+            }
+        }
     }
 
     /// Seconds until one of them looks different.
@@ -339,9 +373,9 @@ mod tests {
     #[test]
     fn a_chat_takes_turns() {
         let mut t = Tasks { stays: 120.0, ..Tasks::default() };
-        // nothing begins in the middle
-        assert!(!t.hear(chat(State::Busy, "Runs npm test", true), 0.0));
         assert!(!t.hear(chat(State::Done, "", true), 0.0));
+        // overtaken by the news that it's done
+        assert!(!t.hear(chat(State::Busy, "Runs npm test", true), 0.5));
         assert!(t.hear(chat(State::Busy, "", false), 0.0));
         let face = |t: &Tasks, now| t.get("c").unwrap().face(now);
         assert_eq!(face(&t, 5.0).about, "Working");
@@ -382,6 +416,37 @@ mod tests {
         assert!(t.has("c"));
         t.forget(291.0);
         assert!(!t.has("c"));
+    }
+
+    #[test]
+    fn a_chat_shows_in_the_middle_of_a_turn() {
+        let mut t = Tasks { stays: 60.0, ..Tasks::default() };
+        let step = || News { title: "shop".into(), ..chat(State::Busy, "Runs npm test", true) };
+        // the island started after the turn did
+        assert!(t.hear(step(), 10.0));
+        let face = t.get("c").unwrap().face(12.0);
+        assert_eq!((face.title.as_str(), face.about.as_str()), ("shop", "Runs npm test"));
+        // the name stays when it goes to another folder
+        t.hear(News { title: "src".into(), ..step() }, 13.0);
+        assert_eq!(t.get("c").unwrap().title, "shop");
+        // after an hour without a word too
+        t.forget(13.0 + CHAT_FORGOTTEN);
+        assert!(!t.has("c") && t.hear(step(), 4000.0));
+        // its window closed, but it goes on
+        t.lose("c", 4010.0);
+        assert!(!t.hear(step(), 4011.0) && t.hear(step(), 4012.0));
+        // once it's dismissed it takes a message of yours
+        t.dismiss("c");
+        assert!(!t.hear(step(), 9000.0));
+        assert!(t.hear(chat(State::Busy, "", false), 9001.0) && t.hear(step(), 9002.0));
+        // it went on by itself long after it was done
+        t.hear(chat(State::Done, "", true), 9010.0);
+        t.forget(9070.0);
+        assert!(!t.has("c") && !t.hear(step(), 9071.0) && t.hear(step(), 9080.0));
+        // or it waits for you
+        t.end("c");
+        let asks = News { title: "shop".into(), ..chat(State::Waiting, "", true) };
+        assert!(t.hear(asks, 9090.0) && t.get("c").unwrap().state == State::Waiting);
     }
 
     #[test]
