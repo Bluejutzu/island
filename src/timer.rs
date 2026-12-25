@@ -8,7 +8,22 @@ const LONGEST: f64 = 24.0 * 3600.0;
 pub struct Timer {
     label: String,
     kind: Kind,
+    rounds: Option<Rounds>,
 }
+
+/// Work and breaks by turns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rounds {
+    /// In minutes.
+    work: u32,
+    rest: u32,
+    /// Counted from 1.
+    round: u32,
+    resting: bool,
+}
+
+/// After this many rounds comes a longer break.
+const LONG_AFTER: u32 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
@@ -27,7 +42,54 @@ enum Kind {
 impl Timer {
     pub fn start(label: String, seconds: f64, now: f64) -> Self {
         let total = seconds.clamp(1.0, LONGEST);
-        Self { label, kind: Kind::Down { ends: now + total, total, rang: false } }
+        Self { label, kind: Kind::Down { ends: now + total, total, rang: false }, rounds: None }
+    }
+
+    /// What was typed: `focus`, `focus 50 10`, or anything `parse` knows.
+    pub fn read(text: &str, now: f64) -> Option<Self> {
+        let mut words = text.split_whitespace();
+        if words.next().is_some_and(|w| w.eq_ignore_ascii_case("focus")) {
+            let numbers: Option<Vec<u32>> = words.map(|w| w.parse().ok()).collect();
+            let fits = |n: &u32| (1..=180).contains(n);
+            match numbers.as_deref() {
+                Some([]) => return Some(Self::focus(25, 5, now)),
+                Some([work]) if fits(work) => {
+                    return Some(Self::focus(*work, (work / 5).max(1), now));
+                }
+                Some([work, rest]) if fits(work) && fits(rest) => {
+                    return Some(Self::focus(*work, *rest, now));
+                }
+                _ => {}
+            }
+        }
+        parse(text).map(|(label, seconds)| Self::start(label, seconds, now))
+    }
+
+    pub fn focus(work: u32, rest: u32, now: f64) -> Self {
+        Self::round(Rounds { work, rest, round: 1, resting: false }, now)
+    }
+
+    fn round(r: Rounds, now: f64) -> Self {
+        let long = r.round.is_multiple_of(LONG_AFTER);
+        let (label, minutes) = match r.resting {
+            true if long => ("Long break".into(), r.rest * 3),
+            true => ("Break".into(), r.rest),
+            false => (format!("Focus, round {}", r.round), r.work),
+        };
+        Self { rounds: Some(r), ..Self::start(label, minutes as f64 * 60.0, now) }
+    }
+
+    /// What follows once it rang, and what to say about that.
+    pub fn follows(&self, now: f64) -> Option<(Self, String)> {
+        let r = self.rounds.filter(|_| self.rang())?;
+        let round = r.round + r.resting as u32;
+        let next = Self::round(Rounds { round, resting: !r.resting, ..r }, now);
+        let minutes = (next.left(now)? / 60.0).round();
+        let words = match next.label.as_str() {
+            _ if r.resting => format!("Back to it, round {round}"),
+            label => format!("{label}, {minutes} min"),
+        };
+        Some((next, words))
     }
 
     pub fn minutes(minutes: u32, now: f64) -> Self {
@@ -35,7 +97,7 @@ impl Timer {
     }
 
     pub fn stopwatch(now: f64) -> Self {
-        Self { label: "Stopwatch".into(), kind: Kind::Up { since: now, held: None } }
+        Self { label: "Stopwatch".into(), kind: Kind::Up { since: now, held: None }, rounds: None }
     }
 
     pub fn is_stopwatch(&self) -> bool {
@@ -229,6 +291,29 @@ mod tests {
         assert!(t.ring(400.0) && !t.ring(401.0) && t.rang());
         assert_eq!((t.face(450.0).text.as_str(), t.face(450.0).part), ("0:00", 0.0));
         assert_eq!((t.face(450.0).label.as_str(), t.changes_in(450.0)), ("Time’s up", None));
+    }
+
+    #[test]
+    fn focus_goes_round() {
+        let mut t = Timer::read("focus", 0.0).unwrap();
+        let mut now = 0.0;
+        let mut told = Vec::new();
+        for _ in 0..8 {
+            assert!(t.follows(now).is_none());
+            now += t.left(now).unwrap();
+            assert!(t.ring(now));
+            let (next, words) = t.follows(now).unwrap();
+            told.push(words);
+            t = next;
+        }
+        assert_eq!(told[..3], ["Break, 5 min", "Back to it, round 2", "Break, 5 min"]);
+        assert_eq!(told[6..], ["Long break, 15 min", "Back to it, round 5"]);
+        let left = |text| Timer::read(text, 0.0).unwrap().left(0.0).unwrap() / 60.0;
+        assert_eq!((left("Focus 50"), left("focus 45 15"), left("tea 5")), (50.0, 45.0, 5.0));
+        // more words make it an ordinary one
+        let t = Timer::read("focus on taxes 30", 0.0).unwrap();
+        assert!(t.rounds.is_none() && t.left(0.0) == Some(1800.0));
+        assert_eq!(Timer::read("focus on it", 0.0), None);
     }
 
     #[test]

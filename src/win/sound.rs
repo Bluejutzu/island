@@ -287,6 +287,17 @@ pub fn ring() {
     }
 }
 
+/// Once and short, for something that goes on by itself.
+pub fn chime() {
+    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let bell = HSTRING::from(format!(r"{windows}\Media\Windows Notify Calendar.wav"));
+    unsafe {
+        if !PlaySoundW(&bell, None, SND_FILENAME | SND_ASYNC | SND_NODEFAULT).as_bool() {
+            let _ = PlaySoundW(w!("SystemAsterisk"), None, SND_ALIAS | SND_ASYNC);
+        }
+    }
+}
+
 pub fn quiet() {
     let _ = unsafe { PlaySoundW(None, None, SND_FLAGS(0)) };
 }

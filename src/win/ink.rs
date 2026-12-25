@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use island::agents::Agent;
 use island::badge::is_round;
-use island::brain::{Asking, SONG, View, art, side};
+use island::brain::{Asking, IDLE, SONG, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, mix};
 use island::marks::{Mark, Piece};
@@ -174,6 +174,10 @@ pub struct Scene {
     pub shelf: Option<ShelfFace>,
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
+    /// The time, while it shows.
+    pub now: Option<Now>,
+    /// What the arrow keys are at.
+    pub ring: Option<Area>,
     pub guide: Option<Guide>,
     /// Where the mark behind the chosen tab is, counted in tabs.
     pub tab: f32,
@@ -223,6 +227,8 @@ impl Scene {
             clock: None,
             controls: None,
             guide: None,
+            now: None,
+            ring: None,
             tab: 0.0,
             strip: 0.0,
             dots: [0.0; 3],
@@ -392,6 +398,7 @@ pub enum Icon {
     Ended(bool),
     /// What it just wanted to say.
     Words,
+    Clock,
     Update,
 }
 
@@ -450,6 +457,15 @@ pub struct ClockFace {
     /// It was entered but makes no sense.
     pub wrong: bool,
     pub presets: Vec<u32>,
+}
+
+/// The time the way it's written where you live.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Now {
+    pub time: String,
+    /// The day in full, and as short as it gets.
+    pub date: String,
+    pub day: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1054,9 +1070,13 @@ impl<'a> Pen<'a> {
                 7 => {
                     at(self, WIDTH, 78.0);
                     let texts = &self.ink.texts;
-                    self.text("Nothing playing", &texts.note, WHITE, rect(0., 18., WIDTH, 42.));
+                    let now = scene.now.clone().unwrap_or_default();
+                    self.text(&now.time, &texts.big, WHITE, rect(26.0, 10.0, 210.0, 50.0));
+                    self.text(&now.date, &texts.time, GREY, rect(27.0, 47.0, 240.0, 67.0));
+                    let words = "Nothing playing";
+                    self.text(words, &texts.number, WHITE, rect(210.0, 19.0, 414.0, 41.0));
                     let hint = "Start something in any app";
-                    self.text(hint, &texts.hint, GREY, rect(0.0, 42.0, WIDTH, 62.0));
+                    self.text(hint, &texts.time_right, GREY, rect(240.0, 39.0, 414.0, 59.0));
                 }
                 8 => {
                     if let Some(s) = &scene.shelf {
@@ -1093,6 +1113,15 @@ impl<'a> Pen<'a> {
                         self.chat(c, scene)?;
                     }
                 }
+                17 => {
+                    if let Some(now) = &scene.now {
+                        at(self, IDLE, 34.0);
+                        let texts = &self.ink.texts;
+                        let r = rect(18.0, 0.0, IDLE - 18.0, 34.0);
+                        self.text(&now.time, &texts.small_title, WHITE, r);
+                        self.text(&now.day, &texts.time_right, GREY, r);
+                    }
+                }
                 13 => {
                     if let Some(g) = &scene.guide {
                         at(self, WIDTH, g.step.height());
@@ -1126,6 +1155,13 @@ impl<'a> Pen<'a> {
         }
         self.dots(scene, world, middle);
         self.acts(scene, world, middle);
+        if let Some(a) = scene.ring {
+            // measured from where the shape ends up, as clicks are
+            self.enter(then(stretch(1.0, middle - WIDTH / 2.0, gap), world), 1.0);
+            let r = rect(a.left - 1.0, a.top - 1.0, a.right + 1.0, a.bottom + 1.0);
+            let round = ((a.bottom - a.top) / 2.0 + 1.0).min(13.0);
+            self.line_box(r, round, 1.6, full(PEACH));
+        }
         let Some(p) = &scene.playing else { return Ok(()) };
         let (song, player) = (scene.seen[1], scene.seen[6]);
         if song > 0.0 {
@@ -1299,7 +1335,7 @@ impl<'a> Pen<'a> {
         unsafe { self.t.DrawLine(at(from), at(to), self.colour(c), wide, &self.ink.round) };
     }
 
-    fn pill(&self, c: Paint, r: D2D_RECT_F) {
+    pub fn pill(&self, c: Paint, r: D2D_RECT_F) {
         let radius = ((r.right - r.left) / 2.0).min((r.bottom - r.top) / 2.0);
         self.rounded(c, r, radius);
     }
@@ -1461,6 +1497,7 @@ impl<'a> Pen<'a> {
                 self.line((34.0, 14.0), (22.0, 26.0), 2.4, RED);
             }
             Icon::Words => self.sign(sign::WORDS, true, WHITE, 28.0, 20.0),
+            Icon::Clock => self.sign(sign::CLOCK, true, WHITE, 28.0, 20.0),
             Icon::Update => self.sign(sign::UPDATE, true, full(PEACH), 28.0, 20.0),
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
@@ -1804,7 +1841,7 @@ impl<'a> Pen<'a> {
                 Some(t) if !t.is_empty() => {
                     self.text(t, &texts.small_title, WHITE, inside);
                 }
-                _ => self.text("“tea 5”, “90s” or “sleep 30”", &texts.artist, GREY, inside),
+                _ => self.text("“tea 5”, “90s”, “sleep 30”", &texts.artist, GREY, inside),
             }
             if let Some(t) = &c.typed {
                 let wide = self.ink.measure(t).min(inside.right - inside.left);
@@ -1813,6 +1850,7 @@ impl<'a> Pen<'a> {
             }
         }
         self.arrive(1);
+        self.button(Button::Focus, "Focus", GROOVE, WHITE, view, scene);
         self.button(Button::Stopwatch, "Stopwatch", GROOVE, WHITE, view, scene);
         for (i, minutes) in c.presets.iter().enumerate() {
             self.arrive(2 + i);

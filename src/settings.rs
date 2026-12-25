@@ -2,6 +2,7 @@
 //! Anything missing or unreadable falls back to its default.
 
 use crate::apps::{Apps, Who};
+use crate::keys::Shortcut;
 use crate::motion::Feel;
 use crate::title::{Titles, When};
 use crate::tuck::AFTER;
@@ -161,7 +162,19 @@ pub struct Settings {
     pub guided: bool,
     /// Windows' name for the screen to use, or `None` for the main one.
     pub screen: Option<String>,
+    /// It goes along to the screen the pointer is on.
+    pub follows: bool,
+    /// How large it is, and where along the edge, from 0 to 1.
+    pub size: f32,
+    pub place: f32,
+    /// The time shows while nothing else does.
+    pub clock: bool,
+    /// The keys that open it.
+    pub shortcut: Option<Shortcut>,
 }
+
+/// How much smaller or larger it can be.
+pub const SIZES: (f32, f32) = (0.8, 1.5);
 
 /// The longest a chat can stay, in minutes.
 pub const STAYS: f32 = 30.0;
@@ -205,6 +218,11 @@ impl Default for Settings {
             sidebar: true,
             guided: false,
             screen: None,
+            follows: false,
+            size: 1.0,
+            place: 0.5,
+            clock: false,
+            shortcut: Some(Shortcut::USUAL),
         }
     }
 }
@@ -301,6 +319,13 @@ impl Settings {
                         s.timers = some;
                     }
                 }
+                "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
+                "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
+                "clock" if value == "show" => s.clock = true,
+                "clock" if value == "hide" => s.clock = false,
+                "shortcut" if value == "off" => s.shortcut = None,
+                "shortcut" => s.shortcut = Shortcut::parse(value).or(s.shortcut),
+                "screen" if value == "pointer" => s.follows = true,
                 "screen" if !value.is_empty() => s.screen = Some(value.to_owned()),
                 _ => {}
             }
@@ -370,9 +395,15 @@ impl Settings {
         let player = self.extras.write();
         let guide = if self.guided { "seen" } else { "new" };
         let timers = self.timers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
-        let screen = self.screen.as_deref().unwrap_or("");
+        let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
+        let (clock, size, place) = (shows(self.clock), self.size, self.place);
+        let shortcut = self.shortcut.map_or("off".into(), Shortcut::write);
         format!(
             "# look: edge or floating\nlook = {look}\n\n\
+             # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
+             # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
+             # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
+             # shortcut: the keys that open it, such as Ctrl + Alt + F9, or off\nshortcut = {shortcut}\n\n\
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
              # length: seconds, bigger is slower\nlength = {:.2}\n\n\
              # song: show, or hide to keep the island small while music plays\nsong = {song}\n\n\
@@ -417,7 +448,7 @@ impl Settings {
              # sidebar: names of the pages in the settings, or only icons\nsidebar = {sidebar}\n\n\
              # guide: seen, or new to be shown around once more\nguide = {guide}\n\n\
              # timers: minutes to choose from in the menu\ntimers = {timers}\n\n\
-             # screen: empty for the main one\nscreen = {screen}\n",
+             # screen: empty for the main one, or pointer to go along with that\nscreen = {screen}\n",
             self.feel.bounce,
             self.feel.length,
             self.titles.every,
@@ -542,6 +573,11 @@ mod tests {
             tabs: true,
             guided: true,
             extras: Extras([true, false, true, false, false, true]),
+            follows: false,
+            size: 1.25,
+            place: 0.0,
+            clock: true,
+            shortcut: Shortcut::parse("Ctrl + Alt + F9"),
             screen: Some(r"\\.\DISPLAY2".into()),
         };
         assert_eq!(Settings::parse(&s.write()), s);

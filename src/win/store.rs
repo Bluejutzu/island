@@ -13,6 +13,8 @@ use island::update::Version;
 use windows::Win32::System::Registry::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
+use super::package;
+
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const NAME: PCWSTR = w!("Island");
 
@@ -21,10 +23,29 @@ pub struct Store {
     seen: Option<SystemTime>,
 }
 
+fn usual(name: &str) -> PathBuf {
+    env::var_os(name).map_or_else(env::temp_dir, PathBuf::from).join("Island")
+}
+
+/// Where larger things go that nobody misses.
+pub fn aside() -> PathBuf {
+    package::folder().unwrap_or_else(|| usual("LOCALAPPDATA"))
+}
+
 impl Store {
     pub fn new() -> Self {
-        let base = env::var_os("APPDATA").map_or_else(env::temp_dir, PathBuf::from);
-        Self { path: base.join("Island").join("settings.txt"), seen: None }
+        let Some(own) = package::folder() else {
+            return Self { path: usual("APPDATA").join("settings.txt"), seen: None };
+        };
+        let path = own.join("settings.txt");
+        if !path.exists() {
+            // someone who had the other one doesn't start all over
+            let _ = fs::create_dir_all(&own);
+            for name in ["shelf.txt", "history.txt", "settings.txt"] {
+                let _ = fs::copy(usual("APPDATA").join(name), own.join(name));
+            }
+        }
+        Self { path, seen: None }
     }
 
     fn changed_at(&self) -> Option<SystemTime> {
@@ -188,7 +209,10 @@ fn knows_stops(agent: Agent) -> bool {
 
 fn command() -> Program {
     let beside = env::current_exe().unwrap_or_default().with_file_name("island-command.exe");
-    if !super::update::is_installed() && beside.is_file() {
+    // a package has its command in every terminal, and its folder has another name after
+    // each update
+    let named = super::update::is_installed() || package::family().is_some();
+    if !named && beside.is_file() {
         // all shells take those
         return Program::File(beside.to_string_lossy().replace('\\', "/"));
     }
@@ -196,6 +220,9 @@ fn command() -> Program {
 }
 
 pub fn starts_with_windows() -> bool {
+    if package::family().is_some() {
+        return package::starts_with_windows();
+    }
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, None, None) }.is_ok()
 }
 
@@ -217,6 +244,9 @@ fn starts() -> String {
 }
 
 pub fn start_with_windows(on: bool) -> Result<()> {
+    if package::family().is_some() {
+        return package::start_with_windows(on);
+    }
     unsafe {
         if !on {
             return RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME).ok();

@@ -4,7 +4,9 @@
 use crate::apps::{Kind, Who};
 use crate::history::Which;
 use crate::places::{Area, Track};
-use crate::settings::{Amount, Colours, EVERY, Extra, Look, PACE, Paused, STAYS, Settings, Turns};
+use crate::settings::{
+    Amount, Colours, EVERY, Extra, Look, PACE, Paused, SIZES, STAYS, Settings, Turns,
+};
 use crate::title::When;
 use crate::tuck::AFTER;
 use crate::update::Updates;
@@ -144,7 +146,7 @@ impl Menu {
 
 /// How large the settings window is at first, and at least.
 pub const USUAL: (f32, f32) = (960.0, 640.0);
-pub const LEAST: (f32, f32) = (760.0, 556.0);
+pub const LEAST: (f32, f32) = (760.0, 588.0);
 
 /// The inside of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -191,13 +193,14 @@ pub enum Section {
     History,
     Shelf,
     General,
+    Keys,
     Hiding,
     Updates,
     Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Look,
         Self::Songs,
         Self::Titles,
@@ -209,6 +212,7 @@ impl Section {
         Self::History,
         Self::Shelf,
         Self::General,
+        Self::Keys,
         Self::Hiding,
         Self::Updates,
         Self::Privacy,
@@ -227,6 +231,7 @@ impl Section {
             Self::History => "History",
             Self::Shelf => "Shelf and timers",
             Self::General => "General",
+            Self::Keys => "Keyboard",
             Self::Hiding => "Hiding",
             Self::Updates => "Updates",
             Self::Privacy => "Privacy",
@@ -262,11 +267,13 @@ pub enum Toggle {
     Said,
     /// It comes out by itself when it needs you.
     Comes,
+    /// The time shows while nothing else does.
+    Clock,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 15;
+    const EXTRAS: usize = 16;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -287,6 +294,7 @@ impl Toggle {
             Self::Swipe => s.swipe,
             Self::Said => s.said,
             Self::Comes => s.comes,
+            Self::Clock => s.clock,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -308,6 +316,7 @@ impl Toggle {
             Self::Swipe => &mut s.swipe,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
+            Self::Clock => &mut s.clock,
             Self::Extra(e) => return s.extras.flip(e),
         };
         *on = !*on;
@@ -330,6 +339,7 @@ impl Toggle {
             Self::Swipe,
             Self::Said,
             Self::Comes,
+            Self::Clock,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -351,6 +361,7 @@ impl Toggle {
             Self::Swipe => 12,
             Self::Said => 13,
             Self::Comes => 14,
+            Self::Clock => 15,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -372,6 +383,9 @@ pub enum Dial {
     Stays,
     /// Seconds the pointer rests at the edge until it shows.
     After,
+    /// How large the island is, and where along the edge.
+    Size,
+    Place,
 }
 
 impl Dial {
@@ -387,6 +401,8 @@ impl Dial {
             Self::Glide => "Speed",
             Self::Stays => "Stays",
             Self::After => "After",
+            Self::Size => "Size",
+            Self::Place => "Place",
         }
     }
 
@@ -405,6 +421,8 @@ impl Dial {
             Self::Glide => along(s.titles.pace, PACE),
             Self::Stays => s.stays / STAYS,
             Self::After => along(s.after, AFTER),
+            Self::Size => along(s.size, SIZES),
+            Self::Place => s.place,
         };
         part.clamp(0.0, 1.0)
     }
@@ -423,6 +441,11 @@ impl Dial {
             Self::Stays => s.stays = (part * STAYS).round(),
             // in tenths
             Self::After => s.after = (along(AFTER) * 10.0).round() / 10.0,
+            // in steps of 5%, so each is a size of its own
+            Self::Size => s.size = (along(SIZES) * 20.0).round() / 20.0,
+            // the middle is easy to find again
+            Self::Place if (part - 0.5).abs() < 0.03 => s.place = 0.5,
+            Self::Place => s.place = part,
         }
     }
 }
@@ -437,6 +460,8 @@ pub enum Part {
     Section(Section),
     Look(Look),
     Screen(usize),
+    /// Whichever the pointer is on.
+    Follow,
     Colours(Colours),
     Paused(Paused),
     Turns(Turns),
@@ -476,6 +501,12 @@ pub enum Part {
     /// Shows the introduction once more.
     Guide,
     File,
+    /// Everything back to how it came.
+    Reset,
+    /// The keys that open the island.
+    Shortcut,
+    /// Tells whoever makes it that something is wrong.
+    Report,
     Updates(Updates),
     /// Looks for a new version, or installs the one that was found.
     Check,
@@ -517,6 +548,8 @@ pub struct Counts {
     pub words: f32,
     /// How far the list was scrolled.
     pub scroll: f32,
+    /// The Microsoft Store sees to the updates.
+    pub store: bool,
     pub room: Room,
 }
 
@@ -637,7 +670,9 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         let wide = (end - left - gap * (n as f32 - 1.0)) / n as f32;
         (0..n).map(move |i| {
             let x = left + (wide + gap) * i as f32;
-            area(x, top, x + wide, top + high)
+            // counted the same way as the next one's left, so they never overlap
+            let next = left + (wide + gap) * (i + 1) as f32;
+            area(x, top, next - gap, top + high)
         })
     };
     let row = |top: f32| area(start, top, end, top + 46.0);
@@ -653,10 +688,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Look => {
             let looks = [Look::Edge, Look::Floating].map(Part::Look);
             list.extend(looks.into_iter().zip(cells(2, 66.0, 104.0, 12.0, start)));
-            list.push((Part::Toggle(Toggle::Tabs), row(264.0)));
+            list.push((Part::Toggle(Toggle::Tabs), row(328.0)));
+            list.push((Part::Toggle(Toggle::Clock), row(382.0)));
             if screens > 1 {
-                let cells = cells(screens.min(4), 326.0, 36.0, 0.0, start + 100.0);
-                list.extend((0..).map(Part::Screen).zip(cells));
+                let count = screens.min(4);
+                let cells = cells(count + 1, 444.0, 36.0, 0.0, start + 100.0);
+                let all = (0..count).map(Part::Screen).chain([Part::Follow]);
+                list.extend(all.zip(cells));
             }
         }
         Section::Songs => {
@@ -756,7 +794,9 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
             list.push((Part::Guide, go(343.0)));
             list.push((Part::File, go(397.0)));
+            list.push((Part::Reset, go(451.0)));
         }
+        Section::Keys => list.push((Part::Shortcut, area(end - 200.0, 73.0, end - 10.0, 105.0))),
         Section::Hiding => {
             let all = [false, true].map(Part::Hides);
             list.extend(all.into_iter().zip(cells(2, 66.0, 36.0, 0.0, start)));
@@ -765,9 +805,15 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         Section::Updates => {
             list.push((Part::Check, go(73.0)));
             list.push((Part::News, go(127.0)));
-            let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
-            list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, start)));
-            list.push((Part::Licences, go(317.0)));
+            if n.store {
+                list.push((Part::Licences, go(181.0)));
+                list.push((Part::Report, go(235.0)));
+            } else {
+                let all = [Updates::Alone, Updates::Tell, Updates::Off].map(Part::Updates);
+                list.extend(all.into_iter().zip(cells(3, 226.0, 36.0, 0.0, start)));
+                list.push((Part::Licences, go(317.0)));
+                list.push((Part::Report, go(371.0)));
+            }
         }
     }
     list
@@ -781,7 +827,7 @@ pub fn dials(section: Section, room: Room) -> Vec<(Dial, Track)> {
         all.iter().enumerate().map(|(i, d)| (*d, track(i))).collect()
     };
     match section {
-        Section::Look => at(208.0, &[Dial::Bounce, Dial::Pace]),
+        Section::Look => at(208.0, &[Dial::Bounce, Dial::Pace, Dial::Size, Dial::Place]),
         Section::Colours => at(256.0, &[Dial::Strength, Dial::Speed, Dial::Waves]),
         Section::Bars => at(306.0, &[Dial::Lively]),
         Section::Titles => at(256.0, &[Dial::Glide, Dial::Every]),
@@ -804,6 +850,31 @@ pub fn touch(section: Section, n: Counts, x: f32, y: f32) -> Option<Touch> {
     }
     let list = parts(section, n);
     list.into_iter().find(|(_, a)| a.holds(x, y, 0.0)).map(|(p, _)| Touch::Part(p))
+}
+
+/// Everything the Tab key goes to, first what's on the page and then its name.
+/// Lists are there from end to end, as if nothing was scrolled.
+pub fn stops(section: Section, n: Counts) -> Vec<(Touch, Area)> {
+    let mut n = Counts { scroll: 0.0, ..n };
+    if section.is_list() && n.opened == Opened::List {
+        n.room.high = 1e6;
+    }
+    let bar = |t: Track| Area {
+        left: t.left - 7.0,
+        top: t.y - 11.0,
+        right: t.right + 7.0,
+        bottom: t.y + 11.0,
+    };
+    let dials = dials(section, n.room).into_iter().map(|(d, t)| (Touch::Dial(d, 0.0), bar(t)));
+    let (mut names, mut list): (Vec<_>, Vec<_>) = parts(section, n)
+        .into_iter()
+        .map(|(p, a)| (Touch::Part(p), a))
+        .chain(dials)
+        .partition(|(t, _)| matches!(t, Touch::Part(Part::Section(_) | Part::Fold)));
+    list.sort_by_key(|(_, a)| ((a.middle().1 / 12.0) as i32, a.left as i32));
+    names.sort_by_key(|(_, a)| a.top as i32);
+    list.extend(names);
+    list
 }
 
 /// One step up or down for a timer, in steps that fit its size.
@@ -896,6 +967,7 @@ mod tests {
                             entries: cards,
                             opened,
                             words: 900.0,
+                            store: screens == 1,
                             scroll: 0.0,
                             room,
                         };
@@ -954,10 +1026,40 @@ mod tests {
     }
 
     #[test]
+    fn the_tab_key_gets_everywhere() {
+        for section in Section::ALL {
+            let n = Counts {
+                screens: 2,
+                timers: 4,
+                mine: 3,
+                cards: 48,
+                entries: 9,
+                ..Counts::default()
+            };
+            let all = stops(section, n);
+            for (p, _) in parts(section, n) {
+                assert_eq!(all.iter().filter(|(t, _)| *t == Touch::Part(p)).count(), 1, "{p:?}");
+            }
+            assert!(!matches!(all[0].0, Touch::Part(Part::Section(_))), "{section:?}");
+            for i in 1..n.cards * (section == Section::Apps) as usize {
+                let at = |p| all.iter().position(|(t, _)| *t == Touch::Part(p)).unwrap();
+                assert!(at(Part::Card(i)) > at(Part::Card(i - 1)));
+                assert_eq!(at(Part::Add(i)), at(Part::Card(i)) + 1);
+            }
+        }
+    }
+
+    #[test]
     fn dials_come_back_the_same() {
         let mut s = Settings::default();
         let all = [Dial::Bounce, Dial::Pace, Dial::Strength, Dial::Speed, Dial::Waves];
-        for d in all.into_iter().chain([Dial::Lively, Dial::Every, Dial::Glide, Dial::Stays]) {
+        for d in all.into_iter().chain([
+            Dial::Lively,
+            Dial::Every,
+            Dial::Glide,
+            Dial::Stays,
+            Dial::Place,
+        ]) {
             for part in [0.0, 0.3, 1.0] {
                 d.set(&mut s, part);
                 assert!((d.of(&s) - part).abs() < 1e-4, "{d:?}");

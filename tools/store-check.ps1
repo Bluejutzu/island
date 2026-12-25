@@ -1,0 +1,127 @@
+# Installs the package for the Microsoft Store, updates and removes it, and looks at
+# everything that works differently in one. The certificate is only made for this. It
+# changes this account's installed programs, so it only runs on a test machine.
+param([string]$Programs = "target\release", [string]$Pictures = "pictures")
+if (-not $env:CI) { throw "Only for a test machine." }
+$ErrorActionPreference = "Stop"
+# the newer PowerShell can't do packages by itself
+if ($PSVersionTable.PSEdition -eq "Core") { Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue }
+$work = Join-Path $env:RUNNER_TEMP ("store-" + [guid]::NewGuid())
+New-Item -ItemType Directory $work, $Pictures -Force | Out-Null
+$Pictures = (Resolve-Path $Pictures).Path
+$failed = 0
+function Check($what, $ok, $saw) {
+  if (-not $ok) { $script:failed++ }
+  Write-Host ("{0}  {1}  ({2})" -f $(if ($ok) { "ok    " } else { "FAILED" }), $what, $saw)
+}
+function Wait-For($seconds, $what) { foreach ($i in 1..($seconds * 4)) { if (& $what) { return $true }; Start-Sleep -Milliseconds 250 }; $false }
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @"
+using System; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref P p);
+  public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
+  public static P Corner() { var p = new P(); ClientToScreen(GetForegroundWindow(), ref p); return p; }
+}
+"@
+[void][Win]::SetProcessDPIAware()
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Picture($name) {
+  $b = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+  $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size)
+  $b.Save("$Pictures\$name.png"); $g.Dispose(); $b.Dispose()
+}
+function Click-At($x, $y, $down = 2) {
+  [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds 500
+  [Win]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
+  [Win]::mouse_event($down * 2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 900
+}
+function Press($key) { [Win]::keybd_event($key, 0, 0, [UIntPtr]::Zero); [Win]::keybd_event($key, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 350 }
+
+$who = "CN=Island Test"
+$certificate = New-SelfSignedCertificate -Type Custom -Subject $who -KeyUsage DigitalSignature -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+Export-Certificate -Cert $certificate -FilePath "$work\test.cer" | Out-Null
+$trusted = Import-Certificate -FilePath "$work\test.cer" -CertStoreLocation "Cert:\LocalMachine\TrustedPeople"
+$signtool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Select-Object -Last 1).FullName
+foreach ($v in "0.0.1", "0.0.2") {
+  & "$PSScriptRoot\store.ps1" -Version $v -To "$work\$v" -Programs $Programs -Name "Island.Test" -Publisher $who
+  & $signtool sign /q /fd SHA256 /sha1 $certificate.Thumbprint "$work\$v\Island.msix"
+  if ($LASTEXITCODE -ne 0) { throw "couldn't sign it" }
+}
+
+function Package { Get-AppxPackage Island.Test }
+function Running { @(Get-Process island -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*WindowsApps*Island.Test*" }).Count }
+$command = "$env:LOCALAPPDATA\Microsoft\WindowsApps\island.exe"
+$usual = "$env:APPDATA\Island"
+$kept = "$work\kept"
+if (Test-Path $usual) { Move-Item $usual $kept }
+try {
+  # as if the other one was there before
+  New-Item -ItemType Directory $usual | Out-Null
+  Set-Content "$usual\settings.txt" "guide = seen`nbounce = 0.10"
+  Add-AppxPackage "$work\0.0.1\Island.msix"
+  $family = (Package).PackageFamilyName
+  Check "it installs" ([bool]$family) "$family $((Package).Version)"
+  $own = "$env:LOCALAPPDATA\Packages\$family\LocalState"
+  Start-Process "shell:AppsFolder\$family!Island"
+  Check "it runs" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"
+  Start-Sleep 3
+  Check "and keeps running" ((Running) -eq 1) "$(Running) running"
+  Check "it takes over the settings that were there" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw -ErrorAction SilentlyContinue) -match "bounce = 0\.10" }) $own
+
+  & $command --version | Tee-Object -Variable said | Out-Null
+  Check "terminals have the command" ($said -like "island *") "$said"
+  & $command push "Hello from the command"
+  Check "which reaches it" ($LASTEXITCODE -eq 0) "exit code $LASTEXITCODE"
+  # Claude Code starts its hooks in there
+  $bash = "$env:ProgramFiles\Git\bin\bash.exe"
+  $said = & $bash -lc "island --version" 2>&1
+  Check "also in Git Bash" ("$said" -like "island *") "$said"
+  $said = cmd /c "island --version" 2>&1
+  Check "and in the old command line" ("$said" -like "island *") "$said"
+
+  $middle = [int]($screen.Width / 2)
+  Start-Sleep 5
+  [void][Win]::SetCursorPos($middle, 6); Start-Sleep -Milliseconds 700
+  Click-At $middle 6 8; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500
+  $corner = [Win]::Corner()
+  Check "its settings open" ([Win]::Front() -like "*Island*" -or [Win]::Front() -like "*ettings*") ([Win]::Front())
+  Click-At ($corner.X + 100) ($corner.Y + 516); Picture "store-updates"
+  Click-At ($corner.X + 100) ($corner.Y + 414); Picture "store-general"
+  $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\Island"
+  function State { (Get-ItemProperty $task -ErrorAction SilentlyContinue).State }
+  Check "it doesn't start with Windows by itself" ((State) -ne 2) "state $(State)"
+  Click-At ($corner.X + 600) ($corner.Y + 88); Picture "store-starts"
+  Check "but does if you want" (Wait-For 5 { (State) -eq 2 }) "state $(State)"
+  Click-At ($corner.X + 600) ($corner.Y + 88)
+  Check "and not any more" (Wait-For 5 { (State) -ne 2 }) "state $(State)"
+  $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+  Check "without an entry of its own" (-not (Get-ItemProperty $run -ErrorAction SilentlyContinue).Island) $run
+  Click-At ($corner.X + 100) ($corner.Y + 414)
+  Click-At ($corner.X + 600) ($corner.Y + 142)
+  Check "what you change is where others find it" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw) -match "caps = hide" }) "$own\settings.txt"
+  Check "and not where the other one keeps it" ((Get-Content "$usual\settings.txt" -Raw) -notmatch "caps") $usual
+
+  Add-AppxPackage "$work\0.0.2\Island.msix" -ForceApplicationShutdown
+  Check "the Store can update it" ((Package).Version -eq "1.0.2.0") (Package).Version
+  Start-Process "shell:AppsFolder\$family!Island"
+  Check "and it runs again" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"
+  Check "with its settings" ((Get-Content "$own\settings.txt" -Raw) -match "caps = hide") "$own\settings.txt"
+
+  Remove-AppxPackage (Package).PackageFullName
+  Check "it goes away again" (Wait-For 20 { -not (Package) -and (Running) -eq 0 }) "$(Running) running"
+  Check "with all it kept" (Wait-For 10 { -not (Test-Path $own) }) $own
+} finally {
+  if (Package) { Remove-AppxPackage (Package).PackageFullName }
+  Remove-Item $usual -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path $kept) { Move-Item $kept $usual }
+  Remove-Item "Cert:\LocalMachine\TrustedPeople\$($trusted.Thumbprint)", "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -ErrorAction SilentlyContinue
+}
+exit $failed

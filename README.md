@@ -76,7 +76,14 @@ around* in the settings does that again.
   pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
   stopwatch. While music plays it splits off into a second island. `sleep 30`
-  pauses the music at the end instead of ringing.
+  pauses the music at the end instead of ringing. *Focus* goes from 25 minutes of work
+  to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
+  other lengths.
+- **The time** and date are on the first page while nothing plays, and on the small island
+  too if you like.
+- **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
+  anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
+  from button to button and <kbd>Enter</kbd> presses one. You can choose other keys.
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
@@ -151,7 +158,8 @@ Right-click the island, or its icon near the clock, for its menu: timers,
 keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window of
 their own, where everything applies right away. The button at its top left folds the
 names of the pages in. The settings are kept in a text file, which *General* opens.
-Saving that applies it straight away too.
+Saving that applies it straight away too. Starting the island a second time opens them as
+well.
 
 **Apps** is a directory of what works with the island. Type to search it, and add or
 take off an app with the button on its card. A click on the card shows what that app
@@ -173,6 +181,11 @@ with a password in it is too.
 | `look`        | `edge` or `floating`                                     | edge         |
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
+| `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
+| `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
+| `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
+| `clock`       | `show` the time while nothing else is going on, or `hide` | hide        |
+| `shortcut`    | The keys that open it, such as `Ctrl + Alt + K`, or `off` | Win + Alt + I |
 | `song`        | `show`, or `hide` to keep it small while music plays     | show         |
 | `peek`        | `show` a new song for a moment even then, or `hide`      | show         |
 | `titles`      | Too long ones glide by `once` per song, `repeat` or are `cut` | once    |
@@ -212,7 +225,7 @@ with a password in it is too.
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark. The bars listen to what the PC plays, never to the microphone, and only while they
-show. Of your keys, it only ever asks whether Caps Lock is on. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
+show. Of your keys, it only ever asks whether Caps Lock is on, and Windows tells it when you press the ones that open it. While it hides at the edge, it also asks whether a mouse button is down. What you copy is only looked at on your PC, and never when a password manager marks
 it as private.
 
 If it's in the way, of your browser's tabs for example, push it up into the edge, or
@@ -225,6 +238,9 @@ files on it, bring it back first.
 It disappears into the edge while a full-screen game, film or presentation is in front,
 comes back afterwards, and doesn't animate if animation effects are turned off in Windows.
 
+If it ever has to stop, it starts again by itself and writes down why, in `island.log` in
+`%LOCALAPPDATA%\Island`. *Something's wrong?* under *Updates* opens a page to tell us.
+
 ## The island command
 
 The installer adds `island` to your terminals:
@@ -236,6 +252,8 @@ island run cargo build --release         runs it and tells you how it ended
 island ask "Deploy?" Yes No              waits for a click and prints the answer
 island shelf photo.png                   puts a file on the shelf
 island timer tea 5                       starts a timer
+island timer focus 50 10                 works in rounds, with breaks
+island settings                          opens the settings
 ```
 
 Known programs, such as `npm` or `docker`, come with their logo, and others with their own
@@ -316,6 +334,17 @@ After that, run the *Release* workflow and pick `patch`, `minor` or `major`. It 
 everything, builds, signs, and only then tags the version and publishes it, with what
 [CHANGELOG.md](CHANGELOG.md) says is next as its text. A rehearsal
 does all but the last step.
+
+### The Microsoft Store
+
+`store` holds what a package for the Microsoft Store needs, `tools/store.ps1` makes one from
+a build, and `tools/store-check.ps1` installs it on a test machine and tries it. Each release
+leaves one behind as `microsoft-store`, at the bottom of the page of its run. The Store signs
+it and brings the updates.
+
+Its settings are in a folder that goes with the app, and start as a copy of what the other
+island had. As the Store wants no version that starts with 0, a package is always one ahead:
+0.3.0 is 1.3.0 there. [store/README.md](store/README.md) says how to hand one in.
 
 ## Licence
 

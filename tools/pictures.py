@@ -1,8 +1,10 @@
 """Puts the README's pictures together, from what `cargo test -- --ignored` drew.
 
     python tools/pictures.py pictures
+    python tools/pictures.py pictures --store FOLDER
 
-GitHub keeps such a folder for every push. It needs Pillow and NumPy.
+The second line makes the larger ones for the Microsoft Store. GitHub keeps such a folder
+of pictures for every pull request. It needs Pillow and NumPy.
 """
 import pathlib
 import struct
@@ -13,6 +15,15 @@ from PIL import Image, ImageDraw, ImageFilter
 
 FROM = pathlib.Path(sys.argv[1])
 TO = pathlib.Path(__file__).resolve().parent.parent / "docs"
+STORE = pathlib.Path(sys.argv[3]) if sys.argv[2:3] == ["--store"] else None
+
+
+def save(picture, name):
+    if STORE:
+        STORE.mkdir(parents=True, exist_ok=True)
+        picture.save(STORE / f"{name}.png")
+    else:
+        picture.save(TO / f"{name}.webp", quality=88, method=6)
 
 
 def load(name):
@@ -68,21 +79,24 @@ def scene(to, name, wide=1120, high=700):
     island = cut(name)
     left, _, right, _ = island.getbbox()
     wall.paste(island, ((wide - left - right) // 2, 0), island)
-    wall.save(TO / f"{to}.webp", quality=88, method=6)
+    save(wall, to)
 
 
-def window(to, name):
+def window(to, name, wide=0, high=0):
     """A page of the settings, over the same sea."""
     page = Image.fromarray(load(f"panel-{name}").astype(np.uint8), "RGB")
-    wall = wallpaper(page.width + 120, page.height + 120)
+    if wide:
+        page = page.resize((page.width * 3 // 2, page.height * 3 // 2), Image.LANCZOS)
+    wall = wallpaper(wide or page.width + 120, high or page.height + 120)
+    x, y = (wall.width - page.width) // 2, (wall.height - page.height) // 2
     mask = Image.new("L", (page.width * 4, page.height * 4))
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, mask.width - 1, mask.height - 1), 48, 255)
     mask = mask.resize(page.size, Image.LANCZOS)
     shadow = Image.new("L", wall.size)
-    shadow.paste(mask, (60, 72))
+    shadow.paste(mask, (x, y + 12))
     wall.paste((20, 8, 30), mask=shadow.filter(ImageFilter.GaussianBlur(22)).point(lambda v: v // 2))
-    wall.paste(page, (60, 60), mask)
-    wall.save(TO / f"{to}.webp", quality=88, method=6)
+    wall.paste(page, (x, y), mask)
+    save(wall, to)
 
 
 def body(name):
@@ -151,8 +165,19 @@ def banner(wide=2000, high=900, slope=-0.13):
         shadow = solid.filter(ImageFilter.GaussianBlur(above)).point(lambda v: round(v * 0.62))
         wall.paste((24, 6, 34, 255), (at[0] + above // 3, at[1] + above), shadow)
         wall.paste(leaning, at, solid)
-    wall.convert("RGB").save(TO / "hero.webp", quality=90, method=6)
+    save(wall.convert("RGB"), "hero")
 
+
+if STORE:
+    wide = {"wide": 1920, "high": 1080}
+    banner(high=1125)
+    for n, (to, name) in enumerate(
+        [("music", "player"), ("going-on", "going"), ("question", "asks-claude"),
+         ("shelf", "shelf"), ("controls", "controls")]
+    ):
+        scene(f"{n + 1}-{to}", name, **wide)
+    window("6-apps", "apps", **wide)
+    sys.exit()
 
 banner()
 scene("song-and-timer", "song-timer")

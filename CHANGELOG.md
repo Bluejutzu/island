@@ -13,6 +13,18 @@ its text from here.
   stayed away until your next message.
 - **Connected them with 0.1.0?** That connection couldn't show chats yet. The island now
   tells you, and a click adds what's missing.
+- **Open it from the keyboard.** Win + Alt + I brings the island up wherever you are, and
+  Tab, the arrows and Enter do the rest. Pick other keys under *Settings › Keyboard*. The
+  settings work without a mouse now, too.
+- **Focus.** 25 minutes of work, 5 of rest, and round again, with a longer break every
+  fourth time. Type `focus 50 10` for your own rhythm.
+- **The right size, in the right place.** Make the island larger or smaller, move it left
+  or right along the top edge, or let it follow you from screen to screen.
+- **The time and date** are there when nothing plays, and on the small island if you like.
+- **Can't find it?** Start it again, and its settings open. *Start over* under *General*
+  puts everything back to how it came.
+- **It picks itself up.** Should something go wrong, the island comes back by itself and
+  can show you what happened.
 
 ## 0.2.0
 

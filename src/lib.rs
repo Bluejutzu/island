@@ -14,6 +14,7 @@ pub mod gadgets;
 pub mod genius;
 pub mod history;
 pub mod hooks;
+pub mod keys;
 pub mod live;
 pub mod marks;
 pub mod motion;
