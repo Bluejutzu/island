@@ -964,8 +964,8 @@ Montrer les appels
 How long you’re in one, and a button for your microphone
 Depuis combien de temps, et un bouton pour ton micro
 
-In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram and Signal.
-Dans Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram et Signal.
+In Discord, Teams, Zoom, your browser or any other app that calls.
+Dans Discord, Teams, Zoom, ton navigateur ou toute autre app d’appels.
 
 More about chats
 Plus sur les chats

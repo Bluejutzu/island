@@ -2291,7 +2291,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Show calls",
                 "How long you’re in one, and a button for your microphone",
             ),
-            Note("In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram and Signal."),
+            Note("In Discord, Teams, Zoom, your browser or any other app that calls."),
             Head("More about chats"),
             Go(Section::Apps, "Connect Claude Code or Codex", "Under Apps, once for each"),
             Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),

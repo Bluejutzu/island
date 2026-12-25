@@ -867,19 +867,19 @@ try {
     Press 0x1B; Move-To $middle 600 1500
 
     # the quick bar, from another app
-    function Type($words) { foreach ($c in $words.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait($(if ("+^%~(){}" -match [regex]::Escape($c)) { "{$c}" } else { "$c" })); Start-Sleep -Milliseconds 40 }; Pump 500 }
+    function Enter-Text($words) { foreach ($c in $words.ToCharArray()) { [System.Windows.Forms.SendKeys]::SendWait($(if ("+^%~(){}" -match [regex]::Escape($c)) { "{$c}" } else { "$c" })); Start-Sleep -Milliseconds 40 }; Pump 500 }
     function Copied { [System.Windows.Forms.Clipboard]::GetText() }
     $behind.Activate(); Pump 300; Chord 0x11, 0x4B; Picture "35c-quick"
-    Type "remind me to stretch in 1 min"; Picture "35d-quick-reminder"; Press 0x0D
+    Enter-Text "remind me to stretch in 1 min"; Picture "35d-quick-reminder"; Press 0x0D
     $soon = [DateTime]::Now; Pump 1200
     Check "a reminder is a note with a time" ((Get-Content $notes -Raw) -match "stretch @ ") (Get-Content $notes -Raw)
-    Chord 0x11, 0x4B; Type "12*8"; Picture "35e-quick-sum"; Press 0x0D; Pump 500
+    Chord 0x11, 0x4B; Enter-Text "12*8"; Picture "35e-quick-sum"; Press 0x0D; Pump 500
     Check "Ctrl and K works things out" ((Copied) -eq "96") (Copied)
     Check "and gives the keyboard back" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"
-    Chord 0x11, 0x4B; Type "time in tokyo"; Picture "35f-quick-time"; Press 0x0D; Pump 500
+    Chord 0x11, 0x4B; Enter-Text "time in tokyo"; Picture "35f-quick-time"; Press 0x0D; Pump 500
     $there = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "UTC", "Tokyo Standard Time")
     Check "it knows the time elsewhere" ((Copied) -match "$($there.ToString('%h')):|$($there.ToString('HH')):") "$(Copied), there it's $there"
-    Chord 0x11, 0x4B; Type "3+4"; Chord 0x11, 0x0D; Pump 500
+    Chord 0x11, 0x4B; Enter-Text "3+4"; Chord 0x11, 0x0D; Pump 500
     Check "Ctrl and Enter keeps a note of anything" ((Get-Content $notes -Raw) -match "3\+4") (Get-Content $notes -Raw)
     Chord 0x11, 0x4B; Press 0x1B; Pump 900
     Check "Escape closes it" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"

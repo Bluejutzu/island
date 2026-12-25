@@ -964,8 +964,8 @@ Anrufe zeigen
 How long you’re in one, and a button for your microphone
 Wie lange er dauert, und ein Knopf für dein Mikrofon
 
-In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram and Signal.
-In Discord, Teams, Zoom, Slack, WhatsApp, Webex, Telegram und Signal.
+In Discord, Teams, Zoom, your browser or any other app that calls.
+In Discord, Teams, Zoom, deinem Browser oder jeder anderen App für Gespräche.
 
 More about chats
 Mehr zu Chats
