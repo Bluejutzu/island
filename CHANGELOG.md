@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.5
+
 - **A quick bar.** Press Ctrl + K anywhere and type. `12*8`, `5 km in miles`, `time in Tokyo`:
   the answer is there while you type, and Enter copies it. `tea 5 min` starts a timer, "next
   song" skips one. Anything longer becomes a note, and Ctrl + Enter keeps whatever you typed.
