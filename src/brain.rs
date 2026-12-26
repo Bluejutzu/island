@@ -76,7 +76,7 @@ impl View {
             Self::Open(Page::Running { .. }) => 9,
             Self::Open(Page::Clock(_)) => 10,
             Self::Open(Page::Controls { .. }) => 11,
-            Self::Open(Page::Going(_)) => 12,
+            Self::Open(Page::Going(..)) => 12,
             Self::Guide(_) => 13,
             Self::Task(_) => 14,
             Self::Asks(_) => 15,
@@ -147,6 +147,8 @@ pub struct Signals {
     pub main: Option<Main>,
     /// How many of the things going on are in sight on their page.
     pub going: usize,
+    /// A chat that was closed can be brought back.
+    pub closed: bool,
     /// One of them is looked at more closely.
     pub chat: Option<Chat>,
     /// Someone looks at what's known about a song.
@@ -195,7 +197,7 @@ impl Signals {
             Tab::Music if self.large => self.player.map_or(Page::Nothing, Page::Large),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Home => Page::Home(self.cards),
-            Tab::Going => self.chat.map_or(Page::Going(self.going), Page::Chat),
+            Tab::Going => self.chat.map_or(Page::Going(self.going, self.closed), Page::Chat),
             Tab::Shelf if let Some(b) = self.board => Page::Board(b),
             Tab::Shelf => Page::Shelf(self.shelf, self.panes),
             Tab::Calendar => Page::Board(self.meetings),
@@ -855,7 +857,7 @@ mod tests {
             Page::Running { stopwatch: true },
             Page::Clock(4),
             controls,
-            Page::Going(2),
+            Page::Going(2, true),
         ];
         let mut all =
             vec![View::Rest, View::Song, View::Timer, View::Level(Slider::Light), View::Note(200.)];

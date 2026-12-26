@@ -2266,6 +2266,12 @@ Lances-en un
 Nothing going on
 Rien en cours
 
+Closed: {}
+Fermé : {}
+
+Bring back
+Rouvrir
+
 Chats, songs, timers
 Chats, titres, minuteurs
 

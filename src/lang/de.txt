@@ -2266,6 +2266,12 @@ Starte einen
 Nothing going on
 Nichts los
 
+Closed: {}
+Geschlossen: {}
+
+Bring back
+Zurückholen
+
 Chats, songs, timers
 Chats, Songs, Timer
 
