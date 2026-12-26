@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Island, a dynamic island for Windows</title>
+    <meta
+      name="description"
+      content="Your music, timers, files and AI chats, at the top of the screen. Try it in your browser. Free and open source, for Windows 10 and 11."
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://island.bluejutzu.dev/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://island.bluejutzu.dev/" />
+    <meta property="og:site_name" content="Island" />
+    <meta property="og:title" content="Island, a dynamic island for Windows" />
+    <meta property="og:description" content="Your music, timers, files and AI chats, at the top of the screen. Try it in your browser." />
+    <meta property="og:image" content="https://island.bluejutzu.dev/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <!-- picks a wallpaper before the first paint, another one than last time -->
+    <script>
+      (function () {
+        var last = -1;
+        try {
+          last = +(localStorage.getItem("wall") || -1);
+        } catch (e) {}
+        var n = Math.floor(Math.random() * 9);
+        if (last >= 0 && n >= last) n++;
+        var asked = new URLSearchParams(location.search).get("wall");
+        if (asked !== null && asked >= 0 && asked < 10) n = +asked;
+        try {
+          localStorage.setItem("wall", n);
+        } catch (e) {}
+        var root = document.documentElement;
+        root.dataset.wall = n;
+        var sharp = Math.max(innerWidth, innerHeight * 1.6) * devicePixelRatio > 1920;
+        root.style.setProperty("--wall", "url(/walls/" + n + (sharp ? "" : "-m") + ".avif)");
+      })();
+    </script>
+  </head>
+  <body>
+    <noscript><p class="off">This page is a small PC in your browser, and needs JavaScript. <a href="https://github.com/Bluejutzu/island/releases/latest">Download Island</a></p></noscript>
+    <a class="skip" href="#install">Skip to install</a>
+    <main>
+      <h1 class="vh">Island, a dynamic island for Windows</h1>
+
+      <section class="trip">
+        <div class="stage">
+          <div class="glow"></div>
+          <div class="monitor">
+            <div class="stand"></div>
+            <div class="bezel"></div>
+            <div class="screen">
+              <div class="wall"></div>
+              <div class="things">
+                <div class="icons"></div>
+                <div class="windows"></div>
+                <div class="toast" inert></div>
+                <div class="start-menu" hidden></div>
+                <div class="taskbar">
+                  <div class="bar-apps"></div>
+                  <div class="tray"></div>
+                </div>
+              </div>
+              <div class="dim"></div>
+              <div class="wall soft"></div>
+            </div>
+          </div>
+          <div class="veil"></div>
+          <div class="hangs"></div>
+          <div class="hand" aria-hidden="true">
+            <svg width="24" height="32" viewBox="0 0 24 32">
+              <path d="M2 1.500v23.200l5.700-5 3.700 8.700 4.300-1.800-3.700-8.500h7.500z" fill="#fff" stroke="#000" stroke-width="1.500" stroke-linejoin="round" />
+            </svg>
+          </div>
+
+          <div class="say below" data-shot="room">
+            <h2 data-rise>It lives on the edge of your screen</h2>
+            <p>Island is a small program for Windows. Here’s what it does up there.</p>
+          </div>
+          <div class="say below" data-shot="lip">
+            <h2 data-rise>Come close, and it swells</h2>
+            <p>Until then it’s a thin lip that stays out of your way.</p>
+          </div>
+          <div class="say below" data-shot="song">
+            <h2 data-rise>Play something, and it’s there</h2>
+            <p>From Spotify, your browser, or any app Windows knows is playing.</p>
+          </div>
+          <div class="say left" data-shot="player">
+            <h2 data-rise>Click it for the rest</h2>
+            <p>The colours behind a song are those of its cover. When the next one starts, they run into each other.</p>
+          </div>
+          <div class="say low" data-shot="lyrics">
+            <h2 data-rise>Scroll to sing</h2>
+            <p>Lyrics light up word by word. If nobody knows when a word is sung, it doesn’t guess.</p>
+          </div>
+          <div class="say below" data-shot="split">
+            <h2 data-rise>Two things at once? It splits</h2>
+            <p>A timer beside your song. When the time is up, that comes first.</p>
+          </div>
+          <div class="say right" data-shot="claude">
+            <h2 data-rise>Claude asks up here</h2>
+            <p>See the whole command and allow it, without looking for the terminal. Works with Codex too.</p>
+          </div>
+          <div class="say left" data-shot="shelf">
+            <h2 data-rise>Hold my files</h2>
+            <p>Drop them on it, go wherever you need them, and drag them out again. New screenshots land there by themselves.</p>
+          </div>
+          <div class="say wheel" data-shot="wheel">
+            <p>It also tells you about</p>
+            <ul></ul>
+          </div>
+          <div class="say below" data-shot="throw">
+            <h2 data-rise>In the way? Throw it</h2>
+            <p>It splats and it’s gone. Rest the pointer up there, and it pulls itself together.</p>
+          </div>
+
+          <p class="down" aria-hidden="true">Scroll to step away from the screen</p>
+        </div>
+      </section>
+
+      <section class="pictures" id="pictures">
+        <header class="arrives">
+          <h2 data-rise>The real thing</h2>
+          <p>Up to here it was a copy in your browser. These are pictures of the program.</p>
+        </header>
+        <div class="strip" tabindex="0" role="group" aria-label="Pictures of Island">
+          <figure><img src="/pictures/big-player.webp" width="1840" height="960" loading="lazy" alt="A large cover on the left, and all of the lyrics on the right" /><figcaption>The big player</figcaption></figure>
+          <figure><img src="/pictures/song-and-timer.webp" width="1120" height="700" loading="lazy" alt="A song, with a timer beside it" /><figcaption>A song and a timer</figcaption></figure>
+          <figure><img src="/pictures/weather.webp" width="1120" height="700" loading="lazy" alt="The weather now, by the hour and for the next days" /><figcaption>The weather</figcaption></figure>
+          <figure><img src="/pictures/turn.webp" width="1120" height="700" loading="lazy" alt="Time, steps, files and lines of a chat with Claude" /><figcaption>What Claude is doing</figcaption></figure>
+          <figure><img src="/pictures/song-page.webp" width="1120" height="700" loading="lazy" alt="Streams, release date, album and artists of a song" /><figcaption>Everything about a song</figcaption></figure>
+          <figure><img src="/pictures/controls.webp" width="1120" height="700" loading="lazy" alt="Volume, brightness, microphone and batteries" /><figcaption>Controls</figcaption></figure>
+          <figure><img src="/pictures/going-on.webp" width="1120" height="700" loading="lazy" alt="A song, two chats and a timer in a list" /><figcaption>What’s going on</figcaption></figure>
+          <figure><img src="/pictures/settings-colours.webp" width="1200" height="860" loading="lazy" alt="The settings for the colours behind a song" /><figcaption>Nearly everything can be changed</figcaption></figure>
+          <figure><img src="/pictures/settings-apps.webp" width="1200" height="860" loading="lazy" alt="The directory of apps in the settings" /><figcaption>Apps that work with it</figcaption></figure>
+        </div>
+      </section>
+
+      <section class="close-up" id="install" aria-label="Install Island">
+        <div class="wall"></div>
+        <div class="blur"></div>
+        <div class="edge"></div>
+        <p>No account, no ads, no tracking. It installs for you only and needs no administrator.</p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="columns">
+        <div>
+          <a class="mark" href="#"><img src="/icon.svg" alt="" width="34" height="34" />Island</a>
+          <p>A dynamic island for Windows. Free, and its source is open.</p>
+        </div>
+        <nav aria-label="Island">
+          <h2>Island</h2>
+          <a href="https://github.com/Bluejutzu/island/releases/latest">Download</a>
+          <a href="https://github.com/Bluejutzu/island/blob/main/CHANGELOG.md">What’s new</a>
+          <a href="https://github.com/Bluejutzu/island#settings">All settings</a>
+          <a href="https://github.com/Bluejutzu/island#the-island-command">The command</a>
+        </nav>
+        <nav aria-label="Project">
+          <h2>Project</h2>
+          <a href="https://github.com/Bluejutzu/island">Source</a>
+          <a href="https://github.com/Bluejutzu/island/issues">Something’s wrong?</a>
+          <a href="https://github.com/Bluejutzu/island/blob/main/PRIVACY.md">Privacy</a>
+          <a href="https://github.com/Bluejutzu/island/blob/main/LICENSE">Licence</a>
+        </nav>
+        <nav aria-label="Also from me">
+          <h2>Also from me</h2>
+          <a href="https://press.bluejutzu.dev">Press</a>
+          <a href="https://bmux.bluejutzu.dev">bmux</a>
+          <a href="https://github.com/Bluejutzu">GitHub</a>
+        </nav>
+      </div>
+      <div class="small">
+        <span>© 2026 bluejutzu</span>
+        <span>Windows and its wallpapers belong to Microsoft, who have nothing to do with this.</span>
+      </div>
+      <div class="rising">Island</div>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
