@@ -145,11 +145,14 @@ around* in the settings does that again.
 - **An overview** opens while nothing is going on, with up to four cards: the time, the
   weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music, up to three world
   clocks or how busy the PC is. You choose which, and a click on one goes to its page.
+- **How busy your PC is**: the processor with each core, memory, drive, network and the apps that
+  need the most, on a page of their own. It looks like Windows or like a terminal (*Settings › Look ›
+  Overview*), and the big island shows more of it.
 - **Always there**: the time, the day, the weather, a battery, or how busy the processor, memory or
   network is can stay on small islands of their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 45 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. 46 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
   under *Settings › General*.
@@ -171,7 +174,8 @@ around* in the settings does that again.
   copy a colour or a link. Click a link's note to open it.
 
 The dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
-dots can go as well, and then the tabs are out of sight until you move there.
+dots can go as well, and then the tabs are out of sight until you move there. Leave out the pages
+you never use under *Settings › Look › Overview*. If there are still more than fit, they move along.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
@@ -415,6 +419,8 @@ with a password in it is too.
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
 | `copied`      | `show` copied colours and links, or `hide`               | show         |
 | `tabs`        | `hover` for dots that turn into tabs at the bottom edge, `hidden` for tabs without the dots, or `always` | hover |
+| `left out`    | Pages that aren't there: `music`, `going`, `shelf`, `clock`, `controls` or `pc`, with `,` between them | none |
+| `pc`          | The page about the PC looks like `windows` or a `terminal` | windows |
 | `intro`       | `show` the name of a song that's sung right away beside its lyrics, or `hide` | show |
 | `weather`     | `show` a page with it, or `hide`                         | hide         |
 | `places`      | `here`, or two numbers and a name such as `38.72 -9.14 Lisbon`, with `;` between them | here |
@@ -546,7 +552,7 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
-- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
+- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `quick`
 

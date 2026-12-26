@@ -6,7 +6,7 @@ use std::cell::Cell;
 
 use crate::brain::{Asking, View};
 use crate::large;
-use crate::settings::{self, Card, Extra, Extras, Hand, Settings, Spot, Thing, WIDE};
+use crate::settings::{self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, Thing, WIDE};
 use crate::stats::Kind;
 
 /// Every open page is this wide, so the tabs stay where they are.
@@ -49,6 +49,8 @@ pub enum Tab {
     Shelf,
     Clock,
     Controls,
+    /// How busy the PC is.
+    Busy,
     /// Only for those who want them.
     Weather,
     Calendar,
@@ -56,73 +58,104 @@ pub enum Tab {
     Hub,
 }
 
-thread_local! {
-    static MORE: Cell<[bool; 3]> = const { Cell::new([false; 3]) };
-}
+/// So many of them are in sight at once.
+const SIGHT: usize = 7;
 
-/// Those everyone has, and these.
-macro_rules! tabs {
-    ($($more:ident),*) => {
-        &[
-            Tab::Home,
-            Tab::Music,
-            Tab::Going,
-            Tab::Shelf,
-            Tab::Clock,
-            Tab::Controls,
-            $(Tab::$more),*
-        ]
-    };
+thread_local! {
+    /// A bit for each that's in the row at the bottom.
+    static THERE: Cell<u16> = const { Cell::new(0b111_1111) };
 }
 
 impl Tab {
-    /// Whether there's one for the weather, for meetings and for GitHub, in
-    /// everything this thread lays out.
-    pub fn with(weather: bool, calendar: bool, hub: bool) {
-        MORE.set([weather, calendar, hub]);
+    pub const ALL: [Self; 10] = [
+        Self::Home,
+        Self::Music,
+        Self::Going,
+        Self::Shelf,
+        Self::Clock,
+        Self::Controls,
+        Self::Busy,
+        Self::Weather,
+        Self::Calendar,
+        Self::Hub,
+    ];
+    /// Those that can be left out of the row. The last ones go with what they're about.
+    pub const EXTRA: [Self; 6] =
+        [Self::Music, Self::Going, Self::Shelf, Self::Clock, Self::Controls, Self::Busy];
+
+    /// Everyone has it to begin with.
+    pub fn is_usual(self) -> bool {
+        !matches!(self, Self::Weather | Self::Calendar | Self::Hub)
+    }
+
+    /// What it's called in the settings file.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Home => "overview",
+            Self::Music => "music",
+            Self::Going => "going",
+            Self::Shelf => "shelf",
+            Self::Clock => "clock",
+            Self::Controls => "controls",
+            Self::Busy => "pc",
+            Self::Weather => "weather",
+            Self::Calendar => "calendar",
+            Self::Hub => "github",
+        }
+    }
+
+    /// Which are in the row, in everything this thread lays out.
+    pub fn with(there: impl Fn(Self) -> bool) {
+        let some = Self::ALL.into_iter().filter(|t| there(*t));
+        THERE.set(some.fold(0, |all, t| all | 1 << t as u16));
     }
 
     /// Those there are, from left to right.
-    pub fn all() -> &'static [Self] {
-        match MORE.get() {
-            [false, false, false] => tabs!(),
-            [true, false, false] => tabs!(Weather),
-            [false, true, false] => tabs!(Calendar),
-            [false, false, true] => tabs!(Hub),
-            [true, true, false] => tabs!(Weather, Calendar),
-            [true, false, true] => tabs!(Weather, Hub),
-            [false, true, true] => tabs!(Calendar, Hub),
-            [true, true, true] => tabs!(Weather, Calendar, Hub),
-        }
+    pub fn all() -> impl Iterator<Item = Self> {
+        let row = THERE.get();
+        Self::ALL.into_iter().filter(move |t| row & 1 << *t as u16 != 0)
+    }
+
+    pub fn count() -> usize {
+        THERE.get().count_ones() as usize
     }
 
     /// Which of them it is.
     pub fn at(self) -> usize {
-        Self::all().iter().position(|t| *t == self).unwrap_or(0)
+        Self::all().position(|t| t == self).unwrap_or(0)
     }
 
-    /// How far apart they are.
+    /// How far apart they are. With more than fit, there's an arrow at each end.
     pub fn apart() -> f32 {
-        match Self::all().len() {
-            ..=7 => 56.0,
-            8 => 50.0,
-            _ => 46.0,
-        }
+        if Self::count() > SIGHT { 50.0 } else { 56.0 }
     }
 
-    /// How wide each of them is.
-    pub fn wide() -> f32 {
-        Self::apart().min(48.0)
+    /// Which is the first in sight while this one is open, or in between as it glides.
+    pub fn first(open: f32) -> f32 {
+        let hidden = Self::count().saturating_sub(SIGHT) as f32;
+        (open - (SIGHT / 2) as f32).clamp(0.0, hidden)
     }
 
-    /// How far its middle is from that of all of them, when they're `apart`.
-    pub fn along(i: f32, apart: f32) -> f32 {
-        (i - (Self::all().len() as f32 - 1.0) / 2.0) * apart
+    /// How many are too far along to be in sight.
+    pub fn after(open: f32) -> f32 {
+        Self::count().saturating_sub(SIGHT) as f32 - Self::first(open)
+    }
+
+    /// How far its middle is from that of all in sight, when they're `apart`.
+    pub fn along(i: f32, apart: f32, open: f32) -> f32 {
+        let sight = Self::count().min(SIGHT) as f32;
+        (i - Self::first(open) - (sight - 1.0) / 2.0) * apart
+    }
+
+    /// How much of it is in sight.
+    pub fn seen(i: f32, open: f32) -> f32 {
+        let at = i - Self::first(open);
+        (1.0 + at.min(SIGHT as f32 - 1.0 - at)).clamp(0.0, 1.0)
     }
 
     /// The one next to it, if there is one.
     pub fn beside(self, by: isize) -> Option<Self> {
-        Self::all().get(self.at().checked_add_signed(by)?).copied()
+        Self::all().nth(self.at().checked_add_signed(by)?)
     }
 }
 
@@ -174,6 +207,8 @@ pub enum Button {
     Clear,
     Microphone,
     Awake,
+    /// The Task Manager.
+    Tasks,
     /// What came of something typed.
     Found(usize),
     /// Picks a colour from the screen.
@@ -1642,6 +1677,7 @@ pub enum Page {
         microphone: bool,
         gadgets: bool,
     },
+    Busy(Monitor),
     Weather(Weather),
     Hub(Hub),
     Inside(Inside),
@@ -1738,6 +1774,7 @@ impl Page {
             Self::Board(b) => b.pane.tab(),
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
+            Self::Busy(_) => Tab::Busy,
             Self::Weather(_) => Tab::Weather,
             Self::Hub(_) | Self::Inside(_) => Tab::Hub,
             Self::Agenda(_) | Self::Event(_) => Tab::Calendar,
@@ -1770,6 +1807,7 @@ impl Page {
             Self::Clock(_) => 114.0,
             Self::Weather(Weather { knows: Knows::Nowhere, .. }) => 132.0,
             Self::Weather(_) => 262.0,
+            Self::Busy(m) => m.height(),
             Self::Hub(h) => h.height(),
             Self::Inside(i) => i.height(),
             Self::Agenda(a) => a.height(),
@@ -1805,6 +1843,105 @@ impl Page {
     }
 }
 
+/// How the page about the PC looks. What's on it has the same places in both sizes of the
+/// island, and more of it on the big one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Monitor {
+    pub style: Gauges,
+    pub large: bool,
+}
+
+impl Monitor {
+    const LEFT: f32 = 12.0 - Hub::OUT;
+    const RIGHT: f32 = WIDTH + Hub::OUT - 12.0;
+
+    fn height(self) -> f32 {
+        match (self.large, self.style) {
+            (true, _) => large::HIGH,
+            (_, Gauges::Windows) => 300.0,
+            (_, Gauges::Terminal) => 308.0,
+        }
+    }
+
+    pub fn processor(self) -> Area {
+        match (self.style, self.large) {
+            (Gauges::Windows, false) => Area::new(14.0, 12.0, 426.0, 118.0),
+            (Gauges::Windows, true) => Area::new(Self::LEFT, 12.0, 286.0, 188.0),
+            (Gauges::Terminal, false) => Area::new(18.0, 22.0, 422.0, 112.0),
+            (Gauges::Terminal, true) => Area::new(Self::LEFT + 8.0, 46.0, Self::RIGHT - 8.0, 180.0),
+        }
+    }
+
+    /// The memory, the drive and the network. The first two share one in the terminal.
+    pub fn others(self) -> [Area; 3] {
+        let side = |left: f32, right: f32, top: f32, bottom: f32| {
+            let wide = (right - left - 16.0) / 3.0;
+            [0, 1, 2].map(|i| {
+                let left = left + (wide + 8.0) * i as f32;
+                Area::new(left, top, left + wide, bottom)
+            })
+        };
+        match (self.style, self.large) {
+            (Gauges::Windows, false) => side(14.0, 426.0, 126.0, 192.0),
+            (Gauges::Windows, true) => side(Self::LEFT, 286.0, 196.0, 380.0),
+            (Gauges::Terminal, false) => {
+                let a = Area::new(18.0, 126.0, 216.0, 196.0);
+                [a, a, Area::new(224.0, 126.0, 422.0, 196.0)]
+            }
+            (Gauges::Terminal, true) => {
+                let a = Area::new(Self::LEFT + 8.0, 196.0, 100.0, 272.0);
+                [a, a, Area { top: 288.0, bottom: 376.0, ..a }]
+            }
+        }
+    }
+
+    /// What keeps it busiest.
+    pub fn apps(self) -> Area {
+        match (self.style, self.large) {
+            (Gauges::Windows, false) => Area::new(14.0, 200.0, 426.0, 292.0),
+            (Gauges::Windows, true) => Area::new(294.0, 12.0, Self::RIGHT, 380.0),
+            (Gauges::Terminal, false) => Area::new(18.0, 210.0, 422.0, 292.0),
+            (Gauges::Terminal, true) => Area::new(110.0, 196.0, Self::RIGHT - 8.0, 376.0),
+        }
+    }
+
+    /// One of them, and how many there are.
+    pub fn app(self, i: usize) -> Area {
+        let a = self.apps();
+        let (first, high) = match (self.style, self.large) {
+            (Gauges::Windows, false) => (26.0, 21.0),
+            (Gauges::Windows, true) => (50.0, 29.5),
+            // the first line there says what's what
+            (Gauges::Terminal, _) => (22.0, 14.5),
+        };
+        let top = a.top + first + high * i as f32;
+        Area { top, bottom: top + high, ..a }
+    }
+
+    pub fn count(self) -> usize {
+        match (self.style, self.large) {
+            (Gauges::Windows, false) => 3,
+            (Gauges::Windows, true) => 9,
+            (Gauges::Terminal, false) => 4,
+            (Gauges::Terminal, true) => 10,
+        }
+    }
+
+    fn tasks(self) -> Area {
+        let a = self.apps();
+        match (self.style, self.large) {
+            (Gauges::Windows, false) => Area::new(a.right - 166.0, 203.0, a.right - 6.0, 225.0),
+            (Gauges::Windows, true) => {
+                Area::new(a.left + 12.0, 338.0, a.right - 12.0, a.bottom - 12.0)
+            }
+            // on the line of its box
+            (Gauges::Terminal, _) => {
+                Area::new(a.right - 176.0, a.top - 10.0, a.right - 12.0, a.top + 10.0)
+            }
+        }
+    }
+}
+
 /// Where the details of a question start, and how high each of their lines is.
 pub const DETAIL: f32 = 42.0;
 pub const LINE: f32 = 19.0;
@@ -1819,10 +1956,25 @@ pub fn asks_height(a: Asking) -> f32 {
     DETAIL + LINE * a.lines as f32 + 62.0 + more - if a.lines == 0 { 6.0 } else { 0.0 }
 }
 
-/// Where the tab of a page of this height sits.
-fn tab(t: Tab, height: f32) -> Area {
-    let (x, half) = (WIDTH / 2.0 + Tab::along(t.at() as f32, Tab::apart()), Tab::wide() / 2.0);
-    Area::new(x - half, height + 1.0, x + half, height + 29.0)
+/// How far the arrows beside the tabs are from the edge.
+pub const ARROW: f32 = 28.0;
+
+/// Where the tab of a page of this height sits while this one is open. An arrow leads to
+/// the next one that's out of sight.
+fn tab(t: Tab, open: Tab, height: f32) -> Option<Area> {
+    let (i, open) = (t.at(), open.at() as f32);
+    let first = Tab::first(open) as usize;
+    let (x, half) = if (first..first + SIGHT).contains(&i) {
+        let half = Tab::apart().min(48.0) / 2.0;
+        (WIDTH / 2.0 + Tab::along(i as f32, Tab::apart(), open), half)
+    } else if i + 1 == first {
+        (ARROW, 14.0)
+    } else if i == first + SIGHT {
+        (WIDTH - ARROW, 14.0)
+    } else {
+        return None;
+    };
+    Some(Area::new(x - half, height + 1.0, x + half, height + 29.0))
 }
 
 /// How a page is made larger to fill the big island, whose middle it stays in.
@@ -1861,9 +2013,9 @@ impl Fit {
 pub const SMALLER: Area = Area::new(724.0, 10.0, 750.0, 36.0);
 
 /// A tab below the big island.
-pub fn big_tab(t: Tab) -> Area {
-    let (a, by) = (tab(t, large::HIGH), (large::WIDE - WIDTH) / 2.0);
-    Area { left: a.left + by, right: a.right + by, ..a }
+pub fn big_tab(t: Tab, open: Tab) -> Option<Area> {
+    let (a, by) = (tab(t, open, large::HIGH)?, (large::WIDE - WIDTH) / 2.0);
+    Some(Area { left: a.left + by, right: a.right + by, ..a })
 }
 
 pub fn buttons(view: View) -> Vec<(Button, Area)> {
@@ -1898,9 +2050,9 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         _ => return Vec::new(),
     };
     // nothing but the song there
-    let tabs = if matches!(page, Page::Large(_)) { &[] } else { Tab::all() };
-    let mut list: Vec<_> =
-        tabs.iter().copied().map(|t| (Button::Tab(t), tab(t, page.height()))).collect();
+    let tabs = Tab::all().filter(|_| !matches!(page, Page::Large(_)));
+    let place = |t| Some((Button::Tab(t), tab(t, page.tab(), page.height())?));
+    let mut list: Vec<_> = tabs.filter_map(place).collect();
     match page {
         Page::Large(l) => {
             let (c, y, foot) = (large::COVER, 356.0, 362.0);
@@ -2058,6 +2210,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 Knows::Looks | Knows::Nothing => {}
             }
         }
+        Page::Busy(m) => list.push((Button::Tasks, m.tasks())),
         Page::Controls { volume, microphone, outputs, apps, .. } => {
             if volume {
                 list.push((Button::Mute, Area::new(14.0, 18.0, 46.0, 46.0)));
@@ -2301,6 +2454,10 @@ mod tests {
             list.push(View::Quick(Quick { lines, large, items }));
         }
         list.push(View::Open(Page::Nothing));
+        for (style, large) in [(0, false), (0, true), (1, false), (1, true)] {
+            let style = settings::Gauges::ALL[style];
+            list.push(View::Open(Page::Busy(Monitor { style, large })));
+        }
         list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], |_| false, true))));
         let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
         list.push(View::Open(Page::Home(Cards::new(four, |_| false, true))));
@@ -2437,26 +2594,65 @@ mod tests {
     fn the_weather_has_a_tab_for_those_who_want_it() {
         let view = View::Open(Page::Nothing);
         let x = |t| area(view, Button::Tab(t)).map(|a| a.middle().0);
+        let also = |more: &[Tab]| Tab::with(|t| t.is_usual() || more.contains(&t));
+        assert_eq!((x(Tab::Shelf), x(Tab::Weather)), (Some(WIDTH / 2.0), None));
+        assert_eq!(Tab::Busy.beside(1), None);
+        also(&[Tab::Calendar]);
+        assert_eq!((Tab::Calendar.at(), x(Tab::Weather)), (7, None));
+        assert_eq!(Tab::Busy.beside(1), Some(Tab::Calendar));
+        everything_fits_on_its_page();
+        // one that isn't used leaves its place
+        Tab::with(|t| t.is_usual() && t != Tab::Clock || t == Tab::Weather);
+        assert_eq!((Tab::Shelf.beside(1), x(Tab::Clock)), (Some(Tab::Controls), None));
+        assert_eq!((Tab::count(), Tab::first(6.0)), (7, 0.0));
+        everything_fits_on_its_page();
+        Tab::with(Tab::is_usual);
+    }
+
+    #[test]
+    fn everything_about_the_pc_has_its_place() {
+        for (style, large) in [(0, false), (0, true), (1, false), (1, true)] {
+            let m = Monitor { style: settings::Gauges::ALL[style], large };
+            let [memory, disk, net] = m.others();
+            let mut all = vec![m.processor(), memory, net, m.apps()];
+            all.extend((memory != disk).then_some(disk));
+            for (i, a) in all.iter().enumerate() {
+                assert!(a.top >= 8.0 && a.bottom <= m.height() - 8.0, "{m:?} {a:?}");
+                let apart = |b: &Area| {
+                    a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+                };
+                assert!(all[i + 1..].iter().all(apart), "{m:?} {a:?}");
+            }
+            assert!(m.count() <= crate::load::APPS);
+            assert!(m.app(m.count() - 1).bottom <= m.apps().bottom, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn more_tabs_than_fit_move_along() {
+        Tab::with(|_| true);
+        let list = |open| {
+            let some = Tab::all().filter_map(|t| Some((t, tab(t, open, 100.0)?)));
+            some.collect::<Vec<_>>()
+        };
+        for open in Tab::ALL {
+            let all = list(open);
+            assert!(all.iter().any(|(t, a)| *t == open && a.right - a.left > 40.0));
+            assert!(all.iter().all(|(_, a)| a.left >= 14.0 && a.right <= WIDTH - 14.0));
+            assert!(all.windows(2).all(|w| w[0].1.right <= w[1].1.left));
+        }
+        // an arrow only where there's more
+        let ends = |open| (list(open)[0].0, list(open).last().unwrap().0, list(open).len());
+        assert_eq!(ends(Tab::Home), (Tab::Home, Tab::Weather, SIGHT + 1));
+        assert_eq!(ends(Tab::Clock), (Tab::Home, Tab::Calendar, SIGHT + 2));
+        assert_eq!(ends(Tab::Hub), (Tab::Going, Tab::Hub, SIGHT + 1));
         assert_eq!(
-            (x(Tab::Shelf), x(Tab::Weather)),
-            (Some(WIDTH / 2.0 + Tab::apart() / 2.0), None)
+            (Tab::seen(7.0, 0.0), Tab::seen(6.0, 0.0), Tab::seen(0.0, 3.5)),
+            (0.0, 1.0, 0.5)
         );
-        assert_eq!(Tab::Controls.beside(1), None);
-        Tab::with(true, false, false);
-        assert_eq!(x(Tab::Weather), Some(388.0));
-        assert_eq!(Tab::Controls.beside(1), Some(Tab::Weather));
         everything_fits_on_its_page();
-        Tab::with(true, true, false);
-        assert_eq!(Tab::Weather.beside(1), Some(Tab::Calendar));
-        everything_fits_on_its_page();
-        Tab::with(true, true, true);
-        assert_eq!((Tab::Hub.at(), Tab::Hub.beside(1)), (8, None));
-        everything_fits_on_its_page();
-        Tab::with(false, true, false);
-        assert_eq!((Tab::Calendar.at(), x(Tab::Weather)), (6, None));
-        assert_eq!(Tab::Controls.beside(1), Some(Tab::Calendar));
-        everything_fits_on_its_page();
-        Tab::with(false, false, false);
+        a_click_in_the_middle_lands_on_it();
+        Tab::with(Tab::is_usual);
     }
 
     #[test]
@@ -2478,6 +2674,7 @@ mod tests {
                         | Page::Inside(Inside { large: true, .. })
                         | Page::Agenda(Agenda { large: true, .. })
                         | Page::Event(Event { large: true, .. })
+                        | Page::Busy(Monitor { large: true, .. })
                 )
             );
             let out = if big { Hub::OUT } else { 0.0 };

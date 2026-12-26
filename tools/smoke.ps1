@@ -250,10 +250,11 @@ try {
     Check "clicks pass beside it" ([Win]::At($middle - 230, 40) -eq "Behind") ([Win]::At($middle - 230, 40))
     Check "clicks pass through its shadow" ([Win]::At($middle, 150) -eq "Behind") ([Win]::At($middle, 150))
     Check "still hasn't taken the keyboard" ([Win]::GetForegroundWindow() -eq $front) "window in front"
-    Click-At -28 115 1100; Picture "4d-going-nothing"
-    Click-At 28 91 1100; Picture "4a-shelf-empty"
-    Click-At 84 115 1100; Picture "4b-clock"
-    Click-At 140 127 1100; Picture "4c-controls"
+    Click-At -56 115 1100; Picture "4d-going-nothing"
+    Click-At 0 91 1100; Picture "4a-shelf-empty"
+    Click-At 56 115 1100; Picture "4b-clock"
+    Click-At 168 127 3200; Picture "4e-pc"; Shows "how busy the PC is has a page" 0 200
+    Click-At 112 315 1100; Picture "4c-controls"
     Shows "the controls open" 0 60
     Check "looking around didn't either" ([Win]::GetForegroundWindow() -eq $front) "window in front"
     Move-To $middle 600 1500; Picture "5-closed"
@@ -329,7 +330,7 @@ try {
     Picture "11ac-big-player-alone"
     Click-At 340 362 1500; Shows "until it's made small again" 0 380 "Behind"
     Move-To $middle 100 600; Shows "which leaves the player" 0 150
-    Click-At 84 197 1100
+    Click-At 56 197 1100
     Shows "a shorter page doesn't close it" 0 60; Picture "11aa-clock-with-song"
     Click-At 145 37 900
     Move-To $middle 600 1800; Picture "11b-song-and-stopwatch"
@@ -349,7 +350,7 @@ try {
     Move-To $middle 600 1000
     Shows "two fingers do the same" -120 20
     Shows "and it goes round" 209 20
-    Click-At 0 20 1200; Move-To $middle 196 900; Click-At -28 197 1100; Picture "11cd-going-on"
+    Click-At 0 20 1200; Move-To $middle 196 900; Click-At -56 197 1100; Picture "11cd-going-on"
     Shows "all of it has a page" 0 60
     Move-To $middle 600 1500
     Click-At 209 20 1200; Picture "11c-stopwatch"
@@ -659,7 +660,7 @@ try {
 
   if (Trying "keys") {
     # typing one takes the keyboard, and gives it back
-    Click-At 0 6 1100; Click-At 84 115 1100; Click-At -60 37 500
+    Click-At 0 6 1100; Click-At 56 115 1100; Click-At -60 37 500
     Check "typing goes to the island" ([Win]::GetForegroundWindow() -ne $front) "window in front"
     foreach ($k in 0x54, 0x45, 0x41, 0x20, 0x35) { Press $k }
     Picture "15-typing"; Press 0x0D; Start-Sleep -Milliseconds 800; Picture "16-typed"

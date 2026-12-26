@@ -4,8 +4,8 @@
 use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
-    self, Agenda, BARE, Back, Board, Cards, Chat, Event, HINT, Hub, Inside, Layout, Page, Panes,
-    Quick, Slider, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
+    self, Agenda, BARE, Back, Board, Cards, Chat, Event, HINT, Hub, Inside, Layout, Monitor, Page,
+    Panes, Quick, Slider, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 30;
+    pub const COUNT: usize = 31;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -92,6 +92,7 @@ impl View {
             Self::Open(Page::Inside(_)) => 27,
             Self::Open(Page::Agenda(_)) => 28,
             Self::Open(Page::Event(_)) => 29,
+            Self::Open(Page::Busy(_)) => 30,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -176,6 +177,7 @@ pub struct Signals {
     pub week: Option<Board>,
     pub wrap: Option<Back>,
     pub agenda: Agenda,
+    pub monitor: Monitor,
     /// Something in the calendar is looked at more closely.
     pub event: Option<Event>,
     /// Something is being dragged onto the island.
@@ -218,6 +220,7 @@ impl Signals {
                 Some(stopwatch) => Page::Running { stopwatch },
                 None => Page::Clock(self.presets),
             },
+            Tab::Busy => Page::Busy(self.monitor),
             Tab::Weather => Page::Weather(self.weather),
             Tab::Hub => self.inside.map_or(Page::Hub(self.hub), Page::Inside),
             Tab::Controls => Page::Controls {
@@ -894,6 +897,7 @@ mod tests {
         all.push(View::Open(Page::Inside(Inside::default())));
         all.push(View::Open(Page::Agenda(Agenda::default())));
         all.push(View::Open(Page::Event(Event::default())));
+        all.push(View::Open(Page::Busy(Monitor::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

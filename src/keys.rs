@@ -241,6 +241,7 @@ deeds! {
         Shelf = "page shelf", "Shelf", "";
         Clock = "page clock", "Timers", "Type one right away, such as tea 5";
         Controls = "page controls", "Controls", "";
+        Busy = "page pc", "How busy the PC is", "Processor, memory and network";
         Weather = "page weather", "Weather", "";
         Calendar = "page calendar", "Calendar", "";
         Hub = "page github", "GitHub page", "";
@@ -309,6 +310,7 @@ impl Deed {
             Self::Shelf | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
             Self::Clock => Tab::Clock,
             Self::Controls => Tab::Controls,
+            Self::Busy => Tab::Busy,
             Self::Weather => Tab::Weather,
             Self::Calendar => Tab::Calendar,
             Self::Hub => Tab::Hub,

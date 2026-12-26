@@ -23,8 +23,8 @@ use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::outputs::Kind as Plays;
 use island::places::{
-    self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL, End,
-    Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panel,
+    self, ABOVE, ARROW, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL,
+    End, Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panel,
     Panes, Quick, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area,
     track,
 };
@@ -59,8 +59,10 @@ use super::next::Coming;
 use super::sound::Volume;
 
 mod agenda;
+mod busy;
 
 pub use agenda::{AgendaFace, ChartFace, DayFace, EntryFace, EventFace, PieceFace, Pin, REMINDER};
+pub use busy::BusyFace;
 
 /// Red, green, blue and opacity.
 pub type Paint = [f32; 4];
@@ -196,7 +198,8 @@ mod sign {
     pub const TEXT: char = '\u{E8E9}';
     pub const PROCESSOR: char = '\u{EEA1}';
     pub const MEMORY: char = '\u{EEA0}';
-    pub const DOWN: char = '\u{E74B}';
+    pub const DISK: char = '\u{EDA2}';
+    pub const NETWORK: char = '\u{EC27}';
     pub const SAVE: char = '\u{E74E}';
     pub const PIN: char = '\u{E7B7}';
     pub const BIN: char = '\u{E74D}';
@@ -275,6 +278,7 @@ pub struct Scene {
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
     pub home: Option<HomeFace>,
+    pub busy: Option<BusyFace>,
     /// A list on the shelf or another page.
     pub board: Option<BoardFace>,
     pub wrap: Option<WrapFace>,
@@ -341,6 +345,7 @@ impl Scene {
             second: None,
             left: None,
             home: None,
+            busy: None,
             board: None,
             wrap: None,
             hub: None,
@@ -586,6 +591,9 @@ pub struct CallFace {
 }
 
 /// What a small island always shows.
+/// So many of the last looks fit on a small island.
+pub const MOMENTS: usize = 12;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pinned {
     Time(String),
@@ -593,10 +601,10 @@ pub enum Pinned {
     Weather(SkyFace),
     Battery(u8, bool),
     /// How busy these are, as soon as that's known.
-    Processor(Option<u8>),
+    Processor(Option<u8>, [Option<f32>; MOMENTS]),
     Memory(Option<u8>),
-    /// What comes in each second.
-    Network(Option<u64>),
+    /// What comes in and goes out each second.
+    Network(Option<(u64, u64)>),
 }
 
 impl Pinned {
@@ -608,8 +616,9 @@ impl Pinned {
             Self::Weather(_) => 84.0,
             Self::Battery(..) => 92.0,
             // the same for all numbers, so it stays in place
-            Self::Processor(_) | Self::Memory(_) => 84.0,
-            Self::Network(_) => 108.0,
+            Self::Processor(..) => 122.0,
+            Self::Memory(_) => 84.0,
+            Self::Network(_) => 102.0,
         }
     }
 }
@@ -2550,6 +2559,12 @@ impl<'a> Pen<'a> {
                         self.agenda(a, scene);
                     }
                 }
+                30 => {
+                    if let Some(b) = &scene.busy {
+                        at(self, WIDTH, Page::Busy(b.size).height());
+                        self.busy(b, scene)?;
+                    }
+                }
                 29 => {
                     if let Some(e) = &scene.event {
                         at(self, WIDTH, Page::Event(e.size).height());
@@ -3200,17 +3215,35 @@ impl<'a> Pen<'a> {
                 let r = rect(40.0, 0.0, wide - 11.0, 40.0);
                 self.text(&format!("{percent}%"), &texts.number, c, r);
             }
-            Pinned::Processor(part) | Pinned::Memory(part) => {
-                let is_memory = matches!(p, Pinned::Memory(_));
-                let sign = if is_memory { sign::MEMORY } else { sign::PROCESSOR };
-                self.sign(sign, false, GREY, 24.0, 20.0);
-                let r = rect(36.0, 0.0, wide - 14.0, 40.0);
+            Pinned::Processor(part, past) => {
+                self.sign(sign::PROCESSOR, false, GREY, 24.0, 20.0);
+                for (i, v) in past.iter().enumerate() {
+                    let Some(v) = v else { continue };
+                    let (left, high) = (38.0 + 3.0 * i as f32, (16.0 * v).max(2.0));
+                    self.rounded(self.tint(), rect(left, 28.0 - high, left + 2.0, 28.0), 1.0);
+                }
+                let r = rect(74.0, 0.0, wide - 14.0, 40.0);
                 self.text(&percent(*part), &texts.number, busy(*part), r);
             }
-            Pinned::Network(down) => {
-                self.sign(sign::DOWN, false, GREY, 21.0, 20.0);
-                let r = rect(30.0, 0.0, wide - 13.0, 40.0);
-                self.text(&speed(*down), &texts.number, WHITE, r);
+            Pinned::Memory(part) => {
+                self.sign(sign::MEMORY, false, GREY, 24.0, 20.0);
+                let r = rect(36.0, 0.0, wide - 14.0, 36.0);
+                self.text(&percent(*part), &texts.number, busy(*part), r);
+                let bar = |to| rect(40.0, 28.0, to, 31.0);
+                self.rounded(GROOVE, bar(wide - 14.0), 1.5);
+                if let Some(p) = part.filter(|p| *p > 0) {
+                    let c = if p >= BUSY { AMBER } else { self.tint() };
+                    let to = 40.0 + (wide - 54.0) * p as f32 / 100.0;
+                    self.rounded(c, bar(to.max(43.0)), 1.5);
+                }
+            }
+            Pinned::Network(net) => {
+                let (down, up) = net.unzip();
+                for (way, much, c, y) in [("↓", down, WHITE, 13.0), ("↑", up, GREY, 27.0)] {
+                    let line = |left| rect(left, y - 9.0, wide - 14.0, y + 9.0);
+                    self.text(way, &texts.time, GREY, line(16.0));
+                    self.text(&speed(much), &texts.time_right, c, line(26.0));
+                }
             }
         }
     }
@@ -5963,13 +5996,14 @@ impl<'a> Pen<'a> {
         let out = scene.strip;
         let between = |small: f32, large: f32| small + (large - small) * out;
         let y = between(30.0, 15.0);
-        let x = |i: f32| WIDTH / 2.0 + Tab::along(i, between(13.0, Tab::apart()));
+        let open = scene.tab;
+        let x = |i: f32| WIDTH / 2.0 + Tab::along(i, between(13.0, Tab::apart()), open);
         let (wide, high) = (between(14.0, 48.0) / 2.0, between(4.0, 28.0) / 2.0);
         let hint = if scene.bare { out } else { 1.0 };
         let mark = thin(WHITE, between(0.7, GROOVE[3]) * hint);
         let along = x(scene.tab);
         self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
-        for (i, t) in Tab::all().iter().copied().enumerate() {
+        for (i, t) in Tab::all().enumerate() {
             let sign = match t {
                 Tab::Hub => None,
                 Tab::Home => Some(sign::HOME),
@@ -5978,6 +6012,7 @@ impl<'a> Pen<'a> {
                 Tab::Shelf => Some(sign::SHELF),
                 Tab::Clock => Some(sign::CLOCK),
                 Tab::Controls => Some(sign::CONTROLS),
+                Tab::Busy => Some(sign::PROCESSOR),
                 Tab::Weather => Some(sign::CLOUD),
                 Tab::Calendar => Some(sign::CALENDAR),
             };
@@ -5985,16 +6020,29 @@ impl<'a> Pen<'a> {
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);
             let x = x(i as f32) + room;
             let near = 1.0 - (scene.tab - i as f32).abs().min(1.0);
+            let seen = Tab::seen(i as f32, open);
             // the marked one is a dot already
-            self.dot(thin(WHITE, 0.34 * hint * (1.0 - out) * (1.0 - near)), x, y, 2.0);
+            self.dot(thin(WHITE, 0.34 * hint * seen * (1.0 - out) * (1.0 - near)), x, y, 2.0);
             let lift: f32 = if scene.over(Button::Tab(t)) { 0.8 } else { 0.5 };
             let there = ((out - 0.35) / 0.65).max(0.0);
-            let c = thin(WHITE, lift.max(near) * there);
+            let c = thin(WHITE, lift.max(near) * there * seen);
             match (sign, Mark::named("github")) {
                 (Some(sign), _) => self.sign(sign, false, c, x, y),
                 (None, Some(m)) => _ = self.mark(m, c, x, y, 16.0),
                 _ => {}
             }
+        }
+        // there's more on that side
+        let (before, after) = (Tab::first(open), Tab::after(open));
+        let next = Tab::count() as f32 - after;
+        for (much, i, x, way) in
+            [(before, before - 1.0, ARROW, -2.0), (after, next, WIDTH - ARROW, 2.0)]
+        {
+            let over = Tab::all().nth(i.round().max(0.0) as usize).map(Button::Tab);
+            let lift = if over.is_some_and(|b| scene.over(b)) { 0.9 } else { 0.5 };
+            let c = thin(WHITE, lift * much.min(1.0) * ((out - 0.35) / 0.65).max(0.0));
+            self.line((x - way, y - 4.5), (x + way, y), 1.6, c);
+            self.line((x + way, y), (x - way, y + 4.5), 1.6, c);
         }
     }
 

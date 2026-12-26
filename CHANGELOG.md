@@ -5,8 +5,12 @@ its text from here.
 
 ## Next
 
-- **See how busy your PC is.** Processor, memory and network fit on a card of the overview, or on a
-  small island that's always there. A click opens the Task Manager.
+- **See how busy your PC is.** A new page shows the processor, memory, drive and network, and which
+  apps need the most. Choose between the looks *Windows* and *Terminal* under *Settings › Look ›
+  Overview*. The big island shows even more, and there's a card for the overview and small islands
+  that are always there.
+- **The page buttons always fit.** Leave out pages you never use, and if there are still many, the row
+  moves along with you.
 - **A better list of what you copied.** It keeps 50 instead of 12, pictures as well, and you can search
   it. Pin what you need often, and it's still there after a restart, encrypted.
 - **Snippets in the quick bar.** Type `;mail = sam@example.com` to save a text you need often, then
