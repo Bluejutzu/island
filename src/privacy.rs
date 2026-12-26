@@ -42,7 +42,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Title, artist, cover and app, from Windows’ own media controls. While the bars \
                  move it also hears that app, or everything this PC plays if you choose that or \
                  Windows is too old to tell them apart. Never your microphone, and it keeps none \
-                 of it.",
+                 of it. In Spotify’s window it uses the volume slider, and nothing else there.",
             ),
             item(
                 Sign::Microphone,

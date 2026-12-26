@@ -25,6 +25,7 @@ mod pipe;
 mod pipette;
 mod screens;
 mod sound;
+mod spotify;
 mod stats;
 mod store;
 mod tray;

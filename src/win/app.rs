@@ -100,6 +100,7 @@ use super::pipe::{self, News, Whence};
 use super::pipette::Pipette;
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
+use super::spotify;
 use super::stats::{Finder, Found};
 use super::store::{self, Link, Store};
 use super::tray::Tray;
@@ -293,6 +294,16 @@ struct Voice {
     path: String,
     name: String,
     volume: Volume,
+}
+
+/// What to do with its volume.
+#[derive(Clone, Copy)]
+enum Loud {
+    To(f32),
+    /// So many turns of the wheel.
+    By(f32),
+    /// Off, or on again.
+    Mute,
 }
 
 /// What comes of a question that can't be shown.
@@ -638,6 +649,7 @@ struct App {
     notice: Option<(Notice, f64)>,
     /// Which of the voices is the app that plays, when its volume is the one to change.
     own: Option<usize>,
+    spotify: spotify::Slider,
     /// Until then a new song shows even if they're hidden.
     peeks_until: f64,
     /// The colours that are going, and the ones that are coming.
@@ -995,6 +1007,7 @@ impl App {
             motion: wants_motion(&settings),
             notice: None,
             own: None,
+            spotify: spotify::Slider::new(window),
             peeks_until: 0.0,
             palettes: [SAMPLE; 2],
             paused_until: None,
@@ -3336,13 +3349,13 @@ impl App {
     fn slide(&mut self, slider: Slider, part: f32) {
         match slider {
             Slider::Progress => {} // once it's let go
-            Slider::Volume if self.own_here() => self.set_voice(self.own, |v| v.set(part)),
+            Slider::Volume if self.own_here() => self.set_voice(self.own, Loud::To(part)),
             Slider::Volume => self.set_volume(part),
             Slider::Own => {
-                self.set_voice(self.own, |v| v.set(part));
+                self.set_voice(self.own, Loud::To(part));
                 self.show_level(Slider::Own);
             }
-            Slider::App(i) => self.set_voice(Some(i), |v| v.set(part)),
+            Slider::App(i) => self.set_voice(Some(i), Loud::To(part)),
             Slider::Light => {
                 self.light.set((part * 100.0).round() as u8);
                 self.show_level(Slider::Light);
@@ -3520,23 +3533,43 @@ impl App {
 
     fn see_voices(&mut self) {
         let list = self.sound.iter().flat_map(|s| &s.voices);
+        if self.settings.slider && list.clone().any(|v| spotify::is_spotify(&v.path)) {
+            self.spotify.look();
+        }
+        let level = |v: &sound::Voice| {
+            let volume = v.volume().unwrap_or_default();
+            let percent = self.slider(v).map(|l| (l * 100.0).round() as u8);
+            Volume { percent: percent.unwrap_or(volume.percent), ..volume }
+        };
         self.voices = list
-            .map(|v| Voice {
-                path: v.path.clone(),
-                name: v.name.clone(),
-                volume: v.volume().unwrap_or_default(),
-            })
+            .map(|v| Voice { path: v.path.clone(), name: v.name.clone(), volume: level(v) })
             .collect();
         let app = self.listening.last().filter(|_| self.settings.own_volume).map(|s| &s.app);
         self.own = app.and_then(|app| self.voices.iter().position(|v| apps::plays(app, &v.path)));
     }
 
+    /// Where the slider in its own window is, if that's the one to move.
+    fn slider(&self, v: &sound::Voice) -> Option<f32> {
+        let is = self.settings.slider && spotify::is_spotify(&v.path);
+        self.spotify.level().filter(|_| is)
+    }
+
     /// Changes the volume of one app.
-    fn set_voice(&mut self, i: Option<usize>, how: impl FnOnce(&sound::Voice)) {
-        if let Some(v) = i.and_then(|i| self.sound.as_ref()?.voices.get(i)) {
-            how(v);
-            self.see_voices();
+    fn set_voice(&mut self, i: Option<usize>, how: Loud) {
+        let Some(v) = i.and_then(|i| self.sound.as_ref()?.voices.get(i)) else { return };
+        let own = self.slider(v).is_some();
+        match how {
+            Loud::Mute => v.mute(!v.volume().is_some_and(|v| v.muted)),
+            _ if own => v.mute(false),
+            Loud::To(part) => v.set(part),
+            Loud::By(notches) => v.change(notches * NOTCH),
         }
+        match how {
+            Loud::To(part) if own => self.spotify.set(part),
+            Loud::By(notches) if own => self.spotify.change(notches),
+            _ => {}
+        }
+        self.see_voices();
     }
 
     fn face(&self, i: usize) -> Option<AppFace> {
@@ -3703,10 +3736,10 @@ impl App {
                 }
             }
             Button::Mute if self.own_here() => {
-                self.set_voice(self.own, |v| v.mute(!v.volume().is_some_and(|v| v.muted)));
+                self.set_voice(self.own, Loud::Mute);
             }
             Button::App(i) => {
-                self.set_voice(Some(i), |v| v.mute(!v.volume().is_some_and(|v| v.muted)));
+                self.set_voice(Some(i), Loud::Mute);
             }
             Button::Mute => {
                 if let (Some(s), Some(v)) = (&self.sound, self.volume) {
@@ -5268,6 +5301,8 @@ impl App {
             self.show_level(Slider::Volume);
         }
         self.volume = volume;
+        // Spotify's own may be the one
+        self.see_voices();
     }
 
     fn toggle(&mut self) {
@@ -5281,9 +5316,8 @@ impl App {
     fn wheel(&mut self, by: i32) {
         let notches = by as f32 / 120.0;
         let view = self.view();
-        let by_notches = |v: &sound::Voice| v.change(notches * NOTCH);
         if let Some(Hit::Bar(Slider::App(i), _) | Hit::Button(Button::App(i))) = self.hover {
-            self.set_voice(Some(i), by_notches);
+            self.set_voice(Some(i), Loud::By(notches));
         } else if matches!(view, View::Open(places::Page::Wrap(_))) {
             // one page for each turn of the wheel
             if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
@@ -5351,7 +5385,7 @@ impl App {
     fn louder(&mut self, notches: f32) {
         self.tour_did(island::tour::Did::Scrolled);
         if self.finds_own(self.view()) {
-            self.set_voice(self.own, |v| v.change(notches * NOTCH));
+            self.set_voice(self.own, Loud::By(notches));
             self.show_level(Slider::Own);
         } else if let Some(s) = &self.sound {
             s.change(notches * NOTCH);

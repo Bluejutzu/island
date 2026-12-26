@@ -1240,6 +1240,15 @@ Scrollen ändert
 Scrolling changes the volume of
 Scrollen ändert die Lautstärke von
 
+Move Spotify’s own slider
+Spotifys eigenen Regler bewegen
+
+In steps of 10, as in Spotify. Otherwise it’s the volume Windows has for it
+In Zehnerschritten, wie in Spotify. Sonst ist es die Lautstärke, die Windows dafür hat
+
+Only if the island changes the volume of apps
+Nur wenn die Insel die Lautstärke von Apps ändert
+
 A click with the wheel
 Ein Klick mit dem Mausrad
 
@@ -3598,8 +3607,8 @@ gestern
 {} worked for you
 {} hat für dich gearbeitet
 
-Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it.
-Titel, Künstler, Cover und App, aus der Mediensteuerung von Windows. Solange sich die Balken bewegen, hört sie auch diese App, oder alles, was dieser PC abspielt, wenn du das wählst oder Windows zu alt ist, um beides zu trennen. Nie dein Mikrofon, und sie behält nichts davon.
+Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
+Titel, Künstler, Cover und App, aus der Mediensteuerung von Windows. Solange sich die Balken bewegen, hört sie auch diese App, oder alles, was dieser PC abspielt, wenn du das wählst oder Windows zu alt ist, um beides zu trennen. Nie dein Mikrofon, und sie behält nichts davon. Im Fenster von Spotify benutzt sie den Lautstärkeregler, und sonst nichts dort.
 
 Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
 Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie tun oder tun möchten, was du fragst und was sie antworten. Das ist für die Seite eines Chats, und vergessen, sobald er die Insel verlässt.
