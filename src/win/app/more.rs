@@ -927,6 +927,15 @@ impl App {
         self.recent(i).filter(|_| b.pane == Pane::Loads).map(|r| r.path)
     }
 
+    /// Words with a smiley at their end, unless those are switched off.
+    pub(super) fn smile(&self, words: &str, face: &str) -> String {
+        if self.settings.smileys && !face.is_empty() {
+            format!("{} {face}", island::lang::say(words))
+        } else {
+            words.into()
+        }
+    }
+
     /// Puts the browser of a download out of sight, or brings it back.
     pub(super) fn hide_browser(&mut self, part: &str) {
         if self.more.behind.take().is_some() {
@@ -936,7 +945,7 @@ impl App {
         self.more.behind = Behind::hide(&file, hidden());
         let words = match &self.more.behind {
             Some(b) => format!("{} goes on out of sight", b.name),
-            None => "There’s no window to hide".into(),
+            None => self.smile("There’s no window to hide", ":o"),
         };
         self.say_for(Some(Logo::App(file)), words, Icon::Words, Tap::Loads);
     }
@@ -978,7 +987,7 @@ impl App {
             self.put_on_shelf(vec![file.clone()]);
         }
         if shown {
-            let words = format!("{name} is here");
+            let words = self.smile(&format!("{name} is here"), ":)");
             self.say(words, Icon::Photo(None), Tap::Loads, Some(file));
         }
     }
