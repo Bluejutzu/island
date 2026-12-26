@@ -173,7 +173,7 @@ function licence(c: Credit) {
   const names = c.with ? list(c.with.map((l) => l.kind)) : c.licence![0];
   return (
     `<button type="button" class="kind" popovertarget="${box}" aria-label="${names}, read the licence of ${nice(c.name)}">${names}</button>` +
-    `<div popover id="${box}" class="words"><button type="button" class="shut" popovertarget="${box}" popovertargetaction="hide" aria-label="Close">${icon("close")}</button>` +
+    `<div popover id="${box}" class="terms-of"><button type="button" class="shut" popovertarget="${box}" popovertargetaction="hide" aria-label="Close">${icon("close")}</button>` +
     [...texts].map(([text, who]) => `<h4>${safe(list(who))}</h4>${words(text)}`).join("") +
     `</div>`
   );
