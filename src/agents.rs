@@ -112,26 +112,62 @@ fn wants<'a>(tool: &'a str, inputs: &'a Inputs) -> (String, &'a str, String) {
     (does.into(), with, right.into())
 }
 
+/// Whether a command says enough as it is. Others are too long to make sense of.
+fn short(command: &str) -> bool {
+    let odd = |c: char| c.is_control() || "|;&<>$\"'`(){}".contains(c);
+    (1..=30).contains(&command.chars().count()) && !command.contains(odd)
+}
+
+/// Some connectors only have a number, so there it's what they're used for.
+fn used(tool: &str) -> String {
+    let (first, second) = parts(tool);
+    let id = tool.strip_prefix("mcp__").and_then(|t| t.split("__").next()).unwrap_or_default();
+    let numbered = id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    let second = second.replace(['_', '-'], " ");
+    match (numbered, second.is_empty()) {
+        (_, true) => first,
+        (true, _) => second,
+        _ => format!("{first}: {second}"),
+    }
+}
+
+/// The app writes to a chat too, such as when a check failed. That's nothing you asked.
+fn by_app(prompt: &str) -> bool {
+    let name = prompt.trim_start().strip_prefix('<').and_then(|p| p.split(['>', ' ']).next());
+    name.is_some_and(|n| n.ends_with("-event") || n.ends_with("-notification"))
+}
+
 /// What it's doing with one of its tools, in a few words.
 fn doing(tool: &str, inputs: &Inputs) -> String {
     let (_, with, _) = wants(tool, inputs);
     let words = match tool {
-        "Bash" | "PowerShell" => format!("Runs {with}"),
-        "Read" => format!("Reads {}", last(with)),
-        "Glob" | "Grep" => format!("Looks for {with}"),
+        "Bash" | "PowerShell" => match find(inputs, &["description"]).trim() {
+            "" if short(with) => format!("Running {with}"),
+            "" => "Running a command".into(),
+            why => why.into(),
+        },
+        "Read" => format!("Reading {}", last(with)),
+        "Glob" | "Grep" => format!("Looking for {with}"),
+        "ToolSearch" => "Looking for tools".into(),
+        "Skill" => format!("Using {}", find(inputs, &["skill"])),
         "Edit" | "MultiEdit" | "Write" | "NotebookEdit" | "apply_patch" => {
-            format!("Changes {}", last(with))
+            format!("Editing {}", last(with))
         }
         "WebFetch" => {
             let site = with.split_once("://").map_or(with, |(_, rest)| rest);
-            format!("Opens {}", site.split('/').next().unwrap_or(site))
+            format!("Opening {}", site.split('/').next().unwrap_or(site))
         }
-        "WebSearch" => format!("Searches for {with}"),
-        "Task" | "Agent" => "Sends out a helper".into(),
-        "TodoWrite" | "TaskCreate" | "TaskUpdate" | "update_plan" => "Makes a plan".into(),
-        _ => format!("Uses {}", parts(tool).0),
+        "WebSearch" => format!("Searching for {with}"),
+        "Task" | "Agent" => "Sending out a helper".into(),
+        t if plans(t) => "Making a plan".into(),
+        _ => format!("Using {}", used(tool)),
     };
-    clean(&words, 60)
+    clean(&words, 80)
+}
+
+fn plans(tool: &str) -> bool {
+    matches!(tool, "TodoWrite" | "TaskCreate" | "TaskUpdate" | "update_plan")
+        || tool.ends_with("__update_plan")
 }
 
 /// What there is to know about a step before it happens.
@@ -168,7 +204,7 @@ fn step(tool: &str, input: &Value) -> Detail {
         }
         "WebFetch" | "WebSearch" => Kind::Web,
         "Task" | "Agent" => Kind::Helper,
-        "TodoWrite" | "TaskCreate" | "TaskUpdate" | "update_plan" => Kind::Plan,
+        t if plans(t) => Kind::Plan,
         _ => Kind::Other,
     };
     Detail { step: Some(kind), ..d }
@@ -296,7 +332,8 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
             let about = clean(word("session_title"), 60);
-            let detail = Detail { asked: turn::plain(word("prompt")), ..known() };
+            let asked = Some(word("prompt")).filter(|p| !by_app(p)).unwrap_or_default();
+            let detail = Detail { asked: turn::plain(asked), ..known() };
             Said::Task(News { about, known: false, detail, ..news() })
         }
         "PreToolUse" => match tool {
@@ -438,10 +475,23 @@ mod tests {
         assert_eq!((d.asked.as_str(), d.model.as_str()), ("Fix *the* cart", "Opus 4.8"));
         assert_eq!(d.manner, "Only plans");
         for (tool, input, about) in [
-            ("Bash", json!({ "command": "npm test\nls" }), "Runs npm test ls"),
-            ("Edit", json!({ "file_path": r"C:\code\shop\src\cart.ts" }), "Changes cart.ts"),
-            ("WebFetch", json!({ "url": "https://docs.rs/x/y?z" }), "Opens docs.rs"),
-            ("mcp__github__create_issue", json!({}), "Uses github"),
+            ("Bash", json!({ "command": "npm test" }), "Running npm test"),
+            ("Bash", json!({ "command": "npm test\nls" }), "Running a command"),
+            (
+                "PowerShell",
+                json!({ "command": "$a = 1; ls", "description": "List the files" }),
+                "List the files",
+            ),
+            ("Edit", json!({ "file_path": r"C:\code\shop\src\cart.ts" }), "Editing cart.ts"),
+            ("WebFetch", json!({ "url": "https://docs.rs/x/y?z" }), "Opening docs.rs"),
+            ("Skill", json!({ "skill": "review" }), "Using review"),
+            ("mcp__github__create_issue", json!({}), "Using github: create issue"),
+            (
+                "mcp__01234567-89ab-cdef-0123-456789abcdef__list-files",
+                json!({}),
+                "Using list files",
+            ),
+            ("mcp__app__update_plan", json!({}), "Making a plan"),
         ] {
             let n = task("PreToolUse", tool, input);
             assert_eq!((n.about.as_str(), n.state, n.known), (about, State::Busy, true));
@@ -457,7 +507,7 @@ mod tests {
         let d = task("PreToolUse", "MultiEdit", edits).detail;
         assert_eq!((d.added, d.removed), (1, 1));
         let n = task("PostToolUseFailure", "Bash", json!({ "command": "npm test" }));
-        assert!(n.detail.failed && n.about == "Runs npm test" && n.words.is_empty());
+        assert!(n.detail.failed && n.about == "Running npm test" && n.words.is_empty());
         let asks = json!({ "questions": [{ "question": "Which one?",
             "options": [{ "label": "Postgres" }, { "label": "SQLite" }] }] });
         let n = task("PreToolUse", "AskUserQuestion", asks);
@@ -473,6 +523,9 @@ mod tests {
         }
         assert_eq!(hear("SessionStart", "", Value::Null), None);
         assert_eq!(super::hear(Agent::Codex, &json!({ "hook_event_name": "PreToolUse" })), None);
+        // what the app writes isn't what you asked
+        assert!(by_app("<ci-monitor-event>A check failed") && by_app("<task-notification>\nx"));
+        assert!(!by_app("<div> isn't closed") && !by_app("Fix the event"));
         // whoever calls without one can still be done
         let bare = super::hear(Agent::Codex, &json!({ "hook_event_name": "Stop" }));
         assert!(matches!(bare, Some((Said::Task(n), _)) if n.words == "Codex is done"));

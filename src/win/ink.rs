@@ -36,7 +36,7 @@ use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
 use island::tour::{self, Press};
-use island::turn::{Kind, TurnFace};
+use island::turn::{Kind, TurnFace, told};
 use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
 use island::week::{lasted, often};
 use island::wraps::{Sheet as Leaf, Wrap};
@@ -428,7 +428,8 @@ pub struct HomeFace {
     pub cards: Cards,
     pub weather: Option<WeatherFace>,
     pub timer: Option<Face>,
-    /// How many things are going on, and what the first is called and does.
+    /// How many things are going on, and what the first is called and does, that already in
+    /// the language of the island.
     pub going: (usize, String, String),
     pub files: (usize, String),
     pub batteries: Vec<(String, u8)>,
@@ -2997,12 +2998,15 @@ impl<'a> Pen<'a> {
                     let (count, title, about) = &h.going;
                     self.sign(sign::GOING, true, if *count > 0 { self.tint() } else { GREY }, x, y);
                     let more = match count {
-                        0 | 1 => about.clone(),
-                        n => format!("and {} more", n - 1),
+                        0 => say("Chats, songs, timers"),
+                        1 => about.into(),
+                        n => say(&format!("and {} more", n - 1)).into_owned().into(),
                     };
                     let title = if *count == 0 { "Nothing going on" } else { title.as_str() };
-                    let more = if *count == 0 { "Chats, songs, timers" } else { more.as_str() };
-                    lines(self, r.left + 60.0, end, title, more);
+                    let left = r.left + 60.0;
+                    lines(self, left, end, title, "");
+                    let r = rect(left, y + 1.0, end, y + 20.0);
+                    self.own(&more, &self.ink.texts.time, GREY, r);
                 }
                 Card::Shelf => {
                     let (count, name) = &h.files;
@@ -4190,7 +4194,11 @@ impl<'a> Pen<'a> {
             let r = rect(a.left + 52.0, a.top + 4.0, right, a.top + 25.0);
             self.text(&g.title, &texts.small_title, WHITE, r);
             let r = rect(a.left + 52.0, a.top + 23.0, right, a.bottom - 3.0);
-            self.text(&g.about, &texts.time, GREY, r);
+            if let Second::Task(..) = g.what {
+                self.own(&told(&g.about), &texts.time, GREY, r);
+            } else {
+                self.text(&g.about, &texts.time, GREY, r);
+            }
             let r = rect(a.right - 70.0, a.top, a.right - 8.0, a.bottom);
             self.text(&g.text, &texts.number, c, r);
             let over = scene.over(Button::End(i));
@@ -4320,7 +4328,7 @@ impl<'a> Pen<'a> {
             self.sign(sign_of(s.kind), false, if i == 0 { c } else { ink }, 30.0, y);
             let texts = &self.ink.texts;
             let r = rect(48.0, y - 11.0, WIDTH - 76.0, y + 11.0);
-            self.text(&s.words, &texts.artist, ink, r);
+            self.own(&told(&s.words), &texts.artist, ink, r);
             let words = if s.failed { "Failed" } else { &s.text };
             let r = rect(WIDTH - 74.0, y - 11.0, WIDTH - 22.0, y + 11.0);
             self.text(words, &texts.time_right, if s.failed { ink } else { GREY }, r);
