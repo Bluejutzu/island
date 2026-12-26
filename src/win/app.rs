@@ -387,6 +387,8 @@ struct Glides {
     roomy: Glide,
     /// How much larger the pages are.
     big: Glide,
+    /// Whether all islands together are in the middle.
+    centred: Glide,
 }
 
 impl Looked {
@@ -442,10 +444,11 @@ impl Glides {
             browse,
             roomy,
             big,
+            centred,
         } = self;
         [
             tab, strip, step, colours, pulled, turn, act, black, strong, line, page, look, browse,
-            roomy, big,
+            roomy, big, centred,
         ]
         .into_iter()
         .chain(switches)
@@ -912,6 +915,7 @@ impl App {
                 roomy: Glide::resting(0.0),
                 big: Glide::resting(0.0),
                 line: resting(0.0),
+                centred: resting(settings.centred as u8 as f32),
             },
             guide: (!settings.guided).then_some(Step::Welcome),
             guide_step: Step::Welcome,
@@ -2123,6 +2127,7 @@ impl App {
         } else if self.wide && matches!(view, View::Open(places::Page::Large(_))) {
             self.widen(true);
         }
+        self.glides.centred.aim(self.settings.centred as u8 as f32);
         self.brain.big = self.big(view);
         self.glides.big.aim((self.brain.big != Big::No || self.large) as u8 as f32);
         self.hear_words();
@@ -2848,6 +2853,7 @@ impl App {
             bars: set.bars,
             accent: self.accent(),
             pair: set.pair,
+            shift: self.body.shift() * self.glides.centred.now(),
             words: self.voices(false).filter(|_| song || player).unwrap_or_default(),
             small: self.brain.small,
             player: Layout::of(None, false, set, true),
@@ -3063,6 +3069,11 @@ impl App {
         Ok(())
     }
 
+    /// The middle of the first island on its screen, once nothing moves.
+    fn middle(&self) -> f32 {
+        self.screen.middle() + self.body.shift_target() * self.glides.centred.to()
+    }
+
     fn follow_pointer(&mut self) {
         if self.away {
             return;
@@ -3071,7 +3082,7 @@ impl App {
         let Some((px, py)) = screens::pointer() else { return };
         let Screen { area, scale, .. } = self.screen;
         let units = |v: i32| v as f32 / scale;
-        let middle = self.screen.middle();
+        let middle = self.middle();
         let (x, y) = (units(px - area[0]), units(py - area[1]));
         // measured to where the shape is going, so its own movement can't confuse it
         let target = self.body.target();
@@ -5435,7 +5446,7 @@ impl App {
             return false;
         }
         let Screen { area, scale, .. } = self.screen;
-        let middle = self.screen.middle();
+        let middle = self.middle();
         // without one, as on the lock screen, it's nowhere near
         let at = screens::pointer().map_or((f32::MAX, f32::MAX), |(x, y)| {
             ((x - area[0]) as f32 / scale - middle, (y - area[1]) as f32 / scale)
@@ -6136,7 +6147,7 @@ impl App {
             Sample::Large => (large::WIDE / 2.0 + 20.0, large::HIGH + 20.0),
             _ => (places::WIDTH / 2.0 + 40.0, 250.0),
         };
-        let middle = self.screen.middle();
+        let middle = self.middle();
         let over = |x: i32, y: i32| {
             let x = (x - area[0]) as f32 / scale - middle;
             x.abs() < half && y >= area[1] && ((y - area[1]) as f32 / scale) < high
