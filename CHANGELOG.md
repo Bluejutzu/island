@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **A better list of what you copied.** It keeps 50 instead of 12, pictures as well, and you can search
+  it. Pin what you need often, and it's still there after a restart, encrypted.
 - **Snippets in the quick bar.** Type `;mail = sam@example.com` to save a text you need often, then
   `;mail` to copy it. For longer ones, copy the text first and type a new name such as `;sign`.
 - **Copy text from anywhere on the screen,** even from a picture or a video. Pick *Copy text from the

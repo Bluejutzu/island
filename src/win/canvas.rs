@@ -1886,6 +1886,10 @@ mod tests {
                     ),
                 ],
                 Pane::Copied => vec![
+                    RowFace {
+                        pinned: true,
+                        ..row(RowIcon::Photo(picture(128, 72)), "Picture", "1920 × 1080")
+                    },
                     row(RowIcon::Link, "github.com", "https://github.com/Bluejutzu/island"),
                     row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", "Colour"),
                     row(
@@ -1895,7 +1899,7 @@ mod tests {
                     ),
                 ]
                 .into_iter()
-                .map(|r| (r, End::Sign))
+                .map(|r| (r, End::Two))
                 .collect(),
                 Pane::Loads => vec![
                     (
@@ -2524,6 +2528,7 @@ mod tests {
                 board(Pane::Notes, Some("take the parcel to the post office tomorrow at 9"), None),
             ),
             ("board-copied", board(Pane::Copied, None, over(Button::RowEnd(1)))),
+            ("board-copied-search", board(Pane::Copied, Some("harb"), None)),
             ("board-loads", board(Pane::Loads, None, over(Button::Row(1)))),
             ("board-songs", board(Pane::Songs, None, None)),
             ("board-artists", board(Pane::Artists, None, None)),

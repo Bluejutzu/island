@@ -199,6 +199,8 @@ pub enum Button {
     Pane(Pane),
     Row(usize),
     RowEnd(usize),
+    /// Keeps a line for good.
+    Pin(usize),
     Write,
     /// The folder with all downloads.
     Folder,
@@ -859,6 +861,8 @@ pub enum End {
     /// A small sign, or a button with a word on it.
     Sign,
     Word,
+    /// A pin and a sign.
+    Two,
 }
 
 /// A page that's one list.
@@ -877,7 +881,7 @@ const WRITE: f32 = 36.0;
 
 impl Board {
     fn first(self) -> f32 {
-        FIRST + if self.pane == Pane::Notes { WRITE + 6.0 } else { 0.0 }
+        FIRST + if matches!(self.pane, Pane::Notes | Pane::Copied) { WRITE + 6.0 } else { 0.0 }
     }
 
     pub fn height(self) -> f32 {
@@ -891,6 +895,7 @@ impl Board {
         let right = match self.ends.get(i) {
             Some(End::Sign) => 384.0,
             Some(End::Word) => 312.0,
+            Some(End::Two) => 344.0,
             _ => 424.0,
         };
         Area::new(12.0, top, right, top + high - 2.0)
@@ -898,7 +903,8 @@ impl Board {
 
     fn end(self, i: usize) -> Option<Area> {
         let row = self.row(i);
-        let ((_, y), left) = (row.middle(), row.right + 4.0);
+        let pin = if self.ends.get(i)? == &End::Two { 40.0 } else { 0.0 };
+        let ((_, y), left) = (row.middle(), row.right + 4.0 + pin);
         let half = if self.ends.get(i)? == &End::Word { 15.0 } else { 18.0 };
         let right = if self.ends[i] == End::Word { 420.0 } else { left + 36.0 };
         (self.ends[i] != End::Nothing).then(|| Area::new(left, y - half, right, y + half))
@@ -909,11 +915,15 @@ impl Board {
         let mut list: Vec<_> =
             heads.filter(|(p, _)| *p != self.pane).map(|(p, a)| (Button::Pane(p), a)).collect();
         let corner = Area::new(362.0, 11.0, 424.0, 35.0);
+        let write = Area::new(16.0, FIRST, 424.0, FIRST + WRITE);
         match self.pane {
-            Pane::Notes => {
-                list.push((Button::Write, Area::new(16.0, FIRST, 424.0, FIRST + WRITE)));
+            Pane::Notes => list.push((Button::Write, write)),
+            Pane::Copied => {
+                list.push((Button::Write, write));
+                if self.rows > 0 {
+                    list.push((Button::Clear, corner));
+                }
             }
-            Pane::Copied if self.rows > 0 => list.push((Button::Clear, corner)),
             Pane::Loads => list.push((Button::Folder, corner)),
             Pane::Songs | Pane::Artists => {
                 list.push((Button::Leave, Area::new(392.0, 7.0, 424.0, 39.0)));
@@ -922,7 +932,13 @@ impl Board {
         }
         for i in 0..self.rows {
             list.push((Button::Row(i), self.row(i)));
-            list.extend(self.end(i).map(|a| (Button::RowEnd(i), a)));
+            if let Some(a) = self.end(i) {
+                if self.ends[i] == End::Two {
+                    let pin = Area { left: a.left - 40.0, right: a.right - 40.0, ..a };
+                    list.push((Button::Pin(i), pin));
+                }
+                list.push((Button::RowEnd(i), a));
+            }
         }
         list
     }
@@ -2298,7 +2314,7 @@ mod tests {
             list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n, panes))));
         }
         for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs] {
-            for ends in [[End::Nothing; 5], [End::Sign; 5], [End::Word; 5]] {
+            for ends in [[End::Nothing; 5], [End::Sign; 5], [End::Word; 5], [End::Two; 5]] {
                 let board = |rows| Board { pane, panes: all, rows, ends };
                 list.extend((0..=pane.row().1).map(|n| View::Open(Page::Board(board(n)))));
             }

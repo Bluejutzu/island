@@ -28,6 +28,7 @@ mod pipe;
 mod pipette;
 mod reads;
 mod screens;
+mod shots;
 mod sound;
 mod spotify;
 mod stats;
