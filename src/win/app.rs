@@ -4305,11 +4305,23 @@ impl App {
         Ok(())
     }
 
+    /// Someone wants to see it, so nothing keeps it hidden any more.
+    fn wake(&mut self) {
+        (self.paused_until, self.taken, self.thrown) = (None, false, false);
+        self.roam.stay();
+    }
+
+    /// Comes out if it's hidden, with the page that was opened from the settings. The
+    /// pointer is still there, so it stays until it came over.
+    fn wait_for_pointer(&mut self) -> Result<()> {
+        self.wake();
+        self.brain.stay();
+        self.see_shown()
+    }
+
     /// Comes out if it's hidden, and asks Windows for the keyboard.
     fn take_keys(&mut self) -> Result<()> {
-        (self.paused_until, self.taken) = (None, false);
-        self.roam.stay();
-        self.thrown = false;
+        self.wake();
         let before = unsafe { GetForegroundWindow() };
         let pointer = screens::pointer().unwrap_or_default();
         self.keys = Some(Keys { before, at: None, pointer });
@@ -5339,6 +5351,7 @@ impl App {
         let needed = self.guide.is_some()
             || self.keys.is_some()
             || self.hint_until.is_some()
+            || self.brain.stays()
             || self.shown && uses
             || self.settings.comes && (calls || self.brain.shows_until().is_some());
         let near = self.shown && self.near;
@@ -6189,8 +6202,14 @@ impl App {
             Part::Calendar => self.add_calendar(),
             Part::Uncalendar(i) => self.remove_calendar(i),
             Part::Colour => self.pick_colour(),
-            Part::Week => self.open_week(),
-            Part::Wrap => self.open_wrap(None),
+            Part::Week => {
+                self.open_week();
+                self.wait_for_pointer()?;
+            }
+            Part::Wrap => {
+                self.open_wrap(None);
+                self.wait_for_pointer()?;
+            }
             Part::Unweek => {
                 self.forget_week();
                 self.tell_of_change("What was counted is gone".into(), None);

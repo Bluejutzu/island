@@ -649,6 +649,8 @@ impl App {
     pub(super) fn open_week(&mut self) {
         self.more.see_week();
         self.looked.clear();
+        // the look back would be on top of it
+        self.leave_week();
         self.open(Tab::Music);
         self.more.looks_back = Some(Pane::Songs);
     }

@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- ***Show* shows it.** *Your week* and *Your wrap* closed again right after you clicked *Show* in
+  the settings. Now they wait for you to come over, and come out even if the island is hidden.
 - **It stays where it is while music plays.** Now and then the island was suddenly gone right
   after you paused or resumed a song. That's fixed, and if Windows ever has to close it, it
   comes back by itself.

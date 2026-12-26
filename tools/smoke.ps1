@@ -906,6 +906,14 @@ try {
       Kept-Pictures "its covers and artists come from the internet" 4
       1..7 | ForEach-Object { Press 0x25; Pump 300 }; Pump 1500; Picture "38h-wrap-song"
       Press 0x1B; Press 0x1B; Pump 900; Shows "and Escape puts it away" -200 100 "Behind"
+      # and from the settings, where the pointer is far away from it
+      Open-Settings; $corner = [Win]::Corner()
+      foreach ($k in 0x59, 0x4F, 0x55, 0x52, 0x20, 0x57, 0x45, 0x45, 0x4B) { Press $k }
+      Pump 500; In-Settings 945 310 3000; Picture "38i-wrap-from-settings" 700
+      Shows "the button in the settings opens it, and it stays" -150 100
+      Move-To $middle 100 800; Move-To ($corner.X + 945) ($corner.Y + 500) 1500
+      Shows "until the pointer was there and left" -150 100 "Island settings"
+      Press 0x1B; Press 0x1B; Pump 500; $behind.Activate(); Pump 300
       Move-To $middle 600 800
     }
     # a line to remember, typed right away

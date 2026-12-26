@@ -261,6 +261,8 @@ pub struct Brain {
     picked: Option<(f32, f32)>,
     /// It opened by itself, and closes then unless the pointer comes.
     until: Option<f64>,
+    /// It was asked for elsewhere, and stays until the pointer was there.
+    stays: bool,
 }
 
 impl Brain {
@@ -298,7 +300,10 @@ impl Brain {
             self.left_at = Some(now);
         }
         if self.over {
-            self.until = None;
+            (self.until, self.stays) = (None, false);
+        }
+        if self.stays {
+            self.left_at = None;
         }
         match self.until {
             Some(until) if now >= until => self.close(),
@@ -343,13 +348,22 @@ impl Brain {
         self.picked = self.tabs.then_some(self.at);
         self.open = Some(tab);
         self.left_at = None;
-        self.until = None;
+        (self.until, self.stays) = (None, false);
     }
 
     /// Opens by itself, for a while.
     pub fn show(&mut self, tab: Tab, until: f64) {
         self.open(tab);
         self.until = Some(until);
+    }
+
+    /// Someone opened it from elsewhere, so the pointer has yet to come.
+    pub fn stay(&mut self) {
+        self.stays = self.open.is_some();
+    }
+
+    pub fn stays(&self) -> bool {
+        self.stays
     }
 
     /// When it closes, if it opened by itself and nobody came.
@@ -361,7 +375,7 @@ impl Brain {
         self.open = None;
         self.left_at = None;
         self.shrank = None;
-        self.until = None;
+        (self.until, self.stays) = (None, false);
         self.tabs = false;
         self.picked = None;
     }
@@ -898,6 +912,33 @@ mod tests {
         b.pointer(400.0, false, (0.0, 400.0), 31.0);
         b.pointer(400.0, false, (0.0, 400.0), 31.3);
         assert!(!b.is_open());
+    }
+
+    #[test]
+    fn what_was_asked_for_elsewhere_waits_for_the_pointer() {
+        let mut b = Brain::default();
+        b.open(Tab::Music);
+        b.stay();
+        for t in 0..600 {
+            b.pointer(700.0, false, (300.0, 700.0), t as f64);
+            assert!(b.is_open() && b.stays() && !b.waiting());
+        }
+        // on the way there it doesn't close either
+        b.pointer(60.0, false, (0.0, 260.0), 600.0);
+        b.pointer(60.0, false, (0.0, 260.0), 605.0);
+        assert!(b.is_open());
+        // once it was there, leaving is leaving
+        b.pointer(0.0, false, (0.0, 100.0), 606.0);
+        assert!(!b.stays());
+        b.pointer(400.0, false, (0.0, 600.0), 607.0);
+        b.pointer(400.0, false, (0.0, 600.0), 607.3);
+        assert!(!b.is_open());
+        // and the next one that's opened there doesn't wait
+        b.open(Tab::Music);
+        b.stay();
+        b.close();
+        b.open(Tab::Clock);
+        assert!(!b.stays());
     }
 
     #[test]
