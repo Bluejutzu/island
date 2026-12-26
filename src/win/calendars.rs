@@ -22,10 +22,9 @@ const EVERY: Duration = Duration::from_secs(15 * 60);
 /// Without an answer it tries again sooner.
 const SOONER: Duration = Duration::from_secs(2 * 60);
 const DAY: i64 = 86_400;
-/// How far back and ahead it looks, and the most it finds.
+/// How far back and ahead it looks.
 const BACK: i64 = 62 * DAY;
 const AHEAD: i64 = 400 * DAY;
-const FOUND: usize = 4_000;
 
 /// A calendar someone added.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -115,8 +114,7 @@ fn look(address: &str) -> Said {
     let text = String::from_utf8_lossy(&page);
     match Calendar::read(&text) {
         Some(c) => {
-            let mut all = around(&c);
-            all.truncate(FOUND);
+            let all = around(&c);
             Said::Meetings(c.name.clone(), c.colour, all)
         }
         None => Said::NoCalendar,
