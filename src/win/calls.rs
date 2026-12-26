@@ -6,14 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
-use island::calls::Heard;
+use island::calls::{Heard, Mic, Switched};
 use windows::Win32::Foundation::S_OK;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
 };
-use windows::core::{Interface, Result};
+use windows::core::{HSTRING, Interface, Result};
 
 use super::discord::{Discord, is_discord};
 use super::others;
@@ -69,17 +69,21 @@ fn watch(tell: &Sender<Vec<Heard>>, orders: &Receiver<(String, bool)>, wanted: &
     // asked once for each program, as that reads its file
     let mut names: Vec<(String, String)> = Vec::new();
     let mut discord = Discord::new();
+    let mut switched = Switched::default();
     loop {
         let order = orders.recv_timeout(Duration::from_secs(1));
+        // whoever switched one on again meanwhile did that in Windows
+        switched.0.retain(|(_, id)| is_off(&devices, id).unwrap_or(true));
         match &order {
             Ok((path, on)) => {
-                let pressed = is_discord(path) && discord.mute(*on);
+                let was = if is_discord(path) { discord.is_muted() } else { None };
+                let pressed = was.is_some() && discord.mute(*on);
                 if pressed {
                     std::thread::sleep(PRESSED);
                 }
-                // to be heard, both have to let it through
                 if !pressed || !on {
-                    let _ = silence(&devices, path, *on);
+                    let freed = pressed && was == Some(true);
+                    let _ = silence(&devices, path, *on, freed, &mut switched);
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -104,18 +108,39 @@ fn watch(tell: &Sender<Vec<Heard>>, orders: &Receiver<(String, bool)>, wanted: &
     }
 }
 
+fn volume_of(devices: &IMMDeviceEnumerator, id: &str) -> Result<IAudioEndpointVolume> {
+    unsafe { devices.GetDevice(&HSTRING::from(id))?.Activate(CLSCTX_ALL, None) }
+}
+
+fn is_off(devices: &IMMDeviceEnumerator, id: &str) -> Result<bool> {
+    Ok(unsafe { volume_of(devices, id)?.GetMute()? }.as_bool())
+}
+
 /// Switches off the microphones a program uses, or on again.
-fn silence(devices: &IMMDeviceEnumerator, path: &str, on: bool) -> Result<()> {
+fn silence(
+    devices: &IMMDeviceEnumerator,
+    path: &str,
+    on: bool,
+    freed: bool,
+    switched: &mut Switched,
+) -> Result<()> {
+    let mut mics = Vec::new();
     unsafe {
         let all = devices.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
         for i in 0..all.GetCount()? {
             let (device, mut list) = (all.Item(i)?, Vec::new());
             let _ = listen_at(&device, eCapture, &mut list, &mut Vec::new());
-            if list.iter().any(|h| h.path.eq_ignore_ascii_case(path)) {
-                let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
-                volume.SetMute(on, std::ptr::null())?;
-            }
+            let Some(h) = list.iter().find(|h| h.path.eq_ignore_ascii_case(path)) else { continue };
+            let name = device.GetId()?;
+            let id = name.to_string().unwrap_or_default();
+            CoTaskMemFree(Some(name.0 as *const _));
+            let off = is_off(devices, &id).unwrap_or(false);
+            mics.push(Mic { off, used: h.hears, id });
         }
+    }
+    for id in switched.turn(path, &mics, on, freed) {
+        let volume = volume_of(devices, &id);
+        let _ = volume.and_then(|v| unsafe { v.SetMute(on, std::ptr::null()) });
     }
     Ok(())
 }

@@ -3083,7 +3083,7 @@ pub fn dot(row: Area, i: usize) -> Area {
 /// What a row waits for if it does nothing right now, with everything else as it
 /// is. It says so instead of only looking pale.
 pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
-    let words = Toggle::Along.of(s) || Toggle::Within.of(s);
+    let words = Sings::PLACES.iter().any(|t| t.of(s));
     let sides = s.second || s.next != Next::Never || [s.left, s.right] != [Lip::Nothing; 2];
     let (does, why) = match row {
         Line::Pick(Pick::From | Pick::Black, ..) | Line::Dial(Dial::Strength | Dial::Waves, ..) => {
@@ -4133,6 +4133,17 @@ mod tests {
             p.choose(&mut s, sky);
             assert!(s.weather && p.of(&s) == sky);
         }
+    }
+
+    #[test]
+    fn lyrics_anywhere_are_enough_to_change_them() {
+        let row = Line::Pick(Pick::Sung, "", "");
+        let mut s = Settings { reads: false, ..Settings::default() };
+        s.small = [Thing::Cover, Thing::Title, Thing::Bars];
+        [s.corner, s.foot] = [Spot::Bars, Spot::Nothing];
+        assert!(lacks(row, &s).is_some());
+        s.reads = true;
+        assert_eq!(lacks(row, &s), None);
     }
 
     #[test]
