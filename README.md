@@ -301,6 +301,7 @@ with a password in it is too.
 | `rise`        | Bars grow from the `middle` or the `bottom`              | middle       |
 | `lively`      | How easily they jump, from 0 to 1                        | 0.50         |
 | `volume`      | What scrolling changes: `pc`, or `player` for the app that plays | pc   |
+| `slider`      | The volume of Spotify is that of its own slider, `spotify`, or the one `windows` has for it | spotify |
 | `mixer`       | `show` the volume of each app with the controls, or `hide` | show       |
 | `caps`        | `show` when Caps Lock goes on or off, or `hide`          | show         |
 | `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |
