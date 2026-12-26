@@ -186,6 +186,7 @@ impl Store {
             "wraps.txt",
             "colours.txt",
             "calendars.key",
+            "github.key",
         ]) {
             let _ = fs::remove_file(self.path.with_file_name(name));
         }

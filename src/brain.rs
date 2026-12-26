@@ -4,8 +4,8 @@
 use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
-    self, BARE, Back, Board, Cards, Chat, HINT, Layout, Page, Panes, Quick, Slider, Small, Stats,
-    Step, TABS, Tab, WIDTH, Weather,
+    self, BARE, Back, Board, Cards, Chat, HINT, Hub, Layout, Page, Panes, Quick, Slider, Small,
+    Stats, Step, TABS, Tab, WIDTH, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 26;
+    pub const COUNT: usize = 27;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -88,6 +88,7 @@ impl View {
             Self::Open(Page::Large(_)) => 21,
             Self::Open(Page::Board(_)) => 22,
             Self::Open(Page::Wrap(_)) => 25,
+            Self::Open(Page::Hub(_)) => 26,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -183,6 +184,7 @@ pub struct Signals {
     /// The time or the weather shows while nothing else does, this wide.
     pub idle: Option<f32>,
     pub weather: Weather,
+    pub hub: Hub,
     /// The overview, and whether it's what opens whatever is going on.
     pub cards: Cards,
     pub home: bool,
@@ -206,6 +208,7 @@ impl Signals {
                 None => Page::Clock(self.presets),
             },
             Tab::Weather => Page::Weather(self.weather),
+            Tab::Hub => Page::Hub(self.hub),
             Tab::Controls => Page::Controls {
                 volume: self.volume,
                 light: self.light,
@@ -875,6 +878,7 @@ mod tests {
         all.push(View::Call(170.0, true));
         all.push(View::Quick(Quick::default()));
         all.push(View::Open(Page::Wrap(Back::default())));
+        all.push(View::Open(Page::Hub(Hub::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

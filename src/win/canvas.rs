@@ -574,6 +574,7 @@ mod tests {
     use island::adlibs::Heard;
     use island::brain::{Big, Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
     use island::flow::Flow;
+    use island::github::Run;
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::places::{
@@ -742,6 +743,7 @@ mod tests {
             board: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Shelf),
             week: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Music),
             wrap: scene.wrap.as_ref().map(|w| w.size),
+            hub: scene.hub.as_ref().map(|h| h.size).unwrap_or_default(),
             meetings: scene.board.as_ref().map(|b| b.board).unwrap_or_default(),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
@@ -1389,11 +1391,11 @@ mod tests {
                 forecast: (knows == Knows::Weather).then_some(forecast),
                 fahrenheit: false,
             };
-            Tab::with(true, false);
+            Tab::with(true, false, false);
             let hover = over(Button::Turn(true));
             let scene = Scene { weather: Some(face), hover, ..empty(LIP) };
             let scene = settle(edge, Some(Tab::Weather), None, scene);
-            Tab::with(false, false);
+            Tab::with(false, false, false);
             scene
         };
         let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
@@ -1644,16 +1646,110 @@ mod tests {
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
             };
-            Tab::with(pane != Pane::Meetings, pane == Pane::Meetings);
+            Tab::with(pane != Pane::Meetings, pane == Pane::Meetings, false);
             let s = settle(
                 edge,
                 Some(pane.tab()),
                 None,
                 Scene { board: Some(face), hover, ..empty(LIP) },
             );
-            Tab::with(false, false);
+            Tab::with(false, false, false);
             s
         };
+        // the icon of a repository, or someone's picture
+        let likeness = |r: u8, g: u8, b: u8| {
+            let pixel = |i: usize| {
+                let (x, y) = ((i % 64) as f32 - 31.5, (i / 64) as f32 - 31.5);
+                let light =
+                    if x.hypot(y + 8.0) < 12.0 || x.hypot(y - 30.0) < 20.0 { 70 } else { 0 };
+                [b, g, r, 255 - light].map(|c| c.saturating_add(light))
+            };
+            let pixels = (0..64 * 64).map(pixel).collect();
+            Emblem::Picture(Arc::new(Picture {
+                path: Default::default(),
+                width: 64,
+                height: 64,
+                pixels,
+            }))
+        };
+        let people = [(230, 120, 90), (90, 150, 220), (120, 180, 110)];
+        let people = people.map(|(r, g, b)| likeness(r, g, b));
+        let hub = |large: bool, only: Option<usize>, repos: usize, rows: usize, hover| {
+            let icons = [(150, 90, 220), (40, 160, 150), (220, 150, 50)];
+            let names = ["harbour", "lighthouse", "tide-tables"];
+            let run = [Run::Busy, Run::Failed, Run::Passed, Run::None];
+            let titles = [
+                "Show the tide on the way to the harbour, also when there’s no wind",
+                "Lamp turns the other way",
+                "Better maps",
+                "add the winter hours",
+            ];
+            let about = [
+                "harbour #128 · Asks you to review",
+                "lighthouse #41 · Checks failed",
+                "harbour #126 · Can be merged",
+                "tide-tables main · Pushed",
+            ];
+            let row = |i: usize| HubRow {
+                by: (i != 3).then(|| people[i % 3].clone()),
+                name: ["sam", "mira", "sam", "ola"][i % 4].into(),
+                title: titles[i % 4].into(),
+                about: about[i % 4].into(),
+                yours: i < 2,
+                run: run[i % 4],
+                part: 0.6,
+                count: ["6/10", "12 min", "3 h", "2 d"][i % 4].into(),
+                lines: (large && i % 4 != 3).then_some((1240, 87)),
+                people: people[..i % 3].to_vec(),
+            };
+            let branch = |i: usize| HubBranch {
+                by: Some(people[i % 3].clone()),
+                person: ["sam", "mira", "ola"][i % 3].into(),
+                name: ["main", "winter-hours", "the-other-lamp-turns"][i % 3].into(),
+                words: ["better maps", "add the winter hours", "turn it once"][i % 3].into(),
+                run: run[(i + 2) % 4],
+                when: ["12 min", "3 h", "2 d"][i % 3].into(),
+            };
+            let size = places::Hub {
+                rows,
+                repos,
+                large,
+                branches: if large && repos > 0 { 4 } else { 0 },
+                version: large && repos > 0,
+            };
+            let icon = |i: usize| {
+                let (r, g, b) = icons[i];
+                (i != 2).then(|| likeness(r, g, b))
+            };
+            let face = HubFace {
+                size,
+                repos: (0..repos)
+                    .map(|i| (icon(i), names[i].into(), only.map(|o| o == i)))
+                    .collect(),
+                head: if rows > 0 { "2 need you" } else { "Nothing waits for you" }.into(),
+                rows: (0..rows).map(row).collect(),
+                side: (large && repos > 0).then(|| HubSide {
+                    icon: icon(0),
+                    name: "harbour".into(),
+                    whose: "quay".into(),
+                    version: Some("v2.4.0".into()),
+                    branches: (0..4).map(branch).collect(),
+                    counts: [7, 23, 18400],
+                }),
+                empty: match repos {
+                    0 => ["No repositories yet", "Choose the ones you want to hear of"],
+                    _ => ["All quiet", "Pull requests and pushes show up here"],
+                },
+            };
+            Tab::with(false, false, true);
+            let hover = over(hover);
+            let s = Scene { hub: Some(face), hover, ..empty(LIP) };
+            let s = settle(edge, Some(Tab::Hub), None, s);
+            let s = if large { enlarged(s) } else { s };
+            Tab::with(false, false, false);
+            s
+        };
+        let violet = [[0.62, 0.38, 0.9], [0.35, 0.2, 0.62], [0.85, 0.45, 0.8], [0.22, 0.3, 0.7]];
         let shared = |count: usize| {
             let mut s = shelf(count, false);
             let all = Pane::SHELF.iter().fold(Panes::default(), |a, p| a.with(*p, true));
@@ -1794,6 +1890,13 @@ mod tests {
             (f.code, f.day) = (1, false);
         }
         let views = [
+            ("hub", hub(false, None, 3, 4, Button::Row(1))),
+            ("hub-one", coloured(hub(false, Some(0), 3, 2, Button::Repo(1)), violet)),
+            ("hub-quiet", hub(false, None, 1, 0, Button::Repo(0))),
+            ("hub-none", hub(false, None, 0, 0, Button::Repos)),
+            ("big-hub", hub(true, None, 3, 7, Button::Branch(1))),
+            ("big-hub-tones", coloured(hub(true, Some(0), 3, 4, Button::Version), violet)),
+            ("big-hub-none", hub(true, None, 0, 0, Button::Repos)),
             ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
             ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
             (

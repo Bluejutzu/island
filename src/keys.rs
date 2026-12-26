@@ -243,6 +243,7 @@ deeds! {
         Controls = "page controls", "Controls", "";
         Weather = "page weather", "Weather", "";
         Calendar = "page calendar", "Calendar", "";
+        Hub = "page github", "GitHub page", "";
         Notes = "notes", "Write a note", "Type it right away";
         Copied = "copied", "What you copied", "Enter copies one of them again";
         Loads = "downloads", "Downloads", "";
@@ -308,6 +309,7 @@ impl Deed {
             Self::Controls => Tab::Controls,
             Self::Weather => Tab::Weather,
             Self::Calendar => Tab::Calendar,
+            Self::Hub => Tab::Hub,
             _ => return None,
         })
     }

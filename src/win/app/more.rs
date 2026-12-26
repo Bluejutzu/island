@@ -1296,6 +1296,7 @@ impl App {
         self.see_bar();
         self.see_call();
         self.see_meetings();
+        self.tell_of_hub();
         images::tidy();
         if self.more.behind.as_mut().is_some_and(Behind::is_back) {
             // someone opened it, so the rest of it comes back as well
@@ -1329,6 +1330,7 @@ impl App {
         }
         self.see_call();
         self.see_meetings();
+        self.follow_hub();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
             self.more.see_week();
         }
@@ -1361,7 +1363,7 @@ impl App {
             others::show_player(file);
             self.brain.close();
         } else {
-            return false;
+            return self.go_to_hub(id);
         }
         true
     }
@@ -1372,6 +1374,8 @@ impl App {
             self.more.away.push(format!("{MEET}{}{}", m.start, m.id));
         } else if id.starts_with(LOAD) {
             self.more.away.push(id.into());
+        } else {
+            self.take_off_run(id);
         }
         let many = self.more.away.len().saturating_sub(50);
         self.more.away.drain(..many);

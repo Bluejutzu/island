@@ -4105,6 +4105,258 @@ Windows ya no pudo leer su archivo
 Windows had to close it
 Windows tuvo que cerrarla
 
+All apps
+Todas las apps
+
+GitHub page
+Página de GitHub
+
+Your repositories: pull requests, checks and pushes, as they happen
+Tus repositorios: pull requests, comprobaciones y pushes, según pasan
+
+Connect GitHub
+Conectar GitHub
+
+Your repositories on the island
+Tus repositorios en la isla
+
+GitHub, {}
+GitHub, {}
+
+Connected. It looks once a minute
+Conectado. Mira una vez por minuto
+
+Asking GitHub …
+Preguntando a GitHub …
+
+Your code is {}
+Tu código es {}
+
+It’s copied. Paste it on the page in your browser
+Está copiado. Pégalo en la página de tu navegador
+
+With the sign-in of its command line, gh
+Con la sesión de su línea de comandos, gh
+
+Sign in again
+Iniciar sesión de nuevo
+
+If it’s another account now, or something is missing
+Si ahora es otra cuenta, o falta algo
+
+Reauthorize
+Reautorizar
+
+Install GitHub’s command line, gh, and sign in there first
+Instala antes la línea de comandos de GitHub, gh, e inicia sesión allí
+
+Sign in with gh auth login first, then come back
+Inicia sesión antes con gh auth login y luego vuelve
+
+There’s no way to GitHub right now
+Ahora mismo no se llega a GitHub
+
+The key can’t be read. Connect it again
+No se puede leer la clave. Conéctalo de nuevo
+
+GitHub doesn’t know the island any more. Connect it again
+GitHub ya no conoce la isla. Conéctalo de nuevo
+
+Needs GitHub to be connected
+Necesita que GitHub esté conectado
+
+Your repositories
+Tus repositorios
+
+Repositories
+Repositorios
+
+Add one: owner/name, or paste its link
+Añade uno: dueño/nombre, o pega su enlace
+
+GitHub doesn’t show this one to you
+GitHub no te muestra este
+
+Nothing in there yet
+Aún no hay nada dentro
+
+What a new one tells you
+Lo que te cuenta uno nuevo
+
+Only on its page
+Solo en su página
+
+Pull requests
+Pull requests
+
+Opened, merged or closed
+Abiertas, fusionadas o cerradas
+
+Reviews
+Revisiones
+
+Someone wants yours, or gave you theirs
+Alguien quiere la tuya, o te dio la suya
+
+Checks
+Comprobaciones
+
+On your pull requests and the main branch
+En tus pull requests y la rama principal
+
+Pushes
+Pushes
+
+On every branch, or only on some
+En todas las ramas, o solo en algunas
+
+Once a new version is out
+Cuando sale una versión nueva
+
+Issues
+Issues
+
+When someone opens one
+Cuando alguien abre uno
+
+Stars
+Estrellas
+
+When there are more
+Cuando hay más
+
+Take it off the island
+Quitarlo de la isla
+
+Nothing changes on GitHub
+En GitHub no cambia nada
+
+Remove
+Quitar
+
+Show checks while they run
+Mostrar las comprobaciones en marcha
+
+Those of your pull requests, beside whatever else is going on
+Las de tus pull requests, junto a lo demás que pasa
+
+Also tell me what I did
+Contarme también lo que hice yo
+
+Such as your own pushes, from this PC or another
+Como tus propios pushes, desde este PC u otro
+
+Also tell me what bots do
+Contarme también lo que hacen los bots
+
+Such as new versions of libraries
+Como versiones nuevas de bibliotecas
+
+Nothing waits for you
+Nada te espera
+
+1 needs you
+1 te necesita
+
+{} need you
+{} te necesitan
+
+No repositories yet
+Aún no hay repositorios
+
+Choose the ones you want to hear of
+Elige aquellos de los que quieres saber
+
+It takes a moment
+Tarda un momento
+
+All quiet
+Todo tranquilo
+
+Pull requests and pushes show up here
+Aquí aparecen pull requests y pushes
+
+Wants your review
+Quiere tu revisión
+
+{} wants your review
+{} quiere tu revisión
+
+{} opened a pull request
+{} abrió una pull request
+
+{} opened an issue
+{} abrió un issue
+
+{} wants changes
+{} quiere cambios
+
+{} approved it
+{} lo aprobó
+
+Changes wanted
+Se piden cambios
+
+Has conflicts
+Tiene conflictos
+
+Ready to merge
+Lista para fusionar
+
+Merged
+Fusionada
+
+Closed
+Cerrada
+
+Checks run
+Comprobaciones en marcha
+
+Checks failed
+Comprobaciones fallidas
+
+Checks passed
+Comprobaciones superadas
+
+Checks failed on {}
+Comprobaciones fallidas en {}
+
+Waits for others
+Espera a otros
+
+Pushed
+Pusheado
+
+{} pushed to {} branches
+{} hizo push a {} ramas
+
+{} pushed to {}
+{} hizo push a {}
+
+{} is out
+{} ya está aquí
+
+The first star
+La primera estrella
+
+{} stars
+{} estrellas
+
+Latest version
+Última versión
+
+No version yet
+Aún sin versión
+
+Branches
+Ramas
+
+Open pulls
+PR abiertas
+
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. The key is encrypted for your Windows account, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Allí solo lee. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. La clave está cifrada para tu cuenta de Windows, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
+
 Covers and artists from the internet, so they’re there right away the next time
 Portadas y artistas de internet, para que la próxima vez aparezcan al momento
 
