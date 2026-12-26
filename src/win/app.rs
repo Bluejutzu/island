@@ -717,14 +717,17 @@ struct App {
 
 /// `word` is what it was started with.
 pub fn run(word: &str) -> Result<()> {
-    let again = word == crash::AGAIN;
+    let fell = word == crash::FELL;
+    let again = fell || word == crash::AGAIN;
     unsafe {
         // held until the program ends, so there's never a second one
         let mut only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
         let mut there = GetLastError() == ERROR_ALREADY_EXISTS;
         // the one that had to stop may not be quite gone
         let since = Instant::now();
-        while again && there && since.elapsed() < Duration::from_secs(5) {
+        // and Windows takes its time to write down why it closed one
+        let patience = Duration::from_secs(if fell { 60 } else { 5 });
+        while again && there && since.elapsed() < patience {
             let _ = CloseHandle(only);
             std::thread::sleep(Duration::from_millis(100));
             only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
@@ -741,6 +744,10 @@ pub fn run(word: &str) -> Result<()> {
         }
         let _ = OleInitialize(None);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    crash::come_back();
+    if fell {
+        crash::fell();
     }
     let mut app = App::new(word == "--updated")?;
     if again {

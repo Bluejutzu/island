@@ -2,8 +2,8 @@
 //! ones the media keys use. Players can be slow to answer or hang, so all of it
 //! happens on a thread of its own.
 
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use island::apps::Apps;
@@ -24,7 +24,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::WinRT::CreateStreamOverRandomAccessStream;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{Error, Interface, Result, RuntimeType};
+use windows::core::{Error, Interface, Ref, Result, RuntimeType};
 use windows_future::{AsyncOperationCompletedHandler, IAsyncOperation};
 
 use super::window::SONG_MESSAGE;
@@ -33,6 +33,9 @@ use super::window::SONG_MESSAGE;
 const PATIENCE: Duration = Duration::from_secs(2);
 /// Not every player says so when something changed, so look again after a click.
 const CHECK_AFTER: Duration = Duration::from_millis(900);
+/// A player is only asked once it said nothing for this long, or after waiting for that.
+const QUIET: Duration = Duration::from_millis(40);
+const LOUD: Duration = Duration::from_millis(300);
 /// Covers are kept no larger than this: 72 units on a screen scaled to 400%.
 const COVER: u32 = 288;
 
@@ -122,9 +125,124 @@ struct Label {
     spot: Spot,
 }
 
+/// What a player said about its playing.
+#[derive(Clone, Copy)]
+struct Playing {
+    status: Status,
+    rate: f32,
+    previous: bool,
+    next: bool,
+    play: bool,
+    pause: bool,
+    toggle: bool,
+    seekable: bool,
+    /// Only if they can be changed.
+    shuffle: Option<bool>,
+    repeat: Option<Repeat>,
+}
+
+impl Playing {
+    fn of(session: &Session) -> Result<Self> {
+        let info = session.GetPlaybackInfo()?;
+        let can = info.Controls()?;
+        let shuffle = info.IsShuffleActive().and_then(|s| s.Value()).ok();
+        let repeat = info.AutoRepeatMode().and_then(|r| r.Value()).ok().map(|r| match r {
+            RepeatMode::Track => Repeat::One,
+            RepeatMode::List => Repeat::All,
+            _ => Repeat::Off,
+        });
+        Ok(Self {
+            status: info.PlaybackStatus()?,
+            rate: info.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0) as f32,
+            previous: can.IsPreviousEnabled()?,
+            next: can.IsNextEnabled()?,
+            play: can.IsPlayEnabled()?,
+            pause: can.IsPauseEnabled()?,
+            toggle: can.IsPlayPauseToggleEnabled()?,
+            seekable: can.IsPlaybackPositionEnabled()?,
+            shuffle: shuffle.filter(|_| can.IsShuffleEnabled().unwrap_or(false)),
+            repeat: repeat.filter(|_| can.IsRepeatEnabled().unwrap_or(false)),
+        })
+    }
+}
+
+/// Where it said it is in the song, and when, the way Windows counts.
+#[derive(Clone, Copy)]
+struct Place {
+    start: i64,
+    end: i64,
+    position: i64,
+    said: i64,
+}
+
+impl Place {
+    fn of(session: &Session) -> Result<Self> {
+        let t = session.GetTimelineProperties()?;
+        Ok(Self {
+            start: t.StartTime()?.duration,
+            end: t.EndTime()?.duration,
+            position: t.Position()?.duration,
+            said: t.LastUpdatedTime()?.universal_time,
+        })
+    }
+}
+
+/// Windows swaps what it knows about a player when that changes, even while someone reads
+/// it, and that can crash the island. So it's read while Windows tells of the change, and
+/// kept here.
+struct Heard {
+    playing: Option<Playing>,
+    place: Option<Place>,
+    /// When it last said something.
+    at: Instant,
+    /// It was clicked, and hasn't said anything since.
+    silent: bool,
+}
+
+impl Heard {
+    fn said(&mut self) {
+        (self.at, self.silent) = (Instant::now(), false);
+    }
+
+    fn lacks(&self) -> bool {
+        self.silent || self.playing.is_none() || self.place.is_none()
+    }
+}
+
+fn hold(heard: &Mutex<Heard>) -> MutexGuard<'_, Heard> {
+    heard.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 struct Player {
     session: Session,
     events: [i64; 3],
+    heard: Arc<Mutex<Heard>>,
+}
+
+impl Player {
+    /// Asks for what it didn't say by itself, at a moment when nothing changes.
+    fn ask(&self) {
+        let since = Instant::now();
+        loop {
+            let heard = hold(&self.heard);
+            if !heard.lacks() {
+                return;
+            }
+            if heard.at.elapsed() >= QUIET || since.elapsed() >= LOUD {
+                break;
+            }
+            drop(heard);
+            std::thread::sleep(QUIET / 4);
+        }
+        let (playing, place) = (Playing::of(&self.session), Place::of(&self.session));
+        let mut heard = hold(&self.heard);
+        // what it said meanwhile is newer
+        if heard.lacks() {
+            heard.playing = playing.ok().or(heard.playing);
+            heard.place = place.ok().or(heard.place);
+            heard.silent = false;
+        }
+    }
 }
 
 impl Drop for Player {
@@ -194,6 +312,7 @@ impl Desk {
                 Ok(ask) => ask,
                 Err(RecvTimeoutError::Timeout) => {
                     check = None;
+                    self.players.iter().for_each(Player::ask);
                     Ask::Look
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
@@ -234,32 +353,55 @@ impl Desk {
     }
 
     fn find_players(&mut self) -> Result<()> {
-        self.players.clear();
-        for session in self.manager.GetSessions()? {
-            let send = |ask: Ask| {
-                let tell = self.events.clone();
-                move || {
-                    let _ = tell.send(ask.clone());
-                    Ok(())
-                }
-            };
-            let (playback, timeline, song) =
-                (send(Ask::Look), send(Ask::Look), send(Ask::LookAtSong));
+        let there: Vec<Session> = self.manager.GetSessions()?.into_iter().collect();
+        self.players.retain(|p| there.contains(&p.session));
+        for session in there {
+            if self.player(&session).is_some() {
+                continue;
+            }
+            let heard = Heard { playing: None, place: None, at: Instant::now(), silent: false };
+            let heard = Arc::new(Mutex::new(heard));
+            let (playback, timeline) = (heard.clone(), heard.clone());
+            let [look, place, song] = [(); 3].map(|()| self.events.clone());
             // one that is just closing can't be listened to any more
             let events = (|| -> Result<[i64; 3]> {
                 Ok([
-                    session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| playback()))?,
-                    session.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                        timeline()
+                    session.PlaybackInfoChanged(&TypedEventHandler::new(
+                        move |s: Ref<Session>, _| {
+                            let now = Playing::of(s.ok()?);
+                            let mut heard = hold(&playback);
+                            heard.playing = now.ok().or(heard.playing);
+                            heard.said();
+                            let _ = look.send(Ask::Look);
+                            Ok(())
+                        },
+                    ))?,
+                    session.TimelinePropertiesChanged(&TypedEventHandler::new(
+                        move |s: Ref<Session>, _| {
+                            let now = Place::of(s.ok()?);
+                            let mut heard = hold(&timeline);
+                            heard.place = now.ok().or(heard.place);
+                            heard.said();
+                            let _ = place.send(Ask::Look);
+                            Ok(())
+                        },
+                    ))?,
+                    session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
+                        let _ = song.send(Ask::LookAtSong);
+                        Ok(())
                     }))?,
-                    session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| song()))?,
                 ])
             })();
             if let Ok(events) = events {
-                self.players.push(Player { session, events });
+                self.players.push(Player { session, events, heard });
             }
         }
+        self.players.iter().for_each(Player::ask);
         Ok(())
+    }
+
+    fn player(&self, session: &Session) -> Option<&Player> {
+        self.players.iter().find(|p| p.session == *session)
     }
 
     fn names(&self) -> Vec<String> {
@@ -271,10 +413,8 @@ impl Desk {
     fn pick(&self) -> Option<Session> {
         let favourite = self.manager.GetCurrentSession().and_then(|s| s.SourceAppUserModelId());
         let mut best: Option<(u8, &Session)> = None;
-        for Player { session, .. } in &self.players {
-            let Ok(status) = session.GetPlaybackInfo().and_then(|i| i.PlaybackStatus()) else {
-                continue;
-            };
+        for Player { session, heard, .. } in &self.players {
+            let Some(Playing { status, .. }) = hold(heard).playing else { continue };
             if status == Status::Closed {
                 continue;
             }
@@ -306,55 +446,47 @@ impl Desk {
         {
             self.label = label;
         }
-        self.song(&session).ok()
+        self.song(&session)
     }
 
-    fn song(&mut self, session: &Session) -> Result<Song> {
-        let info = session.GetPlaybackInfo()?;
-        let status = info.PlaybackStatus()?;
+    fn song(&mut self, session: &Session) -> Option<Song> {
+        let (now, place) = {
+            let heard = hold(&self.player(session)?.heard);
+            (heard.playing?, heard.place)
+        };
+        let Playing { status, rate, previous, next, seekable, shuffle, repeat, .. } = now;
         // between two songs, stay as it was
         self.playing = status == Status::Playing || (status == Status::Changing && self.playing);
-        let can = info.Controls()?;
         let Label { title, artist, accent, palette, cover, app, spot } = self.label.clone();
-        let toggle = can.IsPlayPauseToggleEnabled()?
-            || if self.playing { can.IsPauseEnabled()? } else { can.IsPlayEnabled()? };
-        let rate = info.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0) as f32;
-        let seekable = can.IsPlaybackPositionEnabled()?;
-        let shuffle = info.IsShuffleActive().and_then(|s| s.Value()).ok();
-        let repeat = info.AutoRepeatMode().and_then(|r| r.Value()).ok().map(|r| match r {
-            RepeatMode::Track => Repeat::One,
-            RepeatMode::List => Repeat::All,
-            _ => Repeat::Off,
-        });
-        Ok(Song {
-            shuffle: shuffle.filter(|_| can.IsShuffleEnabled().unwrap_or(false)),
-            repeat: repeat.filter(|_| can.IsRepeatEnabled().unwrap_or(false)),
+        let toggle = now.toggle || if self.playing { now.pause } else { now.play };
+        Some(Song {
+            shuffle,
+            repeat,
             palette,
             app,
             title,
             artist,
             playing: self.playing,
-            previous: can.IsPreviousEnabled()?,
+            previous,
             toggle,
-            next: can.IsNextEnabled()?,
-            timeline: self.timeline(session, rate, seekable),
+            next,
+            timeline: place.and_then(|p| self.timeline(p, rate, seekable)),
             accent,
             cover,
             spot,
         })
     }
 
-    fn timeline(&self, session: &Session, rate: f32, seekable: bool) -> Option<Timeline> {
-        let t = session.GetTimelineProperties().ok()?;
-        let start = seconds(t.StartTime().ok()?.duration);
-        let length = seconds(t.EndTime().ok()?.duration) - start;
+    fn timeline(&self, place: Place, rate: f32, seekable: bool) -> Option<Timeline> {
+        let start = seconds(place.start);
+        let length = seconds(place.end) - start;
         // live streams say 0, or something absurd
         if !(1.0..86_400.0).contains(&length) {
             return None;
         }
-        let position = seconds(t.Position().ok()?.duration) - start;
+        let position = seconds(place.position) - start;
         // Windows counts from 1601
-        let said = seconds(t.LastUpdatedTime().ok()?.universal_time) - 11_644_473_600.0;
+        let said = seconds(place.said) - 11_644_473_600.0;
         let clock = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs_f64();
         let age = Some(clock - said).filter(|a| (0.0..86_400.0).contains(a)).unwrap_or(0.0);
         Some(Timeline {
@@ -441,11 +573,17 @@ impl Desk {
 
     fn click(&self, ask: Ask) -> Result<()> {
         let Some(s) = &self.shown else { return Ok(()) };
+        let heard = self.player(s).map(|p| {
+            let mut heard = hold(&p.heard);
+            heard.silent = true;
+            (heard.playing, heard.place)
+        });
+        let (now, place) = heard.unwrap_or_default();
         wait(match ask {
             Ask::Previous => s.TrySkipPreviousAsync()?,
             Ask::Next => s.TrySkipNextAsync()?,
             Ask::Seek(to) => {
-                let start = s.GetTimelineProperties()?.StartTime()?.duration;
+                let start = place.map_or(0, |p| p.start);
                 s.TryChangePlaybackPositionAsync(start + (to as f64 * 1e7) as i64)?
             }
             Ask::Shuffle(on) => s.TryChangeShuffleActiveAsync(on)?,
@@ -455,9 +593,7 @@ impl Desk {
                 Repeat::All => RepeatMode::List,
             })?,
             // some only know one of the two, others only the toggle
-            _ if s.GetPlaybackInfo()?.Controls()?.IsPlayPauseToggleEnabled()? => {
-                s.TryTogglePlayPauseAsync()?
-            }
+            _ if now.is_some_and(|n| n.toggle) => s.TryTogglePlayPauseAsync()?,
             _ if self.playing => s.TryPauseAsync()?,
             _ => s.TryPlayAsync()?,
         })?;
