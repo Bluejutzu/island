@@ -91,6 +91,7 @@ use super::ink::{
 use super::light::Light;
 use super::lyrics::Lookup;
 use super::media::{Ask, Media};
+use super::meter::Meter;
 use super::next::{self, Coming, Scout};
 use super::now;
 use super::others::{self, Bmux};
@@ -627,6 +628,7 @@ struct App {
     lookout: Lookout,
     picker: Picker,
     pipette: Pipette,
+    meter: Meter,
     /// What runs and what it's called, as of when, while the settings show it.
     running: (Vec<String>, Option<Instant>),
     called: HashMap<String, String>,
@@ -1007,6 +1009,7 @@ impl App {
             lookout: Lookout::new(window),
             picker: Picker::new(window),
             pipette: Pipette::new(window),
+            meter: Meter::new(),
             running: (Vec::new(), None),
             called: HashMap::new(),
             place: 0,
@@ -1275,6 +1278,7 @@ impl App {
                 Vec::new()
             },
             clocks: if shows(Card::Clocks) { self.clocks() } else { Vec::new() },
+            load: self.meter.now,
         }
     }
 
@@ -2376,7 +2380,21 @@ impl App {
                 (None, Some(g)) => Pinned::Battery(g.percent, false),
                 (None, None) => return None,
             },
+            Lip::Processor => Pinned::Processor(self.meter.now.cpu),
+            Lip::Memory => Pinned::Memory(self.meter.now.memory),
+            Lip::Network => Pinned::Network(self.meter.now.net.map(|n| n.0)),
         }))
+    }
+
+    /// Only asks Windows while someone sees it.
+    fn see_load(&mut self) {
+        let beside = [Lip::Processor, Lip::Memory, Lip::Network].iter().any(|l| self.pins(*l));
+        let home = self.brain.page_open() == Some(Tab::Home);
+        if beside || home && self.settings.cards.contains(&Card::Busy) {
+            self.meter.look();
+        } else {
+            self.meter.rest();
+        }
     }
 
     fn pins(&self, l: Lip) -> bool {
@@ -3676,6 +3694,9 @@ impl App {
                         Pinned::Time(_) | Pinned::Day(_) => Tab::Clock,
                         Pinned::Weather(_) => Tab::Weather,
                         Pinned::Battery(..) => Tab::Controls,
+                        Pinned::Processor(_) | Pinned::Memory(_) | Pinned::Network(_) => {
+                            return others::open("taskmgr.exe");
+                        }
                     };
                     if tab == Tab::Weather {
                         self.place = 0; // the one it shows
@@ -3912,6 +3933,10 @@ impl App {
                     Some(Card::Week) => return self.open_week(),
                     Some(Card::Meeting) => Tab::Calendar,
                     Some(Card::Batteries) => Tab::Controls,
+                    Some(Card::Busy) => {
+                        self.brain.close();
+                        return others::open("taskmgr.exe");
+                    }
                     Some(Card::Clocks) if self.settings.clocks.is_empty() => {
                         if let Err(e) = self.show_settings(Section::Overview) {
                             super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
@@ -5570,6 +5595,7 @@ impl App {
             self.note_listeners();
         }
         self.look_at_more();
+        self.see_load();
         self.watch_screenshots();
         let shots = self.screenshots.as_mut().map(Screenshots::look).unwrap_or_default();
         if let Some(newest) = shots.first().cloned() {

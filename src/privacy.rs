@@ -83,7 +83,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Pc,
                 "Your PC",
-                "The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, \
+                "The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory and network are if you want to see that, \
                  Caps Lock and, while the island hides, whether a mouse button is down. Windows \
                  tells it when you press the keys that open it. It knows no other keys, except \
                  what you type while it’s open that way or you type into it.",

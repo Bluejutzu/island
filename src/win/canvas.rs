@@ -590,6 +590,7 @@ mod tests {
     use island::flow::Flow;
     use island::github::{Person, Run, Stand};
     use island::lang::say;
+    use island::load::Load;
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::outputs::Kind as Out;
@@ -1761,6 +1762,7 @@ mod tests {
                 })[..if cards.contains(&Card::Shelf) { 1 } else { 3 }]
                     .to_vec(),
                 timer,
+                load: Load { cpu: Some(23), memory: Some(92), net: Some((1_240_000, 81_000)) },
                 more: [
                     ("Standup".into(), "in 12 min".into()),
                     ("Water the plants".into(), "3 notes".into()),
@@ -2750,6 +2752,25 @@ mod tests {
                 ),
             ),
             ("home-off", home([Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
+            ("home-busy", home([Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
+            (
+                "pinned-busy",
+                pinned(
+                    edge,
+                    Some(song.clone()),
+                    Pinned::Processor(Some(23)),
+                    Pinned::Memory(Some(92)),
+                ),
+            ),
+            (
+                "pinned-network",
+                pinned(
+                    float,
+                    Some(song.clone()),
+                    Pinned::Processor(None),
+                    Pinned::Network(Some(1_240_000)),
+                ),
+            ),
             ("pinned", pinned(edge, Some(song.clone()), hour(), Pinned::Weather(warm()))),
             (
                 "pinned-float",

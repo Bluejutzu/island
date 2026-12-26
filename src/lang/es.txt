@@ -3655,8 +3655,8 @@ Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o qu
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Los nombres y tamaños de los archivos de tu carpeta de descargas, para mostrar las que están en marcha y las últimas, con el sitio que Windows apuntó para cada una. Nunca mira dentro de los archivos, ni en tu navegador. Puedes desactivarlo en Estante y tiempos.
 
-The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
-El ratón, si algo llena la pantalla, qué programa es o está delante si usas perfiles, el volumen, por dónde puede salir el sonido, el brillo, las baterías, Bloq Mayús y, mientras la isla está oculta, si hay un botón del ratón pulsado. Windows le avisa cuando pulsas las teclas que la abren. No conoce otras teclas, salvo lo que escribes mientras está abierta así, o lo que escribes en ella.
+The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory and network are if you want to see that, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
+El ratón, si algo llena la pantalla, qué programa es o está delante si usas perfiles, el volumen, por dónde puede salir el sonido, el brillo, las baterías, lo ocupados que están el procesador, la memoria y la red si quieres verlo, Bloq Mayús y, mientras la isla está oculta, si hay un botón del ratón pulsado. Windows le avisa cuando pulsas las teclas que la abren. No conoce otras teclas, salvo lo que escribes mientras está abierta así, o lo que escribes en ella.
 
 What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
 Lo que trata de ti se cifra para tu cuenta de Windows antes de guardarse: el historial, tus notas, tus propios eventos, lo que escuchaste, el estante, letras, portadas y mapas, y los lugares, repositorios, apps y perfiles de los ajustes. Otra cuenta, o alguien con una copia de los archivos, no puede leerlo. Un programa que abras tú mismo aún podría. Lo demás que eliges es texto normal, y el registro también.
@@ -3741,6 +3741,18 @@ Todos los domingos
 
 World clocks
 Relojes del mundo
+
+How busy the PC is
+Actividad del PC
+
+Processor
+Procesador
+
+Memory
+Memoria
+
+Network
+Red
 
 World clocks, on a card
 Relojes del mundo, en una tarjeta

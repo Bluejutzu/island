@@ -130,6 +130,7 @@ choice! {
         Notes = "notes", "Notes";
         Week = "week", "Your listening";
         Clocks = "clocks", "World clocks";
+        Busy = "pc", "How busy the PC is";
     }
 }
 choice! {
@@ -205,6 +206,9 @@ choice! {
         Day = "day", "Day";
         Weather = "weather", "Weather";
         Battery = "battery", "Battery";
+        Processor = "processor", "Processor";
+        Memory = "memory", "Memory";
+        Network = "network", "Network";
     }
 }
 choice! {
@@ -1254,12 +1258,12 @@ impl Settings {
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
              # overview: its four cards, out of time, weather, song, timer, going, shelf,\n\
-             # batteries, calendar, notes, week, clocks and nothing\noverview = {cards}\n\n\
+             # batteries, calendar, notes, week, clocks, pc and nothing\noverview = {cards}\n\n\
              # clocks: up to three towns with what Windows calls their time zone, such as\n\
              # Tokyo = Tokyo Standard Time, with ; between them\nclocks = {clocks}\n\n\
              # opens: with the song or what's going on, or always with the overview\nopens = {opens}\n\n\
-             # left, right: a small island that's always there: time, day, weather, battery\n\
-             # or nothing\nleft = {left}\nright = {right}\n\n\
+             # left, right: a small island that's always there: time, day, weather, battery,\n\
+             # processor, memory, network or nothing\nleft = {left}\nright = {right}\n\n\
              # intro: show the name of a song on its own when it's sung right away, or hide\nintro = {intro}\n\n\
              # big: the big player opens with its button, or always\nbig = {big}\n\n\
              # big closes: when the big player goes away, and any other page that's big:\n\

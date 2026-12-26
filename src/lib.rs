@@ -30,6 +30,7 @@ pub mod lang;
 pub mod large;
 pub mod lens;
 pub mod live;
+pub mod load;
 pub mod loads;
 pub mod lyrics;
 pub mod maps;

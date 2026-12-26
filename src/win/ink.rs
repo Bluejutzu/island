@@ -17,6 +17,7 @@ use island::flow::{BLACK, Flow, Meeting, mix};
 use island::github::{Run, Stand};
 use island::lang::say;
 use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
+use island::load::{Load, percent, speed};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
@@ -193,6 +194,9 @@ mod sign {
     pub const SUM: char = '\u{E8EF}';
     pub const PIPETTE: char = '\u{EF3C}';
     pub const TEXT: char = '\u{E8E9}';
+    pub const PROCESSOR: char = '\u{EEA1}';
+    pub const MEMORY: char = '\u{EEA0}';
+    pub const DOWN: char = '\u{E74B}';
     pub const SAVE: char = '\u{E74E}';
     pub const PIN: char = '\u{E7B7}';
     pub const BIN: char = '\u{E74D}';
@@ -468,6 +472,7 @@ pub struct HomeFace {
     pub files: (usize, String),
     pub batteries: Vec<(String, u8)>,
     pub clocks: Vec<TownFace>,
+    pub load: Load,
     /// The next meeting, the notes, and what was listened to.
     pub more: [(String, String); 3],
 }
@@ -587,6 +592,11 @@ pub enum Pinned {
     Day(String),
     Weather(SkyFace),
     Battery(u8, bool),
+    /// How busy these are, as soon as that's known.
+    Processor(Option<u8>),
+    Memory(Option<u8>),
+    /// What comes in each second.
+    Network(Option<u64>),
 }
 
 impl Pinned {
@@ -597,6 +607,9 @@ impl Pinned {
             Self::Day(words) => 32.0 + 7.0 * words.chars().count() as f32,
             Self::Weather(_) => 84.0,
             Self::Battery(..) => 92.0,
+            // the same for all numbers, so it stays in place
+            Self::Processor(_) | Self::Memory(_) => 84.0,
+            Self::Network(_) => 108.0,
         }
     }
 }
@@ -3187,6 +3200,18 @@ impl<'a> Pen<'a> {
                 let r = rect(40.0, 0.0, wide - 11.0, 40.0);
                 self.text(&format!("{percent}%"), &texts.number, c, r);
             }
+            Pinned::Processor(part) | Pinned::Memory(part) => {
+                let is_memory = matches!(p, Pinned::Memory(_));
+                let sign = if is_memory { sign::MEMORY } else { sign::PROCESSOR };
+                self.sign(sign, false, GREY, 24.0, 20.0);
+                let r = rect(36.0, 0.0, wide - 14.0, 40.0);
+                self.text(&percent(*part), &texts.number, busy(*part), r);
+            }
+            Pinned::Network(down) => {
+                self.sign(sign::DOWN, false, GREY, 21.0, 20.0);
+                let r = rect(30.0, 0.0, wide - 13.0, 40.0);
+                self.text(&speed(*down), &texts.number, WHITE, r);
+            }
         }
     }
 
@@ -3352,6 +3377,36 @@ impl<'a> Pen<'a> {
                         }
                     }
                 },
+                Card::Busy => {
+                    let at = |i: f32| y + 23.0 * (i - 1.0);
+                    let parts = [("Processor", h.load.cpu), ("Memory", h.load.memory)];
+                    for (i, (name, part)) in parts.into_iter().enumerate() {
+                        let y = at(i as f32);
+                        let (left, right) = (r.left + 16.0, end - 38.0);
+                        let words = rect(left, y - 11.0, left + 70.0, y + 11.0);
+                        self.text(name, &texts.time, thin(WHITE, 0.8), words);
+                        let bar = |to| rect(left + 74.0, y - 2.0, to, y + 2.0);
+                        self.rounded(GROOVE, bar(right), 2.0);
+                        if let Some(p) = part.filter(|p| *p > 0) {
+                            let wide = (right - left - 74.0) * p as f32 / 100.0;
+                            let c = if p >= BUSY { AMBER } else { self.tint() };
+                            self.rounded(c, bar(left + 74.0 + wide.max(4.0)), 2.0);
+                        }
+                        let number = rect(right, y - 11.0, end - 2.0, y + 11.0);
+                        self.text(&percent(part), &texts.time_right, busy(part), number);
+                    }
+                    let y = at(2.0);
+                    let middle = (r.left + end) / 2.0 + 2.0;
+                    let ways = [
+                        ("↓", h.load.net.map(|n| n.0), r.left + 16.0),
+                        ("↑", h.load.net.map(|n| n.1), middle),
+                    ];
+                    for (way, bytes, left) in ways {
+                        let words = format!("{way} {}", speed(bytes));
+                        let r = rect(left, y - 11.0, left + 88.0, y + 11.0);
+                        self.text(&words, &texts.time, thin(WHITE, 0.8), r);
+                    }
+                }
                 Card::Batteries => {
                     if h.batteries.is_empty() {
                         self.sign(sign::HEADPHONES, true, GREY, x, y);
@@ -6988,6 +7043,13 @@ fn tile(
         sink.Close()?;
         Ok(path)
     }
+}
+
+/// From here on it's worth a look, in percent.
+const BUSY: u8 = 90;
+
+fn busy(part: Option<u8>) -> Paint {
+    if part.is_some_and(|p| p >= BUSY) { AMBER } else { WHITE }
 }
 
 /// How wide something typed can be.

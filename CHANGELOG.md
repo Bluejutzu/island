@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **See how busy your PC is.** Processor, memory and network fit on a card of the overview, or on a
+  small island that's always there. A click opens the Task Manager.
 - **A better list of what you copied.** It keeps 50 instead of 12, pictures as well, and you can search
   it. Pin what you need often, and it's still there after a restart, encrypted.
 - **Snippets in the quick bar.** Type `;mail = sam@example.com` to save a text you need often, then

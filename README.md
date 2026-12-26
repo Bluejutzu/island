@@ -143,10 +143,10 @@ around* in the settings does that again.
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
 - **An overview** opens while nothing is going on, with up to four cards: the time, the
-  weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music or up to three world
-  clocks. You choose which, and a click on one goes to its page.
-- **Always there**: the time, the day, the weather or a battery can stay on small islands of
-  their own, to the left and right of the main one.
+  weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music, up to three world
+  clocks or how busy the PC is. You choose which, and a click on one goes to its page.
+- **Always there**: the time, the day, the weather, a battery, or how busy the processor, memory or
+  network is can stay on small islands of their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
   from button to button and <kbd>Enter</kbd> presses one. 45 more things can have keys of
@@ -294,10 +294,10 @@ with a password in it is too.
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
 | `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
-| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks` or `nothing` | time, weather |
+| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc` or `nothing` | time, weather |
 | `clocks`      | The towns on that card with their time zones, such as `Tokyo = Tokyo Standard Time`, with `;` between them | none |
 | `opens`       | With the `overview`, or with the `song` if there is one  | song         |
-| `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery` or `nothing` | nothing |
+| `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery`, `processor`, `memory`, `network` or `nothing` | nothing |
 | `clock`       | `show` the time while nothing else is going on, or `hide` | hide        |
 | `shortcut`    | The keys that open it, such as `Ctrl + Alt + K`, or `off` | Win + Alt + I |
 | `song`        | `show`, or `hide` to keep it small while music plays     | show         |

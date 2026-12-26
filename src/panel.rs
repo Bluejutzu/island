@@ -2089,7 +2089,8 @@ impl Line {
             Self::Toggle(Toggle::Swipe, ..) => "switch slide touchpad next",
             Self::Toggle(Toggle::Centred, ..) => "center centre middle uneven off side",
             Self::Pick(Pick::Left | Pick::Right, ..) => {
-                "side beside lip clock time date day weather battery"
+                "side beside lip clock time date day weather battery processor cpu memory ram network \
+                 speed task manager"
             }
             Self::Pick(Pick::First | Pick::Middlemost | Pick::Last, ..) => {
                 "cover title lyrics bars time order"
