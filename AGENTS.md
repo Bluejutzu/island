@@ -91,7 +91,20 @@ tests catch most of what's missing:
 If it reads, keeps or sends anything new, say so in `src/privacy.rs`, then write the page again
 with `UPDATE` set to 1: `cargo test --lib the_page_says_the_same`.
 
-After a library changed: `python tools/notices.py`.
+### What others made
+
+Everything others made is on https://islandapp.dev/legal/credits, with its licence and a link: a
+library, icon, font, picture or list, or a site the island asks. So when you add, swap or remove one:
+
+1. A library: run `python tools/notices.py`. The page takes it from `THIRD-PARTY.txt` by itself,
+   but say what it's for in `libraries()` in `site/legal/credits.ts`.
+2. Anything else: add it to its list in `site/legal/credits.ts`. If it ships with the island, say it
+   in `assets/notices.txt` too and run `python tools/notices.py`.
+3. Run `bun run build` in `site`. It stops at a licence it doesn't know, or a source in the notices
+   that isn't on the page.
+
+The privacy, licence and credits pages are made from `PRIVACY.md`, `LICENSE` and `THIRD-PARTY.txt`
+when the site is built, so never copy their text into `site`.
 
 ## How it should feel
 
