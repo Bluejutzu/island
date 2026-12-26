@@ -150,6 +150,45 @@ pub fn forget_maps() {
     let _ = fs::remove_dir_all(maps());
 }
 
+/// Someone who had the other one doesn't start all over. What's personal doesn't stay
+/// behind as text, but only goes from there once it can be read here.
+fn move_in(from: &Path, own: &Path) {
+    let _ = fs::create_dir_all(own);
+    let copy = |name: &Path| fs::copy(from.join(name), own.join(name)).is_ok();
+    let mut moved = Vec::new();
+    for name in LOCKED.map(Path::new) {
+        let plain = name.with_extension("txt");
+        copy(name);
+        if copy(&plain) {
+            take(&own.join(name));
+            // that deletes the text once it's locked
+            if !own.join(&plain).exists() {
+                moved.push(from.join(plain));
+            }
+        }
+    }
+    let _ = fs::create_dir_all(own.join(PINNED));
+    for file in fs::read_dir(from.join(PINNED)).into_iter().flatten().flatten() {
+        copy(&Path::new(PINNED).join(file.file_name()));
+    }
+    let settings = Path::new("settings.txt");
+    if copy(settings) {
+        Store::at(own.join(settings)).lock_typed();
+        let locked = open(&own.join(PERSONAL)).unwrap_or_default();
+        if let Ok(text) = fs::read_to_string(from.join(settings)) {
+            let (rest, personal) = settings::part(&text);
+            let has = |line| locked.lines().any(|l| l == line);
+            if !personal.is_empty() && personal.lines().all(has) {
+                // a new file would only be there for the package, so it's the same one
+                let _ = fs::write(from.join(settings), rest);
+            }
+        }
+    }
+    for file in moved {
+        let _ = fs::remove_file(file);
+    }
+}
+
 impl Store {
     pub fn new() -> Self {
         let Some(own) = package::folder() else {
@@ -157,18 +196,9 @@ impl Store {
         };
         let path = own.join("settings.txt");
         if !path.exists() {
-            // someone who had the other one doesn't start all over
-            let _ = fs::create_dir_all(&own);
-            let copy = |name: &Path| _ = fs::copy(usual("APPDATA").join(name), own.join(name));
-            for name in LOCKED.map(Path::new) {
-                copy(name);
-                copy(&name.with_extension("txt"));
-            }
-            copy(Path::new("settings.txt"));
-            let _ = fs::create_dir_all(own.join(PINNED));
-            for file in fs::read_dir(usual("APPDATA").join(PINNED)).into_iter().flatten().flatten()
-            {
-                copy(&Path::new(PINNED).join(file.file_name()));
+            move_in(&usual("APPDATA"), &own);
+            for name in ["lyrics", "pictures", "maps"] {
+                let _ = fs::remove_dir_all(usual("LOCALAPPDATA").join(name));
             }
         }
         Self::at(path)
@@ -528,6 +558,28 @@ mod tests {
         store.forget_here();
         assert_eq!(own(&folder), 0);
         let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn nothing_personal_stays_behind() {
+        let (from, own) = (folder("from"), folder("own"));
+        let [settings, notes, history] =
+            ["settings.txt", "notes.txt", "history.txt"].map(|n| from.join(n));
+        fs::write(&settings, "bounce = 0.10\r\nplaces = 1.50 2.50 Somewhere\r\n").unwrap();
+        fs::write(&notes, "buy milk\n").unwrap();
+        fs::write(&history, "npm test").unwrap();
+        // this one can't be written
+        fs::create_dir_all(own.join("history.new")).unwrap();
+        move_in(&from, &own);
+        assert!(!notes.exists() && has(&history, "npm test"));
+        assert!(has(&settings, "bounce = 0.10") && !has(&settings, "Somewhere"));
+        assert!(!has(&own.join("settings.txt"), "Somewhere"));
+        let mut store = Store::at(own.join("settings.txt"));
+        assert_eq!(store.read("notes.locked"), "buy milk\n");
+        assert_eq!(store.read_if_changed().unwrap().places.len(), 1);
+        for folder in [from, own] {
+            let _ = fs::remove_dir_all(folder);
+        }
     }
 
     #[test]

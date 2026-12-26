@@ -64,7 +64,11 @@ Start-Checks "Store package"
 try {
   # as if the other one was there before
   New-Item -ItemType Directory $usual | Out-Null
-  Set-Content "$usual\settings.txt" "guide = seen`nbounce = 0.10"
+  Set-Content "$usual\settings.txt" "guide = seen`nbounce = 0.10`nplaces = 1.50 2.50 Somewhere"
+  Set-Content "$usual\notes.txt" "buy milk"
+  $covers = "$env:LOCALAPPDATA\Island\pictures"
+  New-Item -ItemType Directory $covers -Force | Out-Null
+  Set-Content "$covers\0123456789abcdef" "a cover"
   Add-AppxPackage "$work\0.0.1\Island.msix"
   $family = (Package).PackageFamilyName
   Check "it installs" ([bool]$family) "$family $((Package).Version)"
@@ -74,6 +78,8 @@ try {
   Start-Sleep 3
   Check "and keeps running" ((Running) -eq 1) "$(Running) running"
   Check "it takes over the settings that were there" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw -ErrorAction SilentlyContinue) -match "bounce = 0\.10" }) $own
+  Check "with what's personal locked" ((Test-Path "$own\notes.locked") -and (Test-Path "$own\personal.locked") -and -not (Select-String "$own\*.*" -Pattern "milk|Somewhere" -Quiet)) "$(Get-ChildItem $own -Name)"
+  Check "and nothing of that stays behind as text" (Wait-For 5 { -not (Test-Path "$usual\notes.txt") -and -not (Test-Path $covers) -and (Get-Content "$usual\settings.txt" -Raw) -notmatch "Somewhere" }) "$(Get-ChildItem $usual, $covers -Name -ErrorAction SilentlyContinue) $(Get-Content "$usual\settings.txt" -Raw)"
 
   & $command --version | Tee-Object -Variable said | Out-Null
   Check "terminals have the command" ($said -like "island *") "$said"
