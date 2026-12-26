@@ -2755,7 +2755,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 toggle(
                     Toggle::Clipboard,
                     "Keep what you copied",
-                    "The last 12 texts, until the island quits. It skips passwords from password managers",
+                    "The last 50, also pictures, until the island quits. Passwords from managers are skipped",
                 ),
                 Head("When you copy something"),
                 toggle(

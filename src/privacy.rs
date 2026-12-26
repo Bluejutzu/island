@@ -127,8 +127,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  switch it on, which songs played on which day and for how long, for a month. \
                  If you switch wraps on, every play for 100 days: when it began, how long it \
                  went on, its title, artist and album, the colours of its cover and the app. \
-                 What you copied is only kept while the island runs, and only if you switch that \
-                 on. What a password manager marks as secret is skipped.",
+                 What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.",
             ),
             item(
                 Sign::Folder,

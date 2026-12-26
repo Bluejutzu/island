@@ -22,10 +22,12 @@ const NAME: PCWSTR = w!("Island");
 
 const SHELF: &str = "shelf.locked";
 const HISTORY: &str = "history.locked";
+/// The folder with copied pictures that were pinned, which are locked as well.
+const PINNED: &str = "pinned";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
-const LOCKED: [&str; 9] = [
+const LOCKED: [&str; 10] = [
     SHELF,
     HISTORY,
     PERSONAL,
@@ -35,6 +37,7 @@ const LOCKED: [&str; 9] = [
     "wraps.locked",
     "colours.locked",
     "snippets.locked",
+    "clips.locked",
 ];
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);
@@ -70,8 +73,16 @@ pub fn keep(path: &Path, text: &str) -> bool {
         let _ = fs::remove_file(path);
         return true;
     }
+    keep_bytes(path, text.as_bytes())
+}
+
+pub fn keep_bytes(path: &Path, what: &[u8]) -> bool {
     let _ = fs::create_dir_all(path.parent().unwrap_or(path));
-    seal(text.as_bytes()).is_some_and(|all| replace(path, &all).is_ok())
+    seal(what).is_some_and(|all| replace(path, &all).is_ok())
+}
+
+pub fn take_bytes(path: &Path) -> Option<Vec<u8>> {
+    unseal(&fs::read(path).ok()?)
 }
 
 /// What's in a locked file.
@@ -154,6 +165,11 @@ impl Store {
                 copy(&name.with_extension("txt"));
             }
             copy(Path::new("settings.txt"));
+            let _ = fs::create_dir_all(own.join(PINNED));
+            for file in fs::read_dir(usual("APPDATA").join(PINNED)).into_iter().flatten().flatten()
+            {
+                copy(&Path::new(PINNED).join(file.file_name()));
+            }
         }
         Self::at(path)
     }
@@ -259,7 +275,12 @@ impl Store {
                 let _ = fs::remove_file(path.with_extension(end));
             }
         }
+        let _ = fs::remove_dir_all(self.path.with_file_name(PINNED));
         (self.seen, self.personal, self.typed) = (None, None, false);
+    }
+
+    pub fn pinned(&self, id: u64) -> PathBuf {
+        self.path.with_file_name(PINNED).join(format!("{id:x}.locked"))
     }
 }
 

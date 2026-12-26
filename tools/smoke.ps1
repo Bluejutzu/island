@@ -984,7 +984,7 @@ try {
     [System.Windows.Forms.Clipboard]::SetText("the first words"); Pump 800
     [System.Windows.Forms.Clipboard]::SetText("some others"); Pump 800
     Chord 0x11, 0x12, 0x56; Pump 1200; Picture "35b-copied"
-    Click-At -60 110 900
+    Click-At -60 152 900
     Check "a click copies it again" ([System.Windows.Forms.Clipboard]::GetText() -eq "the first words") ([System.Windows.Forms.Clipboard]::GetText())
     Move-To $middle 600 2500; Set-Island "clipboard" "off"
 

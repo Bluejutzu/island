@@ -1036,8 +1036,8 @@ Type a line, and it stays until you tick it off
 Keep what you copied
 Garder ce que tu as copié
 
-The last 12 texts, until the island quits. It skips passwords from password managers
-Les 12 derniers textes, jusqu’à la fermeture de l’île. Sans les mots de passe des gestionnaires
+The last 50, also pictures, until the island quits. Passwords from managers are skipped
+Les 50 dernières, images comprises, jusqu’à fermer l’île. Sauf celles des gestionnaires de mots de passe
 
 When you copy something
 Quand tu copies quelque chose
@@ -3274,6 +3274,21 @@ Rien de copié pour l’instant
 What you copy shows up here until the island quits
 Ce que tu copies s’affiche ici jusqu’à ce que l’île se ferme
 
+Picture
+Image
+
+Search
+Chercher
+
+Nothing like that
+Rien de tel
+
+Try another word, or press Escape to see all of it
+Essaie un autre mot, ou appuie sur Échap pour tout voir
+
+There are too many pins
+Il y a trop d’épingles
+
 No downloads
 Pas de téléchargements
 
@@ -3649,8 +3664,8 @@ Ce qui te concerne est chiffré pour ton compte Windows avant d’être enregist
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Les 2000 dernières fois qu’une app a utilisé l’île, ou aussi loin que tu le choisis : laquelle, ce qu’elle voulait, dans quel dossier, et le résultat. Parfois aussi un morceau, et qui a utilisé le micro ou la caméra. Les commandes y sont telles que demandées, avec les mots de passe qu’elles contiennent. Tu peux le vider, ou le désactiver sous Général.
 
-Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
-Tes notes rapides et rappels, jusqu’à ce que tu les coches. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Ce que tu ajoutes toi-même au calendrier et tes extraits, jusqu’à ce que tu les supprimes. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
+Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
+Tes notes rapides et rappels, jusqu’à ce que tu les coches. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Ce que tu ajoutes toi-même au calendrier et tes extraits, jusqu’à ce que tu les supprimes. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié, images comprises, n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce que tu y épingles reste jusqu’à ce que tu le détaches. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
 
 The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. So is what it does, such as opening a page, if you switch the detailed log on. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 Les paroles des titres écoutés avec leurs temps, 30 jours, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux et une mise à jour en route, dans tes données d’application locales. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Ce qu’elle fait aussi, comme ouvrir une page, si tu actives le journal détaillé. Et si tu connectes Claude Code ou Codex, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.

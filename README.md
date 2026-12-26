@@ -119,8 +119,9 @@ around* in the settings does that again.
   HSL. Scroll to see closer. The last 8 stay on the shelf.
 - **Copy text from the screen**: drag a box around it, even in a picture or a video. Windows reads it
   on your PC, in the languages you have there. It may mix up a 0 and an O, so check long numbers.
-- **What you copied**: the last 12 texts, if you turn that on. A click copies one again. They're
-  gone once the island quits, and what a password manager copies is skipped.
+- **What you copied**: the last 50 texts and pictures, if you turn that on. A click copies one again,
+  and you can search them. They're gone once the island quits, except for those you pin, which are
+  kept encrypted. What a password manager copies is skipped.
 - **Downloads** of your browser: how much is there and how fast, and the last ones on the
   shelf. A browser that's closed stops downloading, so the island can put yours out of sight
   instead, and closes it when the file is there.

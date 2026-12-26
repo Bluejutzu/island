@@ -21,7 +21,7 @@ use windows::Win32::System::Diagnostics::ToolHelp::*;
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
-use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::System::Ole::{CF_DIB, CF_UNICODETEXT};
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::Time::{
     FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
@@ -407,6 +407,9 @@ extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
     }
 }
 
+/// More than a picture of three large screens.
+const HUGE: usize = 120_000_000;
+
 /// A colour or link that was just copied. Password managers mark what they copy,
 /// and that's never looked at.
 pub fn copied(window: HWND) -> Option<Clip> {
@@ -415,17 +418,31 @@ pub fn copied(window: HWND) -> Option<Clip> {
 
 /// Puts a few words where pasting finds them.
 pub fn copy_words(window: HWND, words: &str) {
-    let wide: Vec<u16> = words.encode_utf16().chain([0]).collect();
+    let wide = words.encode_utf16().chain([0]).flat_map(u16::to_le_bytes);
+    copy(window, &[(CF_UNICODETEXT.0 as u32, &wide.collect::<Vec<_>>())]);
+}
+
+/// The same for a picture.
+pub fn copy_picture(window: HWND, png: &[u8], dib: &[u8]) {
+    let kind = unsafe { RegisterClipboardFormatW(w!("PNG")) };
+    copy(window, &[(kind, png), (CF_DIB.0 as u32, dib)]);
+}
+
+fn copy(window: HWND, all: &[(u32, &[u8])]) {
     unsafe {
-        let Ok(all) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) else { return };
-        let at = GlobalLock(all) as *mut u16;
-        if at.is_null() || OpenClipboard(Some(window)).is_err() {
+        if OpenClipboard(Some(window)).is_err() {
             return;
         }
-        std::ptr::copy_nonoverlapping(wide.as_ptr(), at, wide.len());
-        let _ = GlobalUnlock(all);
         let _ = EmptyClipboard();
-        let _ = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(all.0)));
+        for (kind, what) in all {
+            let Ok(data) = GlobalAlloc(GMEM_MOVEABLE, what.len()) else { continue };
+            let at = GlobalLock(data) as *mut u8;
+            if !at.is_null() {
+                std::ptr::copy_nonoverlapping(what.as_ptr(), at, what.len());
+                let _ = GlobalUnlock(data);
+                let _ = SetClipboardData(*kind, Some(HANDLE(data.0)));
+            }
+        }
         let _ = CloseClipboard();
     }
 }
@@ -438,12 +455,25 @@ pub fn pasted(window: HWND) -> Option<String> {
 
 /// The same, as long as it's no longer than this.
 pub fn held(window: HWND, most: usize) -> Option<String> {
+    let read = |all: &[u8]| {
+        let wide = all.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c));
+        super::from_wide(&wide.take(most).collect::<Vec<_>>())
+    };
+    look(window, CF_UNICODETEXT.0 as u32, read)
+}
+
+/// A picture that was copied, unless it's a secret or huge.
+pub fn held_picture(window: HWND) -> Option<Vec<u8>> {
+    look(window, CF_DIB.0 as u32, |all| (all.len() <= HUGE).then(|| all.to_vec()))?
+}
+
+fn look<T>(window: HWND, kind: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
     unsafe {
         let there =
             |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
         if there(w!("ExcludeClipboardContentFromMonitorProcessing"))
             || there(w!("Clipboard Viewer Ignore"))
-            || IsClipboardFormatAvailable(CF_UNICODETEXT.0 as u32).is_err()
+            || IsClipboardFormatAvailable(kind).is_err()
         {
             return None;
         }
@@ -464,18 +494,16 @@ pub fn held(window: HWND, most: usize) -> Option<String> {
             value
         };
         let secret = number(w!("CanIncludeInClipboardHistory")) == Some(0);
-        let text =
-            GetClipboardData(CF_UNICODETEXT.0 as u32).ok().filter(|_| !secret).and_then(|d| {
-                let data = HGLOBAL(d.0);
-                let at = GlobalLock(data) as *const u16;
-                let len = (GlobalSize(data) / 2).min(most);
-                let text =
-                    (!at.is_null()).then(|| super::from_wide(std::slice::from_raw_parts(at, len)));
-                let _ = GlobalUnlock(data);
-                text
-            });
+        let found = GetClipboardData(kind).ok().filter(|_| !secret).and_then(|d| {
+            let data = HGLOBAL(d.0);
+            let at = GlobalLock(data) as *const u8;
+            let all =
+                (!at.is_null()).then(|| read(std::slice::from_raw_parts(at, GlobalSize(data))));
+            let _ = GlobalUnlock(data);
+            all
+        });
         let _ = CloseClipboard();
-        text
+        found
     }
 }
 

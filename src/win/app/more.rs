@@ -3,7 +3,7 @@
 
 use island::calendar::{self, Meeting, until};
 use island::calls::Calls;
-use island::clips::{self, Clips};
+use island::clips::{self, What};
 use island::ease::{DECEL, ease};
 use island::loads::{self, Loads, News as LoadNews};
 use island::notes::{LONGEST, Line, Notes};
@@ -23,6 +23,7 @@ use super::super::ink::{BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFac
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::super::pipette::Found;
 use super::super::reads::Read;
+use super::copied::Copied;
 use super::*;
 
 /// Tasks of the island itself.
@@ -70,9 +71,9 @@ pub(super) struct More {
     pub(super) notes: Notes,
     /// A comma is what's in front of less than one here, and not a point.
     pub(super) comma: bool,
-    clips: Clips,
+    pub(super) copied: Copied,
     /// Colours from the screen, the newest first. They stay when the rest goes.
-    picks: Vec<String>,
+    pub(super) picks: Vec<String>,
     /// The next thing that's copied comes from here.
     pub(super) own_copy: bool,
     folder: Option<Folder>,
@@ -140,7 +141,7 @@ impl More {
             notes: Notes::parse(&store.read(NOTES)),
             snippets: Snippets::parse(&store.read(SNIPPETS)),
             comma: now::writes_commas(),
-            clips: Clips::default(),
+            copied: Copied::new(window, store),
             picks: {
                 let known = store.read(PICKED);
                 let lines = known.lines().filter(|l| island::clip::read(l).is_some());
@@ -185,12 +186,6 @@ impl More {
             away: Vec::new(),
             face: None,
         }
-    }
-
-    /// Everything there is to copy again.
-    fn copied(&self) -> impl Iterator<Item = &String> {
-        let clips = self.clips.all();
-        clips.iter().chain(self.picks.iter().filter(|p| !clips.contains(p)))
     }
 
     /// The list starts at the top again, where the newest is.
@@ -287,7 +282,7 @@ impl App {
         Panes::default()
             .with(Pane::Files, true)
             .with(Pane::Notes, set.notebook)
-            .with(Pane::Copied, set.clipboard || !self.more.picks.is_empty())
+            .with(Pane::Copied, set.clipboard || self.has_copies())
             .with(Pane::Loads, set.loads && self.more.folder.is_some())
     }
 
@@ -298,7 +293,7 @@ impl App {
             Pane::Files => self.shelf.len(),
             Pane::Wrap => 0,
             Pane::Notes => m.notes.all().len(),
-            Pane::Copied => m.copied().count(),
+            Pane::Copied => self.many_copied(),
             Pane::Loads => m.loads.list.len() + m.recent.len(),
             Pane::Songs => m.tops[0].len(),
             Pane::Artists => m.tops[1].len(),
@@ -308,7 +303,7 @@ impl App {
     fn end_of(&self, pane: Pane, i: usize) -> End {
         let m = &self.more;
         match pane {
-            Pane::Copied => End::Sign,
+            Pane::Copied => End::Two,
             Pane::Loads => match m.loads.list.get(i) {
                 Some(l) if m.behind.is_some() || m.browser_of(&l.part).is_some() => End::Word,
                 Some(_) => End::Nothing,
@@ -364,9 +359,11 @@ impl App {
         let pane = self.more.seen;
         let board = self.board_of(pane);
         let from = self.first_line(pane);
-        let typed = self.typing.as_ref().filter(|_| pane == Pane::Notes);
+        let types = pane == Pane::Notes || pane == Pane::Copied && self.is_searching();
+        let typed = self.typing.as_ref().filter(|_| types);
         let (head, empty) = self.board_words(pane);
-        let comes = match typed.and_then(|t| self.reminder(&t.text)) {
+        let noted = typed.filter(|_| pane == Pane::Notes);
+        let comes = match noted.and_then(|t| self.reminder(&t.text)) {
             Some(r) if r.every.is_some() => when(r.at, r.every),
             Some(r) => format!("{}, {}", day_at(r.at), now::clock(&stamp(r.at))),
             None => String::new(),
@@ -387,10 +384,7 @@ impl App {
             Pane::Notes => {
                 (String::new(), ["No notes", "Type a line above, and tick it off once it’s done"])
             }
-            Pane::Copied => (
-                String::new(),
-                ["Nothing copied yet", "What you copy shows up here until the island quits"],
-            ),
+            Pane::Copied => (String::new(), self.no_copies()),
             Pane::Loads => {
                 (String::new(), ["No downloads", "What your browser downloads shows up here"])
             }
@@ -420,18 +414,7 @@ impl App {
                 end: if l.rang { "In 10 min" } else { "copy" },
                 ..row(RowIcon::Tick(l.done), l.text.clone(), String::new())
             }),
-            Pane::Copied => m.copied().nth(i).map(|text| {
-                let (short, mut about) = clips::says(text);
-                if m.picks.contains(text) {
-                    about = "From the screen".into();
-                }
-                let icon = match island::clip::read(text) {
-                    Some(Clip::Colour(c)) => RowIcon::Swatch(c),
-                    Some(Clip::Link(..)) => RowIcon::Link,
-                    None => RowIcon::Words,
-                };
-                row(icon, short, about)
-            }),
+            Pane::Copied => self.copied_face(i),
             Pane::Loads => match m.loads.list.get(i) {
                 Some(l) => {
                     let part = ((self.now() - l.began) / 60.0).fract() as f32;
@@ -507,7 +490,7 @@ impl App {
         if long { LONGEST } else { LONGEST_NAME }
     }
 
-    fn keep_picks(&self) {
+    pub(super) fn keep_picks(&self) {
         let lines: String = self.more.picks.iter().map(|p| format!("{p}\n")).collect();
         self.store.keep(PICKED, &lines);
     }
@@ -529,7 +512,7 @@ impl App {
                 others::copy_words(self.windows.island, &text);
                 let listed = self.settings.clipboard;
                 if listed {
-                    self.more.clips.add(&text);
+                    self.more.copied.clips.add(What::Text(text.clone()));
                 }
                 let words = match text.lines().count() {
                     1 => "The text is copied".to_string(),
@@ -832,7 +815,7 @@ impl App {
                 self.leave_week();
             }
             (Button::Clear, Some(Pane::Copied)) => {
-                self.more.clips.clear();
+                self.clear_copied();
                 self.more.picks.clear();
                 self.keep_picks();
             }
@@ -849,6 +832,7 @@ impl App {
             }
             (Button::Row(i), Some(pane)) => self.pick_row(pane, self.first_line(pane) + i),
             (Button::RowEnd(i), Some(pane)) => self.end_row(pane, self.first_line(pane) + i),
+            (Button::Pin(i), Some(pane)) => self.pin_copy(self.first_line(pane) + i),
             _ => return false,
         }
         true
@@ -864,18 +848,7 @@ impl App {
                 self.more.notes.tick(i);
                 self.keep_notes();
             }
-            Pane::Copied => {
-                let text = self.more.copied().nth(i).cloned();
-                if let Some(text) = text {
-                    self.more.own_copy = true;
-                    others::copy_words(self.windows.island, &text);
-                    if self.settings.clipboard {
-                        self.more.clips.add(&text);
-                    }
-                    self.brain.close();
-                    self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
-                }
-            }
+            Pane::Copied => self.copy_again(i),
             Pane::Loads => {
                 let Some(r) = self.recent(i) else { return };
                 // a click that's only a look shouldn't start a program
@@ -903,14 +876,7 @@ impl App {
                 self.more.notes.later(i, wall(utc()) + LATER);
                 self.keep_notes();
             }
-            Pane::Copied => {
-                let Some(text) = self.more.copied().nth(i).cloned() else { return };
-                if i < self.more.clips.all().len() {
-                    self.more.clips.remove(i);
-                }
-                self.more.picks.retain(|p| *p != text);
-                self.keep_picks();
-            }
+            Pane::Copied => self.forget_copy(i),
             Pane::Loads => match self.more.loads.list.get(i).map(|l| l.part.clone()) {
                 Some(part) => self.hide_browser(&part),
                 None => {
@@ -1291,7 +1257,7 @@ impl App {
         self.forget_week();
         (0..self.more.notes.all().len()).for_each(|i| _ = self.quiet_note(i));
         self.more.notes = Notes::default();
-        self.more.clips.clear();
+        self.forget_copied();
         self.more.picks.clear();
         self.keep_picks();
         self.more.snippets = Snippets::default();
@@ -1324,8 +1290,9 @@ impl App {
         let set = &self.settings;
         crash::details(set.details);
         if !set.clipboard {
-            self.more.clips.clear();
+            self.clear_copied();
         }
+        let set = &self.settings;
         if set.loads && self.more.folder.is_none() {
             self.more.folder = Folder::new(self.windows.island);
         } else if !set.loads && self.more.folder.is_some() {
@@ -1350,18 +1317,6 @@ impl App {
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
             self.more.see_week();
         }
-    }
-
-    pub(super) fn remember_copied(&mut self) -> bool {
-        if std::mem::take(&mut self.more.own_copy) {
-            return false;
-        }
-        if self.settings.clipboard
-            && let Some(text) = others::held(self.windows.island, 100_000)
-        {
-            self.more.clips.add(&text);
-        }
-        true
     }
 
     /// Goes where this belongs, if it's one of the island's own. `far` is for more

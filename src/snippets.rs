@@ -50,8 +50,6 @@ impl Snippets {
 
     /// One on each line, so those with more lines are written as `\\n`.
     pub fn write(&self) -> String {
-        let line =
-            |text: &str| text.replace('\\', "\\\\").replace('\n', "\\n").replace('\r', "\\r");
         self.0.iter().map(|s| format!("{} {}\n", s.name, line(&s.text))).collect()
     }
 
@@ -85,7 +83,12 @@ impl Snippets {
     }
 }
 
-fn plain(line: &str) -> String {
+/// So it fits on one line of a file.
+pub fn line(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('\n', "\\n").replace('\r', "\\r")
+}
+
+pub fn plain(line: &str) -> String {
     let mut out = String::new();
     let mut chars = line.chars();
     while let Some(c) = chars.next() {

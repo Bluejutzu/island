@@ -111,6 +111,7 @@ use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
 
 mod agenda;
+mod copied;
 mod hub;
 mod inside;
 mod more;
@@ -2167,6 +2168,7 @@ impl App {
         self.turn_board(view);
         let types = matches!(view, View::Open(places::Page::Clock(_)) | View::Quick(_))
             || self.is_writing()
+            || self.is_searching()
             || self.is_on_agenda();
         if self.typing.is_some() && !types {
             self.stop_typing();
@@ -3842,6 +3844,7 @@ impl App {
             | Button::Span(_)
             | Button::Row(_)
             | Button::RowEnd(_)
+            | Button::Pin(_)
             | Button::Write
             | Button::Folder
             | Button::Repo(_)
@@ -4201,6 +4204,9 @@ impl App {
             _ => {}
         }
         self.type_key(key);
+        if self.is_searching() {
+            self.more.first_note();
+        }
         self.see_bar();
     }
 
@@ -4208,16 +4214,17 @@ impl App {
         let notes = self.is_writing();
         let clock = matches!(self.view(), View::Open(places::Page::Clock(_))) || notes;
         let days = self.is_on_agenda();
+        let seeks = self.is_searching();
         let longest = self.longest();
         if self.keys.is_some() && self.typing.is_none() && key.is_alphanumeric() {
-            if clock {
+            if clock || seeks {
                 self.start_typing();
             } else if days {
                 self.write_day();
             }
         }
         // `call Sam at 6` is no timer of six minutes
-        if key == '\r' && !notes && !days && self.reminds() {
+        if key == '\r' && !notes && !days && !seeks && self.reminds() {
             return;
         }
         let Some(t) = &mut self.typing else { return };
@@ -4226,6 +4233,7 @@ impl App {
             // the key that brought it here
             '\r' | ' ' if t.text.is_empty() => {}
             '\r' if notes => self.write_note(),
+            '\r' if seeks => self.copy_again(0),
             '\r' if days => self.write_event(),
             '\r' => match Timer::read(
                 &t.text,
@@ -5772,6 +5780,7 @@ impl App {
                 }
             }
             Event::Picture => {
+                self.hear_shots();
                 for p in self.pictures.ready() {
                     let app = p.path.to_string_lossy().into_owned();
                     if let Some(icon) = self.icons.get_mut(&app) {

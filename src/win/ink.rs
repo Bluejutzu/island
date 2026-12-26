@@ -174,6 +174,8 @@ mod sign {
     pub const RESTART: char = '\u{E72C}';
     pub const UPDATE: char = '\u{E896}';
     pub const WORDS: char = '\u{E8BD}';
+    pub const PINNED: char = '\u{E840}';
+    pub const UNPINNED: char = '\u{E718}';
     pub const GOING: char = '\u{E7C4}';
     pub const GLOBE: char = '\u{E774}';
     pub const TERMINAL: char = '\u{E756}';
@@ -539,6 +541,7 @@ pub struct RowFace {
     pub done: bool,
     /// Its time has come.
     pub soon: bool,
+    pub pinned: bool,
     /// On the button there, or what kind of sign that is.
     pub end: &'static str,
 }
@@ -4029,7 +4032,7 @@ impl<'a> Pen<'a> {
             };
             self.field(
                 b.typed.as_deref(),
-                "A note, or call Sam at 6",
+                if board.pane == Pane::Notes { "A note, or call Sam at 6" } else { "Search" },
                 rect(r.left, r.top, end, r.bottom),
             );
         }
@@ -4997,6 +5000,15 @@ impl<'a> Pen<'a> {
             let (back, c) = if joins { (GREEN, full(BLACK)) } else { (GROOVE, WHITE) };
             self.button(end, row.end, back, c, view, scene);
             return Ok(());
+        }
+        if let Some(a) = area(view, Button::Pin(i)) {
+            let over = scene.over(Button::Pin(i));
+            self.back(Button::Pin(i), a, thin(TILE, 0.0), scene);
+            let (x, y) = a.middle();
+            match row.pinned {
+                true => self.sign(sign::PINNED, false, self.tint(), x, y),
+                false => self.sign(sign::UNPINNED, false, if over { WHITE } else { GREY }, x, y),
+            }
         }
         self.back(end, b, thin(TILE, 0.0), scene);
         let c = if over { WHITE } else { GREY };
