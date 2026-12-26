@@ -16,6 +16,7 @@ use island::keys::{Deed, Shortcut, Wrong};
 use island::lang::say;
 use island::lyrics::Lyrics;
 use island::motion::Pose;
+use island::outputs;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
@@ -640,6 +641,8 @@ pub struct Facts {
     pub profile: Option<usize>,
     /// What each calendar is called, how it's going with it, and its colour.
     pub calendars: Vec<(String, String, [f32; 4])>,
+    /// What sound can come out of, whose that is, and whether it may be switched to.
+    pub outputs: Vec<(outputs::Kind, String, String, bool)>,
     pub hub: HubFacts,
     /// What a new repository tells. In the settings here it's what the one tells that's
     /// folded out.
@@ -733,6 +736,7 @@ struct Marks {
     side: Glide,
     scroll: Glide,
     switches: [Glide; Toggle::COUNT],
+    outputs: [Glide; outputs::MOST],
     /// Of the app that's open.
     flip: Glide,
     /// How far what was just changed is out.
@@ -752,6 +756,7 @@ impl Marks {
             side,
             scroll,
             switches,
+            outputs,
             flip,
             bar,
         } = self;
@@ -759,6 +764,7 @@ impl Marks {
             .into_iter()
             .chain([kind, which, side, scroll, flip, tab, bar])
             .chain(switches)
+            .chain(outputs)
             .chain(picks)
     }
 
@@ -777,6 +783,9 @@ impl Marks {
         for t in Toggle::all() {
             let on = if t == Toggle::Start { f.starts } else { t.of(s) };
             self.switches[t.slot()].aim(on as u8 as f32);
+        }
+        for (glide, (.., on)) in self.outputs.iter_mut().zip(&f.outputs) {
+            glide.aim(*on as u8 as f32);
         }
         self.side.aim(s.sidebar as u8 as f32);
     }
@@ -911,6 +920,7 @@ impl Lists {
             watch: self.watch,
             branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
             calendars: f.calendars.len(),
+            outputs: f.outputs.len(),
             clocks: f.settings.clocks.len(),
             words: 0.0,
             scroll,
@@ -1058,6 +1068,7 @@ impl SettingsWindow {
             side: rest(0.0),
             scroll: rest(0.0),
             switches: [rest(0.0); Toggle::COUNT],
+            outputs: [rest(0.0); outputs::MOST],
             flip: rest(0.0),
             bar: rest(0.0),
         };
@@ -2855,6 +2866,15 @@ impl Frame<'_> {
                 pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
                 self.says(pen, a, a.left + 46.0, a.right - 48.0, name, about);
             }
+            Line::Output(i) => {
+                let Some((kind, name, about, on)) = f.outputs.get(i) else { return };
+                back(self.over(Part::Output(i)));
+                let now = self.marks.outputs[i].now();
+                let c = if *on { WHITE } else { GREY };
+                pen.sign(plays(*kind), false, c, a.left + 23.0, y);
+                self.says(pen, a, a.left + 46.0, a.right - 70.0, name, about);
+                pen.large_switch(now, a.right - 16.0, y);
+            }
             Line::City(i) => {
                 let Some(c) = set.clocks.get(i) else { return };
                 back(false);
@@ -3971,6 +3991,20 @@ mod tests {
                     "calendar.example.com".into(),
                     "No answer. It tries again soon".into(),
                     [1.0, 0.54, 0.4, 1.0],
+                ),
+            ],
+            outputs: vec![
+                (
+                    outputs::Kind::Headphones,
+                    "Headphones".into(),
+                    "Sound comes out of it now".into(),
+                    true,
+                ),
+                (
+                    outputs::Kind::Screen,
+                    "LG ULTRAGEAR+".into(),
+                    "NVIDIA High Definition Audio".into(),
+                    false,
                 ),
             ],
             over: vec![(r"C:\VLC\vlc.exe".into(), "VLC media player".into())],

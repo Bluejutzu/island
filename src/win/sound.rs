@@ -2,17 +2,45 @@
 
 use std::sync::Mutex;
 
+use island::outputs::{Kind, Output};
 use island::settings::Rings;
 use island::sounds;
 use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, S_OK, WPARAM};
 use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
-use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{Interface, PCWSTR, Result, implement};
+use windows::core::{
+    GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, Result, implement, interface,
+};
 
 use super::others;
 use super::window::{SPEAKER_MESSAGE, VOLUME_MESSAGE};
+
+/// What an output is called, and what it belongs to.
+const NAME: PROPERTYKEY =
+    PROPERTYKEY { fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0), pid: 2 };
+const BY: PROPERTYKEY =
+    PROPERTYKEY { fmtid: GUID::from_u128(0x026e516e_b814_414b_83cd_856d6fef4822), pid: 2 };
+
+const POLICY: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
+
+/// What Windows' own list of outputs uses to switch. Nobody wrote down how it works, so only
+/// the last one is right, and the others keep it in its place.
+#[interface("f8679f50-850a-41cf-9c72-430f290290c8")]
+unsafe trait IPolicyConfig: IUnknown {
+    fn mix_format(&self) -> HRESULT;
+    fn device_format(&self) -> HRESULT;
+    fn reset_format(&self) -> HRESULT;
+    fn set_format(&self) -> HRESULT;
+    fn period(&self) -> HRESULT;
+    fn set_period(&self) -> HRESULT;
+    fn share_mode(&self) -> HRESULT;
+    fn set_share_mode(&self) -> HRESULT;
+    fn value(&self) -> HRESULT;
+    fn set_value(&self) -> HRESULT;
+    fn use_output(&self, id: PCWSTR, role: ERole) -> HRESULT;
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Volume {
@@ -125,6 +153,8 @@ pub struct Sound {
     microphones: Vec<IAudioEndpointVolume>,
     /// Which were off already when the others were switched off.
     were_off: Vec<bool>,
+    /// What sound can come out of.
+    pub outputs: Vec<Output>,
     /// The programs that make sound, as of the last time someone asked.
     pub voices: Vec<Voice>,
 }
@@ -145,6 +175,7 @@ impl Sound {
             speaker: None,
             microphones: Vec::new(),
             were_off: Vec::new(),
+            outputs: Vec::new(),
             voices: Vec::new(),
         };
         sound.find_devices();
@@ -169,6 +200,43 @@ impl Sound {
             }
         }
         self.were_off.clear();
+        self.outputs = self.find_outputs().unwrap_or_default();
+    }
+
+    fn find_outputs(&self) -> Result<Vec<Output>> {
+        unsafe {
+            let id = |d: &IMMDevice| {
+                let id = d.GetId()?;
+                let words = id.to_string().unwrap_or_default();
+                CoTaskMemFree(Some(id.0.cast()));
+                Result::Ok(words)
+            };
+            let now = self.devices.GetDefaultAudioEndpoint(eRender, eMultimedia);
+            let now = now.and_then(|d| id(&d)).unwrap_or_default();
+            let all = self.devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            let one = |i| -> Result<Output> {
+                let device = all.Item(i)?;
+                let facts = device.OpenPropertyStore(STGM_READ)?;
+                let words = |key| facts.GetValue(key).map(|v| v.to_string()).unwrap_or_default();
+                let kind = facts.GetValue(&PKEY_AudioEndpoint_FormFactor)?;
+                let kind = Kind::of(u32::try_from(&kind).unwrap_or(1));
+                let id = id(&device)?;
+                Ok(Output { now: id == now, id, name: words(&NAME), by: words(&BY), kind })
+            };
+            Ok((0..all.GetCount()?).filter_map(|i| one(i).ok()).collect())
+        }
+    }
+
+    /// Sound comes out of this one from now on, calls as well.
+    pub fn play_on(&self, id: &str) -> Result<()> {
+        let id = HSTRING::from(id);
+        unsafe {
+            let policy: IPolicyConfig = CoCreateInstance(&POLICY, None, CLSCTX_ALL)?;
+            for role in [eConsole, eMultimedia, eCommunications] {
+                policy.use_output(PCWSTR(id.as_ptr()), role).ok()?;
+            }
+        }
+        Ok(())
     }
 
     fn let_go(&mut self) {
@@ -344,6 +412,18 @@ mod tests {
     use super::*;
     use island::apps;
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+
+    /// Switches to the one that's in use already, so nobody notices.
+    #[test]
+    fn finds_outputs_and_switches() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let sound = Sound::new(HWND::default()).unwrap();
+        let Some(now) = sound.outputs.iter().find(|o| o.now) else { return };
+        assert!(!now.name.is_empty() && !now.id.is_empty(), "{now:?}");
+        sound.play_on(&now.id).unwrap();
+        assert!(sound.find_outputs().unwrap().iter().any(|o| o.now && o.id == now.id));
+        assert!(sound.play_on("nothing").is_err());
+    }
 
     /// Makes a sound of its own, quieter than a whisper, and finds it.
     #[test]

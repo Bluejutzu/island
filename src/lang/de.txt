@@ -1162,6 +1162,24 @@ Eine Lautstärke für jede App
 On the page with the controls
 Auf der Seite mit den Reglern
 
+Choose where sound plays
+Wählen, wo Ton abgespielt wird
+
+There as well, if there’s more than one
+Auch dort, wenn es mehr als eins gibt
+
+Sound comes out of it now
+Ton kommt gerade von hier
+
+Sound from {}
+Ton über {}
+
+There’s nothing else to play sound on
+Es gibt nichts anderes für den Ton
+
+Windows didn’t switch the sound
+Windows hat den Ton nicht umgestellt
+
 Easier to see
 Besser zu sehen
 
@@ -1716,6 +1734,12 @@ Mikrofon aus oder an
 
 For every app at once
 Für alle Apps auf einmal
+
+Switch the sound output
+Tonausgabe wechseln
+
+To the next one, such as your headphones
+Zur nächsten, etwa deinen Kopfhörern
 
 Join the meeting
 Dem Termin beitreten
@@ -3616,8 +3640,8 @@ Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie t
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Die Namen und Größen der Dateien in deinem Download-Ordner, um die laufenden und die letzten zu zeigen, mit der Seite, die Windows zu jeder vermerkt hat. Sie sieht nie in die Dateien, und auch nicht in deinen Browser. Unter Ablage und Timer kannst du das ausschalten.
 
-The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
-Die Maus, ob etwas den Bildschirm füllt, welches Programm das ist oder vorne ist, wenn du Profile benutzt, Lautstärke, Helligkeit, Akkus, die Feststelltaste und, solange die Insel verborgen ist, ob eine Maustaste gedrückt ist. Windows sagt ihr, wenn du die Tasten drückst, die sie öffnen. Andere Tasten kennt sie nicht, außer was du tippst, während sie so geöffnet ist oder du etwas in sie hineintippst.
+The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
+Die Maus, ob etwas den Bildschirm füllt, welches Programm das ist oder vorne ist, wenn du Profile benutzt, Lautstärke, worüber Ton kommen kann, Helligkeit, Akkus, die Feststelltaste und, solange die Insel verborgen ist, ob eine Maustaste gedrückt ist. Windows sagt ihr, wenn du die Tasten drückst, die sie öffnen. Andere Tasten kennt sie nicht, außer was du tippst, während sie so geöffnet ist oder du etwas in sie hineintippst.
 
 What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
 Was dich betrifft, wird für dein Windows-Konto verschlüsselt, bevor es gespeichert wird: der Verlauf, deine Notizen, deine eigenen Termine, was du gehört hast, die Ablage, Liedtexte, Cover und Karten, und die Orte, Repositorys, Apps und Profile in den Einstellungen. Ein anderes Konto oder jemand mit einer Kopie der Dateien kann es nicht lesen. Ein Programm, das du selbst startest, könnte es trotzdem. Was du sonst wählst, ist einfacher Text, und das Protokoll auch.

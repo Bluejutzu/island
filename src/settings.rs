@@ -484,6 +484,9 @@ pub struct Settings {
     pub slider: bool,
     /// The volume of each app is on the page with the controls.
     pub mixer: bool,
+    /// What sound comes out of can be switched there, except to these.
+    pub outputs: bool,
+    pub silent: Vec<String>,
     /// Say so when Caps Lock goes on or off.
     pub caps: bool,
     /// Short notes and the like end with one, such as :) or :(.
@@ -716,6 +719,8 @@ impl Default for Settings {
             own_volume: false,
             slider: true,
             mixer: true,
+            outputs: true,
+            silent: Vec::new(),
             caps: true,
             smileys: true,
             timers: vec![1, 5, 10, 25],
@@ -848,8 +853,8 @@ fn both<T>(value: &str, to: &mut [T; 2], read: impl Fn(&str) -> Option<T>) {
 
 /// What's about someone: where they are, what they work on and which programs they have.
 /// So are the profiles, each on a line of its own.
-const PERSONAL: [&str; 8] =
-    ["places", "clocks", "watches", "quiet", "over", "with", "without", "spotify"];
+const PERSONAL: [&str; 9] =
+    ["places", "clocks", "watches", "quiet", "over", "with", "without", "spotify", "no sound on"];
 
 /// What a line is about, if that's personal.
 fn personal(line: &str) -> Option<&str> {
@@ -960,6 +965,11 @@ impl Settings {
                 "volume" if value == "player" => s.own_volume = true,
                 "mixer" if value == "show" => s.mixer = true,
                 "mixer" if value == "hide" => s.mixer = false,
+                "outputs" => s.outputs = value != "hide",
+                "no sound on" => {
+                    let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
+                    s.silent = names.map(String::from).collect();
+                }
                 "caps" if value == "show" => s.caps = true,
                 "caps" if value == "hide" => s.caps = false,
                 "colours" if value == "flow" => s.colours = Colours::Flow,
@@ -1174,6 +1184,7 @@ impl Settings {
         let rise = if self.bars.below { "bottom" } else { "middle" };
         let volume = if self.own_volume { "player" } else { "pc" };
         let (mixer, caps) = (shows(self.mixer), shows(self.caps));
+        let (outputs, silent) = (shows(self.outputs), self.silent.join("; "));
         let [colours, tones] = [self.colours, self.tones].map(|c| match c {
             Colours::Flow => "flow",
             Colours::Still => "still",
@@ -1286,6 +1297,9 @@ impl Settings {
              # lively: how easily the bars jump, 0 to 1\nlively = {:.2}\n\n\
              # volume: what scrolling changes, pc or player\nvolume = {volume}\n\n\
              # mixer: show the volume of each app with the controls, or hide\nmixer = {mixer}\n\n\
+             # outputs: switch what sound comes out of there, or hide\noutputs = {outputs}\n\n\
+             # no sound on: outputs to leave out, such as Speakers (USB Audio); LG TV\n\
+             no sound on = {silent}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
@@ -1593,6 +1607,8 @@ mod tests {
             },
             own_volume: true,
             mixer: false,
+            outputs: false,
+            silent: vec!["Speakers (USB Audio)".into(), "LG TV".into()],
             chats: false,
             turns: Turns::Quiet,
             said: false,

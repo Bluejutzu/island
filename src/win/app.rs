@@ -114,6 +114,7 @@ mod agenda;
 mod hub;
 mod inside;
 mod more;
+mod outputs;
 mod quick;
 mod tour;
 
@@ -1211,6 +1212,7 @@ impl App {
             presets: self.settings.timers.len().min(PRESETS),
             light: self.light.percent().is_some(),
             volume: self.volume.is_some(),
+            outputs: self.outputs().len(),
             apps: if self.settings.mixer { self.voices.len().min(APPS) } else { 0 },
             microphone: self.sound.as_ref().is_some_and(|s| s.microphone_muted().is_some()),
             gadgets: !self.gadgets.is_empty(),
@@ -3036,6 +3038,7 @@ impl App {
                     (muted, self.privacy.live().microphone.as_ref().map(|u| u.name.clone()))
                 }),
                 awake: self.awake,
+                outputs: self.output_faces(),
                 apps: (0..self.signals().apps).filter_map(|i| self.face(i)).collect(),
                 batteries: self.gadgets.iter().map(|g| (g.name.clone(), g.percent)).collect(),
             }),
@@ -3784,6 +3787,12 @@ impl App {
             Button::App(i) => {
                 self.set_voice(Some(i), Loud::Mute);
             }
+            Button::Output(i) => {
+                let id = self.outputs().get(i).filter(|o| !o.now).map(|o| o.id.clone());
+                if let Some(id) = id {
+                    self.play_on(&id);
+                }
+            }
             Button::Mute => {
                 if let (Some(s), Some(v)) = (&self.sound, self.volume) {
                     s.mute(!v.muted);
@@ -4432,6 +4441,7 @@ impl App {
                     note(self, &words, Icon::Microphone);
                 }
             }
+            Deed::Output => self.next_output(),
             Deed::Awake => {
                 self.click(Button::Awake);
                 let (words, face) =
@@ -6107,6 +6117,7 @@ impl App {
             bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
             profile: self.profile,
             calendars: self.calendar_facts(),
+            outputs: self.output_facts(),
             hub: self.hub_facts(),
             spotify: self.scout.link,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
@@ -6503,6 +6514,7 @@ impl App {
             Part::Calendar => self.add_calendar(),
             Part::Uncalendar(i) => self.remove_calendar(i),
             Part::Shade(i) => self.shade_calendar(i),
+            Part::Output(i) => self.leave_out(i),
             Part::Colour => self.pick_colour(),
             Part::Week => {
                 self.open_week();

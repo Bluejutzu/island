@@ -30,6 +30,8 @@ pub const PRESETS: usize = 5;
 /// each of them is.
 pub const APPS: usize = 4;
 const APP: f32 = 30.0;
+/// What there is to play sound on, below the volume.
+const OUTPUTS: f32 = 40.0;
 /// The most things going on in sight, and how high each of them is.
 pub const GOING: usize = 4;
 pub const ROW_HIGH: f32 = 48.0;
@@ -178,6 +180,8 @@ pub enum Button {
     Colour,
     /// Mutes one app.
     App(usize),
+    /// Sound comes out of this one from now on.
+    Output(usize),
     Tab(Tab),
     /// A card of the overview.
     Card(usize),
@@ -1615,6 +1619,8 @@ pub enum Page {
     Controls {
         volume: bool,
         light: bool,
+        /// How many things to play sound on there are to choose from.
+        outputs: usize,
         /// How many apps have a volume of their own.
         apps: usize,
         microphone: bool,
@@ -1768,7 +1774,13 @@ impl Page {
     /// The middle height of one app on the controls page.
     pub fn app(self, i: usize) -> f32 {
         let Self::Controls { volume, light, .. } = self else { return 0.0 };
-        30.0 + 36.0 * (volume as u8 + light as u8) as f32 + APP * i as f32
+        let rows = 36.0 * (volume as u8 + light as u8) as f32;
+        30.0 + rows + self.outputs() + APP * i as f32
+    }
+
+    /// How much room there is for what plays the sound.
+    fn outputs(self) -> f32 {
+        matches!(self, Self::Controls { outputs: 1.., .. }) as u8 as f32 * OUTPUTS
     }
 
     /// The middle height of the batteries on the controls page.
@@ -2030,9 +2042,16 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 Knows::Looks | Knows::Nothing => {}
             }
         }
-        Page::Controls { volume, microphone, apps, .. } => {
+        Page::Controls { volume, microphone, outputs, apps, .. } => {
             if volume {
                 list.push((Button::Mute, Area::new(14.0, 18.0, 46.0, 46.0)));
+            }
+            let top = 16.0 + 36.0 * volume as u8 as f32;
+            let wide = (400.0 + 8.0) / outputs.max(1) as f32;
+            for i in 0..outputs {
+                let left = 20.0 + wide * i as f32;
+                let a = Area::new(left, top, left + wide - 8.0, top + 32.0);
+                list.push((Button::Output(i), a));
             }
             for i in 0..apps {
                 let y = page.app(i);
@@ -2087,7 +2106,8 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
                 list.push((Slider::Volume, track(0.0)));
             }
             if light {
-                list.push((Slider::Light, track(volume as u8 as f32)));
+                let t = track(volume as u8 as f32);
+                list.push((Slider::Light, Track { y: t.y + page.outputs(), ..t }));
             }
             list.extend(
                 (0..apps)
@@ -2248,8 +2268,12 @@ mod tests {
                 }
             }
             for (light, gadgets, apps) in [(false, true, 0), (true, false, 1), (true, true, APPS)] {
-                let page = Page::Controls { volume: on, light, apps, microphone: on, gadgets };
-                list.push(View::Open(page));
+                for outputs in [0, 2, 3] {
+                    let microphone = on;
+                    let page =
+                        Page::Controls { volume: on, light, outputs, apps, microphone, gadgets };
+                    list.push(View::Open(page));
+                }
             }
             list.push(View::Open(Page::Running { stopwatch: on }));
         }
@@ -2515,9 +2539,10 @@ mod tests {
 
     #[test]
     fn each_app_has_a_bar_and_a_button() {
-        let page =
-            Page::Controls { volume: true, light: true, apps: 3, microphone: true, gadgets: true };
+        let (volume, light, microphone, gadgets) = (true, true, true, true);
+        let page = Page::Controls { volume, light, outputs: 2, apps: 3, microphone, gadgets };
         let v = View::Open(page);
+        assert_eq!(hit(v, 300.0, 68.0), Some(Hit::Button(Button::Output(1))));
         for i in 0..3 {
             let t = track(v, Slider::App(i)).unwrap();
             assert_eq!(hit(v, 263.0, t.y), Some(Hit::Bar(Slider::App(i), 0.5)));

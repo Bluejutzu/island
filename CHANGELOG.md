@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **Switch from your speakers to your headphones** on the page with the controls, or with a shortcut
+  you choose under *Settings › Shortcuts*. Leave out the ones you never use under *General*.
 - **The calendar is a calendar now.** See a week with what's on each day, and on the big island a day,
   a week, a month or a map, each calendar in its own colour. Click an event for its notes, its guests
   and where it is, and see how long you're free.
