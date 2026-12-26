@@ -1243,8 +1243,12 @@ pub const LINE: f32 = 19.0;
 /// More of them would push the answers off the island.
 pub const LINES: usize = 8;
 
+/// From one answer to the next, if they're below each other.
+const BELOW: f32 = 42.0;
+
 pub fn asks_height(a: Asking) -> f32 {
-    DETAIL + LINE * a.lines as f32 + 62.0 - if a.lines == 0 { 6.0 } else { 0.0 }
+    let more = if a.below { BELOW * a.answers.saturating_sub(1) as f32 } else { 0.0 };
+    DETAIL + LINE * a.lines as f32 + 62.0 + more - if a.lines == 0 { 6.0 } else { 0.0 }
 }
 
 /// Where the tab of a page of this height sits.
@@ -1311,6 +1315,11 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         }
         View::Guide(step) => return step.buttons(),
         View::Quick(q) => return (0..q.items).map(|i| (Button::Found(i), q.item(i))).collect(),
+        View::Asks(a) if a.below => {
+            let foot = |i: usize| asks_height(a) - 14.0 - BELOW * (a.answers - 1 - i) as f32;
+            let area = |i| Area::new(20.0, foot(i) - 36.0, WIDTH - 20.0, foot(i));
+            return (0..a.answers).map(|i| (Button::Answer(i), area(i))).collect();
+        }
         View::Asks(a) => {
             let (n, foot) = (a.answers.max(1) as f32, asks_height(a) - 14.0);
             let wide = (WIDTH - 40.0 - 10.0 * (n - 1.0)) / n;
@@ -1703,7 +1712,7 @@ mod tests {
         }
         list.extend(Step::ALL.map(View::Guide));
         for (lines, answers) in [(0, 1), (1, 2), (3, 3), (LINES, 4)] {
-            list.push(View::Asks(Asking { lines, answers }));
+            list.extend([false, true].map(|below| View::Asks(Asking { lines, answers, below })));
         }
         for (lines, large, items) in [(0, false, 0), (1, true, 2), (1, false, 4), (12, false, 1)] {
             list.push(View::Quick(Quick { lines, large, items }));

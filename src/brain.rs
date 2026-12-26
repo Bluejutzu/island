@@ -103,6 +103,8 @@ impl View {
 /// answers there are.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Asking {
+    /// The answers are below each other, as they're too long to be side by side.
+    pub below: bool,
     pub lines: usize,
     pub answers: usize,
 }
@@ -649,7 +651,7 @@ mod tests {
     fn a_question_comes_before_what_is_open() {
         let mut b = Brain::default();
         b.open(Tab::Music);
-        let asking = Asking { lines: 2, answers: 3 };
+        let asking = Asking { lines: 2, answers: 3, below: false };
         let main = Some(Main::Task(180.0));
         let s = Signals { asks: Some(asking), main, ..Default::default() };
         assert_eq!(b.view(s), View::Asks(asking));

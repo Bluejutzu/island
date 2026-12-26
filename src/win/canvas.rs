@@ -1211,10 +1211,12 @@ mod tests {
         let claude = Mark::named("claude");
         let command = "git push --force-with-lease origin main && gh release create v1.2.0 \
                        --title \"Island 1.2.0\" --notes-file notes.md dist/Island-Setup.exe";
+        let picks = "Want me to push both branches and open a pull request for each?";
         let asks = |answers: &[&str], detail: &str, mark: Option<Mark>| {
             let title = match (detail, mark) {
                 ("", _) => "Deploy?",
                 (_, None) => "The island had to start again",
+                _ if detail.ends_with('?') => "Claude has a question, in island",
                 _ => "Claude wants to run, in island",
             };
             let question = Question {
@@ -2286,6 +2288,15 @@ mod tests {
             ("going-none-closed", going(0, Some("Claude in island"))),
             ("asks", asks(&["Yes", "No"], "", None)),
             ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command, claude)),
+            ("asks-pick", asks(&["Not yet", "Push", "In the terminal"], picks, claude)),
+            (
+                "asks-below",
+                asks(
+                    &["Push both (Recommended)", "Only the first", "Not yet", "In the terminal"],
+                    picks,
+                    claude,
+                ),
+            ),
             ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),
             ("note-claude", by(note("Claude is done, in island", Icon::Words), "claude")),
             ("note-github", by(note("Open github.com", Icon::Link), "github")),
