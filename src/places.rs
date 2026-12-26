@@ -33,6 +33,8 @@ const APP: f32 = 30.0;
 /// The most things going on in sight, and how high each of them is.
 pub const GOING: usize = 4;
 pub const ROW_HIGH: f32 = 48.0;
+/// The line below them that brings back a chat.
+const CLOSED: f32 = 36.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -193,6 +195,8 @@ pub enum Button {
     /// small button at its end.
     Going(usize),
     End(usize),
+    /// Brings back the chat that was closed last.
+    Reopen,
     /// One of the apps the guide connects.
     Link(usize),
     /// From one chat back to everything going on, to its window, or take it off.
@@ -959,8 +963,9 @@ pub enum Page {
     Stats(Stats),
     /// A week or a month to look back on.
     Wrap(Back),
-    /// How many of the things going on are in sight.
-    Going(usize),
+    /// How many of the things going on are in sight, and whether a chat that was
+    /// closed can be brought back.
+    Going(usize, bool),
     /// One of them, if that's a chat.
     Chat(Chat),
     /// How many files are in sight, and what else is on the shelf.
@@ -1067,7 +1072,7 @@ impl Page {
             Self::Home(_) => Tab::Home,
             Self::Player(_) | Self::Large(_) | Self::Nothing => Tab::Music,
             Self::Stats(_) | Self::Wrap(_) => Tab::Music,
-            Self::Going(_) | Self::Chat(_) => Tab::Going,
+            Self::Going(..) | Self::Chat(_) => Tab::Going,
             Self::Shelf(..) => Tab::Shelf,
             Self::Board(b) => b.pane.tab(),
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
@@ -1089,8 +1094,9 @@ impl Page {
                 150.0 + row + if l.foot() == Spot::Nothing { 0.0 } else { WORDS }
             }
             Self::Home(c) => c.height(),
-            Self::Nothing | Self::Going(0) => 78.0,
-            Self::Going(n) => 14.0 + ROW_HIGH * n as f32,
+            Self::Nothing | Self::Going(0, false) => 78.0,
+            Self::Going(n, true) => Self::Going(n, false).height() + CLOSED,
+            Self::Going(n, _) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
             Self::Stats(_) => PAGE,
             Self::Wrap(_) => BACK,
@@ -1298,7 +1304,11 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Turn(true), Area::around(416.0, BACK - 22.0, 16.0)));
             }
         }
-        Page::Going(n) => {
+        Page::Going(n, closed) => {
+            if closed {
+                let top = page.height() - CLOSED;
+                list.push((Button::Reopen, Area::new(300.0, top, 420.0, top + 28.0)));
+            }
             for i in 0..n {
                 let top = 10.0 + ROW_HIGH * i as f32;
                 list.push((Button::Going(i), Area::new(12.0, top, 380.0, top + 46.0)));
@@ -1596,7 +1606,7 @@ mod tests {
         list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], |_| false, true))));
         let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
         list.push(View::Open(Page::Home(Cards::new(four, |_| false, true))));
-        list.extend((0..=GOING).map(|n| View::Open(Page::Going(n))));
+        list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0))));
         for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
             let (files, window) = (asked > 0, answer == 0);
             list.push(View::Open(Page::Chat(Chat { asked, answer, steps, files, window })));

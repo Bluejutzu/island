@@ -1138,6 +1138,7 @@ impl App {
                 Some(Tab::Going) => self.all().len().min(GOING),
                 _ => 0,
             },
+            closed: !self.tasks.closed().is_empty(),
             chat: self.chat_face.as_ref().map(|c| c.size),
             stats: self.looks(),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
@@ -2870,6 +2871,7 @@ impl App {
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
             count: if going { self.all().len() } else { 0 },
             going: rows,
+            closed: self.tasks.closed().first().map(|t| t.title.clone()),
             chat: self
                 .chat_face
                 .clone()
@@ -3765,7 +3767,7 @@ impl App {
             }
             Button::Forget => {
                 if let Some(id) = self.chat.take() {
-                    self.tasks.dismiss(&id);
+                    self.tasks.close(&id);
                     self.see_tasks();
                 }
                 if self.all().is_empty() {
@@ -3777,11 +3779,15 @@ impl App {
                 Some(Going::Timer) => self.end_timer(),
                 Some(Going::Task(id)) => {
                     self.take_off(&id);
-                    self.tasks.dismiss(&id);
+                    self.tasks.close(&id);
                     self.see_tasks();
                 }
                 None => {}
             },
+            Button::Reopen => {
+                self.tasks.reopen(now);
+                self.see_tasks();
+            }
             Button::Link(i) => match Agent::ALL.get(i) {
                 Some(agent) => self.connect(*agent, !self.links_on()[i]),
                 None if i == 2 => {
@@ -3828,8 +3834,8 @@ impl App {
         self.listening.lingers = self.settings.paused.for_long();
         self.tasks.stays = self.settings.stays as f64 * 60.0;
         if !self.settings.chats {
-            let chats: Vec<_> =
-                self.tasks.all().iter().filter(|t| t.chat).map(|t| t.id.clone()).collect();
+            let all = self.tasks.all().iter().filter(|t| t.chat).chain(self.tasks.closed());
+            let chats: Vec<_> = all.map(|t| t.id.clone()).collect();
             chats.iter().for_each(|id| _ = self.tasks.end(id));
         }
         self.follow_more();
@@ -4958,7 +4964,8 @@ impl App {
         self.tasks.forget(now);
         let wide = |t: &island::tasks::Task| (t.id.clone(), self.canvas.measure_task(&t.face(now)));
         self.widths = self.tasks.all().iter().map(wide).collect();
-        self.homes.retain(|id, _| self.tasks.has(id));
+        let closed = |id: &str| self.tasks.closed().iter().any(|t| t.id == id);
+        self.homes.retain(|id, _| self.tasks.has(id) || closed(id));
         self.see_chat();
     }
 

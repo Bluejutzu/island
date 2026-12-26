@@ -2266,6 +2266,12 @@ Pon uno
 Nothing going on
 No pasa nada
 
+Closed: {}
+Cerrado: {}
+
+Bring back
+Recuperar
+
 Chats, songs, timers
 Chats, canciones, tiempos
 

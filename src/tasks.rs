@@ -10,6 +10,8 @@ use crate::turn::{Detail, Turn, TurnFace};
 const FORGOTTEN: f64 = 600.0;
 /// Chats say less, and what they do can take long.
 const CHAT_FORGOTTEN: f64 = 3600.0;
+/// One you closed can be brought back for this long.
+const CLOSED: f64 = 12.0 * 3600.0;
 /// One that says it's all done but not that it ended goes sooner.
 const FULL: f64 = 5.0;
 /// News of what a chat does can overtake the news that it's waiting or done.
@@ -71,6 +73,8 @@ pub struct Task {
     /// When its state changed.
     since: f64,
     heard: f64,
+    /// When you brought it back.
+    back: Option<f64>,
 }
 
 /// What's said of a task.
@@ -147,14 +151,46 @@ impl Task {
         self.doings.face(until - self.began, now, over, said)
     }
 
+    /// `stays` is for those that are over. One you brought back stays a while in any case.
     fn ends(&self, stays: f64) -> f64 {
-        match self.state {
+        let back = self.back.map_or(f64::NEG_INFINITY, |b| b + stays.max(60.0));
+        let end = match self.state {
             _ if self.held => f64::INFINITY,
             State::Done | State::Failed => self.since + stays,
             _ if self.chat => self.heard + CHAT_FORGOTTEN,
             _ if self.part.is_some_and(|p| p >= 1.0) => self.heard + FULL,
             _ => self.heard + FORGOTTEN,
+        };
+        end.max(back)
+    }
+
+    fn hear(&mut self, news: News, now: f64) {
+        let News { title, about, state, chat, known, part, count, held, logo, detail, .. } = news;
+        self.heard = now;
+        let another = !known && chat && state == State::Busy;
+        if another {
+            self.doings.begin();
         }
+        self.doings.hear(&about, detail, now);
+        let late = known && state == State::Busy && now - self.since < LATE;
+        if late && self.state != State::Busy {
+            return;
+        }
+        if another {
+            self.began = now;
+            self.about.clear();
+        }
+        self.turn(state, now);
+        // the folder it's in may change on the way
+        if !title.is_empty() && !(known && chat) {
+            self.title = title;
+        }
+        if !about.is_empty() {
+            self.about = about;
+        }
+        (self.part, self.count, self.held) = (part, count, held);
+        // whoever speaks of it again needn't repeat whose it is
+        self.logo = logo.or(self.logo.take());
     }
 
     fn turn(&mut self, state: State, now: f64) {
@@ -177,6 +213,8 @@ pub struct Tasks {
     pub stays: f64,
     /// Chats that left, and until when what they do doesn't bring them back.
     left: Vec<(String, f64)>,
+    /// Chats you closed, the last one first. They still hear what happens.
+    closed: Vec<Task>,
 }
 
 impl Tasks {
@@ -199,54 +237,33 @@ impl Tasks {
 
     /// False when it's about something that isn't there.
     pub fn hear(&mut self, news: News, now: f64) -> bool {
-        let News { id, title, about, state, chat, known, part, count, held, logo, detail, .. } =
-            news;
-        let Some(t) = self.list.iter_mut().find(|t| t.id == id) else {
-            if known && self.left.iter().any(|(l, until)| *l == id && now < *until) {
-                return false;
-            }
-            if state.is_over() {
-                // some of what it did before may still be on its way
-                if chat {
-                    self.leave(&id, now + LATE);
-                }
-                return false;
-            }
-            self.left.retain(|(l, _)| *l != id);
-            let (began, since, heard) = (now, now, now);
-            let mut doings = Turn::default();
-            doings.hear(&about, detail, now);
-            #[rustfmt::skip]
-            let t = Task { id, title, about, state, chat, part, count, held, logo, doings, began, since, heard };
-            self.list.insert(0, t);
-            self.list.truncate(MOST);
-            return true;
-        };
-        t.heard = now;
-        let another = !known && chat && state == State::Busy;
-        if another {
-            t.doings.begin();
-        }
-        t.doings.hear(&about, detail, now);
-        let late = known && state == State::Busy && now - t.since < LATE;
-        if late && t.state != State::Busy {
+        if let Some(t) = self.list.iter_mut().find(|t| t.id == news.id) {
+            t.hear(news, now);
             return true;
         }
-        if another {
-            t.began = now;
-            t.about.clear();
+        if news.known && self.left.iter().any(|(l, until)| *l == news.id && now < *until) {
+            if let Some(t) = self.closed.iter_mut().find(|t| t.id == news.id) {
+                t.hear(news, now);
+            }
+            return false;
         }
-        t.turn(state, now);
-        // the folder it's in may change on the way
-        if !title.is_empty() && !(known && chat) {
-            t.title = title;
+        let News { id, title, about, state, chat, part, count, held, logo, detail, .. } = news;
+        if state.is_over() {
+            // some of what it did before may still be on its way
+            if chat {
+                self.leave(&id, now + LATE);
+            }
+            return false;
         }
-        if !about.is_empty() {
-            t.about = about;
-        }
-        (t.part, t.count, t.held) = (part, count, held);
-        // whoever speaks of it again needn't repeat whose it is
-        t.logo = logo.or(t.logo.take());
+        self.left.retain(|(l, _)| *l != id);
+        self.closed.retain(|t| t.id != id);
+        let (began, since, heard, back) = (now, now, now, None);
+        let mut doings = Turn::default();
+        doings.hear(&about, detail, now);
+        #[rustfmt::skip]
+        let t = Task { id, title, about, state, chat, part, count, held, logo, doings, began, since, heard, back };
+        self.list.insert(0, t);
+        self.list.truncate(MOST);
         true
     }
 
@@ -260,19 +277,45 @@ impl Tasks {
 
     /// Returns whose it was.
     pub fn end(&mut self, id: &str) -> Option<Logo> {
+        self.closed.retain(|t| t.id != id);
         let at = self.list.iter().position(|t| t.id == id)?;
         self.list.remove(at).logo
     }
 
-    /// The same for a chat you've seen enough of. It comes back with your next
-    /// message there.
+    /// The same for a chat that's over. It comes back with your next message there.
     pub fn dismiss(&mut self, id: &str) {
         self.end(id);
         self.leave(id, f64::INFINITY);
     }
 
+    /// For one you've seen enough of. A chat can be brought back.
+    pub fn close(&mut self, id: &str) {
+        let chat = self.get(id).filter(|t| t.chat).cloned();
+        self.dismiss(id);
+        self.closed.splice(..0, chat);
+        self.closed.truncate(MOST);
+    }
+
+    pub fn closed(&self) -> &[Task] {
+        &self.closed
+    }
+
+    /// Brings back the last one you closed.
+    pub fn reopen(&mut self, now: f64) {
+        if self.closed.is_empty() {
+            return;
+        }
+        let t = self.closed.remove(0);
+        self.left.retain(|(l, _)| *l != t.id);
+        self.list.insert(0, Task { back: Some(now), ..t });
+        self.list.truncate(MOST);
+    }
+
     /// For one that seems to be gone. If it isn't, it comes back by itself.
     pub fn lose(&mut self, id: &str, now: f64) {
+        if self.closed.extract_if(.., |t| t.id == id).count() > 0 {
+            return;
+        }
         self.end(id);
         self.leave(id, now + LATE);
     }
@@ -285,6 +328,7 @@ impl Tasks {
 
     pub fn forget(&mut self, now: f64) {
         let stays = self.stays;
+        self.closed.retain(|t| now < t.heard + CLOSED);
         for t in self.list.extract_if(.., |t| now >= t.ends(stays)).collect::<Vec<_>>() {
             if t.chat && t.state.is_over() {
                 self.leave(&t.id, now + LATE);
@@ -462,6 +506,44 @@ mod tests {
         t.end("c");
         let asks = News { title: "shop".into(), ..chat(State::Waiting, "", true) };
         assert!(t.hear(asks, 9090.0) && t.get("c").unwrap().state == State::Waiting);
+    }
+
+    #[test]
+    fn one_you_closed_can_come_back() {
+        let mut t = Tasks { stays: 120.0, ..Tasks::default() };
+        t.hear(News { title: "shop".into(), ..chat(State::Busy, "", false) }, 0.0);
+        t.close("c");
+        assert!(t.all().is_empty() && t.closed().len() == 1);
+        // it's done meanwhile, long before it's wanted again
+        assert!(!t.hear(chat(State::Done, "", true), 60.0) && t.all().is_empty());
+        t.forget(5000.0);
+        t.reopen(5000.0);
+        assert_eq!(
+            (
+                t.get("c").unwrap().face(5001.0).title.as_str(),
+                t.get("c").unwrap().face(5001.0).text.as_str()
+            ),
+            ("shop", "Done")
+        );
+        assert!(t.closed().is_empty());
+        t.forget(5119.0);
+        assert!(t.has("c"));
+        t.forget(5121.0);
+        assert!(!t.has("c"));
+        // a message of yours does it too, and then there's nothing to bring back
+        t.hear(chat(State::Busy, "", false), 5200.0);
+        t.close("c");
+        t.hear(chat(State::Busy, "", false), 5210.0);
+        assert!(t.has("c") && t.closed().is_empty());
+        // nor is there once its window is gone, or half a day went by
+        t.close("c");
+        t.lose("c", 5220.0);
+        assert!(t.closed().is_empty() && !t.hear(chat(State::Busy, "", true), 5300.0));
+        t.hear(chat(State::Busy, "", false), 5400.0);
+        t.close("c");
+        t.forget(5400.0 + CLOSED);
+        assert!(t.closed().is_empty());
+        t.reopen(0.0);
     }
 
     #[test]
