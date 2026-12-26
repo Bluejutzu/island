@@ -9,6 +9,7 @@ use island::loads::{self, Loads, News as LoadNews};
 use island::notes::{LONGEST, Line, Notes};
 use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
+use island::snippets::Snippets;
 use island::song::shades;
 use island::stats::Likeness;
 use island::week::{self, Top, Week};
@@ -30,6 +31,7 @@ const MEET: &str = "own:meet";
 const LOAD: &str = "own:load:";
 const NOTE: &str = "own:note:";
 
+const SNIPPETS: &str = "snippets.locked";
 const NOTES: &str = "notes.locked";
 const WEEK: &str = "week.locked";
 const WRAPS: &str = "wraps.locked";
@@ -82,6 +84,7 @@ pub(super) struct More {
     /// Downloads that were spoken of, and those someone was asked about.
     shown: Vec<u32>,
     offered: Vec<u32>,
+    pub(super) snippets: Snippets,
     pub(super) calendars: Calendars,
     pub(super) answers: Vec<Answer>,
     /// The one that's about to start, and the last that was announced.
@@ -135,6 +138,7 @@ impl More {
         let week = Week::parse(&store.read(WEEK));
         Self {
             notes: Notes::parse(&store.read(NOTES)),
+            snippets: Snippets::parse(&store.read(SNIPPETS)),
             comma: now::writes_commas(),
             clips: Clips::default(),
             picks: {
@@ -553,6 +557,21 @@ impl App {
         self.keep_picks();
         self.calls_until = self.now() + self.settings.notes as f64;
         self.say(format!("{code} is copied"), Icon::Swatch(c), Tap::Copied, None);
+    }
+
+    pub(super) fn keep_snippets(&mut self) {
+        self.store.keep(SNIPPETS, &self.more.snippets.write());
+    }
+
+    /// What they're called and how each begins, for the settings.
+    pub(super) fn snippet_facts(&self) -> Vec<(String, String)> {
+        let all = self.more.snippets.all().iter();
+        all.map(|s| (format!(";{}", s.name), clips::says(&s.text).0)).collect()
+    }
+
+    pub(super) fn remove_snippet(&mut self, i: usize) {
+        self.more.snippets.remove(i);
+        self.keep_snippets();
     }
 
     pub(super) fn keep_notes(&mut self) {
@@ -1275,6 +1294,8 @@ impl App {
         self.more.clips.clear();
         self.more.picks.clear();
         self.keep_picks();
+        self.more.snippets = Snippets::default();
+        self.keep_snippets();
         while !self.more.calendars.list.is_empty() {
             self.more.calendars.remove(0);
         }

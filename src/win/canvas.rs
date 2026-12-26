@@ -2628,6 +2628,38 @@ mod tests {
                     1,
                 ),
             ),
+            (
+                "quick-snippet",
+                quick(
+                    ";mail",
+                    true,
+                    &[(ItemIcon::Snippet, "sam@example.com", ";mail", "Copy"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-snippets",
+                quick(
+                    ";",
+                    false,
+                    &[
+                        (ItemIcon::Snippet, ";address", "", "Harbour Hotel, Quay 1"),
+                        (ItemIcon::Snippet, ";mail", "", "sam@example.com"),
+                        (ItemIcon::Snippet, ";sign", "", "Best wishes, Sam"),
+                        keep,
+                    ],
+                    1,
+                ),
+            ),
+            (
+                "quick-save",
+                quick(
+                    ";sign",
+                    true,
+                    &[(ItemIcon::Save, "Save it as ;sign", "What you copied last", "Save"), keep],
+                    0,
+                ),
+            ),
             ("quick-note", quick(long, false, &only, 0)),
             ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
             ("player-stats", by_stats),

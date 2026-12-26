@@ -191,6 +191,7 @@ mod sign {
     pub const SUM: char = '\u{E8EF}';
     pub const PIPETTE: char = '\u{EF3C}';
     pub const TEXT: char = '\u{E8E9}';
+    pub const SAVE: char = '\u{E74E}';
     pub const PIN: char = '\u{E7B7}';
     pub const BIN: char = '\u{E74D}';
     pub const CROSS: char = '\u{E711}';
@@ -522,6 +523,9 @@ pub enum ItemIcon {
     Swatch([u8; 3]),
     Deed,
     Note,
+    /// Its words are someone's own.
+    Snippet,
+    Save,
 }
 
 /// One of its lines.
@@ -4855,7 +4859,10 @@ impl<'a> Pen<'a> {
             }
             ItemIcon::Deed => self.sign(sign::STEP, true, ink, x, y),
             ItemIcon::Note => self.sign(sign::PEN, true, ink, x, y),
+            ItemIcon::Snippet => self.sign(sign::TEXT, true, ink, x, y),
+            ItemIcon::Save => self.sign(sign::SAVE, true, ink, x, y),
         }
+        let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
         let right = a.right - 14.0;
         let end = if large && picked {
@@ -4866,7 +4873,11 @@ impl<'a> Pen<'a> {
             r.left - 10.0
         } else {
             let r = rect(right - wide - 1.0, a.top, right + 1.0, a.bottom);
-            self.text(&item.does, &texts.time, GREY, r);
+            if own {
+                self.own(&item.does, &texts.time, GREY, r);
+            } else {
+                self.text(&item.does, &texts.time, GREY, r);
+            }
             r.left - 10.0
         };
         if large {
@@ -4876,7 +4887,11 @@ impl<'a> Pen<'a> {
             let fits = texts.width(&say(&item.title), &texts.heading).is_ok_and(|w| w < end - left);
             let format = if fits { &texts.heading } else { &texts.title };
             let r = rect(left, a.top + 26.0, end, a.bottom - 8.0);
-            self.text(&item.title, format, WHITE, r);
+            if own {
+                self.own(&item.title, format, WHITE, r);
+            } else {
+                self.text(&item.title, format, WHITE, r);
+            }
         } else {
             let r = rect(a.left + 36.0, a.top, end, a.bottom);
             self.text(&item.title, &texts.small_title, c, r);
