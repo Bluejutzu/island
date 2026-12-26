@@ -321,7 +321,6 @@ impl Section {
             Self::Player => &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars],
             Self::Keys => &[Self::Keys, Self::Mouse],
             Self::Shelf => &[Self::Shelf, Self::Loads, Self::Timers],
-            Self::Apps => &[Self::Apps, Self::GitHub],
             _ => &[],
         }
     }
@@ -387,7 +386,6 @@ impl Section {
             Self::Shelf => "Shelf",
             Self::Loads => "Downloads",
             Self::Timers => "Timers",
-            Self::Apps => "All apps",
             Self::GitHub => "GitHub",
             other => other.name(),
         }
@@ -396,7 +394,7 @@ impl Section {
     /// Where it is, from the sidebar on.
     pub fn path(self) -> String {
         match self.tabs() {
-            [] => self.name().into(),
+            [] if self == self.home() => self.name().into(),
             _ => format!("{} › {}", self.name(), self.tab()),
         }
     }
@@ -2897,6 +2895,8 @@ pub fn upper(section: Section) -> f32 {
         Section::Keys => KEYS,
         Section::Find => 116.0,
         Section::Player => 252.0,
+        // the same as above other apps comes first
+        Section::GitHub => 204.0,
         _ if section.has_preview() => 202.0,
         _ => 72.0,
     }
@@ -3428,6 +3428,10 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Log, go(73.0)));
             list.push((Part::Files, go(127.0)));
             list.push((Part::Delete, go(181.0)));
+        }
+        Section::GitHub => {
+            list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
+            list.push((Part::Flip, row(142.0)));
         }
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));

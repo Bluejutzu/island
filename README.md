@@ -457,10 +457,10 @@ account and only asks that one site, every 15 minutes.
 
 ### GitHub
 
-Under *Settings › Apps › GitHub*, connect it and choose your repositories: pick one of those it
-suggests, type `owner/name`, or paste a link. Each can tell you about pull requests, reviews,
-checks, pushes, releases, issues and stars, in a note, only on its page, or not at all, and pushes
-only for the branches you want.
+It's one of the apps under *Settings › Apps*, with a page of its own. Connect it there and choose
+your repositories: pick one of those it suggests, type `owner/name`, or paste a link. Each can tell
+you about pull requests, reviews, checks, pushes, releases, issues and stars, in a note, only on its
+page, or not at all, and pushes only for the branches you want.
 
 Its page has what needs you first: reviews someone waits for, checks that failed, and what's ready
 to merge. The big island also shows the latest version, the branches and who pushed to them. Click
@@ -471,7 +471,8 @@ yes. For private repositories, click *Choose* and pick the ones the island may s
 rather use the sign-in of GitHub's command line, run `gh auth login` once with
 [gh](https://cli.github.com) and click *Use it*. Either way, the island only reads. *Disconnect*
 deletes the key on your PC. To take the island off your account as well, go to
-[your authorized apps](https://github.com/settings/apps/authorizations).
+[your authorized apps](https://github.com/settings/apps/authorizations). *May use the island* is
+for a break: nothing is asked or shown until you switch it on again.
 
 ### Shortcuts
 

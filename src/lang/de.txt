@@ -4120,9 +4120,6 @@ Windows konnte ihre Datei nicht mehr lesen
 Windows had to close it
 Windows musste sie schließen
 
-All apps
-Alle Apps
-
 GitHub page
 GitHub-Seite
 
@@ -4197,6 +4194,15 @@ GitHub kennt die Insel nicht mehr. Verbinde es neu
 
 Needs GitHub to be connected
 Braucht die Verbindung zu GitHub
+
+It may not use the island right now
+Darf die Insel gerade nicht benutzen
+
+A page of its own, notes, and checks while they run
+Eine eigene Seite, Hinweise, und Prüfungen, solange sie laufen
+
+Pull requests, checks and pushes of your repositories
+Pull Requests, Prüfungen und Pushes deiner Repositorys
 
 Your repositories
 Deine Repositorys

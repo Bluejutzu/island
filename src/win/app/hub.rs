@@ -1,6 +1,7 @@
 //! The repositories on GitHub someone looks after: their page, what's said when something
 //! happens there, and checks that run.
 
+use island::apps::GITHUB;
 use island::github::{
     Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
 };
@@ -90,7 +91,13 @@ impl Hub {
 
 impl App {
     pub(super) fn has_hub(&self) -> bool {
-        self.hub.is_on()
+        let quiet = |q: &String| q.eq_ignore_ascii_case(GITHUB);
+        self.hub.is_on() && !self.settings.quiet.iter().any(quiet)
+    }
+
+    /// Someone who connects it wants to see it.
+    fn wake_hub(&mut self) {
+        self.change(|s| s.quiet.retain(|q| !q.eq_ignore_ascii_case(GITHUB)));
     }
 
     fn whose(&self) -> Whose {
@@ -102,7 +109,10 @@ impl App {
         match self.hub.link {
             next::Link::On => self.hub.keeper.unlink(),
             next::Link::Waits => self.hub.keeper.back(),
-            _ => self.hub.keeper.link(),
+            _ => {
+                self.wake_hub();
+                self.hub.keeper.link();
+            }
         }
     }
 
@@ -112,6 +122,7 @@ impl App {
 
     /// Uses the sign-in of the command line instead.
     pub(super) fn borrow_hub(&mut self) {
+        self.wake_hub();
         self.hub.keeper.borrow();
     }
 
@@ -166,7 +177,12 @@ impl App {
 
     /// Asks about those someone chose, whenever that changed.
     pub(super) fn follow_hub(&mut self) {
-        let names: Vec<_> = self.settings.watches.iter().map(|w| w.name.clone()).collect();
+        let watches = self.settings.watches.iter().filter(|_| self.has_hub());
+        let names: Vec<_> = watches.map(|w| w.name.clone()).collect();
+        if !self.has_hub() {
+            self.hub.answer.repos.clear();
+            self.hub.waits.clear();
+        }
         if self.hub.is_on() && self.hub.asked.as_ref() != Some(&names) {
             self.hub.asked = Some(names.clone());
             self.hub.keeper.look(names);
@@ -381,6 +397,7 @@ impl App {
             None => Watched {
                 about: match (self.hub.is_on(), asks) {
                     (false, _) => "Needs GitHub to be connected".into(),
+                    _ if !self.has_hub() => "It may not use the island right now".into(),
                     (_, true) => "Asking for it …".into(),
                     _ => "GitHub doesn’t show this one to you".into(),
                 },

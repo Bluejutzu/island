@@ -5982,7 +5982,10 @@ impl App {
 
     fn facts(&mut self) -> Facts {
         let [over, running] = self.programs();
-        let spoke = self.history.speakers();
+        let mut spoke = self.history.speakers();
+        if self.hub.link == next::Link::On {
+            spoke.push((apps::GITHUB.into(), "github".into()));
+        }
         let (chosen, quiet) = (&self.settings.apps, &self.settings.quiet);
         let cards = apps::directory(chosen, &self.apps, &spoke, quiet);
         let mut logos: Vec<_> = cards.iter().filter(|c| c.seen).map(|c| &c.logo).collect();

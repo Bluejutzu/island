@@ -10,7 +10,7 @@ its text from here.
 - **Spotify's own volume.** When the island changes how loud Spotify is, the slider in Spotify
   moves with it, in the same steps of 10. Rather have the one from Windows' mixer? Switch it off
   under *Settings › Shortcuts › On the island*.
-- **Your repositories on GitHub.** Connect it under *Settings › Apps › GitHub* and choose which
+- **Your repositories on GitHub.** Click GitHub under *Settings › Apps*, connect it and choose which
   ones you want to hear of. A page of its own shows what needs you: reviews, failed checks and
   what's ready to merge, with pictures of who it's from and the colours of the repository. The big
   island adds branches, the latest version and more. For each one, you choose what it tells you and

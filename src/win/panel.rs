@@ -677,7 +677,11 @@ impl Facts {
 
     fn is_on(&self, c: &Card) -> bool {
         let linked = |a| matches!(self.link(a), Link::On | Link::Old);
-        c.on && self.agent(c).is_none_or(linked)
+        c.on && self.agent(c).is_none_or(linked) && (!c.is_github() || self.has_github())
+    }
+
+    fn has_github(&self) -> bool {
+        self.hub.link == next::Link::On
     }
 
     fn emblem(&self, logo: &str) -> Option<Emblem> {
@@ -846,6 +850,14 @@ impl Lists {
     fn card<'a>(&self, f: &'a Facts) -> Option<&'a Card> {
         let (name, kind) = self.card.as_ref()?;
         f.cards.iter().find(|c| c.name == *name && (c.kind == *kind))
+    }
+
+    /// The app a page is about.
+    fn app<'a>(&self, section: Section, f: &'a Facts) -> Option<&'a Card> {
+        match section {
+            Section::GitHub => f.cards.iter().find(|c| c.is_github()),
+            _ => self.card(f),
+        }
     }
 
     fn entry<'a>(&self, f: &'a Facts) -> Option<&'a Entry> {
@@ -1273,6 +1285,15 @@ impl SettingsWindow {
 
     /// One step back, if anything is open.
     fn back(&mut self) -> bool {
+        if self.section == Section::GitHub {
+            self.section = Section::Apps;
+            self.lists = Lists { kind: self.lists.kind, ..Lists::default() };
+            self.turn_page(0.0);
+            self.marks.scroll.aim(self.left_at);
+            self.marks.scroll.jump();
+            self.scroll_by(0.0);
+            return true;
+        }
         let l = &mut self.lists;
         let open = self.section.is_list();
         if !open || (l.entry.take().is_none() && l.card.take().is_none()) {
@@ -1309,6 +1330,7 @@ impl SettingsWindow {
                 // a click on the one that's open goes back to its start
                 self.lists = Lists::default();
                 self.section = s;
+                self.left_at = 0.0;
                 self.turn_page(0.0);
             }
             Part::Open(p) => {
@@ -1482,18 +1504,24 @@ impl SettingsWindow {
             Part::Card(i) | Part::Add(i) => {
                 let c = &f.cards[*shown.get(i)?];
                 // what that does to Claude's own settings is explained there
-                let explain = f.agent(c).is_some_and(|a| f.link(a) != Link::On);
+                let explain = f.agent(c).is_some_and(|a| f.link(a) != Link::On)
+                    || c.is_github() && !f.has_github();
                 if matches!(p, Part::Add(_)) && !explain {
                     return Some(Wish::Flip(c.id.clone(), c.kind));
                 }
                 self.left_at = self.marks.scroll.to();
-                self.lists.card = Some((c.name.clone(), c.kind));
+                if c.is_github() {
+                    self.section = Section::GitHub;
+                    self.lists.words.clear();
+                } else {
+                    self.lists.card = Some((c.name.clone(), c.kind));
+                }
                 self.marks.flip.aim(c.on as u8 as f32);
                 self.marks.flip.jump();
                 self.turn_page(0.0);
             }
             Part::Flip => {
-                let c = self.lists.card(&f)?;
+                let c = self.lists.app(self.section, &f)?;
                 return Some(Wish::Flip(c.id.clone(), c.kind));
             }
             Part::Entry(i) => {
@@ -1875,6 +1903,9 @@ impl SettingsWindow {
                             _ => self.go_on(less),
                         }
                     }
+                    VK_ESCAPE if hub && finds && !self.lists.words.is_empty() => {
+                        self.click(Part::Find);
+                    }
                     VK_ESCAPE if self.fold() || self.back() => {}
                     VK_ESCAPE if lists && !self.lists.words.is_empty() => {
                         self.look_for(String::new());
@@ -1945,7 +1976,7 @@ impl SettingsWindow {
         let place = |all: &[Option<Kind>]| all.iter().position(|k| *k == self.lists.kind);
         self.marks.kind.aim(place(&KINDS).unwrap_or(0) as f32);
         self.marks.which.aim(self.lists.which as usize as f32);
-        if let Some(c) = self.lists.card(facts) {
+        if let Some(c) = self.lists.app(self.section, facts) {
             self.marks.flip.aim(c.on as u8 as f32);
         }
         if let Some(bar) = &facts.bar {
@@ -2234,7 +2265,7 @@ impl Frame<'_> {
             }
             pen.sign(sign::FOLD, false, GREY, a.middle().0, a.middle().1);
         }
-        if self.n.opened == Opened::List {
+        if self.n.opened == Opened::List && self.section != Section::GitHub {
             let title = rect(start, 14.0, end, 52.0);
             pen.text(home.name(), &texts.heading, WHITE, title);
         }
@@ -2393,6 +2424,7 @@ impl Frame<'_> {
                 self.one_entry(&mut pen, f, &list)?
             }
             (Section::Apps, Opened::Card { .. }) => self.one_app(&mut pen, f, &list)?,
+            (Section::GitHub, _) => self.top_of_app(&mut pen, f, &list)?,
             (Section::Apps, _) => self.directory(&mut pen, f, &list)?,
             (Section::History, _) => self.history(&mut pen, f, &list)?,
             _ => {}
@@ -3446,19 +3478,21 @@ impl Frame<'_> {
         pen.text(words, &pen.ink.texts.artist, GREY, r);
     }
 
-    /// One app: whether it may be there, and what it did.
-    fn one_app(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
-        let Some(c) = self.lists.card(f) else { return Ok(()) };
+    /// Which app it is, and whether it may be there.
+    fn top_of_app(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
+        let Some(c) = self.lists.app(self.section, f) else { return Ok(()) };
         let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
         let texts = &pen.ink.texts;
         self.head(pen, place(Part::Back));
-        let (left, right) = self.n.room.page(Section::Apps);
+        let (left, right) = self.n.room.page(self.section);
         pen.own(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
         pen.text(&c.about, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
         tile(pen, f, &c.logo, sign_of(c.kind), left + 28.0, 93.0, 56.0)?;
         if let Some(a) = place(Part::Flip) {
             pen.rounded(if self.over(Part::Flip) { GROOVE } else { TILE }, of(a), 13.0);
-            let (words, about) = if c.kind == Kind::Tool {
+            let (words, about) = if c.is_github() {
+                ("May use the island", "A page of its own, notes, and checks while they run")
+            } else if c.kind == Kind::Tool {
                 (
                     "May use the island",
                     "Show how far it is, ask you something, and add to the shelf",
@@ -3480,6 +3514,16 @@ impl Frame<'_> {
             );
             pen.switch(self.marks.flip.now(), a.right - 14.0, a.middle().1);
         }
+        Ok(())
+    }
+
+    /// One app, and what it did.
+    fn one_app(&self, pen: &mut Pen, f: &Facts, list: &[(Part, Area)]) -> Result<()> {
+        let Some(c) = self.lists.card(f) else { return Ok(()) };
+        self.top_of_app(pen, f, list)?;
+        let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
+        let texts = &pen.ink.texts;
+        let (left, right) = self.n.room.page(Section::Apps);
         if let Some(a) = place(Part::Connect) {
             pen.rounded(TILE, rect(left, a.top - 7.0, right, a.bottom + 7.0), 13.0);
             let Some(agent) = f.agent(c) else { return Ok(()) };
@@ -4558,12 +4602,21 @@ mod tests {
         assert_eq!((lists.card, lists.words.as_str()), (None, "netf"));
         let (wish, lists, _) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((wish, lists), (None, Lists::default()));
-        // the same with the Tab key at the search, past the two tabs
-        act(&[press(VK_TAB.0); 3]);
+        // the same with the Tab key at the search
+        act(&[press(VK_TAB.0)]);
         act(&"netf".chars().map(Event::Typed).collect::<Vec<_>>());
         let (_, lists, _) = act(&[press(VK_RETURN.0)]);
         assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
         act(&[press(VK_ESCAPE.0), press(VK_ESCAPE.0)]);
+        assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
+        // this one has a page of its own, and Escape leads back from there as well
+        act(&click((60.0, Section::Apps.top() + 16.0)));
+        act(&"github".chars().map(Event::Typed).collect::<Vec<_>>());
+        let (wish, lists, _) = act(&[press(VK_RETURN.0)]);
+        assert_eq!((wish, lists), (None, Lists::default()));
+        let (wish, ..) = act(&click((400.0, 160.0)));
+        assert_eq!(wish, Some(Wish::Flip("GitHub".into(), Kind::Tool)));
+        assert_eq!(act(&[press(VK_ESCAPE.0)]).0, None);
         assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // what was opened further down leads back to there
         act(&click((60.0, Section::Apps.top() + 16.0)));
