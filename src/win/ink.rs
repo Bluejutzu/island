@@ -4129,6 +4129,10 @@ impl<'a> Pen<'a> {
                 self.back(Button::Row(n), a, thin(TILE, 0.4), scene);
             }
             let texts = &self.ink.texts;
+            let maker = Button::Face(n);
+            if let Some(a) = there(maker).filter(|_| scene.over(maker)) {
+                self.back(maker, a, TILE, scene);
+            }
             let (x, y) = (a.left + 24.0, a.middle().1);
             let face = rect(x - 13.0, y - 13.0, x + 13.0, y + 13.0);
             self.likeness(row.by.as_ref(), &row.name, face, 13.0);

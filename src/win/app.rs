@@ -3815,6 +3815,7 @@ impl App {
             | Button::Branch(_)
             | Button::Repos
             | Button::Person
+            | Button::Face(_)
             | Button::Commits
             | Button::Join => {}
             Button::Clear => {

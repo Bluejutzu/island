@@ -24,6 +24,11 @@ const EXAMPLE: &str = "@@ -12,7 +12,9 @@\n /// When the water is highest.\n \
     +    let late = 25;\n     let name = \"high water\";\n\
     -    harbour.say(name, hour)\n+    harbour.say(name, hour + late)\n }";
 
+/// Without a picture it's only a name, which may be someone else's there.
+fn has_page(p: &Person) -> bool {
+    !p.bot && !p.picture.is_empty()
+}
+
 /// One thing someone went into.
 pub(super) struct Level {
     goal: Goal,
@@ -105,6 +110,12 @@ impl Level {
         }
     }
 
+    /// Whoever made a commit in its list, if they can be looked at.
+    fn maker(&self, i: usize) -> Option<&Person> {
+        let Some(Found::Commits(all)) = self.found() else { return None };
+        all.get(i).map(|c| &c.by).filter(|p| has_page(p))
+    }
+
     fn size(&self, large: bool) -> Inside {
         let inner = match self.found() {
             None => Inner::Waits,
@@ -123,14 +134,15 @@ impl Level {
         let from = self.from.min(self.long().saturating_sub(rows));
         let folder = |i: usize| self.leaves.get(from + i).is_some_and(|l| l.file.is_none());
         let folders = (0..rows).filter(|i| inner == Inner::Files && folder(*i));
+        let faces = (0..rows).filter(|i| self.maker(from + i).is_some());
         let is_person = matches!(self.goal, Goal::Person(_));
         Inside {
             inner,
             large,
             rows,
             folders: folders.fold(0, |all, i| all | 1 << i),
-            // without a picture it's only a name, which may be someone else's there
-            person: !is_person && !self.by.bot && !self.by.picture.is_empty(),
+            faces: faces.fold(0, |all, i| all | 1 << i),
+            person: !is_person && has_page(&self.by),
             commits: self.change().is_some_and(|c| c.commits > 0),
         }
     }
@@ -319,7 +331,9 @@ impl App {
         } else {
             (0..size.rows).find(|i| size.folders >> i & 1 == 0)
         };
-        let is_end = ends.is_some_and(|i| at == Some(Hit::Button(Button::Row(i))));
+        let is_end = ends.is_some_and(|i| {
+            [Button::Row(i), Button::Face(i)].map(|b| Some(Hit::Button(b))).contains(&at)
+        });
         if !page && !is_end {
             return false;
         }
@@ -362,8 +376,15 @@ impl App {
                     others::open(&l.address);
                 }
             }
-            Button::Person => {
-                let by = l.by.clone();
+            Button::Person | Button::Face(_) => {
+                let by = match b {
+                    Button::Face(i) => {
+                        let from = l.from.min(l.long().saturating_sub(size.rows));
+                        l.maker(from + i)
+                    }
+                    _ => Some(&l.by),
+                };
+                let Some(by) = by.cloned() else { return true };
                 let address = format!("{GITHUB}{}", safe(&by.name));
                 let goal = Goal::Person(by.name.clone());
                 self.go_inside(Level::new(goal, by.name.clone(), by, 0, address));

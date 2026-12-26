@@ -1800,6 +1800,7 @@ mod tests {
             let folders = leaves.iter().take(size.rows).enumerate();
             let folders = folders.filter(|(_, l)| inner == Inner::Files && l.file.is_none());
             size.folders = folders.fold(0, |all, (i, _)| all | 1 << i);
+            size.faces = if inner == Inner::Commits { u32::MAX } else { 0 };
             let words = [
                 "Show the tide on the way to the harbour, also when there’s no wind",
                 "better maps",
@@ -2046,7 +2047,7 @@ mod tests {
             ("inside-person", changes(Inner::Person, false, Button::Site)),
             ("big-inside-person", enlarged(changes(Inner::Person, false, Button::Site))),
             ("big-inside-waits", changes(Inner::Waits, true, Button::Site)),
-            ("big-inside-commits", changes(Inner::Commits, true, Button::Row(2))),
+            ("big-inside-commits", changes(Inner::Commits, true, Button::Face(2))),
             ("big-inside-files", changes(Inner::Files, true, Button::Row(4))),
             ("big-inside-tones", coloured(changes(Inner::Files, true, Button::Commits), violet)),
             ("big-hub", hub(true, None, 3, 7, Button::Branch(1))),

@@ -227,6 +227,8 @@ pub enum Button {
     Version,
     Branch(usize),
     Repos,
+    /// Whoever made a commit in a list.
+    Face(usize),
     /// Whoever made a change, and more commits next to it.
     Person,
     Commits,
@@ -1077,6 +1079,8 @@ pub struct Inside {
     pub rows: usize,
     /// Which of them are only folders, with a bit for each.
     pub folders: u32,
+    /// Which commits have someone to look at, the same way.
+    pub faces: u32,
     /// Whoever made it can be looked at, and more commits can.
     pub person: bool,
     pub commits: bool,
@@ -1164,6 +1168,12 @@ impl Inside {
             list.push((Button::Commits, Area::new(end - 122.0, 13.0, end - 38.0, 39.0)));
         }
         if matches!(self.inner, Inner::Commits | Inner::Files) {
+            // on top of their rows
+            let faces = (0..self.rows).filter(|i| self.faces >> i & 1 == 1);
+            list.extend(faces.map(|i| {
+                let a = self.row(i);
+                (Button::Face(i), Area::new(a.left + 8.0, a.top + 6.0, a.left + 40.0, a.top + 38.0))
+            }));
             let there = (0..self.rows).filter(|i| self.folders >> i & 1 == 0);
             list.extend(there.map(|i| (Button::Row(i), self.row(i))));
         }
@@ -1876,8 +1886,15 @@ mod tests {
                 let large = large && !matches!(inner, Inner::Code | Inner::Person);
                 let all = inner != Inner::Person;
                 let most = Inside::most(inner, large);
-                let page =
-                    |rows| Inside { inner, large, rows, folders: 5, person: all, commits: all };
+                let page = |rows| Inside {
+                    inner,
+                    large,
+                    rows,
+                    folders: 5,
+                    faces: if inner == Inner::Commits { 7 } else { 0 },
+                    person: all,
+                    commits: all,
+                };
                 list.extend((0..=most).map(|n| View::Open(Page::Inside(page(n)))));
             }
         }
@@ -1980,6 +1997,8 @@ mod tests {
                 for (other, o) in &list {
                     let cross = matches!((b, other), (Button::Remove(i), Button::Tile(j)) if i == j)
                         || matches!((other, b), (Button::Remove(i), Button::Tile(j)) if i == j)
+                        || matches!((b, other), (Button::Face(i), Button::Row(j)) if i == j)
+                        || matches!((other, b), (Button::Face(i), Button::Row(j)) if i == j)
                         || matches!((b, other), (Button::Toggle, Button::Card(_)))
                         || matches!((other, b), (Button::Toggle, Button::Card(_)));
                     let apart = a.right <= o.left
@@ -2008,6 +2027,17 @@ mod tests {
         // a folder is nothing to click on
         let view = View::Open(Page::Inside(Inside { folders: 1, ..big }));
         assert!(area(view, Button::Row(0)).is_none() && area(view, Button::Row(1)).is_some());
+    }
+
+    #[test]
+    fn a_picture_of_someone_is_apart_from_their_commit() {
+        let page = Inside { inner: Inner::Commits, rows: 2, faces: 0b01, ..Inside::default() };
+        let view = View::Open(Page::Inside(page));
+        let at = |i, x| hit(view, page.row(i).left + x, page.row(i).middle().1);
+        assert_eq!(at(0, 24.0), Some(Hit::Button(Button::Face(0))));
+        assert_eq!(at(0, 60.0), Some(Hit::Button(Button::Row(0))));
+        // nobody to look at
+        assert_eq!(at(1, 24.0), Some(Hit::Button(Button::Row(1))));
     }
 
     #[test]
