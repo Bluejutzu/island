@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **A tour of the real thing.** After the introduction, a blue cursor shows you around on your own
+  island: opening it, changing pages, the shelf, the volume, the shortcuts. It waits until you've
+  tried each, and you can stop it any time. *Show me around* in the settings starts it again.
 - **Convert what's on the shelf.** Right-click a file: *Convert in Press* copies it and opens
   [Press](https://press.bluejutzu.dev), where <kbd>Ctrl</kbd> + <kbd>V</kbd> does the rest. That's
   for documents, sound and video, too. With bmux installed, pictures now also become JPEG or PNG.

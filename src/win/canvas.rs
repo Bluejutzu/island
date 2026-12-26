@@ -295,7 +295,13 @@ impl Canvas {
 
     /// The pixels a pose can touch, shadow included. In rough steps, because
     /// Direct2D has to start over whenever the size changes.
-    fn reach(&self, p: Pose, sides: [Option<Side>; 2], bent: Option<Splash>) -> RECT {
+    fn reach(
+        &self,
+        p: Pose,
+        sides: [Option<Side>; 2],
+        bent: Option<Splash>,
+        tour: Option<(f32, f32)>,
+    ) -> RECT {
         let (size, s) = (self.island.size, self.screen.scale);
         let past = sides.iter().flatten().map(|s| s.x + s.width / 2.0).fold(0.0, f32::max);
         let half = past.max(p.width / 2.0) + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
@@ -304,6 +310,8 @@ impl Canvas {
             Some(b) => (b.at(half, 0.0).0.max(half), bottom * b.size().1.max(1.0) + 12.0),
             None => (half, bottom),
         };
+        let (wide, down) = tour.unwrap_or_default();
+        let (half, bottom) = (half.max(wide), bottom.max(down));
         let up = |v: f32| ((v * s).ceil() as i32 + 31) & !31;
         let left = (size.cx / 2 - up(half)).max(0);
         RECT { left, top: 0, right: size.cx - left, bottom: up(bottom).clamp(1, size.cy) }
@@ -350,7 +358,7 @@ impl Canvas {
         };
         let joins = joins && row.len() > 1;
         let joined = joins.then(|| all(0.0, 0.0)).transpose()?;
-        let reach = self.reach(pose, sides, scene.bent);
+        let reach = self.reach(pose, sides, scene.bent, scene.tour.as_ref().map(|t| t.reach()));
         // what was there before has to be wiped too
         let pixels = match drawn {
             Some((_, r)) => RECT {
@@ -575,6 +583,7 @@ mod tests {
     use island::tasks::{News, State, Tasks};
     use island::timer::Timer;
     use island::title::Slide;
+    use island::tour::Stop;
     use island::turn::{Detail, Kind, Turn as Doings};
     use island::weather::Forecast;
     use std::sync::Arc;
@@ -770,6 +779,25 @@ mod tests {
             then: None,
         };
         Scene { flow: Some(flow), tint: 1.0, ..scene }
+    }
+
+    /// With the cursor of the tour.
+    fn toured(stop: Stop, scene: Scene) -> Scene {
+        let s = island::tour::spots(stop, scene.view, scene.pose);
+        let [title, words] = stop.words();
+        let tour = TourFace {
+            tip: s.tip,
+            says: s.says,
+            ring: s.ring,
+            seen: 1.0,
+            title: title.into(),
+            words: words.replace("{}", "Ctrl + K"),
+            count: (stop as usize + 1, Stop::ALL.len()),
+            last: stop == Stop::Done,
+            over: None,
+            age: 9.0,
+        };
+        Scene { tour: Some(tour), ..scene }
     }
 
     /// The same page on the big island.
@@ -2182,6 +2210,15 @@ mod tests {
             ("guide-5", guide(Step::Apps, 0.0, 9.0)),
             ("guide-5-arriving", guide(Step::Apps, 0.0, 0.5)),
             ("guide-6", guide(Step::Done, 0.0, 9.0)),
+            ("tour-open", toured(Stop::Open, scene(edge, false, Some(song.clone())))),
+            ("tour-tabs", {
+                let playing = Some(song.clone());
+                let page = Scene { playing, strip: 1.0, ..empty(LIP) };
+                toured(Stop::Tabs, settle(edge, Some(Tab::Music), None, page))
+            }),
+            ("tour-shelf", toured(Stop::Shelf, shelf(0, false))),
+            ("tour-quick", toured(Stop::Quick, scene(Look::Floating, false, None))),
+            ("tour-done", toured(Stop::Done, scene(edge, false, None))),
         ];
         std::fs::create_dir_all("pictures").unwrap();
         // PICS=compact draws only those with that in their name

@@ -2542,6 +2542,63 @@ Start
 Continue
 Weiter
 
+Try it out
+Ausprobieren
+
+Stop the tour
+Tour beenden
+
+This is the shelf
+Das ist die Ablage
+
+Just like that
+Genau so
+
+This is your island
+Das ist deine Insel
+
+Click it, and it opens.
+Klick sie an, dann geht sie auf.
+
+Its pages are down here
+Hier unten sind ihre Seiten
+
+Click one, or hold Shift and turn the wheel.
+Klick eine an, oder halt Umschalt und dreh am Mausrad.
+
+Files wait here until you drag them out again. New screenshots can come here too.
+Dateien warten hier, bis du sie wieder herausziehst. Auch neue Screenshots können hierher.
+
+Turn the wheel on it
+Dreh auf ihr am Mausrad
+
+That’s the volume, whatever you’re in the middle of.
+Das ist die Lautstärke, egal was du gerade machst.
+
+Open it from anywhere
+Öffne sie von überall
+
+Press {}. Once more closes it.
+Drück {}. Noch einmal schließt sie.
+
+Ask it something
+Frag sie etwas
+
+Press {} and type 12*8, tea 5 min or the name of an app.
+Drück {} und tipp 12*8, Tee 5 min oder den Namen einer App.
+
+Right-click it
+Rechtsklick auf sie
+
+Timers, hiding and all of the settings are there.
+Dort sind Timer, Ausblenden und alle Einstellungen.
+
+That was the tour
+Das war die Tour
+
+You can start it again from the settings, any time.
+Du kannst sie jederzeit in den Einstellungen neu starten.
+
 Connect your apps
 Verbinde deine Apps
 

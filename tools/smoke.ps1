@@ -221,7 +221,9 @@ try {
     Click-At -102 149; Click-At 102 149
     Check "and both let go" (([IO.File]::ReadAllText($hooks) -eq $theirs) -and ((Get-Content $codex -Raw) -notmatch 'island')) (Get-Content $codex -Raw)
     Click-At 164 276 1400; Picture "09-guide-done"
-    Click-At 164 202 200; Move-To $middle 600 1500
+    Click-At 164 202 2400; Picture "09a-tour"; Shows "then there's a tour" 150 100
+    Click-At 91 131 900; Shows "that can be stopped" 150 100 "Behind"
+    Move-To $middle 600 1500
     Check "it's shown only once" ((Settings) -match "guide = seen") "settings file"
 
     Picture "1-rest"

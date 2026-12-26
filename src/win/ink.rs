@@ -34,6 +34,7 @@ use island::talk::Question;
 use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
+use island::tour::{self, Press};
 use island::turn::{Kind, TurnFace};
 use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
 use island::week::{lasted, often};
@@ -71,6 +72,9 @@ pub const DARK: Paint = [0.12, 0.08, 0.06, 1.0];
 const RING: f32 = 8.0;
 pub const AMBER: Paint = [1.0, 0.694, 0.29, 1.0];
 const GREEN: Paint = [0.42, 0.85, 0.55, 1.0];
+/// Of the tour, always.
+const BLUE: Paint = [0.13, 0.39, 0.95, 1.0];
+const BLACKEST: Paint = [0.0, 0.0, 0.0, 1.0];
 /// Genius' own.
 const YELLOW: Paint = [1.0, 1.0, 0.392, 1.0];
 /// Of rain that's likely.
@@ -249,6 +253,7 @@ pub struct Scene {
     /// What the arrow keys are at.
     pub ring: Option<Area>,
     pub guide: Option<Guide>,
+    pub tour: Option<TourFace>,
     /// Where the mark behind the chosen tab is, counted in tabs.
     pub tab: f32,
     /// How far the tabs are out, from 0, where they're only dots, to 1.
@@ -323,6 +328,7 @@ impl Scene {
             clock: None,
             controls: None,
             guide: None,
+            tour: None,
             now: None,
             ring: None,
             tab: 0.0,
@@ -1021,6 +1027,33 @@ pub struct Guide {
     pub drift: f32,
 }
 
+/// The cursor of the tour with what it says, measured from the middle of the
+/// screen's upper edge.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TourFace {
+    pub tip: (f32, f32),
+    pub says: (f32, f32),
+    pub ring: Area,
+    pub seen: f32,
+    pub title: String,
+    pub words: String,
+    pub count: (usize, usize),
+    pub last: bool,
+    pub over: Option<Press>,
+    pub age: f32,
+}
+
+impl TourFace {
+    /// How far to each side and down it reaches.
+    pub fn reach(&self) -> (f32, f32) {
+        let r = self.ring;
+        let wide = [-self.tip.0, self.tip.0 + 20.0, -self.says.0, self.says.0 + tour::WIDE];
+        let wide = wide.into_iter().chain([-r.left, r.right]).fold(0.0, f32::max);
+        let down = (self.says.1 + tour::HIGH).max(r.bottom).max(self.tip.1 + 22.0);
+        (wide + 14.0, down + 14.0)
+    }
+}
+
 pub struct Texts {
     write: IDWriteFactory,
     pub title: IDWriteTextFormat,
@@ -1553,6 +1586,7 @@ impl Ink {
                 paint(line, around(half, high / 2.0 - 1.75, high / 2.0 + 1.75), 1.75)?;
             }
             let bare = scene.seen.iter().chain(&scene.dots).all(|s| *s <= 0.0);
+            let bare = bare && scene.tour.is_none();
             if bare && sides.iter().all(Option::is_none) {
                 return Ok(());
             }
@@ -1583,7 +1617,7 @@ impl Ink {
                 }
                 None => (world, 1.0),
             };
-            if clear <= 0.0 {
+            if clear <= 0.0 && scene.tour.is_none() {
                 return Ok(());
             }
             t.SetTransform(&world);
@@ -1650,6 +1684,15 @@ impl Ink {
                 };
                 t.SetTransform(&world);
                 t.PopAxisAlignedClip();
+                done?;
+            }
+            if let Some(f) = &scene.tour {
+                let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
+                let place = then(stretch(1.0, middle, 0.0), world);
+                t.SetTransform(&place);
+                let (see, seen, age) = (f.seen, f.seen, f.age);
+                let done = Pen { ink: self, t, brush, see, place, seen, age }.tour(f);
+                t.SetTransform(&world);
                 done?;
             }
             Ok(())
@@ -5349,10 +5392,65 @@ impl<'a> Pen<'a> {
         self.button(Button::Back, back, quiet, if over { WHITE } else { GREY }, view, scene);
         let go = match g.step {
             Step::Welcome => "Start",
-            Step::Done => "Done",
+            Step::Done => "Try it out",
             _ => "Continue",
         };
         self.button(Button::Go, go, self.tint(), DARK, view, scene);
+        Ok(())
+    }
+
+    /// On top of everything, and blue whatever else the island's colours are.
+    fn tour(&mut self, f: &TourFace) -> Result<()> {
+        let r = f.ring;
+        let ring = rect(r.left - 4.0, r.top - 4.0, r.right + 4.0, r.bottom + 4.0);
+        self.line_box(ring, ((ring.bottom - ring.top) / 2.0).min(24.0), 2.0, BLUE);
+        let place = self.place;
+        let says = then(stretch(1.0, f.says.0, f.says.1), place);
+        self.enter(says, f.seen);
+        let (wide, high) = (tour::WIDE, tour::HIGH);
+        for i in 1..=5 {
+            let by = 2.0 * i as f32;
+            let r = rect(-by, 3.0 - by, wide + by, high + 3.0 + by);
+            self.rounded(thin(BLACKEST, 0.05), r, 16.0 + by);
+        }
+        self.rounded(BLUE, rect(0.0, 0.0, wide, high), 16.0);
+        let texts = &self.ink.texts;
+        let count = format!("{} / {}", f.count.0, f.count.1);
+        self.text(&count, &texts.time_right, QUIET, rect(200.0, 12.0, wide - 14.0, 30.0));
+        self.arrive(0);
+        self.text(&f.title, &texts.group, WHITE, rect(14.0, 10.0, wide - 56.0, 32.0));
+        self.arrive(1);
+        self.text(&f.words, &texts.about, WHITE, rect(14.0, 35.0, wide - 14.0, 71.0));
+        self.settle();
+        let (skip, next) = (tour::SKIP, tour::NEXT);
+        if !f.last {
+            let c = if f.over == Some(Press::Skip) { WHITE } else { QUIET };
+            let r = rect(skip.left + 6.0, skip.top, skip.right, skip.bottom);
+            self.text("Stop the tour", &texts.said, c, r);
+        }
+        let over = f.over == Some(Press::Next);
+        let back = if over { WHITE } else { thin(WHITE, 0.9) };
+        self.pill(back, rect(next.left, next.top, next.right, next.bottom));
+        let words = if f.last { "Done" } else { "Continue" };
+        self.text(words, &texts.label, BLUE, rect(next.left, next.top, next.right, next.bottom));
+        self.enter(then(stretch(1.0, f.tip.0, f.tip.1), place), f.seen);
+        self.arrow()
+    }
+
+    /// A pointer like those of others in a shared document.
+    fn arrow(&self) -> Result<()> {
+        let at = |x: f32, y: f32| Vector2 { x, y };
+        unsafe {
+            let path = self.ink.factory.CreatePathGeometry()?;
+            let sink = path.Open()?;
+            sink.BeginFigure(at(1.0, 1.0), D2D1_FIGURE_BEGIN_FILLED);
+            sink.AddLines(&[at(7.0, 18.5), at(10.0, 10.5), at(18.0, 7.5)]);
+            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
+            sink.Close()?;
+            self.t.DrawGeometry(&path, self.colour(WHITE), 5.0, &self.ink.round);
+            self.t.DrawGeometry(&path, self.colour(BLUE), 2.0, &self.ink.round);
+            self.t.FillGeometry(&path, self.colour(BLUE), None);
+        }
         Ok(())
     }
 
