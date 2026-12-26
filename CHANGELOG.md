@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **Why it had to start again.** If the island ever crashes, the next one opens and tells you what
+  happened, with the log and a way to report it one click away. For the really stubborn ones,
+  *General › Detailed log* writes down what the island does. Never what you wrote or listened to.
 - **Mute yourself in Discord, for real.** The microphone beside a call is now Discord's own mute
   button: press one and the other changes with it. In other apps it mutes the microphone the call
   really uses. Before, it was the one Windows prefers, so it could say you're muted while everyone

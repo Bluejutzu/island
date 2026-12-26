@@ -124,7 +124,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Elsewhere",
                 "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
-                 the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its \
+                 the time are written to island.log, which stays there. So is what it does, such as opening a page, if you switch the detailed log on. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",
             ),
         ],

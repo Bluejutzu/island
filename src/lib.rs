@@ -14,6 +14,7 @@ pub mod censor;
 pub mod clip;
 pub mod clips;
 pub mod ease;
+pub mod fell;
 pub mod flow;
 pub mod gadgets;
 pub mod genius;

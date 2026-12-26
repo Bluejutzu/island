@@ -1031,6 +1031,7 @@ impl App {
         if self.more.call.as_ref().map(|(u, _)| u) == user.as_ref() {
             return;
         }
+        crash::detail(|| format!("a call {}", if user.is_some() { "began" } else { "ended" }));
         if let Some((u, since)) = self.more.call.take() {
             self.tasks.end(CALL);
             if now - since > CALLED && self.settings.in_call {
@@ -1296,6 +1297,7 @@ impl App {
     /// What the settings want of all this.
     pub(super) fn follow_more(&mut self) {
         let set = &self.settings;
+        crash::details(set.details);
         if !set.clipboard {
             self.more.clips.clear();
         }
