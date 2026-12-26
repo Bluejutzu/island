@@ -3280,8 +3280,8 @@ Was gerade läuft
 Microphone and camera
 Mikrofon und Kamera
 
-Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. The island never listens or watches itself.
-Welche App sie benutzt, aus der Liste, die Windows führt, und welche Apps ein Mikrofon oder einen Lautsprecher offen haben, um ein Gespräch zu erkennen. Die Insel selbst hört und sieht nie zu.
+Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island never listens or watches itself.
+Welche App sie benutzt, aus der Liste, die Windows führt, und welche Apps ein Mikrofon oder einen Lautsprecher offen haben, um ein Gespräch zu erkennen. Im Fenster von Discord schaut sie auf den Knopf zum Stummschalten, und auf nichts anderes dort. Die Insel selbst hört und sieht nie zu.
 
 What you copy
 Was du kopierst

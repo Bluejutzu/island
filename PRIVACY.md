@@ -7,7 +7,7 @@ The same is in the settings, under *Privacy*.
 ## What it looks at
 
 - **What’s playing**: Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it.
-- **Microphone and camera**: Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. The island never listens or watches itself.
+- **Microphone and camera**: Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island never listens or watches itself.
 - **What you copy**: Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 - **New screenshots**: The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour, a picture of the screen, which is gone once you’ve picked it.
 - **Claude Code, Codex and your terminal**: Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
