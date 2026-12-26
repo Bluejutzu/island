@@ -1106,6 +1106,7 @@ try {
     $next = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first)
     Check "and comes back by itself" ($next.Count -eq 1) "$($next.Count) running"
     Check "and says so in its log" ((Get-Content $wrong -Raw -ErrorAction SilentlyContinue) -match "Windows had to close it") "$(Get-Content $wrong -Tail 1 -ErrorAction SilentlyContinue)"
+    Shows "and why on the island" 0 100
     Picture "39-came-back"
     if ($next) { $island = $next[0]; & $Program --quit; $null = $island.WaitForExit(5000) }
   }

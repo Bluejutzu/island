@@ -357,6 +357,7 @@ with a password in it is too.
 | `wrap pictures` | `on` for covers and artists in it, which come from Deezer, or `off` | on    |
 | `pictures kept` | `on` keeps covers and artists from the internet for a day, or `off` | on |
 | `lyrics kept` | keep lyrics on this PC for 30 days, `on` or `off`        | on           |
+| `log`         | `detailed` writes down what the island does, to find out what goes wrong | short |
 | `updates`     | `tell` you about new versions, install them by themselves with `auto`, or `off` | tell |
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |

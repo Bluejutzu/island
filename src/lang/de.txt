@@ -3496,8 +3496,8 @@ Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück,
 Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
 Deine Notizen und Erinnerungen, bis du sie abhakst. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was ein Passwortmanager als geheim markiert, wird übersprungen.
 
-The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
-Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
+The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. So is what it does, such as opening a page, if you switch the detailed log on. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
+Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Dort steht auch, was sie tut, etwa eine Seite öffnen, wenn du das ausführliche Protokoll einschaltest. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Einmal am Tag fragt die Insel über HTTPS bei github.com nach der neuesten Version, und holt sie von dort. GitHub sieht deine IP-Adresse, wie jede Seite, und nichts über dich oder deinen PC. Vor dem Installieren wird die Signatur geprüft. Mit „Nie suchen“ unter Updates fragt sie nur, wenn du klickst. Die Version aus dem Microsoft Store fragt gar nicht, denn der Store aktualisiert sie.
@@ -3951,6 +3951,39 @@ Wenn du einen öffnest, werden deine Top-Songs und Künstler bei Deezer nachgesc
 
 Keep pictures for a day
 Bilder einen Tag lang behalten
+
+Detailed log
+Ausführliches Protokoll
+
+Writes down what the island does, to find out what goes wrong. Never what you wrote or heard
+Schreibt auf, was die Insel tut, um Fehler zu finden. Nie, was du geschrieben oder gehört hast
+
+The island had to start again
+Die Insel musste neu starten
+
+All right
+Alles klar
+
+Show the log
+Protokoll zeigen
+
+Report it
+Melden
+
+Its memory got mixed up
+Ihr Speicher ist durcheinandergeraten
+
+It looked for something in its memory that wasn’t there
+Sie hat in ihrem Speicher etwas gesucht, das nicht da war
+
+It went round in circles until there was no room left
+Sie hat sich im Kreis gedreht, bis kein Platz mehr war
+
+Windows couldn’t read its file any more
+Windows konnte ihre Datei nicht mehr lesen
+
+Windows had to close it
+Windows musste sie schließen
 
 Covers and artists from the internet, so they’re there right away the next time
 Cover und Künstlerbilder aus dem Internet, damit sie beim nächsten Mal gleich da sind
