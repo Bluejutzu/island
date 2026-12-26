@@ -802,6 +802,39 @@ Là où se trouve le titre sinon
 Lyrics in the open player
 Paroles dans le lecteur ouvert
 
+Lyrics in the big player
+Paroles dans le grand lecteur
+
+The bars are there without them
+Sans elles, les barres prennent la place
+
+Needs lyrics in the big player
+Demande les paroles dans le grand lecteur
+
+Lyrics everywhere
+Paroles partout
+
+All of them off, and again to get them back
+Toutes masquées, et encore une fois pour les retrouver
+
+Lyrics, small island
+Paroles, petite île
+
+Lyrics, open player
+Paroles, lecteur ouvert
+
+Lyrics, big player
+Paroles, grand lecteur
+
+Off or on
+Masquer ou afficher
+
+Lyrics are on
+Les paroles sont affichées
+
+Lyrics are off
+Les paroles sont masquées
+
 Below its buttons
 Sous ses boutons
 

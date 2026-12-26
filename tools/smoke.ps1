@@ -553,17 +553,17 @@ try {
     Picture "24d-settings-small-turned" 700
     Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
     In-Settings 60 183 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
-    Pick-Setting 500 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+    Pick-Setting 560 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
-    Pick-Setting 500 0; In-Settings 300 276
+    Pick-Setting 560 0; In-Settings 300 276
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
     [Win]::Wheel(-3); Pump 700
-    Pick-Setting 230 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Setting 454 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    In-Settings 300 514; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
-    In-Settings 300 514; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
+    Pick-Setting 290 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
+    Pick-Setting 514 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    In-Settings 300 574; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
+    In-Settings 300 574; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
     [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-3); Pump 700
-    Pick-Setting 230 0; Pick-Setting 454 0; [Win]::Wheel(9); Pump 700
+    Pick-Setting 290 0; Pick-Setting 514 0; [Win]::Wheel(9); Pump 700
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 276; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"

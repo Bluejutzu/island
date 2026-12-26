@@ -508,11 +508,12 @@ pub enum Toggle {
     Faces,
     KeepsPictures,
     Details,
+    Reads,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 40;
+    const EXTRAS: usize = 41;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -558,6 +559,7 @@ impl Toggle {
             Self::Faces => s.wrap_pictures,
             Self::KeepsPictures => s.keeps_pictures,
             Self::Details => s.details,
+            Self::Reads => s.reads,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -597,6 +599,7 @@ impl Toggle {
             Self::Faces => &mut s.wrap_pictures,
             Self::KeepsPictures => &mut s.keeps_pictures,
             Self::Details => &mut s.details,
+            Self::Reads => &mut s.reads,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -651,6 +654,7 @@ impl Toggle {
             Self::Faces,
             Self::KeepsPictures,
             Self::Details,
+            Self::Reads,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -697,7 +701,61 @@ impl Toggle {
             Self::Faces => 37,
             Self::KeepsPictures => 38,
             Self::Details => 39,
+            Self::Reads => 40,
             Self::Extra(e) => Self::EXTRAS + e as usize,
+        }
+    }
+}
+
+/// Lyrics off and on again with a shortcut. What was in their place comes back to
+/// where it was, unless someone moved things meanwhile.
+#[derive(Debug, Default)]
+pub struct Sings {
+    /// How things were with them, and how they were left.
+    small: Option<[[Thing; 3]; 2]>,
+    open: Option<[[Spot; 2]; 2]>,
+    /// Where they were when all of them went.
+    were: Vec<Toggle>,
+}
+
+impl Sings {
+    pub const PLACES: [Toggle; 3] = [Toggle::Along, Toggle::Within, Toggle::Reads];
+
+    /// In one of the places, or in all of them. Returns whether they're on now.
+    pub fn flip(&mut self, s: &mut Settings, place: Option<Toggle>) -> bool {
+        if let Some(t) = place {
+            self.one(s, t);
+            return t.of(s);
+        }
+        let on: Vec<_> = Self::PLACES.into_iter().filter(|t| t.of(s)).collect();
+        let off = on.is_empty();
+        let which = match (off, self.were.is_empty()) {
+            (true, true) => Self::PLACES.to_vec(),
+            (true, false) => std::mem::take(&mut self.were),
+            _ => on.clone(),
+        };
+        which.iter().for_each(|t| self.one(s, *t));
+        self.were = on;
+        off
+    }
+
+    fn one(&mut self, s: &mut Settings, t: Toggle) {
+        let (on, small, wide, open) = (t.of(s), s.small, s.wide, [s.corner, s.foot]);
+        t.flip(s);
+        match t {
+            Toggle::Along if on => self.small = Some([small, s.small]),
+            Toggle::Along => {
+                if let Some([was, _]) = self.small.take().filter(|[_, left]| *left == small) {
+                    (s.small, s.wide) = (was, wide);
+                }
+            }
+            Toggle::Within if on => self.open = Some([open, [s.corner, s.foot]]),
+            Toggle::Within => {
+                if let Some([was, _]) = self.open.take().filter(|[_, left]| *left == open) {
+                    [s.corner, s.foot] = was;
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -2377,6 +2435,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Where you see them"),
             toggle(Toggle::Along, "Lyrics on the small island", "Where the title is otherwise"),
             toggle(Toggle::Within, "Lyrics in the open player", "Below its buttons"),
+            toggle(Toggle::Reads, "Lyrics in the big player", "The bars are there without them"),
             dial(
                 Dial::Roomy,
                 "Extra width for lyrics",
@@ -2707,7 +2766,7 @@ impl Sample {
             (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides, _))) => return None,
             (Section::Beside, ..) => Small,
             (_, Some(Dial::Letters), _) => Self::Large,
-            (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside))) => Self::Large,
+            (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,
             (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
             // these are easier to try than to show
             (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
@@ -2904,6 +2963,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         ),
         Line::Pick(Pick::Adlibs, ..) | Line::Toggle(Toggle::Intro, ..) => {
             (Toggle::Along.of(s), "Needs lyrics on the small island")
+        }
+        Line::Toggle(Toggle::Aside, ..) | Line::Dial(Dial::Letters, ..) => {
+            (s.reads, "Needs lyrics in the big player")
         }
         Line::Toggle(Toggle::Calls, ..) => {
             (Toggle::Within.of(s), "Needs lyrics in the open player")
@@ -3864,5 +3926,41 @@ mod tests {
             p.choose(&mut s, sky);
             assert!(s.weather && p.of(&s) == sky);
         }
+    }
+
+    #[test]
+    fn lyrics_come_back_to_where_they_were() {
+        let mut sings = Sings::default();
+        let mut s = Settings {
+            small: [Thing::Title, Thing::Words, Thing::Bars],
+            corner: Spot::Words,
+            foot: Spot::Bars,
+            reads: false,
+            ..Settings::default()
+        };
+        let before = s.clone();
+        // only those that were on come back
+        assert!(!sings.flip(&mut s, None));
+        assert!(!Sings::PLACES.iter().any(|t| t.of(&s)));
+        assert!(sings.flip(&mut s, None) && s == before);
+        // one at a time
+        assert!(!sings.flip(&mut s, Some(Toggle::Along)) && Toggle::Within.of(&s));
+        assert!(sings.flip(&mut s, Some(Toggle::Along)) && s == before);
+        assert!(sings.flip(&mut s, Some(Toggle::Reads)) && s.reads);
+        // someone chose something else meanwhile, and that stays
+        sings.flip(&mut s, Some(Toggle::Along));
+        s.small = [Thing::Cover, Thing::Title, Thing::Time];
+        assert!(sings.flip(&mut s, Some(Toggle::Along)));
+        assert_eq!(s.small, [Thing::Cover, Thing::Words, Thing::Time]);
+        // none were on to begin with
+        let mut none = Settings { reads: false, ..Settings::default() };
+        for t in [Toggle::Along, Toggle::Within] {
+            if t.of(&none) {
+                t.flip(&mut none);
+            }
+        }
+        assert!(
+            Sings::default().flip(&mut none, None) && Sings::PLACES.iter().all(|t| t.of(&none))
+        );
     }
 }

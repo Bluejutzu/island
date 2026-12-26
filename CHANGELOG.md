@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **Lyrics off and on with a shortcut.** One for everywhere at once, and one each for the small
+  island, the open player and the big one. Choose the keys under *Settings › Shortcuts*. The big
+  player can now go without lyrics, too.
 - **Bring back a chat you closed.** Closed one too many? The list of what's going on has a line for
   it, for half a day.
 - **Why it had to start again.** If the island ever crashes, the next one opens and tells you what
