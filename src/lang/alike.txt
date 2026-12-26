@@ -1,0 +1,42 @@
+sound audio volume loud noise ton klang laut lautstärke geräusch sonido volumen ruido son bruit
+mute silent quiet stumm leise silencio silenciar muet silence
+music song track title musik lied titel música canción musique chanson morceau titre
+lyrics karaoke liedtext songtext letra paroles
+colour color theme tint farbe farben colores tema couleur thème
+look appearance style design aussehen stil aspecto apariencia estilo apparence
+size scale zoom größe tamaño taille
+hide hidden invisible disappear verstecken ausblenden verbergen ocultar esconder cacher masquer
+animation motion movement speed bewegung geschwindigkeit animación movimiento velocidad mouvement vitesse
+notification alert popup toast benachrichtigung meldung hinweis notificación aviso avis alerte
+calendar appointment meeting event schedule kalender termin besprechung calendario cita reunión evento calendrier rdv réunion événement
+weather forecast rain temperature wetter regen temperatur clima lluvia météo pluie
+clock time hour uhr uhrzeit zeit hora reloj heure horloge
+timer alarm countdown stopwatch pomodoro wecker stoppuhr temporizador alarma cronómetro minuteur chronomètre réveil
+shortcut hotkey keybind keyboard tastenkürzel tastatur taste atajo teclado tecla raccourci clavier touche
+language translation sprache übersetzung idioma langue traduction
+screen monitor display bildschirm pantalla écran moniteur
+screenshot capture bildschirmfoto captura
+processor cpu memory ram performance prozessor speicher leistung auslastung procesador memoria rendimiento processeur mémoire
+network internet wifi wlan netzwerk réseau
+battery power charge akku batterie strom batería
+shelf files folder drop ablage datei ordner estante archivo carpeta étagère fichier dossier
+clipboard copy paste zwischenablage kopieren einfügen portapapeles copiar pegar copier coller
+picture image photo cover bild foto imagen portada pochette
+font text letters schrift schriftart buchstaben fuente police écriture
+update upgrade version aktualisieren aktualisierung actualizar actualización actualiser
+privacy data personal encrypted datenschutz daten verschlüsselt privacidad datos confidentialité données chiffré
+delete remove erase clear löschen entfernen borrar eliminar supprimer effacer
+reset default restore zurücksetzen restablecer réinitialiser
+startup boot launch autostart hochfahren inicio arrancar démarrage démarrer
+chat ai agent claude codex ki ia assistant asistente
+microphone mic camera mikrofon kamera micrófono cámara micro caméra
+call discord teams zoom anruf telefon llamada appel
+mouse wheel pointer scroll maus mausrad zeiger ratón rueda souris molette
+github git repository repo repositorio dépôt
+bars visualizer equalizer spectrum balken barras barres
+headphones speakers headset kopfhörer lautsprecher auriculares altavoces casque écouteurs enceintes
+map place location address karte ort standort adresse mapa lugar ubicación dirección carte lieu
+help guide tutorial introduction hilfe anleitung einführung ayuda guía aide
+fullscreen game gaming vollbild spiel juego jeu
+history log past verlauf historial historique
+pause stop anhalten pausieren pausa detener arrêter

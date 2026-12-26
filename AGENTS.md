@@ -82,7 +82,7 @@ tests catch most of what's missing:
 1. A field, its default, and reading and writing it in `src/settings.rs`.
 2. A row in `src/panel.rs`, on the page where someone would look for it. Its name is unique
    across the whole window. Give it other words to be found by, and say why if it does nothing
-   right now.
+   right now. What means the same in any language goes into `src/lang/alike.txt`.
 3. If it's about looks, its name in `LOOKS` in `src/profiles.rs`.
 4. Its line in the table of the README.
 5. Every new text in all three files in `src/lang`: the English line, the translation, an empty
