@@ -685,7 +685,8 @@ leaves one behind as `microsoft-store`, at the bottom of the page of its run. Th
 it and brings the updates.
 
 Its settings are in a folder that goes with the app, and start as a copy of what the other
-island had. As the Store wants no version that starts with 0, a package is always one ahead:
+island had. Personal things that weren't encrypted there yet are deleted once the copy is
+encrypted. As the Store wants no version that starts with 0, a package is always one ahead:
 0.3.0 is 1.3.0 there. [store/README.md](store/README.md) says how to hand one in.
 
 ## Licence
