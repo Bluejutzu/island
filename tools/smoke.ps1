@@ -809,6 +809,14 @@ try {
     Click-At -130 90 300; [void]$ask.WaitForExit(5000)
     Check "Claude may do it after a click" ((Get-Content $said -Raw) -match '"behavior":"allow"') (Get-Content $said -Raw)
     Move-To $middle 600 1200
+    # one of its questions, with answers too long to be side by side
+    '{"hook_event_name":"PermissionRequest","cwd":"C:\\src\\shop","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Push both?","options":[{"label":"Push both (Recommended)"},{"label":"Not yet"}]}]}}' | Set-Content $hook
+    $ask = Start-Process $Command "claude" -PassThru -WindowStyle Hidden -RedirectStandardInput $hook -RedirectStandardOutput $said
+    $null = $ask.Handle
+    Pump 1800; Picture "29d-claude-asks"
+    Click-At 0 133 300; [void]$ask.WaitForExit(5000)
+    Check "Claude gets the answer you clicked" ((Get-Content $said -Raw) -match '"answers":\{"Push both\?":"Not yet"\}') (Get-Content $said -Raw)
+    Move-To $middle 600 1200
     $ask = Start-Process $Command 'ask "Deploy?" --text "to production" Yes Later No' -PassThru -WindowStyle Hidden -RedirectStandardOutput $said
     $null = $ask.Handle
     Pump 1800; Picture "30-question"; Shows "it asks a question" 0 90

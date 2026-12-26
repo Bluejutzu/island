@@ -118,13 +118,9 @@ mod command {
         }
         let Ok(hook) = serde_json::from_str::<Value>(&text) else { return };
         let Some((said, from)) = agents::hear(agent, &hook) else { return };
-        let decision = match Call::new().and_then(|mut c| c.say(&said, &from)) {
-            Ok(Reply::Answer(0)) => json!({ "behavior": "allow" }),
-            Ok(Reply::Answer(1)) => {
-                json!({ "behavior": "deny", "message": "Denied on the island." })
-            }
-            _ => return,
-        };
+        let reply = Call::new().and_then(|mut c| c.say(&said, &from));
+        let Ok(Reply::Answer(i)) = reply else { return };
+        let Some(decision) = agents::decide(&hook, i) else { return };
         // nothing else is answered
         if matches!(said, Said::Ask(_)) {
             let out = json!({ "hookEventName": "PermissionRequest", "decision": decision });
