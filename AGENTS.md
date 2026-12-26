@@ -20,6 +20,7 @@ and keep the second thin. Each file starts with a line saying what it's for.
 | Settings: their names, limits and the file | `src/settings.rs` |
 | The settings window: pages, rows, search | `src/panel.rs`, drawn by `src/win/panel.rs` |
 | Shortcuts | `src/keys.rs` |
+| What it saves, and how that's encrypted | `src/win/store.rs`, `src/win/lock.rs` |
 | Texts in German, Spanish and French | `src/lang.rs`, `src/lang/*.txt` |
 | The main loop, and what a click does | `src/win/app.rs`, `src/win/app/` |
 | Everything drawn on the island | `src/win/ink.rs`, `src/win/canvas.rs` |
@@ -87,6 +88,8 @@ tests catch most of what's missing:
 5. Every new text in all three files in `src/lang`: the English line, the translation, an empty
    line. Same order in each file, as many `{}` as in English, nothing twice.
 6. A preview: changing it shows the part of the island it changes.
+7. If it's about someone, such as a place or an app, its name in `PERSONAL` in `src/settings.rs`,
+   so it's encrypted. Anything else personal goes through `Store::keep`, never into a plain file.
 
 If it reads, keeps or sends anything new, say so in `src/privacy.rs`, then write the page again
 with `UPDATE` set to 1: `cargo test --lib the_page_says_the_same`.

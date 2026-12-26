@@ -1,26 +1,42 @@
-//! What stays on the PC: the settings file, and starting with Windows.
+//! What stays on the PC: the settings file, what's locked beside it, and starting with
+//! Windows.
 
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use std::{env, fs, io};
 
 use island::agents::Agent;
 use island::history::History;
 use island::hooks::{self, Connected, Program};
-use island::settings::Settings;
+use island::settings::{self, Settings};
 use island::shelf::Shelf;
 use island::update::Version;
 use windows::Win32::System::Registry::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-use super::package;
+use super::lock::{seal, unseal};
+use super::{crash, package};
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const NAME: PCWSTR = w!("Island");
 
+const SHELF: &str = "shelf.locked";
+const HISTORY: &str = "history.locked";
+/// The lines of the settings that are about someone.
+const PERSONAL: &str = "personal.locked";
+/// Everything that's locked. Each was a text file before.
+const LOCKED: [&str; 7] =
+    [SHELF, HISTORY, PERSONAL, "notes.locked", "week.locked", "wraps.locked", "colours.locked"];
+/// An editor is done with the file by then.
+const SETTLES: Duration = Duration::from_secs(2);
+
 pub struct Store {
     pub path: PathBuf,
     seen: Option<SystemTime>,
+    /// What's in `PERSONAL`.
+    personal: Option<String>,
+    /// Some of that is in the settings file and has to go.
+    typed: bool,
 }
 
 fn usual(name: &str) -> PathBuf {
@@ -28,30 +44,56 @@ fn usual(name: &str) -> PathBuf {
 }
 
 /// Writes a file in one go, so there's no half of it if the PC goes off meanwhile.
-fn replace(path: PathBuf, text: &str) -> io::Result<()> {
+fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     let new = path.with_extension("new");
-    fs::write(&new, text)?;
+    fs::write(&new, data)?;
     fs::rename(new, path)
 }
 
-/// Writes a file, or deletes it if there's nothing to write.
-/// One more line at the end of a file, which may not be there yet.
-pub fn add(path: &Path, line: &str) {
-    use std::io::Write;
-    let _ = fs::create_dir_all(path.parent().unwrap_or(path));
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = f.write_all(line.as_bytes());
-    }
+fn changed(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
-pub fn keep(path: &Path, text: &str) {
+/// Locks this into a file, or deletes that if there's nothing to write. It's never written
+/// without a lock.
+pub fn keep(path: &Path, text: &str) -> bool {
     if text.is_empty() {
         let _ = fs::remove_file(path);
-        return;
+        return true;
     }
-    // losing it is no reason to bother anyone
     let _ = fs::create_dir_all(path.parent().unwrap_or(path));
-    let _ = replace(path.into(), text);
+    seal(text.as_bytes()).is_some_and(|all| replace(path, &all).is_ok())
+}
+
+/// What's in a locked file.
+pub fn open(path: &Path) -> Option<String> {
+    String::from_utf8(unseal(&fs::read(path).ok()?)?).ok()
+}
+
+/// The same, and locks what an older island wrote as text.
+fn take(path: &Path) -> String {
+    let (plain, lost) = (path.with_extension("txt"), path.with_extension("lost"));
+    let locked = open(path);
+    if let Ok(text) = fs::read(&plain) {
+        // an older one may have been back in between
+        if locked.is_none() || changed(&plain) > changed(path) {
+            let text = String::from_utf8_lossy(&text).into_owned();
+            let _ = fs::rename(path, lost);
+            // the text only goes once the other one can be read
+            if keep(path, &text) && open(path).unwrap_or_default() == text {
+                let _ = fs::remove_file(plain);
+            }
+            return text;
+        }
+        let _ = fs::remove_file(plain);
+    }
+    if locked.is_none() && path.exists() {
+        // as after a new password from someone else. The next one doesn't write over it
+        let _ = fs::rename(path, lost);
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        crash::note(&format!("Windows can't open {name} any more"));
+    }
+    locked.unwrap_or_default()
 }
 
 /// Where larger things go that nobody misses.
@@ -82,118 +124,123 @@ pub fn forget_pictures() {
 impl Store {
     pub fn new() -> Self {
         let Some(own) = package::folder() else {
-            return Self { path: usual("APPDATA").join("settings.txt"), seen: None };
+            return Self::at(usual("APPDATA").join("settings.txt"));
         };
         let path = own.join("settings.txt");
         if !path.exists() {
             // someone who had the other one doesn't start all over
             let _ = fs::create_dir_all(&own);
-            for name in [
-                "shelf.txt",
-                "history.txt",
-                "notes.txt",
-                "week.txt",
-                "wraps.txt",
-                "colours.txt",
-                "settings.txt",
-            ] {
-                let _ = fs::copy(usual("APPDATA").join(name), own.join(name));
+            let copy = |name: &Path| _ = fs::copy(usual("APPDATA").join(name), own.join(name));
+            for name in LOCKED.map(Path::new) {
+                copy(name);
+                copy(&name.with_extension("txt"));
             }
+            copy(Path::new("settings.txt"));
         }
-        Self { path, seen: None }
+        Self::at(path)
     }
 
-    fn changed_at(&self) -> Option<SystemTime> {
-        fs::metadata(&self.path).and_then(|m| m.modified()).ok()
+    fn at(path: PathBuf) -> Self {
+        Self { path, seen: None, personal: None, typed: false }
     }
 
     /// The settings, if the file is new or was edited since the last look.
     pub fn read_if_changed(&mut self) -> Option<Settings> {
-        let at = self.changed_at()?;
+        let at = changed(&self.path)?;
         if self.seen == Some(at) {
+            if self.typed && at.elapsed().is_ok_and(|e| e > SETTLES) {
+                self.lock_typed();
+            }
             return None;
         }
         // an editor may still be writing: leave it for the next look
         let text = fs::read_to_string(&self.path).ok()?;
         self.seen = Some(at);
-        Some(Settings::parse(&text))
+        self.typed = !settings::part(&text).1.is_empty();
+        Some(Settings::parse(&settings::join(&text, self.personal())))
     }
 
     pub fn write(&mut self, s: &Settings) -> io::Result<()> {
+        let (text, personal) = settings::part(&s.write());
+        self.write_both(&text, personal)
+    }
+
+    fn personal(&mut self) -> &str {
+        let path = self.path.with_file_name(PERSONAL);
+        self.personal.get_or_insert_with(|| take(&path))
+    }
+
+    /// Moves what's personal out of the settings file.
+    fn lock_typed(&mut self) {
+        self.typed = false;
+        let Ok(text) = fs::read_to_string(&self.path) else { return };
+        let (text, personal) = settings::part(&settings::join(&text, self.personal()));
+        // it's tried again with the next change
+        let _ = self.write_both(&text, personal);
+    }
+
+    fn write_both(&mut self, text: &str, personal: String) -> io::Result<()> {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder)?;
         }
-        fs::write(&self.path, s.write().replace('\n', "\r\n"))?;
-        self.seen = self.changed_at();
+        if self.personal() != personal {
+            if !keep(&self.path.with_file_name(PERSONAL), &personal) {
+                return Err(io::Error::other("Windows couldn’t encrypt what’s personal in there."));
+            }
+            self.personal = Some(personal);
+        }
+        fs::write(&self.path, text.replace("\r\n", "\n").replace('\n', "\r\n"))?;
+        (self.seen, self.typed) = (changed(&self.path), false);
         Ok(())
     }
 }
 
 impl Store {
-    fn shelf_path(&self) -> PathBuf {
-        self.path.with_file_name("shelf.txt")
-    }
-
     pub fn read_shelf(&self) -> Shelf {
-        Shelf::parse(&fs::read_to_string(self.shelf_path()).unwrap_or_default())
+        Shelf::parse(&self.read(SHELF))
     }
 
     pub fn write_shelf(&self, shelf: &Shelf) {
-        // losing it is no reason to bother anyone
-        let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
-        let _ = replace(self.shelf_path(), &shelf.write());
-    }
-}
-
-impl Store {
-    fn history_path(&self) -> PathBuf {
-        self.path.with_file_name("history.txt")
+        self.keep(SHELF, &shelf.write());
     }
 
     pub fn read_history(&self) -> History {
-        History::parse(&fs::read_to_string(self.history_path()).unwrap_or_default())
+        History::parse(&self.read(HISTORY))
     }
 
     pub fn write_history(&self, history: &History) {
-        let text = history.write();
-        let path = self.history_path();
-        if text.is_empty() {
-            let _ = fs::remove_file(path);
-            return;
-        }
-        // losing it is no reason to bother anyone
-        let _ = fs::create_dir_all(self.path.parent().unwrap_or(&self.path));
-        let _ = replace(path, &text);
+        self.keep(HISTORY, &history.write());
     }
-}
 
-impl Store {
     /// A few lines of their own, or nothing if there are none.
     pub fn read(&self, name: &str) -> String {
-        fs::read_to_string(self.path.with_file_name(name)).unwrap_or_default()
+        take(&self.path.with_file_name(name))
     }
 
     pub fn keep(&self, name: &str, text: &str) {
+        // losing it is no reason to bother anyone
         keep(&self.path.with_file_name(name), text);
     }
 
     /// Deletes everything the island ever wrote for itself.
     pub fn forget(&mut self) {
-        let own = ["settings.txt", "shelf.txt", "history.txt", "licences.txt", "spotify.key"];
-        for name in own.into_iter().chain([
-            "notes.txt",
-            "week.txt",
-            "wraps.txt",
-            "colours.txt",
-            "calendars.key",
-            "github.key",
-        ]) {
-            let _ = fs::remove_file(self.path.with_file_name(name));
-        }
+        self.forget_here();
         let _ = fs::remove_file(aside().join("island.log"));
         forget_words();
         forget_pictures();
-        self.seen = None;
+    }
+
+    fn forget_here(&mut self) {
+        let keys = ["spotify.key", "calendars.key", "github.key"];
+        for name in ["settings.txt", "licences.txt"].into_iter().chain(keys) {
+            let _ = fs::remove_file(self.path.with_file_name(name));
+        }
+        for path in LOCKED.map(|name| self.path.with_file_name(name)) {
+            for end in ["locked", "txt", "lost"] {
+                let _ = fs::remove_file(path.with_extension(end));
+            }
+        }
+        (self.seen, self.personal, self.typed) = (None, None, false);
     }
 }
 
@@ -371,5 +418,113 @@ pub fn start_with_windows(on: bool) -> Result<()> {
         let bytes = (command.len() as u32 + 1) * 2;
         let data = Some(command.as_ptr() as *const _);
         RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, data, bytes).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = env::temp_dir().join(format!("island-store-{name}"));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    fn older(path: &Path, seconds: u64) {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(seconds)).unwrap();
+    }
+
+    fn has(path: &Path, word: &str) -> bool {
+        fs::read(path).unwrap().windows(word.len()).any(|w| w == word.as_bytes())
+    }
+
+    #[test]
+    fn what_was_text_gets_locked() {
+        let folder = folder("moves");
+        let store = Store::at(folder.join("settings.txt"));
+        let [plain, locked, lost] =
+            ["notes.txt", "notes.locked", "notes.lost"].map(|n| folder.join(n));
+        assert_eq!(store.read("notes.locked"), "");
+        fs::write(&plain, "buy milk\n").unwrap();
+        assert_eq!(store.read("notes.locked"), "buy milk\n");
+        assert!(!plain.exists() && !has(&locked, "milk"));
+        assert_eq!(store.read("notes.locked"), "buy milk\n");
+        // it stopped before the text was gone
+        fs::write(&plain, "buy").unwrap();
+        older(&plain, 60);
+        assert_eq!(store.read("notes.locked"), "buy milk\n");
+        assert!(!plain.exists() && !lost.exists());
+        // an older island was back for a while
+        older(&locked, 60);
+        fs::write(&plain, "buy bread\n").unwrap();
+        assert_eq!(store.read("notes.locked"), "buy bread\n");
+        assert_eq!(open(&lost).as_deref(), Some("buy milk\n"));
+        // nothing left to keep
+        store.keep("notes.locked", "");
+        assert!(!locked.exists());
+        fs::write(&plain, "").unwrap();
+        assert_eq!(store.read("notes.locked"), "");
+        assert!(!plain.exists());
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn what_cant_be_opened_stays() {
+        let folder = folder("lost");
+        let mut store = Store::at(folder.join("settings.txt"));
+        fs::write(folder.join("notes.locked"), "from another PC").unwrap();
+        assert_eq!(store.read("notes.locked"), "");
+        store.keep("notes.locked", "new");
+        assert!(has(&folder.join("notes.lost"), "another PC"));
+        assert_eq!(store.read("notes.locked"), "new");
+        LOCKED.iter().for_each(|n| store.keep(n, "something"));
+        fs::write(folder.join("history.txt"), "npm test").unwrap();
+        store.write(&Settings::default()).unwrap();
+        let own = |f: &Path| fs::read_dir(f).unwrap().count();
+        assert!(own(&folder) > LOCKED.len());
+        store.forget_here();
+        assert_eq!(own(&folder), 0);
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn whats_personal_leaves_the_settings_file() {
+        let folder = folder("settings");
+        let path = folder.join("settings.txt");
+        let mut store = Store::at(path.clone());
+        let old = "bounce = 0.10\r\nplaces = 1.50 2.50 Somewhere\r\nprofile = Work\r\nprofile Work = secret.exe | look=floating\r\n";
+        fs::write(&path, old).unwrap();
+        let first = store.read_if_changed().unwrap();
+        assert_eq!((first.places.len(), first.profiles.len()), (1, 1));
+        // someone may still be typing
+        assert!(store.read_if_changed().is_none() && has(&path, "Somewhere"));
+        let settled = |store: &mut Store| {
+            older(&path, 60);
+            store.seen = changed(&path);
+            assert!(store.read_if_changed().is_none());
+        };
+        settled(&mut store);
+        assert!(has(&path, "bounce = 0.10") && has(&path, "profile = Work"));
+        for path in [&path, &folder.join(PERSONAL)] {
+            assert!(!has(path, "Somewhere") && !has(path, "secret.exe"));
+        }
+        // the next island knows it all
+        let mut next = Store::at(path.clone());
+        assert!(next.read_if_changed().unwrap() == first);
+        next.write(&first).unwrap();
+        assert!(!has(&path, "Somewhere") && !has(&path, "secret.exe"));
+        // a line in the file counts, and moves as well
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text + "\r\nplaces = 3.50 4.50 Elsewhere\r\n").unwrap();
+        older(&path, 30);
+        let then = next.read_if_changed().unwrap();
+        assert!(then.places != first.places && then.profiles == first.profiles);
+        settled(&mut next);
+        assert!(!has(&path, "Elsewhere"));
+        assert!(Store::at(path.clone()).read_if_changed().unwrap() == then);
+        let _ = fs::remove_dir_all(folder);
     }
 }

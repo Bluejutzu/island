@@ -242,7 +242,9 @@ keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window
 their own, where everything applies right away. The pages about the player show how it
 looks at the top, with the song that plays and its lyrics. The button at its top left folds the
 names of the pages in. The settings are kept in a text file, which *General* opens.
-Saving that applies it straight away too. Starting the island a second time opens them as
+Saving that applies it straight away too. What's about you in there, such as places,
+repositories, apps and profiles, is encrypted in a file of its own. You can still write such a
+line into the text file, and the island moves it over. Starting the island a second time opens them as
 well.
 
 Changed something by accident? *Undo* comes up at the lower edge after every change, and
@@ -264,12 +266,13 @@ it shows you around.
 
 **Privacy** says what the island looks at, what it saves and what goes over the internet,
 always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code and Codex and removes everything
-the island ever saved, except for your own files.
+the island ever saved, except for your own files. Whatever it saves about you is encrypted for
+your Windows account, so another account, or someone with a copy of the files, can't read it.
 
 **History** lists which apps used the island: what they showed or asked, in which folder,
 which permission that took, through which programs it came, and what you answered. It
 also says who used the microphone and the camera, and for how long. Type to search it. It
-holds the last 2000 things, never leaves your PC (`history.txt`, next to the settings), and
+holds the last 2000 things, never leaves your PC (encrypted, next to the settings), and
 can be cleared there. Under *General* you turn it off, or have older entries deleted after a
 week, a month or three. Commands are in it the way they were asked, so one
 with a password in it is too.

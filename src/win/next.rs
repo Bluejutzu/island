@@ -14,13 +14,12 @@ use std::time::{Duration, Instant};
 use island::lang::say;
 use island::next::*;
 use island::song::{Colour, Cover, Song, shades};
-use windows::Win32::Foundation::{HLOCAL, HWND, LPARAM, LocalFree, WPARAM};
-use windows::Win32::Security::Cryptography::*;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::PCWSTR;
 
 use super::images;
+use super::lock::{lock, random};
 use super::others;
 use super::stats::read;
 use super::update::{ask, get, sha256};
@@ -83,30 +82,6 @@ pub struct Scout {
     /// Stops waiting for the browser.
     stop: Arc<AtomicBool>,
     window: isize,
-}
-
-/// `N` numbers nobody can guess.
-fn random<const N: usize>() -> Option<[u8; N]> {
-    let mut out = [0; N];
-    let how = BCRYPT_USE_SYSTEM_PREFERRED_RNG;
-    unsafe { BCryptGenRandom(None, &mut out, how) }.is_ok().then_some(out)
-}
-
-/// Only this account on this PC can read it again.
-pub fn lock(what: &[u8], open: bool) -> Option<Vec<u8>> {
-    let from = CRYPT_INTEGER_BLOB { cbData: what.len() as u32, pbData: what.as_ptr() as *mut _ };
-    let mut to = CRYPT_INTEGER_BLOB::default();
-    let quiet = CRYPTPROTECT_UI_FORBIDDEN;
-    unsafe {
-        if open {
-            CryptUnprotectData(&from, None, None, None, None, quiet, &mut to).ok()?;
-        } else {
-            CryptProtectData(&from, PCWSTR::null(), None, None, None, quiet, &mut to).ok()?;
-        }
-        let out = std::slice::from_raw_parts(to.pbData, to.cbData as usize).to_vec();
-        LocalFree(Some(HLOCAL(to.pbData.cast())));
-        Some(out)
-    }
 }
 
 fn wake(window: isize) {
@@ -394,16 +369,6 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_this_account_can_read_the_key() {
-        let secret = b"0123456789abcdef0123456789abcdef\nrefresh";
-        let locked = lock(secret, false).unwrap();
-        assert!(!locked.windows(7).any(|w| w == b"refresh"));
-        assert_eq!(lock(&locked, true).unwrap(), secret);
-        assert_eq!(lock(b"something else", true), None);
-        assert_ne!(random::<16>().unwrap(), random::<16>().unwrap());
-    }
 
     /// The browser asks for its own icon first, then brings the code.
     #[test]

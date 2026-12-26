@@ -3220,7 +3220,9 @@ impl Frame<'_> {
             Part::Wrap => ("Your wrap", "The last week and month, in colour", "Show"),
             Part::Hear => ("Hear it", "What a timer sounds like, for a few seconds", "Play"),
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
-            Part::File => ("Settings file", "Everything here as text, and a little more", "Open"),
+            Part::File => {
+                ("Settings file", "Everything here as text, except what’s personal", "Open")
+            }
             _ => (
                 "Reset all settings",
                 "Everything back to how it came. The shelf and the history stay",
@@ -3392,7 +3394,13 @@ impl Frame<'_> {
                 "The history lists every time",
                 "History",
             ),
-            (Part::Files, sign::FOLDER, "Everything it saves", "In one folder, as text", "Open"),
+            (
+                Part::Files,
+                sign::FOLDER,
+                "Everything it saves",
+                "In one folder, what’s personal encrypted",
+                "Open",
+            ),
             (
                 Part::Delete,
                 sign::BIN,
@@ -3747,6 +3755,7 @@ fn sign_about(s: Sign) -> char {
         Sign::Words => sign::WORDS,
         Sign::Globe => sign::GLOBE,
         Sign::Shield => sign::SHIELD,
+        Sign::Lock => sign::PRIVACY,
     }
 }
 

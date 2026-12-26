@@ -33,7 +33,7 @@ impl Kept {
         // the song is in the file as well, so two with the same number don't mix
         let mut number = DefaultHasher::new();
         song.key().hash(&mut number);
-        self.0.join(format!("{:016x}.json", number.finish()))
+        self.0.join(format!("{:016x}.locked", number.finish()))
     }
 
     fn find(&self, song: &Wanted) -> Option<Lyrics> {
@@ -41,7 +41,7 @@ impl Kept {
         if age(&file)? > DAYS {
             return None;
         }
-        let kept: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+        let kept: Value = serde_json::from_str(&store::open(&file)?).ok()?;
         (kept["song"].as_str() == Some(&song.key())).then(|| Lyrics::read(&kept))?
     }
 
@@ -58,7 +58,9 @@ impl Kept {
         let mut all: Vec<_> = all.map(|f| f.path()).filter_map(|p| Some((age(&p)?, p))).collect();
         all.sort();
         for (i, (age, file)) in all.iter().enumerate() {
-            if *age > DAYS || i >= SONGS {
+            // older islands didn't lock them
+            let plain = file.extension().is_some_and(|e| e == "json");
+            if *age > DAYS || i >= SONGS || plain {
                 let _ = fs::remove_file(file);
             }
         }
@@ -162,6 +164,12 @@ mod tests {
         assert_eq!(kept.find(&song).map(|w| w.write()), Some(words.write()));
         let other = Wanted { length: 210.0, ..song.clone() };
         assert_eq!(kept.find(&other), None);
+        let all = fs::read(kept.file(&song)).unwrap();
+        assert!(!all.windows(7).any(|w| w.eq_ignore_ascii_case(b"someone")));
+        let old = folder.join("0.json");
+        fs::write(&old, "{}").unwrap();
+        kept.tidy();
+        assert!(!old.exists() && kept.file(&song).exists());
         // a month later they're gone
         let file = fs::File::options().write(true).open(kept.file(&song)).unwrap();
         file.set_modified(SystemTime::now() - DAYS - Duration::from_secs(9)).unwrap();

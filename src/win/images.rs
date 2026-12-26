@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use windows::core::Result;
 
+use super::lock::{seal, unseal};
 use super::store;
 use super::update::get;
 
@@ -88,10 +89,12 @@ impl Kept {
 
     fn find(&self, address: &str) -> Option<Vec<u8>> {
         let file = self.file(address);
-        (age(&file)? < DAY).then(|| fs::read(file).ok())?
+        (age(&file)? < DAY).then(|| unseal(&fs::read(file).ok()?))?
     }
 
     fn keep(&self, address: &str, data: &[u8]) {
+        // covers tell what someone listens to
+        let Some(data) = seal(data) else { return };
         let file = self.file(address);
         let part = file.with_extension("part");
         // losing one is no reason to bother anyone
@@ -143,10 +146,11 @@ mod tests {
         old("a", 25);
         old("b", 23);
         assert_eq!((kept.find("a"), kept.find("b")), (None, Some(b"bbbbbbbbbb".to_vec())));
-        kept.tidy(100);
+        let one = fs::metadata(kept.file("b")).unwrap().len();
+        kept.tidy(3 * one);
         assert!(!kept.file("a").exists() && kept.file("b").exists());
         // only the newest has room
-        kept.tidy(15);
+        kept.tidy(one + one / 2);
         assert!(!kept.file("b").exists() && kept.file("c").exists());
         // one that comes once more is new again
         old("c", 25);

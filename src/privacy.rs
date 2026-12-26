@@ -16,6 +16,7 @@ pub enum Sign {
     Words,
     Globe,
     Shield,
+    Lock,
 }
 
 pub struct Item {
@@ -92,6 +93,15 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
     (
         "What it saves, only on this PC",
         &[
+            item(
+                Sign::Lock,
+                "Encrypted for you",
+                "What’s about you is encrypted for your Windows account before it’s saved: the \
+                 history, your notes, what you listened to, the shelf, lyrics and covers, and \
+                 the places, repositories, apps and profiles in the settings. Another account, \
+                 or someone with a copy of the files, can’t read it. A program you run yourself \
+                 still could. Everything else you choose is plain text, and so is the log.",
+            ),
             item(
                 Sign::History,
                 "The history",
