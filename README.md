@@ -140,7 +140,7 @@ around* in the settings does that again.
   their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 41 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. 45 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
   under *Settings › General*.
@@ -330,6 +330,7 @@ with a password in it is too.
 | `rings`       | When a timer ends: Windows' `alarm`, `chimes` now and then, one `chime` or `silent` | chimes |
 | `chimes`      | One for reminders and rounds of focus: `on` or `off`     | on           |
 | `pages`       | Behind the page of a song, album or artist, in the colours of its picture: `flow`, `still` or `off` | flow |
+| `big lyrics`  | `show` the lyrics there, or `hide` them for the bars     | show         |
 | `aside`       | Whether adlibs have lines of their own there: `on` or `off` | on        |
 | `letters`     | How large its lyrics are, from 0.7 to 1.4                | 1.00         |
 | `next`        | The song after this one, beside the island and in the big player: `hide`, at the `end` or `always` | hide |
@@ -462,7 +463,7 @@ with a shortcut, so nobody allows something by accident.
 In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
-- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`
+- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `awake`, `brighter`, `darker`, `colour`, `quick`

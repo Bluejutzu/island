@@ -1928,6 +1928,7 @@ mod tests {
             ("large-small-words", large(edge, 14.6, 0.75, |_| {})),
             ("large-music", large(edge, 21.0, 1.0, |_| {})),
             ("large-none", large(edge, 0.0, 1.0, |f| f.verses = None)),
+            ("large-no-lyrics", large(edge, 0.0, 1.0, |f| (f.verses, f.why) = (None, ""))),
             ("next", next(edge, "Paper Planes", true)),
             ("next-float", next(float, "Go", true)),
             ("next-long", next(edge, "A Title That Goes On and On and On", false)),

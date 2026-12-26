@@ -534,6 +534,8 @@ pub struct Settings {
     /// their own.
     pub big: bool,
     pub aside: bool,
+    /// It has the lyrics.
+    pub reads: bool,
     /// When that one closes, and after how many seconds if it's by itself. The same
     /// for any other page that's big.
     pub closes: [Closes; 2],
@@ -716,6 +718,7 @@ impl Default for Settings {
             intro: true,
             big: false,
             aside: true,
+            reads: true,
             closes: [Closes::Never, Closes::Click],
             stays_for: [30.0; 2],
             loud: 0.4,
@@ -967,6 +970,7 @@ impl Settings {
                 "pages" if value == "still" => s.tones = Colours::Still,
                 "pages" if value == "off" => s.tones = Colours::Off,
                 "aside" => s.aside = value != "off",
+                "big lyrics" => s.reads = value != "hide",
                 "letters" => s.letters = number(LETTERS.0, LETTERS.1).unwrap_or(s.letters),
                 "intro" => s.intro = value != "hide",
                 "weather" => s.weather = value == "show",
@@ -1089,6 +1093,7 @@ impl Settings {
         let intro = shows(self.intro);
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
+        let reads = shows(self.reads);
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let clocks = City::write(&self.clocks);
@@ -1132,6 +1137,7 @@ impl Settings {
              # chimes: one for reminders and rounds of focus, on or off\nchimes = {chimes}\n\n\
              # roomy: how much wider the small island is while someone sings, 0 to 200\nroomy = {roomy:.0}\n\n\
              # pages: what the colours of a song, album or artist do behind it: flow, still or off\npages = {tones}\n\n\
+             # big lyrics: show the lyrics there, or hide\nbig lyrics = {reads}\n\n\
              # aside: adlibs have lines of their own there, on or off\naside = {aside}\n\n\
              # letters: how large its lyrics are, 0.7 to 1.4\nletters = {letters:.2}\n\n\
              # weather: show a page with it, or hide\nweather = {weather}\n\n\
@@ -1474,6 +1480,7 @@ mod tests {
             intro: false,
             big: true,
             aside: false,
+            reads: false,
             closes: [Closes::Timer, Closes::Never],
             stays_for: [45.0, 120.0],
             loud: 0.25,

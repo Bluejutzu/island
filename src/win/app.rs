@@ -30,7 +30,7 @@ use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::next::{CLIENT, Order, is_client};
 use island::panel::{
-    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Toggle, minutes, name_of, stepped,
+    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, minutes, name_of, stepped,
     stepped_round,
 };
 use island::places::{
@@ -608,6 +608,8 @@ struct App {
     verses: Option<Arc<Verses>>,
     /// They're being looked for.
     asks_words: bool,
+    /// Lyrics that went with a shortcut, to bring them back.
+    sings: Sings,
     /// Someone looks around in them, since then.
     browses: Option<Instant>,
     /// Where the pointer is on the island, in units.
@@ -968,6 +970,7 @@ impl App {
             wide: false,
             verses: None,
             asks_words: false,
+            sings: Sings::default(),
             browses: None,
             spot: (0.0, 0.0),
             widths: HashMap::new(),
@@ -1775,7 +1778,8 @@ impl App {
 
     /// Whether the words of a song have a place at all, or nobody asks for them.
     fn wants_words(&self) -> bool {
-        self.large || Toggle::Along.of(&self.settings) || Toggle::Within.of(&self.settings)
+        let set = &self.settings;
+        self.large && set.reads || Toggle::Along.of(set) || Toggle::Within.of(set)
     }
 
     /// The words of the song, if they're known and wanted.
@@ -1936,8 +1940,9 @@ impl App {
         let calls = around.filter_map(|i| Some((i, step(v?.called(i, time + EARLY), 10.0))));
         Some(LargeFace {
             layout: self.layout(song),
-            verses: self.verses.clone(),
+            verses: self.verses.clone().filter(|_| self.settings.reads),
             why: match self.asks_words {
+                _ if !self.settings.reads => "",
                 true => "Looking for the lyrics",
                 false => "Nobody wrote down the lyrics of this one",
             },
@@ -4232,6 +4237,18 @@ impl App {
                     }
                     self.widen(true);
                 }
+            }
+            Deed::Lyrics | Deed::LyricsSmall | Deed::LyricsOpen | Deed::LyricsBig => {
+                let place = match d {
+                    Deed::LyricsSmall => Some(Toggle::Along),
+                    Deed::LyricsOpen => Some(Toggle::Within),
+                    Deed::LyricsBig => Some(Toggle::Reads),
+                    _ => None,
+                };
+                let (mut sings, mut on) = (std::mem::take(&mut self.sings), false);
+                self.change(|s| on = sings.flip(s, place));
+                self.sings = sings;
+                note(self, if on { "Lyrics are on" } else { "Lyrics are off" }, Icon::Words);
             }
             Deed::Stats => {
                 self.open(Tab::Music);

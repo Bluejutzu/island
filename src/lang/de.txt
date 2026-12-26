@@ -802,6 +802,39 @@ Wo sonst der Titel ist
 Lyrics in the open player
 Liedtexte im offenen Player
 
+Lyrics in the big player
+Liedtexte im großen Player
+
+The bars are there without them
+Ohne sie sind dort die Balken
+
+Needs lyrics in the big player
+Braucht Liedtexte im großen Player
+
+Lyrics everywhere
+Liedtexte überall
+
+All of them off, and again to get them back
+Alle aus, und noch einmal, um sie zurückzuholen
+
+Lyrics, small island
+Liedtexte, kleine Insel
+
+Lyrics, open player
+Liedtexte, offener Player
+
+Lyrics, big player
+Liedtexte, großer Player
+
+Off or on
+Aus oder an
+
+Lyrics are on
+Liedtexte sind an
+
+Lyrics are off
+Liedtexte sind aus
+
 Below its buttons
 Unter seinen Knöpfen
 
