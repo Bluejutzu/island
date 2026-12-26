@@ -1864,31 +1864,37 @@ usar {}
 Use {}
 Usar {}
 
-Runs {}
+Running {}
 Ejecuta {}
 
-Reads {}
+Running a command
+Ejecuta un comando
+
+Reading {}
 Lee {}
 
-Looks for {}
+Looking for {}
 Busca {}
 
-Changes {}
+Looking for tools
+Busca herramientas
+
+Editing {}
 Cambia {}
 
-Opens {}
+Opening {}
 Abre {}
 
-Searches for {}
+Searching for {}
 Busca en la web {}
 
-Sends out a helper
+Sending out a helper
 Envía a un ayudante
 
-Makes a plan
+Making a plan
 Hace un plan
 
-Uses {}
+Using {}
 Usa {}
 
 Asks first

@@ -22,7 +22,7 @@ use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
 use island::history::{self, Entry, History, Id, Kind};
 use island::keys::{Deed, Shortcut, Way, towards};
-use island::lang::Speech;
+use island::lang::{Speech, say};
 use island::large::{self, Verses};
 use island::live::User;
 use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
@@ -56,6 +56,7 @@ use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::Timer;
 use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
+use island::turn::told;
 use island::update::{Able, Newest, Status, Updates, Version};
 use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
 use island::wraps::Span;
@@ -1223,7 +1224,10 @@ impl App {
         let shows = |c: Card| cards.all().any(|(_, o)| o == c);
         let acts = if shows(Card::Going) { self.all() } else { Vec::new() };
         let first = acts.first().and_then(|a| self.going(a));
-        let (title, about) = first.map_or_else(Default::default, |g| (g.title, g.about));
+        let (title, about) = first.map_or_else(Default::default, |g| {
+            let chat = matches!(g.what, Second::Task(..));
+            (g.title, if chat { told(&g.about) } else { say(&g.about) }.into_owned())
+        });
         let own = self.power.map(|p| ("This PC".to_owned(), p.percent));
         let others = self.gadgets.iter().map(|g| (g.name.clone(), g.percent));
         HomeFace {

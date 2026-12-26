@@ -1114,7 +1114,7 @@ mod tests {
             all.get("x").unwrap().face(83.0)
         };
         let beside = |state, mark: &str| {
-            let (mark, about) = (Mark::named(mark), "Runs npm test");
+            let (mark, about) = (Mark::named(mark), "Running npm test");
             Second::Task(task_face("shop", state, about, mark), mark.map(Emblem::Mark))
         };
         let task = |with_song: bool, mark: Option<Mark>| {
@@ -1143,12 +1143,12 @@ mod tests {
             let runs = (state == State::Done) as u32;
             t.hear("", Detail { asked: asked.into(), model, manner, ..Detail::default() }, 0.0);
             for (i, (kind, words, file)) in [
-                (Kind::Read, "Reads cart.ts", ""),
-                (Kind::Look, "Looks for applyCoupon", ""),
-                (Kind::Change, "Changes cart.ts", "src/cart.ts"),
-                (Kind::Change, "Changes cart.test.ts", "tests/cart.test.ts"),
-                (Kind::Run, "Runs npm test -- --run cart", ""),
-                (Kind::Run, "Runs npm test", ""),
+                (Kind::Read, "Reading cart.ts", ""),
+                (Kind::Look, "Looking for applyCoupon", ""),
+                (Kind::Change, "Editing cart.ts", "src/cart.ts"),
+                (Kind::Change, "Editing cart.test.ts", "tests/cart.test.ts"),
+                (Kind::Run, "Run the tests of the cart and show what fails", ""),
+                (Kind::Run, "Running a command", ""),
             ]
             .into_iter()
             .enumerate()
@@ -1162,7 +1162,7 @@ mod tests {
             }
             if steps > 5 {
                 let d = Detail { failed: true, step: Some(Kind::Run), ..Detail::default() };
-                t.hear("Runs npm test -- --run cart", d, 48.0);
+                t.hear("Run the tests of the cart and show what fails", d, 48.0);
             }
             t.hear("", Detail { answer: answer.into(), runs, ..Detail::default() }, 60.0);
             let turn = t.face(83.0, 62.0, state.is_over(), true);

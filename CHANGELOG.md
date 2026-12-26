@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **Chats say what they're doing in plain words.** Instead of the start of a long command, you see
+  what it's for, or simply *Running a command*, *Editing cart.ts* and the like.
 - **Spotify's own volume.** When the island changes how loud Spotify is, the slider in Spotify
   moves with it, in the same steps of 10. Rather have the one from Windows' mixer? Switch it off
   under *Settings › Shortcuts › On the island*.
