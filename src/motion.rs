@@ -163,6 +163,16 @@ impl Body {
         Pose { width: v[0], height: v[1], radius: v[2], shoulder: v[3], gap: v[4] }
     }
 
+    /// How far to move everything, so that the middle of all islands together is
+    /// where that of the first one was.
+    pub fn shift(&self) -> f32 {
+        centred(self.now(), self.sides())
+    }
+
+    pub fn shift_target(&self) -> f32 {
+        centred(self.target(), self.sides_target())
+    }
+
     pub fn aim(&mut self, p: Pose, a: Art, b: [Side; 2]) {
         let was = self.target();
         if p != was {
@@ -194,6 +204,11 @@ impl Body {
             s.step(dt, bounce, if i == 1 { length * 0.92 } else { length });
         }
     }
+}
+
+fn centred(main: Pose, sides: [Side; 2]) -> f32 {
+    let [right, left] = sides.map(|s| (s.x + s.width / 2.0).max(main.width / 2.0));
+    (left - right) / 2.0
 }
 
 /// Content that arrives softly just after the shape starts to grow, and gets out
@@ -283,6 +298,17 @@ mod tests {
         b.aim(SMALL, ART, IN);
         let (low, _, _) = run(&mut b, 60.0);
         assert!(low >= SMALL.width - 0.1, "went to {low}");
+    }
+
+    #[test]
+    fn all_of_them_can_share_a_middle() {
+        let beside = Side { x: 100.0, width: 60.0, height: 10.0 };
+        // from 52 on the left to 130 on the right
+        let b = Body::new(SMALL, ART, [beside, IN[1]]);
+        assert_eq!((b.shift(), b.shift_target()), (-39.0, -39.0));
+        assert_eq!(Body::new(SMALL, ART, [IN[0], beside]).shift(), 39.0);
+        assert_eq!(Body::new(SMALL, ART, [beside, beside]).shift(), 0.0);
+        assert_eq!(Body::new(BIG, ART, IN).shift(), 0.0);
     }
 
     #[test]
