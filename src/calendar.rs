@@ -10,6 +10,8 @@ pub type Time = i64;
 const DAY: i64 = 86_400;
 /// More than anyone's calendar has. A broken one mustn't keep the PC busy.
 const EVENTS: usize = 20_000;
+/// The most meetings it finds at once.
+const FOUND: usize = 4_000;
 const ROUNDS: usize = 4_000;
 /// Days that have to be counted from the first one on, which is 54 years of them.
 const COUNTED: usize = 20_000;
@@ -626,13 +628,22 @@ impl Calendar {
         wall - self.offset(&s.zone, wall, local)
     }
 
-    /// All meetings that are on at some time between those two, the first ones first.
-    pub fn between(&self, from: Time, to: Time, local: Offset) -> Vec<Meeting> {
+    /// The meetings that are on at some time between those two, the first ones first.
+    pub fn between(&self, from: Time, mut to: Time, local: Offset) -> Vec<Meeting> {
         let mut out = Vec::new();
+        let sort = |out: &mut Vec<Meeting>| {
+            out.sort_by(|a, b| (a.start, a.end, &a.title).cmp(&(b.start, b.end, &b.title)));
+            out.truncate(FOUND);
+        };
         // the wall is never further away than this
         let spare = DAY;
         let changed: Vec<&Event> = self.events.iter().filter(|e| e.instead.is_some()).collect();
         for e in self.events.iter().filter(|e| !e.cancelled) {
+            if out.len() >= 2 * FOUND {
+                // whatever starts after the last of these has no room anyway
+                sort(&mut out);
+                to = out[FOUND - 1].start + 1;
+            }
             let start = e.start.wall;
             let (low, high) = (from - spare - e.long, to + spare);
             let mut walls: Vec<i64> =
@@ -672,7 +683,7 @@ impl Calendar {
                 }
             }
         }
-        out.sort_by(|a, b| (a.start, a.end, &a.title).cmp(&(b.start, b.end, &b.title)));
+        sort(&mut out);
         out
     }
 
@@ -1038,6 +1049,24 @@ mod tests {
         ]);
         let all = starts(&c, "20260101T000000", "20260201T000000");
         assert_eq!(all, ["0105 0800", "0107 1400", "0109 0800"]);
+    }
+
+    #[test]
+    fn too_many_are_cut_off_at_the_end() {
+        let event = |i: usize| {
+            format!("SUMMARY:{:04}\r\nDTSTART:20260105T120000Z\r\nRRULE:FREQ=DAILY", (i * 7) % 1000)
+        };
+        let events: Vec<_> = (0..1000).map(event).collect();
+        let c = calendar(&events.iter().map(String::as_str).collect::<Vec<_>>());
+        let all = c.between(at("20260105T000000"), at("20270105T000000"), &|_| 0);
+        assert_eq!(all.len(), FOUND);
+        for (i, m) in all.iter().enumerate() {
+            let day = (i / 1000) as i64 * DAY;
+            assert_eq!(
+                (m.start, &m.title),
+                (at("20260105T120000") + day, &format!("{:04}", i % 1000))
+            );
+        }
     }
 
     #[test]
