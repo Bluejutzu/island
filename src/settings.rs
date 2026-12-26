@@ -833,6 +833,32 @@ fn both<T>(value: &str, to: &mut [T; 2], read: impl Fn(&str) -> Option<T>) {
     }
 }
 
+/// What's about someone: where they are, what they work on and which programs they have.
+/// So are the profiles, each on a line of its own.
+const PERSONAL: [&str; 8] =
+    ["places", "clocks", "watches", "quiet", "over", "with", "without", "spotify"];
+
+/// What a line is about, if that's personal.
+fn personal(line: &str) -> Option<&str> {
+    let name = line.trim_start_matches('\u{feff}').split_once('=')?.0.trim();
+    (PERSONAL.contains(&name) || name.starts_with("profile ")).then_some(name)
+}
+
+/// Parts the lines of the settings into those for the file, and the personal ones.
+pub fn part(text: &str) -> (String, String) {
+    let (own, rest): (Vec<_>, Vec<_>) =
+        text.split_inclusive('\n').partition(|l| personal(l).is_some());
+    let own = own.iter().map(|l| format!("{}\n", l.trim_end())).collect();
+    (rest.concat(), own)
+}
+
+/// Puts them together again. What someone wrote into the file counts.
+pub fn join(text: &str, own: &str) -> String {
+    let typed: Vec<_> = text.lines().filter_map(personal).collect();
+    let own = own.lines().filter(|l| personal(l).is_some_and(|n| !typed.contains(&n)));
+    own.fold(format!("{}\n", text.trim_end()), |all, l| all + l + "\n")
+}
+
 impl Settings {
     pub fn parse(text: &str) -> Self {
         let mut s = Self::default();
@@ -1191,7 +1217,9 @@ impl Settings {
         let profiles: String =
             profiles.map(|p| format!("profile {} = {}\n", p.name, p.write())).collect();
         format!(
-            "# look: edge or floating\nlook = {look}\n\n\
+            "# What's personal, such as places, repositories, apps and profiles, is encrypted in a file\n\
+             # beside this one. Write a line with it in here, and the island moves it there.\n\n\
+             # look: edge or floating\nlook = {look}\n\n\
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
@@ -1490,6 +1518,26 @@ mod tests {
         assert_eq!(Extras::parse(&Extras::NONE.write()), Extras::NONE);
         let has = |text| Extras::parse(text).has(Extra::Large);
         assert!(has("bars, no stats") && !has("bars, no big"));
+    }
+
+    #[test]
+    fn whats_personal_is_apart() {
+        let all = Settings {
+            places: Place::list("here; 1.50 2.50 Somewhere"),
+            over: vec!["mine.exe".into()],
+            profiles: vec![Profile::read("Work", "mine.exe | look=floating").unwrap()],
+            uses: Uses::One(0),
+            ..Settings::default()
+        };
+        let (text, own) = part(&all.write());
+        assert!(!text.contains("Somewhere") && !text.contains("mine.exe"));
+        assert!(text.contains("# places:") && text.contains("profile = Work"));
+        assert_eq!(own.lines().count(), PERSONAL.len() + 1);
+        assert!(Settings::parse(&join(&text, &own)) == all);
+        assert!(join(&text, "").trim_end() == text.trim_end());
+        // whoever writes one of them into the file means it
+        let typed = Settings::parse(&join(&format!("{text}over = theirs.exe\n"), &own));
+        assert_eq!((typed.over, typed.places), (vec!["theirs.exe".to_string()], all.places));
     }
 
     #[test]

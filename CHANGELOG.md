@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **What the island saves about you is encrypted.** Your history, notes, shelf, what you listened
+  to, and the places, repositories, apps and profiles in the settings can only be read from your
+  Windows account. What's already there is moved over the first time it starts.
 - **Telling us what's wrong is easier.** *Something's wrong?* under *Updates* now opens a short form
   that asks for what helps, with your version filled in. There's one for ideas, too.
 - **See what changed, right on the island.** Click a commit, a pull request or a branch on the page of

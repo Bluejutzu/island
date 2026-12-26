@@ -1,5 +1,5 @@
 # Runs the island on a real desktop, checks what Wine can't show, and takes pictures.
-# On your own PC, quit the island first: tools\smoke.ps1 -Program target\release\island.exe
+# On your own PC, quit the island first, and use PowerShell 7: tools\smoke.ps1 -Program target\release\island.exe
 # Build the pretend music player first: cargo build --release --example fake_player
 param(
   [string]$Program = "target\release\island.exe",
@@ -10,7 +10,7 @@ param(
   [ValidateSet("", "first", "music", "settings", "keys", "chats", "more")][string]$Part = ""
 )
 $ErrorActionPreference = "Stop"
-Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms, System.Security
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class Win {
@@ -121,8 +121,19 @@ function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Appli
 # other programs and windows take their time on some days
 function Until($there, $seconds = 20) { for ($i = 0; $i -lt $seconds * 5 -and -not (& $there); $i++) { Pump 200 } }
 $t = "`t"
-function Get-Story { Get-Content (Join-Path $env:APPDATA "Island\history.txt") -Raw }
-function Settings { Get-Content (Join-Path $env:APPDATA "Island\settings.txt") -Raw }
+# what's in a file the island encrypted: how long the locked key is, that key, 12 bytes that are new each time, 16 to check it, and the text
+function Get-Locked($name) {
+  $path = Join-Path $env:APPDATA "Island\$name.locked"
+  if (-not (Test-Path $path)) { return "" }
+  [byte[]]$all = [IO.File]::ReadAllBytes($path); $at = 2 + [BitConverter]::ToUInt16($all, 0)
+  [byte[]]$key = [Security.Cryptography.ProtectedData]::Unprotect([byte[]]$all[2..($at - 1)], $null, "CurrentUser")
+  $text = [byte[]]::new($all.Length - $at - 28)
+  $aes = [Security.Cryptography.AesGcm]::new($key)
+  $aes.Decrypt([byte[]]$all[$at..($at + 11)], [byte[]]$all[($at + 28)..($all.Length - 1)], [byte[]]$all[($at + 12)..($at + 27)], $text)
+  $aes.Dispose(); [Text.Encoding]::UTF8.GetString($text)
+}
+function Get-Story { Get-Locked "history" }
+function Settings { (Get-Content (Join-Path $env:APPDATA "Island\settings.txt") -Raw) + "`n" + (Get-Locked "personal") }
 # changes a line of the settings file, which the island picks up by itself
 function Set-Island($name, $value, $ms = 1500) {
   $path = Join-Path $env:APPDATA "Island\settings.txt"
@@ -633,7 +644,7 @@ try {
     $saved = Join-Path $env:APPDATA "Island"; $kept = Get-Content $saved\settings.txt -Raw
     In-Settings 60 533 1300; In-Settings 899 197; Picture "27a-settings-sure" 700
     Check "deleting asks once more" (Test-Path $saved\settings.txt) "settings file"
-    In-Settings 899 197; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\shelf.txt)) "$(Get-ChildItem $saved | ForEach-Object Name)"
+    In-Settings 899 197; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\personal.locked) -and -not (Test-Path $saved\shelf.locked)) "$(Get-ChildItem $saved | ForEach-Object Name)"
     Set-Content $saved\settings.txt $kept -NoNewline; Pump 1500
     Move-To ($corner.X + 200) ($corner.Y - 12) 200
     [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
@@ -756,8 +767,7 @@ try {
     $job = $hand.BeginInvoke()
     $effect = $behind.DoDragDrop($data, [System.Windows.Forms.DragDropEffects]"Copy, Move, Link")
     $hand.EndInvoke($job); $hand.Dispose(); Pump 1500; Picture "18-shelf"
-    $shelf = Join-Path $env:APPDATA "Island\shelf.txt"
-    $kept = Get-Content $shelf -ErrorAction SilentlyContinue
+    $kept = (Get-Locked "shelf").Trim()
     Check "a dropped file is kept" ($kept -eq $file) "$kept, $effect"
     Check "and stays where it was" (Test-Path $file) $file
 
@@ -772,7 +782,7 @@ try {
     Picture "19-dragging-out"
     [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 1500
     Check "it can be dragged out again" ([Win]::Long($script:got) -eq [Win]::Long($file)) $script:got
-    Check "and has left the shelf" (-not (Get-Content $shelf)) "shelf file"
+    Check "and has left the shelf" (-not (Get-Locked "shelf").Trim()) "shelf file"
     Check "but not the disk" (Test-Path $file) $file
 
     $shots = Join-Path ([Environment]::GetFolderPath("MyPictures")) "Screenshots"
@@ -783,7 +793,7 @@ try {
     Copy-Item $file $shot; (Get-Item $shot).CreationTime = Get-Date; Pump 1500; Picture "20-screenshot"
     Shows "a new screenshot shows" 0 30
     Click-At 0 20 1300; Picture "21-screenshot-shelf"
-    Check "and lands on the shelf" ([Win]::Long((Get-Content $shelf)) -eq [Win]::Long($shot)) (Get-Content $shelf)
+    Check "and lands on the shelf" ([Win]::Long((Get-Locked "shelf").Trim()) -eq [Win]::Long($shot)) (Get-Locked "shelf")
     Remove-Item $shot; if ($new) { Remove-Item $shots -Recurse }
     Move-To $middle 600 1200
   }
@@ -931,8 +941,11 @@ try {
     Chord 0x11, 0x12, 0x4E; Pump 1200
     foreach ($k in 0x42, 0x55, 0x59, 0x20, 0x4D, 0x49, 0x4C, 0x4B) { Press $k }
     Picture "35-notes-typing"; Press 0x0D
-    $notes = Join-Path $env:APPDATA "Island\notes.txt"
-    Check "a note is kept" ((Get-Content $notes -ErrorAction SilentlyContinue) -eq "buy milk") (Get-Content $notes -ErrorAction SilentlyContinue)
+    $notes = Join-Path $env:APPDATA "Island\notes.locked"
+    Check "a note is kept" ((Get-Locked "notes").Trim() -eq "buy milk") (Get-Locked "notes")
+    Check "but nobody else can read it" ([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($notes)) -notmatch "milk") "notes file"
+    $plays = Join-Path $env:APPDATA "Island\wraps.txt"
+    Check "what was text before is encrypted now" (-not (Test-Path $plays) -and (Get-Locked "wraps") -match "Magnolia") "as text: $(Test-Path $plays)"
     Click-At -190 95 700; Picture "35a-notes-ticked"
     Check "until it's ticked off" (-not (Test-Path $notes)) "notes file"
     Press 0x1B; Move-To $middle 600 1500
@@ -943,7 +956,7 @@ try {
     $behind.Activate(); Pump 300; Chord 0x11, 0x4B; Picture "35c-quick"
     Enter-Text "remind me to stretch in 1 min"; Picture "35d-quick-reminder"; Press 0x0D
     $soon = [DateTime]::Now; Pump 1200
-    Check "a reminder is a note with a time" ((Get-Content $notes -Raw) -match "stretch @ ") (Get-Content $notes -Raw)
+    Check "a reminder is a note with a time" ((Get-Locked "notes") -match "stretch @ ") (Get-Locked "notes")
     Chord 0x11, 0x4B; Enter-Text "12*8"; Picture "35e-quick-sum"; Press 0x0D; Pump 500
     Check "Ctrl and K works things out" ((Copied) -eq "96") (Copied)
     Check "and gives the keyboard back" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"
@@ -951,7 +964,7 @@ try {
     $there = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, "UTC", "Tokyo Standard Time")
     Check "it knows the time elsewhere" ((Copied) -match "$($there.ToString('%h')):|$($there.ToString('HH')):") "$(Copied), there it's $there"
     Chord 0x11, 0x4B; Enter-Text "3+4"; Chord 0x11, 0x0D; Pump 500
-    Check "Ctrl and Enter keeps a note of anything" ((Get-Content $notes -Raw) -match "3\+4") (Get-Content $notes -Raw)
+    Check "Ctrl and Enter keeps a note of anything" ((Get-Locked "notes") -match "3\+4") (Get-Locked "notes")
     Chord 0x11, 0x4B; Press 0x1B; Pump 900
     Check "Escape closes it" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"
 

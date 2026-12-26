@@ -2863,8 +2863,8 @@ Les morceaux du dernier mois
 The introduction from the first start
 L’introduction du premier démarrage
 
-Everything here as text, and a little more
-Tout ce qui est ici en texte, et un peu plus
+Everything here as text, except what’s personal
+Tout ce qui est ici en texte, sauf le personnel
 
 Everything back to how it came. The shelf and the history stay
 Tout comme au début. L’étagère et l’historique restent
@@ -2914,8 +2914,8 @@ L’historique note chaque fois
 Everything it saves
 Tout ce qu’elle enregistre
 
-In one folder, as text
-Dans un dossier, en texte
+In one folder, what’s personal encrypted
+Dans un dossier, le personnel chiffré
 
 Delete everything it saved
 Supprimer tout ce qu’elle a enregistré
@@ -3436,6 +3436,9 @@ Ce qu’elle enregistre, seulement sur ce PC
 The history
 L’historique
 
+Encrypted for you
+Chiffré pour toi
+
 Settings and shelf
 Paramètres et étagère
 
@@ -3624,6 +3627,9 @@ Les noms et tailles des fichiers de ton dossier de téléchargements, pour montr
 
 The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 La souris, si quelque chose remplit l’écran, quel programme c’est ou lequel est devant si tu utilises des profils, le volume, la luminosité, les batteries, Verr. Maj. et, tant que l’île est masquée, si un bouton de la souris est enfoncé. Windows lui dit quand tu appuies sur les touches qui l’ouvrent. Elle ne connaît pas les autres touches, sauf ce que tu tapes pendant qu’elle est ouverte ainsi, ou ce que tu écris dedans.
+
+What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, what you listened to, the shelf, lyrics and covers, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
+Ce qui te concerne est chiffré pour ton compte Windows avant d’être enregistré : l’historique, tes notes, ce que tu as écouté, l’étagère, les paroles et les pochettes, et les lieux, dépôts, apps et profils des paramètres. Un autre compte, ou quelqu’un avec une copie des fichiers, ne peut pas le lire. Un programme que tu lances toi-même le pourrait encore. Le reste de tes choix est du texte simple, et le journal aussi.
 
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Les 2000 dernières fois qu’une app a utilisé l’île, ou aussi loin que tu le choisis : laquelle, ce qu’elle voulait, dans quel dossier, et le résultat. Parfois aussi un morceau, et qui a utilisé le micro ou la caméra. Les commandes y sont telles que demandées, avec les mots de passe qu’elles contiennent. Tu peux le vider, ou le désactiver sous Général.

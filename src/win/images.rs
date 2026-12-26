@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use windows::core::Result;
 
+use super::lock::{seal, unseal};
 use super::store;
 use super::update::get;
 
@@ -83,15 +84,17 @@ impl Kept {
     fn file(&self, address: &str) -> PathBuf {
         let mut number = DefaultHasher::new();
         address.hash(&mut number);
-        self.0.join(format!("{:016x}", number.finish()))
+        self.0.join(format!("{:016x}.locked", number.finish()))
     }
 
     fn find(&self, address: &str) -> Option<Vec<u8>> {
         let file = self.file(address);
-        (age(&file)? < DAY).then(|| fs::read(file).ok())?
+        (age(&file)? < DAY).then(|| unseal(&fs::read(file).ok()?))?
     }
 
     fn keep(&self, address: &str, data: &[u8]) {
+        // covers tell what someone listens to
+        let Some(data) = seal(data) else { return };
         let file = self.file(address);
         let part = file.with_extension("part");
         // losing one is no reason to bother anyone
@@ -109,7 +112,9 @@ impl Kept {
         let mut taken = 0;
         for (age, size, file) in all {
             taken += size;
-            if age >= DAY || taken > room {
+            // older islands didn't lock them
+            let plain = file.extension().is_none_or(|e| e != "locked");
+            if age >= DAY || taken > room || plain {
                 let _ = fs::remove_file(file);
             }
         }
@@ -143,10 +148,14 @@ mod tests {
         old("a", 25);
         old("b", 23);
         assert_eq!((kept.find("a"), kept.find("b")), (None, Some(b"bbbbbbbbbb".to_vec())));
-        kept.tidy(100);
+        let one = fs::metadata(kept.file("b")).unwrap().len();
+        let plain = folder.join("0123456789abcdef");
+        fs::write(&plain, "c").unwrap();
+        kept.tidy(3 * one);
+        assert!(!plain.exists());
         assert!(!kept.file("a").exists() && kept.file("b").exists());
         // only the newest has room
-        kept.tidy(15);
+        kept.tidy(one + one / 2);
         assert!(!kept.file("b").exists() && kept.file("c").exists());
         // one that comes once more is new again
         old("c", 25);

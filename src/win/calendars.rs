@@ -12,7 +12,7 @@ use windows::Win32::System::Time::{
 };
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use super::next::lock;
+use super::lock::lock;
 use super::update::get;
 use super::window::CALENDAR_MESSAGE;
 

@@ -22,7 +22,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{Error, Result};
 
 use super::carry::Picture;
-use super::next::{Link, lock};
+use super::lock::lock;
+use super::next::Link;
 use super::stats::sized;
 use super::update::ask;
 use super::window::HUB_MESSAGE;

@@ -14,6 +14,7 @@ mod images;
 mod ink;
 mod light;
 mod loads;
+mod lock;
 mod lyrics;
 mod media;
 mod next;

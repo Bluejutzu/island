@@ -28,10 +28,10 @@ const MEET: &str = "own:meet";
 const LOAD: &str = "own:load:";
 const NOTE: &str = "own:note:";
 
-const NOTES: &str = "notes.txt";
-const WEEK: &str = "week.txt";
-const WRAPS: &str = "wraps.txt";
-const PICKED: &str = "colours.txt";
+const NOTES: &str = "notes.locked";
+const WEEK: &str = "week.locked";
+const WRAPS: &str = "wraps.locked";
+const PICKED: &str = "colours.locked";
 /// How many colours from the screen are kept.
 const PICKS: usize = 8;
 /// The view with a list.
@@ -200,8 +200,8 @@ impl More {
 
     /// The song that played is over.
     fn end_play(&mut self) {
-        if let Some(p) = self.plays.end() {
-            store::add(&self.plays_path, &p.write());
+        if self.plays.end().is_some() {
+            self.write_plays();
         }
     }
 
@@ -1218,8 +1218,8 @@ impl App {
                 artist: s.artist.clone(),
                 album: s.spot.album.clone(),
             };
-            if let Some(p) = self.more.plays.hear(play, gone) {
-                store::add(&self.more.plays_path, &p.write());
+            if self.more.plays.hear(play, gone).is_some() {
+                self.more.write_plays();
             }
         } else if !self.settings.wraps {
             self.more.end_play();
