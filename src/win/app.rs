@@ -5554,8 +5554,9 @@ impl App {
                 };
                 match file.cloned() {
                     Some(f) => {
-                        let picture = shelf::is_picture(&f);
-                        self.show_menu(Menu::file(picture && self.bmux.is_there()), Some(f))?;
+                        let mut becomes = shelf::becomes(&f);
+                        becomes.retain(|_| self.bmux.is_there());
+                        self.show_menu(Menu::file(&becomes, shelf::is_for_press(&f)), Some(f))?;
                     }
                     None => self.main_menu()?,
                 }
@@ -5997,12 +5998,24 @@ impl App {
                 self.leaving = true;
                 self.look_around()?;
             }
-            Act::Open | Act::ShowInFolder | Act::Copy | Act::Convert(_) | Act::Remove => {
+            Act::Open
+            | Act::ShowInFolder
+            | Act::Copy
+            | Act::Convert(_)
+            | Act::Press
+            | Act::Remove => {
                 let Some(file) = file else { return Ok(true) };
                 match act {
                     Act::ShowInFolder => others::show_in_folder(&file),
                     Act::Copy => carry::copy(&[file]),
                     Act::Convert(to) => self.bmux.convert(file, to, self.windows.island),
+                    Act::Press => {
+                        // a web page can't be handed a file, but it takes one that's pasted
+                        carry::copy(&[file]);
+                        others::open(others::PRESS);
+                        let words = "Copied, now paste it there with Ctrl + V".into();
+                        self.say(words, Icon::Words, Tap::Nothing, None);
+                    }
                     Act::Remove => {
                         self.shelf.remove(&file);
                         self.store.write_shelf(&self.shelf);

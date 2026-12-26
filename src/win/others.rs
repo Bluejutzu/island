@@ -480,6 +480,9 @@ pub fn held(window: HWND, most: usize) -> Option<String> {
     }
 }
 
+/// Converts files in the browser, without sending them anywhere.
+pub const PRESS: &str = "https://press.bluejutzu.dev";
+
 /// The user's own command line tool for pictures.
 pub struct Bmux {
     program: Option<PathBuf>,

@@ -533,7 +533,7 @@ impl MenuWindow {
                             Act::Profile(_) => sign::LOOK,
                             Act::Settings => sign::GEAR,
                             Act::Quit => sign::POWER,
-                            Act::Open => sign::OPEN,
+                            Act::Open | Act::Press => sign::OPEN,
                             Act::ShowInFolder => sign::FOLDER,
                             Act::Copy | Act::Convert(_) => sign::COPY,
                             Act::Remove => sign::CROSS,
@@ -3738,7 +3738,8 @@ mod tests {
         let menus = [
             ("menu", main(false, false)),
             ("menu-timer", main(true, true)),
-            ("menu-file", Menu::file(true)),
+            ("menu-file", Menu::file(&island::shelf::becomes("a.png".as_ref()), true)),
+            ("menu-film", Menu::file(&[], true)),
         ];
         for (name, menu) in menus {
             let mut m = MenuWindow::open(menu, PEACH, false).unwrap();

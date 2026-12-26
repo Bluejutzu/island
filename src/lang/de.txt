@@ -43,6 +43,12 @@ Kopieren
 Convert with bmux
 Mit bmux umwandeln
 
+Convert in Press
+In Press umwandeln
+
+Copied, now paste it there with Ctrl + V
+Kopiert, füg es dort mit Strg + V ein
+
 Take off the shelf
 Von der Ablage nehmen
 
