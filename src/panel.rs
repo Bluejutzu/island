@@ -530,11 +530,12 @@ pub enum Toggle {
     Doings,
     Bots,
     Runs,
+    Slider,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 46;
+    const EXTRAS: usize = 47;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -586,6 +587,7 @@ impl Toggle {
             Self::Doings => s.doings,
             Self::Bots => s.bots,
             Self::Runs => s.runs,
+            Self::Slider => s.slider,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -631,6 +633,7 @@ impl Toggle {
             Self::Doings => &mut s.doings,
             Self::Bots => &mut s.bots,
             Self::Runs => &mut s.runs,
+            Self::Slider => &mut s.slider,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -691,6 +694,7 @@ impl Toggle {
             Self::Doings,
             Self::Bots,
             Self::Runs,
+            Self::Slider,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -743,6 +747,7 @@ impl Toggle {
             Self::Doings => 43,
             Self::Bots => 44,
             Self::Runs => 45,
+            Self::Slider => 46,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -2040,6 +2045,7 @@ impl Line {
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
             Self::Pick(Pick::Own, ..) => "wheel scroll sound mouse",
+            Self::Toggle(Toggle::Slider, ..) => "volume loud mixer sound",
             Self::Pick(Pick::Middle, ..) => "mouse wheel button press",
             Self::Do(Part::Reset) => "default restore factory",
             Self::Pick(Pick::Updates, ..) => "automatic install upgrade",
@@ -2847,6 +2853,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Mouse, on a song"),
             pick(Pick::Wheel, "Scrolling changes", ""),
             pick(Pick::Own, "Scrolling changes the volume of", ""),
+            toggle(
+                Toggle::Slider,
+                "Move Spotify’s own slider",
+                "In steps of 10, as in Spotify. Otherwise it’s the volume Windows has for it",
+            ),
             pick(Pick::Middle, "A click with the wheel", ""),
             Head("Keyboard, once it’s open"),
             Line::Known,
@@ -2954,6 +2965,7 @@ impl Sample {
             (Section::GitHub, ..) => Page(Tab::Hub),
             (Section::Weather, ..) => Page(Tab::Weather),
             (Section::General, _, Some(Part::Toggle(Toggle::Mixer))) => Page(Tab::Controls),
+            (_, _, Some(Part::Toggle(Toggle::Slider))) => Page(Tab::Music),
             _ => return None,
         })
     }
@@ -3108,6 +3120,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         }
         Line::Pick(Pick::Own, ..) => {
             (s.wheel == Wheel::Volume, "Only if scrolling changes the volume")
+        }
+        Line::Toggle(Toggle::Slider, ..) => {
+            (s.own_volume || s.mixer, "Only if the island changes the volume of apps")
         }
         Line::Toggle(Toggle::Said, ..)
         | Line::Pick(Pick::Turns, ..)

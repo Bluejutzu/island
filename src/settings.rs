@@ -459,6 +459,8 @@ pub struct Settings {
     /// Scrolling and the player's bar change the volume of the app that plays,
     /// not of the whole PC.
     pub own_volume: bool,
+    /// For Spotify, that's the slider in its own window.
+    pub slider: bool,
     /// The volume of each app is on the page with the controls.
     pub mixer: bool,
     /// Say so when Caps Lock goes on or off.
@@ -675,6 +677,7 @@ impl Default for Settings {
             apps: Apps::default(),
             bars: Bars::default(),
             own_volume: false,
+            slider: true,
             mixer: true,
             caps: true,
             smileys: true,
@@ -964,6 +967,7 @@ impl Settings {
                 "doings" => s.doings = value == "on",
                 "bots" => s.bots = value == "on",
                 "runs" => s.runs = value != "off",
+                "slider" => s.slider = value != "windows",
                 "wheel" => s.wheel = Wheel::read(value).unwrap_or(s.wheel),
                 "middle" => s.middle = Middle::read(value).unwrap_or(s.middle),
                 "drawn" => s.bars.drawn = Drawn::read(value).unwrap_or(s.bars.drawn),
@@ -1123,6 +1127,7 @@ impl Settings {
         let centred = on(self.centred);
         let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
+        let slider = if self.slider { "spotify" } else { "windows" };
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let clocks = City::write(&self.clocks);
@@ -1274,6 +1279,8 @@ impl Settings {
              # doings: also what you do on GitHub yourself, on or off\ndoings = {doings}\n\n\
              # bots: also what bots do there, on or off\nbots = {bots}\n\n\
              # runs: checks on GitHub show while they run, on or off\nruns = {runs}\n\n\
+             # slider: the volume of Spotify is the one in its own window, spotify, or the one\n\
+             # Windows has for it, windows\nslider = {slider}\n\n\
              # wheel: changes the volume, goes to other songs, or nothing\nwheel = {}\n\n\
              # middle: a click with that button: pause, next, mute or nothing\nmiddle = {}\n\n\
              # notes: how many seconds a few words show, 1.5 to 10\nnotes = {:.1}\n\n\
@@ -1571,6 +1578,7 @@ mod tests {
             doings: true,
             bots: true,
             runs: false,
+            slider: false,
             wheel: Wheel::Songs,
             middle: Middle::Mute,
             notes: 6.5,

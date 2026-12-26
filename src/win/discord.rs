@@ -66,7 +66,7 @@ impl Discord {
 impl Found {
     fn find(&mut self, asks: &IUIAutomation, id: &str) -> Option<&IUIAutomationElement> {
         if self.button.is_none() && self.looked.is_none_or(|t| t.elapsed() > LOOKS) {
-            self.button = windows().iter().find_map(|w| look(asks, *w, id).ok());
+            self.button = windows(is_discord).iter().find_map(|w| look(asks, *w, id).ok());
             self.looked = Some(Instant::now());
         }
         self.button.as_ref()
@@ -88,8 +88,8 @@ fn is_on(button: &IUIAutomationElement) -> Result<bool> {
     Ok(unsafe { toggle(button)?.CurrentToggleState()? } == ToggleState_On)
 }
 
-/// Those with a title, also when they're out of sight.
-fn windows() -> Vec<HWND> {
+/// Those of a program that have a title, also when they're out of sight.
+pub fn windows(is: fn(&str) -> bool) -> Vec<HWND> {
     unsafe extern "system" fn each(window: HWND, list: LPARAM) -> BOOL {
         unsafe {
             if GetWindowTextLengthW(window) > 0 {
@@ -103,7 +103,7 @@ fn windows() -> Vec<HWND> {
     list.retain(|w| {
         let mut process = 0;
         unsafe { GetWindowThreadProcessId(*w, Some(&mut process)) };
-        others::file_of(process).is_some_and(|f| is_discord(&f.to_string_lossy()))
+        others::file_of(process).is_some_and(|f| is(&f.to_string_lossy()))
     });
     list
 }
