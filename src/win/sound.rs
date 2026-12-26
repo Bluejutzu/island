@@ -130,10 +130,10 @@ impl IMMNotificationClient_Impl for Ear_Impl {
         self.tell(SPEAKER_MESSAGE)
     }
     fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> {
-        Ok(())
+        self.tell(SPEAKER_MESSAGE)
     }
     fn OnDeviceRemoved(&self, _: &PCWSTR) -> Result<()> {
-        Ok(())
+        self.tell(SPEAKER_MESSAGE)
     }
     fn OnPropertyValueChanged(&self, _: &PCWSTR, _: &PROPERTYKEY) -> Result<()> {
         Ok(())
