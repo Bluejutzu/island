@@ -5,6 +5,13 @@ its text from here.
 
 ## Next
 
+- **Mute yourself in Discord, for real.** The microphone beside a call is now Discord's own mute
+  button: press one and the other changes with it. In other apps it mutes the microphone the call
+  really uses. Before, it was the one Windows prefers, so it could say you're muted while everyone
+  heard you. Calls you join muted show up right away, too.
+- **Tabs that wait for you.** Click through the pages and the tabs stay out, whether the next page
+  is taller or shorter.
+- **The new icon is everywhere,** also near the clock, and news about a new version sparkle.
 - ***Show* shows it.** *Your week* and *Your wrap* closed again right after you clicked *Show* in
   the settings. Now they wait for you to come over, and come out even if the island is hidden.
 - **It stays where it is while music plays.** Now and then the island was suddenly gone right

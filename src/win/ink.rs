@@ -867,6 +867,8 @@ pub enum Icon {
     Words,
     Clock,
     Update,
+    /// This version is new here.
+    New,
     Restart,
     Weather(Sky),
 }
@@ -2595,6 +2597,16 @@ impl<'a> Pen<'a> {
             Icon::Clock => self.sign(sign::CLOCK, true, WHITE, 28.0, 20.0),
             Icon::Restart => self.sign(sign::RESTART, true, GREEN, 28.0, 20.0),
             Icon::Update => self.sign(sign::UPDATE, true, self.tint(), 28.0, 20.0),
+            Icon::New => {
+                for (x, y, long) in [(26.0, 21.5, 8.5), (35.5, 13.0, 4.5)] {
+                    let star: [_; 8] = std::array::from_fn(|i| {
+                        let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                        let far = if i % 2 == 0 { long } else { long * 0.3 };
+                        (x + sin * far, y - cos * far)
+                    });
+                    self.shape(&star, 0.6, self.tint())?;
+                }
+            }
             Icon::Swatch(c) => {
                 let c = c.map(|v| v as f32 / 255.0);
                 self.rounded(full(c), rect(16.0, 9.0, 38.0, 31.0), 6.0);

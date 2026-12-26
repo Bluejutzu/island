@@ -1372,8 +1372,7 @@ impl App {
         if id == MEET && self.more.next.as_ref()?.link.is_some() {
             return Some(true);
         }
-        let hears = || self.sound.as_ref().and_then(Sound::microphone_muted).is_some();
-        (id == CALL && hears()).then_some(false)
+        (id == CALL && self.more.calls.now.is_some()).then_some(false)
     }
 
     /// Remembers it for when it goes.
@@ -1388,10 +1387,15 @@ impl App {
         true
     }
 
-    /// In Windows, or because the app doesn't listen.
     fn call_muted(&self) -> bool {
-        self.sound.as_ref().and_then(Sound::microphone_muted) == Some(true)
-            || self.more.calls.now.as_ref().is_some_and(|c| c.muted)
+        self.more.calls.now.as_ref().is_some_and(|c| c.muted)
+    }
+
+    pub(super) fn mute_call(&mut self) {
+        if let Some(c) = &mut self.more.calls.now {
+            c.muted = !c.muted;
+            self.more.listeners.mute(&c.user.app, c.muted);
+        }
     }
 
     /// The call, for its place beside the island.

@@ -3108,7 +3108,7 @@ impl App {
         }
         super::window::lets_through(self.lies_over);
         if !self.lies_over {
-            self.brain.pointer(d, busy, (x, y), self.now());
+            self.brain.pointer(d, busy, (x - middle, y), self.now());
         } else if self.brain.shows_until().is_some_and(|t| self.now() >= t) {
             self.brain.close();
         }
@@ -3694,13 +3694,9 @@ impl App {
                 self.shelf.clear();
                 self.store.write_shelf(&self.shelf);
             }
-            Button::Microphone => {
-                if let Some(s) = &self.sound
-                    && let Some(muted) = s.microphone_muted()
-                {
-                    s.mute_microphone(!muted);
-                }
-            }
+            // the one of the call, unless it's the page with those for the whole PC
+            Button::Microphone if self.view().tab() != Some(Tab::Controls) => self.mute_call(),
+            Button::Microphone => self.mute_everywhere(),
             Button::Awake => self.stay_awake(!self.awake),
             Button::Colour => self.pick_colour(),
             Button::Found(i) => self.take_found(i),
@@ -4236,7 +4232,7 @@ impl App {
             Deed::AddMinute => self.click(Button::AddMinute),
             Deed::StopTimer => self.click(Button::StopTimer),
             Deed::Microphone => {
-                self.click(Button::Microphone);
+                self.mute_everywhere();
                 if let Some(muted) = self.sound.as_ref().and_then(|s| s.microphone_muted()) {
                     let words = if muted { "Microphone off" } else { "Microphone on" };
                     note(self, words, Icon::Microphone);
@@ -5035,7 +5031,7 @@ impl App {
             self.updated = false;
             let v = Version::this();
             let tap = Tap::Link(Newest::page(v));
-            self.say(format!("Updated to {v}, click for what’s new"), Icon::Update, tap, None);
+            self.say(format!("Updated to {v}, click for what’s new"), Icon::New, tap, None);
         }
         if let Status::Ready(_) = self.updater.status
             && self.settings.updates == Updates::Alone
@@ -5206,6 +5202,14 @@ impl App {
             }
         } else {
             self.louder(notches);
+        }
+    }
+
+    fn mute_everywhere(&mut self) {
+        if let Some(s) = &mut self.sound
+            && let Some(muted) = s.microphone_muted()
+        {
+            s.mute_microphone(!muted);
         }
     }
 
@@ -5868,7 +5872,7 @@ impl App {
         // moves while it's clicked
         self.apps = self.settings.apps.known(&self.apps);
         let facts = self.facts();
-        let icon = self.tray.icon();
+        let icon = self.tray.large;
         // where you just were
         let screen = screens::pointer().and_then(|(x, y)| screens::at(x, y));
         let screen = screen.unwrap_or_else(|| self.screen.clone());

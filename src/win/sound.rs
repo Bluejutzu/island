@@ -99,7 +99,7 @@ impl IMMNotificationClient_Impl for Ear_Impl {
         if ours { self.tell(SPEAKER_MESSAGE) } else { Ok(()) }
     }
     fn OnDeviceStateChanged(&self, _: &PCWSTR, _: DEVICE_STATE) -> Result<()> {
-        Ok(())
+        self.tell(SPEAKER_MESSAGE)
     }
     fn OnDeviceAdded(&self, _: &PCWSTR) -> Result<()> {
         Ok(())
@@ -112,13 +112,19 @@ impl IMMNotificationClient_Impl for Ear_Impl {
     }
 }
 
+fn is_off(m: &IAudioEndpointVolume) -> bool {
+    unsafe { m.GetMute() }.is_ok_and(|m| m.as_bool())
+}
+
 pub struct Sound {
     devices: IMMDeviceEnumerator,
     ear: IMMNotificationClient,
     volume_ear: IAudioEndpointVolumeCallback,
     speaker: Option<IAudioEndpointVolume>,
-    /// The usual one and the one for calls, which can be the same.
+    /// All of them, as a program can use another one than Windows does.
     microphones: Vec<IAudioEndpointVolume>,
+    /// Which were off already when the others were switched off.
+    were_off: Vec<bool>,
     /// The programs that make sound, as of the last time someone asked.
     pub voices: Vec<Voice>,
 }
@@ -138,6 +144,7 @@ impl Sound {
             volume_ear: Ear(window).into(),
             speaker: None,
             microphones: Vec::new(),
+            were_off: Vec::new(),
             voices: Vec::new(),
         };
         sound.find_devices();
@@ -146,21 +153,22 @@ impl Sound {
 
     pub fn find_devices(&mut self) {
         self.let_go();
-        let open = |flow, role| -> Result<(IMMDevice, IAudioEndpointVolume)> {
+        let open = |device: IMMDevice| -> Result<IAudioEndpointVolume> {
             unsafe {
-                let device = self.devices.GetDefaultAudioEndpoint(flow, role)?;
                 let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
                 volume.RegisterControlChangeNotify(&self.volume_ear)?;
-                Ok((device, volume))
+                Ok(volume)
             }
         };
-        let speaker = open(eRender, eMultimedia).ok();
-        self.microphones = [eConsole, eCommunications]
-            .iter()
-            .flat_map(|r| open(eCapture, *r))
-            .map(|m| m.1)
-            .collect();
-        self.speaker = speaker.map(|(_, s)| s);
+        unsafe {
+            let speaker = self.devices.GetDefaultAudioEndpoint(eRender, eMultimedia);
+            self.speaker = speaker.and_then(open).ok();
+            if let Ok(all) = self.devices.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE) {
+                let count = all.GetCount().unwrap_or(0);
+                self.microphones = (0..count).flat_map(|i| all.Item(i).and_then(open)).collect();
+            }
+        }
+        self.were_off.clear();
     }
 
     fn let_go(&mut self) {
@@ -245,13 +253,21 @@ impl Sound {
 
     /// Whether nobody can hear you, or `None` without a microphone.
     pub fn microphone_muted(&self) -> Option<bool> {
-        let muted = |m: &IAudioEndpointVolume| unsafe { m.GetMute() }.is_ok_and(|m| m.as_bool());
-        (!self.microphones.is_empty()).then(|| self.microphones.iter().all(muted))
+        (!self.microphones.is_empty()).then(|| self.microphones.iter().all(is_off))
     }
 
-    pub fn mute_microphone(&self, on: bool) {
-        for m in &self.microphones {
-            let _ = unsafe { m.SetMute(on, std::ptr::null()) };
+    pub fn mute_microphone(&mut self, on: bool) {
+        if on {
+            self.were_off = self.microphones.iter().map(is_off).collect();
+        }
+        for (i, m) in self.microphones.iter().enumerate() {
+            // someone else switched that one off, and may want it so
+            if on || self.were_off.get(i) != Some(&true) {
+                let _ = unsafe { m.SetMute(on, std::ptr::null()) };
+            }
+        }
+        if !on {
+            self.were_off.clear();
         }
     }
 

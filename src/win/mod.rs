@@ -4,6 +4,7 @@ mod calls;
 mod canvas;
 mod carry;
 pub mod crash;
+mod discord;
 mod faces;
 mod gadgets;
 mod hear;

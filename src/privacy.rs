@@ -48,7 +48,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Microphone,
                 "Microphone and camera",
                 "Which app is using them, from the list Windows keeps, and which apps have a \
-                 microphone or a speaker open, to tell when you’re in a call. The island never \
+                 microphone or a speaker open, to tell when you’re in a call. In Discord’s \
+                 window it looks at the mute button, and nothing else there. The island never \
                  listens or watches itself.",
             ),
             item(

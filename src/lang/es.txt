@@ -3280,8 +3280,8 @@ Lo que suena
 Microphone and camera
 Micrófono y cámara
 
-Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. The island never listens or watches itself.
-Qué app los usa, según la lista que lleva Windows, y qué apps tienen abierto un micrófono o un altavoz, para saber si estás en una llamada. La isla nunca escucha ni mira por sí misma.
+Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island never listens or watches itself.
+Qué app los usa, según la lista que lleva Windows, y qué apps tienen abierto un micrófono o un altavoz, para saber si estás en una llamada. En la ventana de Discord mira el botón de silenciar, y nada más. La isla nunca escucha ni mira por sí misma.
 
 What you copy
 Lo que copias
