@@ -46,17 +46,18 @@ const LATE: i64 = 5 * 60;
 const WRITES: Duration = Duration::from_secs(60);
 /// Shorter calls aren't worth a word afterwards.
 const CALLED: f64 = 60.0;
-const DAY: i64 = 86_400;
+pub(super) const DAY: i64 = 86_400;
 /// How many letters of a note surely fit into its line.
 const READS: usize = 48;
 /// For how long `In 10 min` puts a reminder off.
 const LATER: i64 = 10 * 60;
 
 /// Someone who might get what a calendar's site said.
-struct Answer {
-    address: String,
+pub(super) struct Answer {
+    pub(super) address: String,
     /// `None` if it never worked, with the reason.
-    meetings: Option<Vec<Meeting>>,
+    pub(super) meetings: Option<Vec<Meeting>>,
+    pub(super) colour: Option<[u8; 3]>,
     about: String,
 }
 
@@ -78,12 +79,10 @@ pub(super) struct More {
     /// Downloads that were spoken of, and those someone was asked about.
     shown: Vec<u32>,
     offered: Vec<u32>,
-    calendars: Calendars,
-    answers: Vec<Answer>,
-    /// Those of the next days, the first one first.
-    coming: Vec<Meeting>,
+    pub(super) calendars: Calendars,
+    pub(super) answers: Vec<Answer>,
     /// The one that's about to start, and the last that was announced.
-    next: Option<Meeting>,
+    pub(super) next: Option<Meeting>,
     told: Option<(String, i64)>,
     week: Week,
     week_path: PathBuf,
@@ -150,7 +149,6 @@ impl More {
             offered: Vec::new(),
             calendars: Calendars::new(window, store.path.with_file_name("calendars.key")),
             answers: Vec::new(),
-            coming: Vec::new(),
             next: None,
             told: None,
             week,
@@ -234,11 +232,11 @@ impl Drop for More {
     }
 }
 
-fn utc() -> i64 {
+pub(super) fn utc() -> i64 {
     unix() as i64
 }
 
-fn today() -> i64 {
+pub(super) fn today() -> i64 {
     wall(utc()).div_euclid(DAY)
 }
 
@@ -247,7 +245,7 @@ fn day_of(m: &Meeting) -> String {
     day_at(wall(m.start))
 }
 
-fn day_at(start: i64) -> String {
+pub(super) fn day_at(start: i64) -> String {
     match start.div_euclid(DAY) - today() {
         // it goes on since before
         ..=0 => "Today".into(),
@@ -275,22 +273,6 @@ fn note_id(l: &Line) -> String {
     format!("{NOTE}{}", l.id)
 }
 
-fn meeting_about(m: &Meeting) -> String {
-    let left = m.start - utc();
-    let when = match until(left) {
-        _ if m.all_day => String::new(),
-        Some(_) if left <= 0 => format!("until {}", now::clock(&stamp(wall(m.end)))),
-        Some(when) => when,
-        None => format!("until {}", now::clock(&stamp(wall(m.end)))),
-    };
-    let place = if m.place.contains("://") { "" } else { m.place.as_str() };
-    match (when.is_empty(), place.is_empty()) {
-        (false, false) => format!("{when}, {place}"),
-        (true, _) => place.into(),
-        (_, true) => when,
-    }
-}
-
 impl App {
     /// The lists on the shelf.
     pub(super) fn panes(&self) -> Panes {
@@ -313,7 +295,6 @@ impl App {
             Pane::Loads => m.loads.list.len() + m.recent.len(),
             Pane::Songs => m.tops[0].len(),
             Pane::Artists => m.tops[1].len(),
-            Pane::Meetings => m.coming.len(),
         }
     }
 
@@ -332,7 +313,6 @@ impl App {
                 Some(l) if l.text.chars().count() > READS => End::Sign,
                 _ => End::Nothing,
             },
-            Pane::Meetings if m.coming.get(i).is_some_and(|m| m.link.is_some()) => End::Word,
             _ => End::Nothing,
         }
     }
@@ -351,7 +331,6 @@ impl App {
                 let all = Pane::WEEK.iter().filter(has);
                 all.fold(Panes::default(), |all, p| all.with(*p, true))
             }
-            Pane::Meetings => Panes::default(),
             _ => self.panes(),
         };
         Board { pane, panes, rows, ends }
@@ -371,14 +350,6 @@ impl App {
 
     pub(super) fn week_board(&self) -> Option<Board> {
         self.more.looks_back.map(|p| self.board_of(p))
-    }
-
-    pub(super) fn meetings_board(&self) -> Board {
-        self.board_of(Pane::Meetings)
-    }
-
-    pub(super) fn has_calendars(&self) -> bool {
-        !self.more.calendars.list.is_empty()
     }
 
     /// Everything on the list that's open, or closes.
@@ -420,15 +391,6 @@ impl App {
                 format!("{} in 7 days", week::lasted(self.more.total)),
                 ["Nothing counted yet", "A song counts once it played for half a minute"],
             ),
-            Pane::Meetings => {
-                let known = self.more.answers.iter().any(|a| a.meetings.is_some());
-                let empty = match self.more.answers.is_empty() {
-                    true => ["Getting your calendar …", "That only takes a moment"],
-                    false if known => ["Nothing coming up", "The next days are free"],
-                    false => ["Your calendar isn’t there", "The settings say more about it"],
-                };
-                (now::now().date, empty)
-            }
             Pane::Files | Pane::Wrap => (String::new(), [""; 2]),
         }
     }
@@ -492,13 +454,6 @@ impl App {
                     }
                 })
             }
-            Pane::Meetings => m.coming.get(i).map(|m| {
-                let time =
-                    if m.all_day { "All day".into() } else { now::clock(&stamp(wall(m.start))) };
-                let soon = !m.all_day && m.start - utc() < 15 * 60;
-                let icon = RowIcon::Time(time, day_of(m), soon);
-                RowFace { end: "Join", ..row(icon, m.title.clone(), meeting_about(m)) }
-            }),
         };
         face.unwrap_or_default()
     }
@@ -541,7 +496,8 @@ impl App {
 
     /// How many letters fit into what's typed right now.
     pub(super) fn longest(&self) -> usize {
-        if self.is_writing() || self.bar.is_some() { LONGEST } else { LONGEST_NAME }
+        let long = self.is_writing() || self.bar.is_some() || self.is_on_agenda();
+        if long { LONGEST } else { LONGEST_NAME }
     }
 
     fn keep_picks(&self) {
@@ -563,8 +519,10 @@ impl App {
         self.say(format!("{code} is copied"), Icon::Swatch(c), Tap::Copied, None);
     }
 
-    pub(super) fn keep_notes(&self) {
+    pub(super) fn keep_notes(&mut self) {
         self.store.keep(NOTES, &self.more.notes.write());
+        // those with a time are in the calendar as well
+        self.see_days();
     }
 
     pub(super) fn reminder(&self, text: &str) -> Option<Reminder> {
@@ -872,7 +830,6 @@ impl App {
                     others::open(&r.path.to_string_lossy());
                 }
             }
-            Pane::Meetings => self.end_row(pane, i),
             _ => {}
         }
     }
@@ -907,11 +864,6 @@ impl App {
                     }
                 }
             },
-            Pane::Meetings => {
-                if let Some(link) = self.more.coming.get(i).and_then(|m| m.link.clone()) {
-                    others::open(&link);
-                }
-            }
             _ => {}
         }
     }
@@ -1077,40 +1029,38 @@ impl App {
             let at = self.more.answers.iter().position(|a| a.address == address);
             let before = at.map(|i| self.more.answers.swap_remove(i));
             let answer = match said {
-                calendars::Said::Meetings(name, meetings) => {
+                calendars::Said::Meetings(name, colour, meetings) => {
                     self.more.calendars.name(&address, name);
-                    let about = match meetings.len() {
+                    let now = utc();
+                    let next = |m: &&Meeting| m.end > now && m.start < now + 14 * DAY;
+                    let about = match meetings.iter().filter(next).count() {
                         1 => "1 meeting in the next days".into(),
                         n => format!("{n} meetings in the next days"),
                     };
-                    Answer { address, meetings: Some(meetings), about }
+                    Answer { address, meetings: Some(meetings), colour, about }
                 }
                 calendars::Said::NoCalendar => {
                     let about = "There’s no calendar behind this link".into();
-                    Answer { address, meetings: None, about }
+                    Answer { address, meetings: None, colour: None, about }
                 }
                 // without internet the old ones are better than none
                 calendars::Said::Nothing => {
                     let about = "No answer. It tries again soon".into();
-                    Answer { address, meetings: before.and_then(|b| b.meetings), about }
+                    let (meetings, colour) =
+                        before.map_or((None, None), |b| (b.meetings, b.colour));
+                    Answer { address, meetings, colour, about }
                 }
             };
             self.more.answers.push(answer);
         }
-        self.see_meetings();
+        self.see_days();
     }
 
-    fn see_meetings(&mut self) {
+    pub(super) fn see_meetings(&mut self) {
         let now = utc();
-        let known = self.more.answers.iter().flat_map(|a| a.meetings.iter().flatten());
-        let mut all: Vec<_> = known.filter(|m| m.end.max(m.start + LATE) > now).cloned().collect();
-        all.sort_by(|a, b| (a.start, &a.title).cmp(&(b.start, &b.title)));
-        // the same one can be in two calendars
-        all.dedup_by(|a, b| a.start == b.start && (a.id == b.id || a.title == b.title));
-        self.more.coming = all;
         let ahead = (self.settings.ahead * 60.0) as i64;
         let key = |m: &Meeting| format!("{MEET}{}{}", m.start, m.id);
-        let next = self.more.coming.iter().find(|m| {
+        let next = self.days.coming(LATE).find(|m| {
             let left = m.start - now;
             ahead > 0
                 && !m.all_day
@@ -1172,20 +1122,27 @@ impl App {
     pub(super) fn remove_calendar(&mut self, i: usize) {
         if let Some(gone) = self.more.calendars.remove(i) {
             self.more.answers.retain(|a| a.address != gone.address);
-            self.see_meetings();
+            self.see_days();
             let words = format!("{} is gone from here", gone.title());
             self.tell_of_change(words, None);
         }
     }
 
     /// For the settings: what each is called, and how it's going.
-    pub(super) fn calendar_facts(&self) -> Vec<(String, String)> {
+    pub(super) fn calendar_facts(&self) -> Vec<(String, String, [f32; 4])> {
         let about = |address: &str| {
             let answer = self.more.answers.iter().find(|a| a.address == address);
             answer.map_or("Asking for it …".into(), |a| a.about.clone())
         };
-        let list = self.more.calendars.list.iter();
-        list.map(|a| (a.title().to_owned(), about(&a.address))).collect()
+        let list = self.more.calendars.list.iter().enumerate();
+        list.map(|(i, a)| {
+            let about = match a.hidden {
+                true => "Hidden. A click on it in the big calendar shows it again".into(),
+                false => about(&a.address),
+            };
+            (a.title().to_owned(), about, self.calendar_colour(i))
+        })
+        .collect()
     }
 
     /// Counts what plays, if that's wanted.
@@ -1286,7 +1243,7 @@ impl App {
             self.more.calendars.remove(0);
         }
         self.more.answers.clear();
-        self.see_meetings();
+        self.forget_days();
     }
 
     /// Every half a second.
@@ -1329,8 +1286,9 @@ impl App {
             // one that's open gets them right away, or no more of them
             self.ask_faces();
         }
+        images::keep_maps(self.settings.maps);
         self.see_call();
-        self.see_meetings();
+        self.see_days();
         self.follow_hub();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
             self.more.see_week();
@@ -1353,7 +1311,7 @@ impl App {
     /// than a look at it.
     pub(super) fn go_to_own(&mut self, id: &str, far: bool) -> bool {
         if id == MEET {
-            self.open(Tab::Calendar);
+            self.open_next();
         } else if id.starts_with(LOAD) {
             self.open_pane(Pane::Loads);
         } else if id.starts_with(NOTE) {
@@ -1441,7 +1399,8 @@ impl App {
     /// For the overview: the next meeting, the notes, and what was listened to.
     pub(super) fn home_more(&self) -> [(String, String); 3] {
         let m = &self.more;
-        let meeting = match m.coming.iter().find(|m| !m.all_day).or(m.coming.first()) {
+        let coming = || self.days.coming(LATE);
+        let meeting = match coming().find(|m| !m.all_day).or_else(|| coming().next()) {
             Some(next) => {
                 let when = match until(next.start - utc()) {
                     _ if next.all_day => day_of(next),

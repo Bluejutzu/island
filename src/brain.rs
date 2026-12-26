@@ -4,8 +4,8 @@
 use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
-    self, BARE, Back, Board, Cards, Chat, HINT, Hub, Inside, Layout, Page, Panes, Quick, Slider,
-    Small, Stats, Step, TABS, Tab, WIDTH, Weather,
+    self, Agenda, BARE, Back, Board, Cards, Chat, Event, HINT, Hub, Inside, Layout, Page, Panes,
+    Quick, Slider, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 28;
+    pub const COUNT: usize = 30;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -90,6 +90,8 @@ impl View {
             Self::Open(Page::Wrap(_)) => 25,
             Self::Open(Page::Hub(_)) => 26,
             Self::Open(Page::Inside(_)) => 27,
+            Self::Open(Page::Agenda(_)) => 28,
+            Self::Open(Page::Event(_)) => 29,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -173,7 +175,9 @@ pub struct Signals {
     /// What was listened to, instead of the player.
     pub week: Option<Board>,
     pub wrap: Option<Back>,
-    pub meetings: Board,
+    pub agenda: Agenda,
+    /// Something in the calendar is looked at more closely.
+    pub event: Option<Event>,
     /// Something is being dragged onto the island.
     pub dropping: bool,
     /// Timers to choose from.
@@ -207,7 +211,7 @@ impl Signals {
             Tab::Going => self.chat.map_or(Page::Going(self.going, self.closed), Page::Chat),
             Tab::Shelf if let Some(b) = self.board => Page::Board(b),
             Tab::Shelf => Page::Shelf(self.shelf, self.panes),
-            Tab::Calendar => Page::Board(self.meetings),
+            Tab::Calendar => self.event.map_or(Page::Agenda(self.agenda), Page::Event),
             Tab::Clock => match self.timer {
                 Some(stopwatch) => Page::Running { stopwatch },
                 None => Page::Clock(self.presets),
@@ -885,6 +889,8 @@ mod tests {
         all.push(View::Open(Page::Wrap(Back::default())));
         all.push(View::Open(Page::Hub(Hub::default())));
         all.push(View::Open(Page::Inside(Inside::default())));
+        all.push(View::Open(Page::Agenda(Agenda::default())));
+        all.push(View::Open(Page::Event(Event::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

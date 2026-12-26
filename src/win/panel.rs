@@ -638,8 +638,8 @@ pub struct Facts {
     /// What was just changed, and whether that can be taken back or done again.
     pub bar: Option<(String, Option<bool>)>,
     pub profile: Option<usize>,
-    /// What each calendar is called, and how it's going with it.
-    pub calendars: Vec<(String, String)>,
+    /// What each calendar is called, how it's going with it, and its colour.
+    pub calendars: Vec<(String, String, [f32; 4])>,
     pub hub: HubFacts,
     /// What a new repository tells. In the settings here it's what the one tells that's
     /// folded out.
@@ -2847,9 +2847,10 @@ impl Frame<'_> {
                 self.says(pen, a, left, right, name, about);
             }
             Line::Calendar(i) => {
-                let Some((name, about)) = f.calendars.get(i) else { return };
+                let Some((name, about, colour)) = f.calendars.get(i) else { return };
                 back(false);
-                pen.sign(sign::CALENDAR, false, GREY, a.left + 23.0, y);
+                let round = if self.over(Part::Shade(i)) { 9.0 } else { 7.0 };
+                pen.dot(*colour, a.left + 23.0, y, round);
                 let c = if self.over(Part::Uncalendar(i)) { WHITE } else { GREY };
                 pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
                 self.says(pen, a, a.left + 46.0, a.right - 48.0, name, about);
@@ -3965,8 +3966,12 @@ mod tests {
         };
         Facts {
             calendars: vec![
-                ("Work".into(), "12 meetings in the next days".into()),
-                ("calendar.example.com".into(), "No answer. It tries again soon".into()),
+                ("Work".into(), "12 meetings in the next days".into(), [0.36, 0.7, 1.0, 1.0]),
+                (
+                    "calendar.example.com".into(),
+                    "No answer. It tries again soon".into(),
+                    [1.0, 0.54, 0.4, 1.0],
+                ),
             ],
             over: vec![(r"C:\VLC\vlc.exe".into(), "VLC media player".into())],
             running: vec![

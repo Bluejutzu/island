@@ -178,9 +178,6 @@ Claude Code, Codex, et la durée de tes appels
 Your places, rain, and degrees
 Tes lieux, la pluie et les degrés
 
-Your next meetings, with a button to join them
-Tes prochaines réunions, avec un bouton pour les rejoindre
-
 Files, screenshots, quick notes and what you copied
 Fichiers, captures, notes rapides et ce que tu as copié
 
@@ -2368,9 +2365,6 @@ Casques et autres
 Join
 Rejoindre
 
-Coming up
-À venir
-
 Clear
 Vider
 
@@ -3277,9 +3271,6 @@ Va chercher ton calendrier …
 That only takes a moment
 Ça ne prend qu’un instant
 
-Nothing coming up
-Rien à venir
-
 The next days are free
 Les prochains jours sont libres
 
@@ -3628,14 +3619,14 @@ Les noms et tailles des fichiers de ton dossier de téléchargements, pour montr
 The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 La souris, si quelque chose remplit l’écran, quel programme c’est ou lequel est devant si tu utilises des profils, le volume, la luminosité, les batteries, Verr. Maj. et, tant que l’île est masquée, si un bouton de la souris est enfoncé. Windows lui dit quand tu appuies sur les touches qui l’ouvrent. Elle ne connaît pas les autres touches, sauf ce que tu tapes pendant qu’elle est ouverte ainsi, ou ce que tu écris dedans.
 
-What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, what you listened to, the shelf, lyrics and covers, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
-Ce qui te concerne est chiffré pour ton compte Windows avant d’être enregistré : l’historique, tes notes, ce que tu as écouté, l’étagère, les paroles et les pochettes, et les lieux, dépôts, apps et profils des paramètres. Un autre compte, ou quelqu’un avec une copie des fichiers, ne peut pas le lire. Un programme que tu lances toi-même le pourrait encore. Le reste de tes choix est du texte simple, et le journal aussi.
+What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
+Ce qui te concerne est chiffré pour ton compte Windows avant d’être enregistré : l’historique, tes notes, tes propres événements, ce que tu as écouté, l’étagère, les paroles, les pochettes et les cartes, et les lieux, dépôts, apps et profils des paramètres. Un autre compte, ou quelqu’un avec une copie des fichiers, ne peut pas le lire. Un programme que tu lances toi-même le pourrait encore. Le reste de tes choix est du texte simple, et le journal aussi.
 
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Les 2000 dernières fois qu’une app a utilisé l’île, ou aussi loin que tu le choisis : laquelle, ce qu’elle voulait, dans quel dossier, et le résultat. Parfois aussi un morceau, et qui a utilisé le micro ou la caméra. Les commandes y sont telles que demandées, avec les mots de passe qu’elles contiennent. Tu peux le vider, ou le désactiver sous Général.
 
-Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
-Tes notes rapides et rappels, jusqu’à ce que tu les coches. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
+Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself, until you delete it. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied is only kept while the island runs, and only if you switch that on. What a password manager marks as secret is skipped.
+Tes notes rapides et rappels, jusqu’à ce que tu les coches. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Ce que tu ajoutes toi-même au calendrier, jusqu’à ce que tu le supprimes. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
 
 The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. So is what it does, such as opening a page, if you switch the detailed log on. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 Les paroles des titres écoutés avec leurs temps, 30 jours, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux et une mise à jour en route, dans tes données d’application locales. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Ce qu’elle fait aussi, comme ouvrir une page, si tu actives le journal détaillé. Et si tu connectes Claude Code ou Codex, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
@@ -3655,8 +3646,8 @@ Seulement si tu l’actives, et au plus quelques fois par morceau. Une fois Spot
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Seulement si tu l’actives : les lieux que tu as choisis vont à api.open-meteo.com en HTTPS, sous forme de deux nombres sans leurs noms. Où tu es vient de Windows, si tu l’autorises. Ton propre PC cherche la ville, et seul le centre de cette ville est envoyé. Avec « Précise », c’est ta position à un kilomètre près. L’île n’enregistre jamais où c’était. Open-Meteo voit ton adresse IP, comme tout site. Les villes que tu cherches se trouvent dans une liste sur ton PC.
 
-Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Nothing about your meetings goes anywhere else. Join opens the link of the meeting in your browser, or in the app for it.
-Seulement si tu en ajoutes un : l’île interroge en HTTPS toutes les 15 minutes le site où mène son lien. Ce site voit ton adresse IP, et que quelqu’un lit ce calendrier. Rien sur tes réunions ne va ailleurs. « Rejoindre » ouvre le lien de la réunion dans ton navigateur, ou dans l’app prévue pour.
+Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it.
+Seulement si tu en ajoutes un : l’île le demande toutes les 15 minutes au site où mène son lien, en HTTPS. Ce site voit ton adresse IP et que quelqu’un lit ce calendrier. Tes événements, avec leurs notes, lieux et invités, restent sur ce PC et disparaissent quand l’île se ferme. Ce que tu ajoutes toi-même n’en sort jamais. Rejoindre ouvre le lien de la réunion dans ton navigateur ou dans son app.
 
 A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
 Un lien copié s’ouvre dans ton navigateur quand tu cliques sur son message, exactement tel quel. L’île ne le visite pas. « Un problème ? » sous Mises à jour ouvre dans ton navigateur une page sur GitHub avec la version de l’île déjà écrite, et tu décides de ce que tu envoies.
@@ -4626,3 +4617,111 @@ Actions n’a pas encore tourné
 
 Still open
 Encore ouverte
+
+Your days, with maps and a button to join meetings
+Tes jours, avec des cartes et un bouton pour rejoindre les réunions
+
+Click the dot of a calendar to give it another colour.
+Clique sur le point d’un calendrier pour changer sa couleur.
+
+Use it without a link
+L’utiliser sans lien
+
+For what you add yourself, which stays on this PC
+Pour ce que tu ajoutes toi-même, qui reste sur ce PC
+
+Days and places
+Jours et lieux
+
+The big island starts with
+La grande île commence par
+
+Its other views are one click away
+Les autres vues sont à un clic
+
+Show places on a map
+Montrer les lieux sur une carte
+
+OpenStreetMap learns which part of the world you look at
+OpenStreetMap voit quelle région tu regardes
+
+Open places in
+Ouvrir les lieux dans
+
+In your browser, with a click
+Dans ton navigateur, en un clic
+
+Map
+Carte
+
+Hidden. A click on it in the big calendar shows it again
+Masqué. Un clic dessus dans le grand calendrier le remontre
+
+Open in {}
+Ouvrir dans {}
+
+Lunch tomorrow at 1
+Déjeuner demain à 13h
+
+Overlaps
+Se chevauche
+
+A map shows where that is
+Une carte montre où c’est
+
+Show maps
+Montrer les cartes
+
+They come from OpenStreetMap
+Elles viennent d’OpenStreetMap
+
+Show on a map
+Voir sur une carte
+
+Click again to delete it
+Un autre clic le supprime
+
+Nothing on this day has a place
+Rien ce jour-là n’a de lieu
+
+There’s no map right now
+Pas de carte pour l’instant
+
+Getting the map …
+La carte arrive …
+
+Free for the rest of the day
+Libre pour le reste de la journée
+
+Free until {}
+Libre jusqu’à {}
+
+Busy until {}
+Occupé jusqu’à {}
+
+1 event
+1 événement
+
+{} events
+{} événements
+
+Nothing on this day
+Rien ce jour-là
+
+Add something with the plus
+Ajoute quelque chose avec le plus
+
+{} invites
+{} invite
+
+{}, maybe
+{}, peut-être
+
+{} can’t come
+{} ne peut pas
+
+Maps
+Cartes
+
+Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
+Seulement si tu les actives : quand tu regardes un événement avec un lieu, des images de cette zone viennent de tile.openstreetmap.org en HTTPS. OpenStreetMap voit ton adresse IP et de quelle zone il s’agit, mais pas l’adresse ni le sujet de l’événement. Si ton calendrier n’a qu’une adresse, ton PC trouve la ville lui-même. Les images restent une semaine sur ce PC. Le bouton pour ouvrir un lieu donne son adresse au site que tu as choisi pour ça, dans ton navigateur.

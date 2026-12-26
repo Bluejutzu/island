@@ -37,6 +37,7 @@ pub const LOADS_MESSAGE: u32 = WM_APP + 16;
 pub const CALENDAR_MESSAGE: u32 = WM_APP + 17;
 pub const COLOUR_MESSAGE: u32 = WM_APP + 18;
 pub const HUB_MESSAGE: u32 = WM_APP + 19;
+pub const MAP_MESSAGE: u32 = WM_APP + 20;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -83,6 +84,8 @@ pub enum Event {
     Loads,
     /// A calendar is here.
     Calendar,
+    /// A map is, or there's none.
+    Map,
     /// GitHub said something.
     Hub,
     /// One was picked from the screen, or nobody wanted to.
@@ -292,6 +295,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         NEXT_MESSAGE => note(Event::Next),
         LOADS_MESSAGE => note(Event::Loads),
         CALENDAR_MESSAGE => note(Event::Calendar),
+        MAP_MESSAGE => note(Event::Map),
         COLOUR_MESSAGE => note(Event::Colour),
         HUB_MESSAGE => note(Event::Hub),
         WEATHER_MESSAGE => note(Event::Weather),

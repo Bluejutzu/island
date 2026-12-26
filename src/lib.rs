@@ -2,6 +2,7 @@
 //! shape it is and when it opens. Kept apart so it can be tested anywhere.
 
 pub mod adlibs;
+pub mod agenda;
 pub mod agents;
 pub mod apps;
 pub mod badge;
@@ -31,6 +32,7 @@ pub mod lens;
 pub mod live;
 pub mod loads;
 pub mod lyrics;
+pub mod maps;
 pub mod marks;
 pub mod motion;
 pub mod next;

@@ -120,8 +120,11 @@ around* in the settings does that again.
 - **Downloads** of your browser: how much is there and how fast, and the last ones on the
   shelf. A browser that's closed stops downloading, so the island can put yours out of sight
   instead, and closes it when the file is there.
-- **Your next meeting** counts down, with a button to join for Teams, Zoom, Meet and others.
-  Works with [the link of any calendar](#your-calendar).
+- **Your calendar**: your week at a glance, and on the big island a day, a week, a month or a map
+  of where you're going. Each event has a page with its notes, guests and place, which opens in Google
+  Maps, Apple Maps, Bing Maps or OpenStreetMap. Type `lunch with Sam tomorrow at 1` to add your own. The next meeting
+  counts down, with a button to join for Teams, Zoom, Meet and others. Works with
+  [the link of any calendar](#your-calendar), or without one.
 - **Calls** in Discord, Teams, Zoom, your browser or any other app: a small island beside your
   song shows its icon, whether your microphone is on and how long you've been talking. Click the
   microphone to mute yourself, or the rest to go to the call. In Discord that's the same as its
@@ -359,6 +362,10 @@ with a password in it is too.
 | `browser`     | What happens to a hidden one after its download: `close` or `show` | close |
 | `in call`     | `show` calls, or `hide`                                  | show         |
 | `ahead`       | Minutes to count down before a meeting, up to 30, or 0   | 10           |
+| `calendar`    | `show` its page always, or only once one is `linked`     | linked       |
+| `calendar view` | What the big island starts with: `day`, `week`, `month` or `map` | week |
+| `maps`        | `on` shows where something in the calendar is, on a map from OpenStreetMap, or `off` | off |
+| `places in`   | What opens a place: `google`, `apple`, `bing` or `openstreetmap` | google |
 | `listening`   | `count` what you listen to, or `off`                     | off          |
 | `wraps`       | `on` for a look back at each week and month, or `off`    | off          |
 | `wrap pictures` | `on` for covers and artists in it, which come from Deezer, or `off` | on    |
@@ -462,6 +469,20 @@ calendar › Paste* under *Settings › Calendar*:
 
 Whoever has such a link can read the calendar, so the island keeps it encrypted for your
 account and only asks that one site, every 15 minutes.
+
+The page of the calendar shows a week, with what's on the day you pick below it. On the big island
+there are four views, and a click on the name of a calendar hides it or shows it again. Free time
+today has a button for a round of focus, and what's at the same time as something else says so.
+
+Click the plus, or just type while the page is open, to add something of your own: `dentist on
+Friday 16:00`, `trip 14-17 May`, `gym every Monday at 7pm`, with `@ Main Street 4` for the place. That stays on your PC,
+encrypted, and doesn't change your calendar at Google or Outlook. Without any link, switch on
+*Use it without a link* first.
+
+Maps are off until you turn them on, as OpenStreetMap then sees which area you look at. If a
+calendar says exactly where something is, the map does too. If it only has an address, the map
+shows the town, which your PC finds in its own list. The button to open it always has the whole
+address, and on a day with several places it opens the way from one to the next.
 
 ### GitHub
 

@@ -76,6 +76,18 @@ pub fn day_name(t: &SYSTEMTIME, short: bool) -> String {
     date(t, ENUM_DATE_FORMATS_FLAGS(0), if short { w!("ddd") } else { w!("dddd") })
 }
 
+/// `Fri, 25 December`, in the order people here write that.
+pub fn long_day(t: &SYSTEMTIME) -> String {
+    format!("{}, {}", day_name(t, true), date(t, DATE_MONTHDAY, PCWSTR::null()))
+}
+
+/// The day a week starts on here, Monday being 0.
+pub fn first_weekday() -> i64 {
+    let mut out = [0u16; 4];
+    unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_IFIRSTDAYOFWEEK, Some(&mut out)) };
+    (out[0] as i64 - b'0' as i64).clamp(0, 6)
+}
+
 /// People here write 3,5 and not 3.5.
 pub fn writes_commas() -> bool {
     let mut out = [0u16; 8];

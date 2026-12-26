@@ -56,6 +56,10 @@ use super::faces::Face as Likeness;
 use super::next::Coming;
 use super::sound::Volume;
 
+mod agenda;
+
+pub use agenda::{AgendaFace, ChartFace, DayFace, EntryFace, EventFace, PieceFace, Pin, REMINDER};
+
 /// Red, green, blue and opacity.
 pub type Paint = [f32; 4];
 
@@ -175,6 +179,9 @@ mod sign {
     pub const COPY: char = '\u{E8C8}';
     pub const SUM: char = '\u{E8EF}';
     pub const PIPETTE: char = '\u{EF3C}';
+    pub const PIN: char = '\u{E7B7}';
+    pub const BIN: char = '\u{E74D}';
+    pub const CROSS: char = '\u{E711}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -254,6 +261,8 @@ pub struct Scene {
     pub wrap: Option<WrapFace>,
     pub hub: Option<HubFace>,
     pub inside: Option<InsideFace>,
+    pub agenda: Option<AgendaFace>,
+    pub event: Option<EventFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
     pub quick: Option<QuickFace>,
@@ -317,6 +326,8 @@ impl Scene {
             wrap: None,
             hub: None,
             inside: None,
+            agenda: None,
+            event: None,
             call: None,
             quick: None,
             large: None,
@@ -526,8 +537,6 @@ pub enum RowIcon {
     Photo(Option<Arc<Picture>>),
     Ring(f32),
     Rank(usize),
-    /// When it starts and on which day, and whether that's soon.
-    Time(String, String, bool),
 }
 
 impl PartialEq for RowIcon {
@@ -538,7 +547,6 @@ impl PartialEq for RowIcon {
             (Self::Tick(a), Self::Tick(b)) => a == b,
             (Self::Ring(a), Self::Ring(b)) => a == b,
             (Self::Rank(a), Self::Rank(b)) => a == b,
-            (Self::Time(a, b, c), Self::Time(d, e, f)) => (a, b, c) == (d, e, f),
             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
         }
     }
@@ -2124,7 +2132,9 @@ impl Ink {
         });
         let faces = scene.wrap.iter().flat_map(|w| w.faces.iter().flatten().flatten());
         let faces = faces.flat_map(|p| p.face.all());
-        let files = files.chain(page).chain(rows).chain(faces);
+        let maps = scene.agenda.iter().filter_map(AgendaFace::picture);
+        let maps = maps.chain(scene.event.iter().filter_map(EventFace::picture));
+        let files = files.chain(page).chain(rows).chain(faces).chain(maps);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -2495,6 +2505,18 @@ impl<'a> Pen<'a> {
                         self.inside(i, scene);
                     }
                 }
+                28 => {
+                    if let Some(a) = &scene.agenda {
+                        at(self, WIDTH, Page::Agenda(a.size).height());
+                        self.agenda(a, scene);
+                    }
+                }
+                29 => {
+                    if let Some(e) = &scene.event {
+                        at(self, WIDTH, Page::Event(e.size).height());
+                        self.event(e, scene);
+                    }
+                }
                 25 => {
                     if let Some(w) = &scene.wrap {
                         at(self, WIDTH, places::BACK);
@@ -2800,7 +2822,7 @@ impl<'a> Pen<'a> {
         unsafe { self.t.FillRoundedRectangle(&r, self.colour(c)) };
     }
 
-    fn dot(&self, c: Paint, x: f32, y: f32, r: f32) {
+    pub fn dot(&self, c: Paint, x: f32, y: f32, r: f32) {
         self.rounded(c, rect(x - r, y - r, x + r, y + r), r);
     }
 
@@ -3951,14 +3973,11 @@ impl<'a> Pen<'a> {
         }
     }
 
-    /// One of the lists: notes, what was copied, downloads, meetings and so on.
+    /// One of the lists: notes, what was copied, downloads and so on.
     fn board(&mut self, b: &BoardFace, scene: &Scene) -> Result<()> {
         let (board, view) = (b.board, View::Open(Page::Board(b.board)));
         self.heads(board.panes, board.pane, scene);
         let texts = &self.ink.texts;
-        if board.pane == Pane::Meetings {
-            self.text("Coming up", &texts.small_title, WHITE, rect(20.0, 11.0, 200.0, 35.0));
-        }
         let leaves = area(view, Button::Leave);
         let right = leaves.map_or(420.0, |a| a.left - 8.0);
         self.text(&b.head, &texts.time_right, GREY, rect(170.0, 11.0, right, 35.0));
@@ -4879,7 +4898,7 @@ impl<'a> Pen<'a> {
         }
         let texts = &self.ink.texts;
         let (x, y) = (a.left + 24.0, a.middle().1);
-        let mut left = a.left + 48.0;
+        let left = a.left + 48.0;
         match &row.icon {
             RowIcon::Words => self.sign(sign::PAGE, true, GREY, x, y),
             RowIcon::Link => self.sign(sign::LINK, true, GREY, x, y),
@@ -4911,14 +4930,6 @@ impl<'a> Pen<'a> {
                 let c = if *n <= 3 { self.tint() } else { GREY };
                 let r = rect(x - 20.0, a.top, x + 20.0, a.bottom);
                 self.text(&n.to_string(), &texts.label, c, r);
-            }
-            RowIcon::Time(time, day, soon) => {
-                let c = if *soon { self.tint() } else { WHITE };
-                left = a.left + 94.0;
-                let r = rect(a.left + 8.0, y - 20.0, left - 6.0, y + 1.0);
-                self.text(time, &texts.small_title, c, r);
-                let r = rect(a.left + 8.0, y - 1.0, left - 6.0, y + 19.0);
-                self.text(day, &texts.time, GREY, r);
             }
         }
         // a time with its day is longer than a number

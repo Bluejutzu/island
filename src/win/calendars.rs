@@ -22,15 +22,19 @@ const EVERY: Duration = Duration::from_secs(15 * 60);
 /// Without an answer it tries again sooner.
 const SOONER: Duration = Duration::from_secs(2 * 60);
 const DAY: i64 = 86_400;
-/// How far ahead it looks.
-const AHEAD: i64 = 14 * DAY;
+/// How far back and ahead it looks.
+const BACK: i64 = 62 * DAY;
+const AHEAD: i64 = 400 * DAY;
 
 /// A calendar someone added.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Added {
     pub address: String,
     /// What it's called, once that's known.
     pub name: String,
+    /// Which of the island's colours it has, if someone chose one.
+    pub shade: Option<usize>,
+    pub hidden: bool,
 }
 
 impl Added {
@@ -47,8 +51,8 @@ impl Added {
 /// What came of asking.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Said {
-    /// Its name and the meetings of the next days.
-    Meetings(String, Vec<Meeting>),
+    /// Its name and colour, and everything that's on.
+    Meetings(String, Option<[u8; 3]>, Vec<Meeting>),
     /// That's something else.
     NoCalendar,
     /// No internet, or no answer.
@@ -63,7 +67,7 @@ pub struct Calendars {
 }
 
 /// Seconds from UTC to the clock on the wall here, when that shows `wall`.
-fn offset(wall: i64) -> i64 {
+pub fn offset(wall: i64) -> i64 {
     let mut utc = SYSTEMTIME::default();
     let known = unsafe { TzSpecificLocalTimeToSystemTime(None, &stamp(wall), &mut utc) };
     if known.is_ok() { wall - seconds(&utc) } else { 0 }
@@ -100,16 +104,18 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
+/// What's in it, as far back and ahead as anyone looks.
+pub fn around(c: &Calendar) -> Vec<Meeting> {
+    c.between(now() - BACK, now() + AHEAD, &offset)
+}
+
 fn look(address: &str) -> Said {
     let Ok(page) = get(address, MOST) else { return Said::Nothing };
     let text = String::from_utf8_lossy(&page);
     match Calendar::read(&text) {
         Some(c) => {
-            let from = now() - DAY;
-            let mut all = c.between(from, from + AHEAD, &offset);
-            // nobody reads more than that, and it's asked for again soon
-            all.truncate(400);
-            Said::Meetings(c.name.clone(), all)
+            let all = around(&c);
+            Said::Meetings(c.name.clone(), c.colour, all)
         }
         None => Said::NoCalendar,
     }
@@ -160,8 +166,11 @@ impl Calendars {
     fn read(&self) -> Vec<Added> {
         let open = fs::read(&self.file).ok().and_then(|f| lock(&f, true)).unwrap_or_default();
         let one = |l: &str| {
-            let (at, name) = l.split_once('\t').unwrap_or((l, ""));
-            Some(Added { address: address(at)?, name: name.into() })
+            let mut parts = l.split('\t');
+            let address = address(parts.next()?)?;
+            let name = parts.next().unwrap_or_default().into();
+            let shade = parts.next().and_then(|s| s.parse().ok());
+            Some(Added { address, name, shade, hidden: parts.next() == Some("hidden") })
         };
         String::from_utf8_lossy(&open).lines().filter_map(one).collect()
     }
@@ -171,7 +180,12 @@ impl Calendars {
             let _ = fs::remove_file(&self.file);
             return;
         }
-        let line = |a: &Added| format!("{}\t{}\n", a.address, a.name.replace(['\t', '\n'], " "));
+        let line = |a: &Added| {
+            let shade = a.shade.map(|s| s.to_string()).unwrap_or_default();
+            let hidden = if a.hidden { "hidden" } else { "" };
+            let name = a.name.replace(['\t', '\n'], " ");
+            format!("{}\t{name}\t{shade}\t{hidden}\n", a.address)
+        };
         let text: String = self.list.iter().map(line).collect();
         if let Some(locked) = lock(text.as_bytes(), false) {
             let _ = fs::create_dir_all(self.file.parent().unwrap_or(&self.file));
@@ -186,7 +200,7 @@ impl Calendars {
 
     pub fn add(&mut self, address: String) {
         if !self.list.iter().any(|a| a.address == address) {
-            self.list.push(Added { address, name: String::new() });
+            self.list.push(Added { address, ..Added::default() });
             self.write();
         }
         self.look();
@@ -197,6 +211,14 @@ impl Calendars {
         self.write();
         self.look();
         gone
+    }
+
+    /// Changes how one of them shows.
+    pub fn change(&mut self, i: usize, how: impl FnOnce(&mut Added)) {
+        if let Some(a) = self.list.get_mut(i) {
+            how(a);
+            self.write();
+        }
     }
 
     pub fn name(&mut self, address: &str, name: String) {
@@ -220,9 +242,19 @@ mod tests {
         // nobody lives there
         c.add("https://calendar.invalid/secret/basic.ics".into());
         c.name("https://calendar.invalid/secret/basic.ics", "Work".into());
+        c.change(0, |a| (a.shade, a.hidden) = (Some(3), true));
         assert!(!String::from_utf8_lossy(&fs::read(&file).unwrap()).contains("secret"));
         let mut again = Calendars::new(HWND::default(), file.clone());
         assert_eq!(again.list, c.list);
+        assert!(again.list[0].hidden);
+        // as an older island wrote it
+        let old = b"https://calendar.invalid/a.ics\tHome\nhttps://calendar.invalid/b.ics";
+        let other = file.with_extension("old");
+        fs::write(&other, lock(old, false).unwrap()).unwrap();
+        let list = Calendars::new(HWND::default(), other.clone()).list;
+        let known: Vec<_> = list.iter().map(|a| (a.title(), a.shade, a.hidden)).collect();
+        assert_eq!(known, [("Home", None, false), ("calendar.invalid", None, false)]);
+        let _ = fs::remove_file(other);
         assert_eq!((again.list[0].title(), again.list[0].from()), ("Work", "calendar.invalid"));
         again.remove(0);
         assert!(!file.exists());

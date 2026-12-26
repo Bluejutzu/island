@@ -4,6 +4,10 @@
 //!
 //! Times are what the clock on the wall shows, in seconds since 1970 there.
 
+mod plan;
+
+pub use plan::{Plan, plan};
+
 const MINUTE: i64 = 60;
 const HOUR: i64 = 3600;
 const DAY: i64 = 86_400;
@@ -347,6 +351,34 @@ impl<'a> Finder<'a> {
         }
     }
 
+    /// A time with what's behind it, such as `6 pm` or `18 Uhr 30`. Whether it's clear
+    /// that it is one, and where it ends.
+    fn spoken(&self, at: usize) -> Option<(Clock, bool, usize)> {
+        let (mut t, mut sure, mut clear) = time(self.word(at))?;
+        let mut end = at + 1;
+        match self.word(end) {
+            w @ ("am" | "a.m" | "pm" | "p.m") if t <= 12 * HOUR + 59 * MINUTE => {
+                // `um 6 am Montag` has another one
+                let day = w == "am" && WEEK.iter().any(|d| is(d, self.word(end + 1)));
+                if !day && t >= HOUR {
+                    t = t % (12 * HOUR) + if w.starts_with('p') { 12 * HOUR } else { 0 };
+                    (sure, clear, end) = (true, true, end + 1);
+                }
+            }
+            "uhr" => {
+                (clear, end) = (true, end + 1);
+                // 18 Uhr 30
+                let more = self.word(end).parse::<i64>().ok().filter(|m| (1..60).contains(m));
+                if let Some(m) = more {
+                    (t, end) = (t + m * MINUTE, end + 1);
+                }
+            }
+            "o'clock" | "o’clock" => (clear, end) = (true, end + 1),
+            _ => {}
+        }
+        Some(((t, sure), clear, end))
+    }
+
     /// `at 6`, `um 18:30`, `a las 9`, `à 18h30`, or a time that's clear by itself.
     fn clock(&mut self) -> Option<Clock> {
         let count = self.small.len();
@@ -358,34 +390,11 @@ impl<'a> Finder<'a> {
                 _ => i,
             };
             let said = start > i;
-            if let Some((mut t, mut sure, clear)) = time(self.word(start)) {
-                let mut end = start + 1;
-                let mut clear = clear;
-                match self.word(end) {
-                    w @ ("am" | "a.m" | "pm" | "p.m") if t <= 12 * HOUR + 59 * MINUTE => {
-                        // `um 6 am Montag` has another one
-                        let day = w == "am" && WEEK.iter().any(|d| is(d, self.word(end + 1)));
-                        if !day && t >= HOUR {
-                            t = t % (12 * HOUR) + if w.starts_with('p') { 12 * HOUR } else { 0 };
-                            (sure, clear, end) = (true, true, end + 1);
-                        }
-                    }
-                    "uhr" => {
-                        (clear, end) = (true, end + 1);
-                        // 18 Uhr 30
-                        if let Some(m) =
-                            self.word(end).parse::<i64>().ok().filter(|m| (1..60).contains(m))
-                        {
-                            (t, end) = (t + m * MINUTE, end + 1);
-                        }
-                    }
-                    "o'clock" | "o’clock" => (clear, end) = (true, end + 1),
-                    _ => {}
-                }
-                if said || clear {
-                    self.take(i, end);
-                    return Some((t, sure));
-                }
+            if let Some(((t, sure), clear, end)) = self.spoken(start)
+                && (said || clear)
+            {
+                self.take(i, end);
+                return Some((t, sure));
             }
             if said {
                 let t = match self.word(start) {

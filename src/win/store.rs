@@ -25,8 +25,16 @@ const HISTORY: &str = "history.locked";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
-const LOCKED: [&str; 7] =
-    [SHELF, HISTORY, PERSONAL, "notes.locked", "week.locked", "wraps.locked", "colours.locked"];
+const LOCKED: [&str; 8] = [
+    SHELF,
+    HISTORY,
+    PERSONAL,
+    "notes.locked",
+    "events.locked",
+    "week.locked",
+    "wraps.locked",
+    "colours.locked",
+];
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);
 
@@ -121,6 +129,15 @@ pub fn forget_pictures() {
     let _ = fs::remove_dir_all(pictures());
 }
 
+/// The same for pieces of maps, for a week.
+pub fn maps() -> PathBuf {
+    aside().join("maps")
+}
+
+pub fn forget_maps() {
+    let _ = fs::remove_dir_all(maps());
+}
+
 /// Someone who had the other one doesn't start all over. What's personal doesn't stay
 /// behind as text, but only goes from there once it can be read here.
 fn move_in(from: &Path, own: &Path) {
@@ -164,7 +181,7 @@ impl Store {
         let path = own.join("settings.txt");
         if !path.exists() {
             move_in(&usual("APPDATA"), &own);
-            for name in ["lyrics", "pictures"] {
+            for name in ["lyrics", "pictures", "maps"] {
                 let _ = fs::remove_dir_all(usual("LOCALAPPDATA").join(name));
             }
         }
@@ -259,6 +276,7 @@ impl Store {
         let _ = fs::remove_file(aside().join("island.log"));
         forget_words();
         forget_pictures();
+        forget_maps();
     }
 
     fn forget_here(&mut self) {

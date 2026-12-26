@@ -110,6 +110,7 @@ use super::watch::{Privacy, Screenshots};
 use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
 
+mod agenda;
 mod hub;
 mod inside;
 mod more;
@@ -398,6 +399,9 @@ struct Glides {
     page: Glide,
     /// The first line of code in sight.
     code: Glide,
+    /// The first hour of the calendar, and the first line of someone's notes in it.
+    hours: Glide,
+    notes: Glide,
     /// How far down what was said about a pull request is, and how far that's folded.
     talk: Glide,
     fold: Glide,
@@ -462,6 +466,8 @@ impl Glides {
             line,
             page,
             code,
+            hours,
+            notes,
             talk,
             fold,
             look,
@@ -471,8 +477,8 @@ impl Glides {
             centred,
         } = self;
         [
-            tab, strip, step, colours, pulled, turn, act, black, strong, line, page, code, talk,
-            fold, look, browse, roomy, big, centred,
+            tab, strip, step, colours, pulled, turn, act, black, strong, line, page, code, hours,
+            notes, talk, fold, look, browse, roomy, big, centred,
         ]
         .into_iter()
         .chain(switches)
@@ -730,6 +736,8 @@ struct App {
     bar: Option<Bar>,
     old_bar: Option<QuickFace>,
     old_wrap: Option<WrapFace>,
+    /// The calendar.
+    days: agenda::Days,
     keys: Option<Keys>,
     /// The keys that Windows listens for, and which of them another app has.
     listens: [Option<Shortcut>; Deed::COUNT],
@@ -939,6 +947,8 @@ impl App {
                 act: resting(0.0),
                 page: Glide::resting(0.0),
                 code: Glide::resting(0.0),
+                hours: Glide::resting(0.0),
+                notes: Glide::resting(0.0),
                 talk: Glide::resting(0.0),
                 fold: Glide::resting(0.0),
                 look: Glide::resting(0.0),
@@ -1062,6 +1072,7 @@ impl App {
             sound,
             started,
             starts: store::starts_with_windows(),
+            days: agenda::Days::new(window, &store),
             store,
             tasks,
             task: None,
@@ -1194,7 +1205,8 @@ impl App {
             panes: self.panes(),
             week: self.week_board(),
             wrap: self.wrap_size(),
-            meetings: self.meetings_board(),
+            agenda: self.agenda_size(),
+            event: self.event_size(),
             dropping: self.dropping,
             presets: self.settings.timers.len().min(PRESETS),
             light: self.light.percent().is_some(),
@@ -2152,7 +2164,8 @@ impl App {
         self.view = view;
         self.turn_board(view);
         let types = matches!(view, View::Open(places::Page::Clock(_)) | View::Quick(_))
-            || self.is_writing();
+            || self.is_writing()
+            || self.is_on_agenda();
         if self.typing.is_some() && !types {
             self.stop_typing();
         }
@@ -2176,6 +2189,7 @@ impl App {
         self.see_verses();
         self.forget_pages();
         self.forget_inside();
+        self.follow_days(view);
         self.fit_code();
         self.see_room(playing);
         self.brain.small = self.small();
@@ -2882,6 +2896,8 @@ impl App {
             wrap,
             hub,
             inside,
+            agenda,
+            event,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2954,6 +2970,8 @@ impl App {
             board: board.then(|| self.board_face()),
             hub: hub.then(|| self.hub_face()),
             inside: if inside { self.inside_face() } else { None },
+            agenda: agenda.then(|| self.agenda_face()),
+            event: if event { self.event_face() } else { None },
             wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
@@ -3431,6 +3449,7 @@ impl App {
             None => ((x, y), false),
         };
         let hit = places::hit(view, x, y).or_else(|| self.find_words_at(view, x, y));
+        let hit = hit.or_else(|| self.find_block(view, x, y));
         // they are elsewhere there
         let hit = hit.filter(|h| !(fits && matches!(h, Hit::Button(Button::Tab(_)))));
         hit.filter(|h| self.can(*h))
@@ -3679,7 +3698,7 @@ impl App {
 
     fn click(&mut self, b: Button) {
         crash::detail(|| format!("clicked {b:?}"));
-        if self.click_more(b) || self.click_hub(b) {
+        if self.click_agenda(b) || self.click_more(b) || self.click_hub(b) {
             return;
         }
         let now = self.now();
@@ -3826,6 +3845,14 @@ impl App {
             | Button::Face(_)
             | Button::Checks
             | Button::Fold
+            | Button::Sight(_)
+            | Button::Today
+            | Button::Day(_)
+            | Button::Event(_)
+            | Button::Calendar(_)
+            | Button::Place
+            | Button::Chart
+            | Button::Delete
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -4165,12 +4192,17 @@ impl App {
     fn type_key(&mut self, key: char) {
         let notes = self.is_writing();
         let clock = matches!(self.view(), View::Open(places::Page::Clock(_))) || notes;
+        let days = self.is_on_agenda();
         let longest = self.longest();
-        if self.keys.is_some() && self.typing.is_none() && clock && key.is_alphanumeric() {
-            self.start_typing();
+        if self.keys.is_some() && self.typing.is_none() && key.is_alphanumeric() {
+            if clock {
+                self.start_typing();
+            } else if days {
+                self.write_day();
+            }
         }
         // `call Sam at 6` is no timer of six minutes
-        if key == '\r' && !notes && self.reminds() {
+        if key == '\r' && !notes && !days && self.reminds() {
             return;
         }
         let Some(t) = &mut self.typing else { return };
@@ -4179,6 +4211,7 @@ impl App {
             // the key that brought it here
             '\r' | ' ' if t.text.is_empty() => {}
             '\r' if notes => self.write_note(),
+            '\r' if days => self.write_event(),
             '\r' => match Timer::read(
                 &t.text,
                 self.settings.focus,
@@ -4555,6 +4588,7 @@ impl App {
                 return self.look_back();
             }
             VK_ESCAPE if view.tab() == Some(Tab::Hub) && self.step_out() => return,
+            VK_ESCAPE if view.tab() == Some(Tab::Calendar) && self.leave_event() => return,
             VK_ESCAPE if self.wide || self.large && is_player(view) && !self.settings.big => {
                 return self.shrink();
             }
@@ -5361,6 +5395,8 @@ impl App {
             self.scroll_board(-by.signum() as isize);
         } else if view.tab() == Some(Tab::Hub) {
             self.scroll_hub(-by.signum() as isize);
+        } else if view.tab() == Some(Tab::Calendar) {
+            self.scroll_agenda(-by.signum() as isize);
         } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
         } else if let (View::Open(places::Page::Chat(_)), Some(c)) = (view, &self.chat_face) {
@@ -5781,6 +5817,7 @@ impl App {
             Event::Next => self.hear_next(),
             Event::Loads => self.hear_loads(),
             Event::Calendar => self.hear_calendars(),
+            Event::Map => self.hear_maps(),
             Event::Hub => self.hear_hub(),
             Event::Colour => self.hear_colour(),
             Event::Weather => self.hear_weather(),
@@ -6235,6 +6272,7 @@ impl App {
             Sample::Page(tab) => tab,
             Sample::Large => Tab::Music,
             Sample::Change => Tab::Hub,
+            Sample::Days(_) => Tab::Calendar,
             Sample::Small => {
                 self.brain.close();
                 self.calls_until = now + PREVIEW;
@@ -6260,7 +6298,7 @@ impl App {
         let Screen { area, scale, .. } = self.screen;
         // as much room as the largest of them needs
         let (half, high) = match sample {
-            Sample::Large => (large::WIDE / 2.0 + 20.0, large::HIGH + 20.0),
+            Sample::Large | Sample::Days(_) => (large::WIDE / 2.0 + 20.0, large::HIGH + 20.0),
             Sample::Change => (places::WIDTH / 2.0 + 40.0, 330.0),
             _ => (places::WIDTH / 2.0 + 40.0, 250.0),
         };
@@ -6276,8 +6314,11 @@ impl App {
         if open != Some(tab) {
             self.open(tab);
         }
-        if sample == Sample::Large {
+        if matches!(sample, Sample::Large | Sample::Days(_)) {
             self.widen(true);
+        }
+        if let Sample::Days(map) = sample {
+            self.show_days(map);
         }
         if sample == Sample::Change {
             self.show_example();
@@ -6461,6 +6502,7 @@ impl App {
             }
             Part::Calendar => self.add_calendar(),
             Part::Uncalendar(i) => self.remove_calendar(i),
+            Part::Shade(i) => self.shade_calendar(i),
             Part::Colour => self.pick_colour(),
             Part::Week => {
                 self.open_week();
