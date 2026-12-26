@@ -1,69 +1,89 @@
 # What's new
 
-What you notice in each version. A change adds its line under *Next*, and a release takes
-its text from here.
+What you notice in each version, sorted into *New*, *Improved* and *Fixed*. A change adds its
+line under *Next*, and a release takes its text from here. https://islandapp.dev/changelog
+shows all of it with pictures.
 
 ## Next
 
-- **See how busy your PC is.** A new page shows the processor, memory, drive and network, and which
-  apps need the most. Choose between the looks *Windows* and *Terminal* under *Settings › Look ›
-  Overview*. The big island shows even more, and there's a card for the overview and small islands
-  that are always there.
-- **The page buttons always fit.** Leave out pages you never use, and if there are still many, the row
-  moves along with you.
-- **Find settings by other words.** Search for *sound*, *cpu* or *karaoke* and what fits shows up, with
-  similar settings below. It understands English, German, Spanish and French, also without accents.
-- **A better list of what you copied.** It keeps 50 instead of 12, pictures as well, and you can search
-  it. Pin what you need often, and it's still there after a restart, encrypted.
-- **Snippets in the quick bar.** Type `;mail = sam@example.com` to save a text you need often, then
-  `;mail` to copy it. For longer ones, copy the text first and type a new name such as `;sign`.
-- **Copy text from anywhere on the screen,** even from a picture or a video. Pick *Copy text from the
-  screen* in the menu or the quick bar, or give it a shortcut, and drag a box around it. It's read on
-  your PC.
-- **Switch from your speakers to your headphones** on the page with the controls, or with a shortcut
-  you choose under *Settings › Shortcuts*. Leave out the ones you never use under *General*.
-- **The calendar is a calendar now.** See a week with what's on each day, and on the big island a day,
-  a week, a month or a map, each calendar in its own colour. Click an event for its notes, its guests
-  and where it is, and see how long you're free.
+A real calendar with your trips on a map, your commits and pull requests in full, and a page that
+shows how busy your PC is.
+
+### New
+
+- **See how busy your PC is.** A page of its own shows the processor with each of its cores, memory,
+  drive and network, and which apps need the most. Choose between two looks under *Settings › Look ›
+  Overview*: *Windows* with cards and graphs, or *Terminal*, as colourful as the ones on Linux. The
+  big island shows even more. There's also a card for the overview, and small islands that are always
+  there and turn amber when it gets tight.
+
+  ![The processor, memory, drive, network and the busiest apps on the big island](docs/busy.webp)
+
+- **See what changed, right on the island.** Click a commit, a pull request or a branch on the page of
+  GitHub to see its files as a tree, and what's new and gone in each. Click a picture to see who
+  someone is. Under *Settings › Apps › GitHub* you choose from four sets of colours and how changed
+  lines are marked, or keep opening your browser.
+
+  ![The files of a commit on the left, and what changed in one of them on the right](docs/changes.webp)
+
+- **Pull requests have a page of their own.** On the big island, the description, the checks and what
+  people wrote stay on the right while you go through the commits on the left. Fold them away for more
+  room, with the files and the code next to each other. A label always says whether you're looking at
+  a pull request, one of its commits or any other.
+- **GitHub Actions on the island.** Click *Actions* for the latest runs of a repository, or *Checks* on
+  a commit or a pull request. Each run has its jobs and steps, what failed is open already, and what
+  still runs keeps itself up to date.
 - **Your trips on a map.** Events with a place show up on a map from OpenStreetMap once you turn that
   on under *Settings › Calendar*. One click opens the place, or the way through your day, in Google
   Maps, Apple Maps, Bing Maps or OpenStreetMap.
-- **Add your own events** by typing them, such as `lunch with Sam tomorrow at 1`. They stay on your
+- **Add your own events.** Type them, such as `lunch with Sam tomorrow at 1`. They stay on your
   PC, encrypted, and work without linking a calendar.
+- **Switch from your speakers to your headphones.** It's one click on the page with the controls, or a
+  shortcut you choose under *Settings › Shortcuts*. Leave out the ones you never use under *General*.
+- **Copy text from anywhere on the screen.** That works for pictures and videos, too. Pick *Copy text
+  from the screen* in the menu or the quick bar, or give it a shortcut, and drag a box around it. It's
+  read on your PC, and the picture isn't kept.
+- **Snippets in the quick bar.** Type `;mail = sam@example.com` to save a text you need often, then
+  `;mail` to copy it, or only `;` to see them all. For longer ones, copy the text first and type a new
+  name such as `;sign`.
+
+### Improved
+
+- **The calendar is a calendar now.** It was only a list of your next meetings. Now you see a week with
+  what's on each day, and on the big island a day, a week, a month or a map, each calendar in its own
+  colour. Click an event for its notes, its guests and where it is. It also says how long you're free
+  and what overlaps.
+
+  ![A week with meetings and a trip, and the day you picked beside it](docs/calendar.webp)
+
 - **What the island saves about you is encrypted.** Your history, notes, shelf, what you listened
   to, and the places, repositories, apps and profiles in the settings can only be read from your
   Windows account. What's already there is moved over the first time it starts.
-- **Telling us what's wrong is easier.** *Something's wrong?* under *Updates* now opens a short form
-  that asks for what helps, with your version filled in. There's one for ideas, too.
-- **See what changed, right on the island.** Click a commit, a pull request or a branch on the page of
-  GitHub to see its files and what's new and gone in each. Click a picture to see who someone is.
-  Choose from four sets of colours under *Settings › Apps › GitHub*, or keep opening your browser.
-- **Pull requests have a page of their own.** On the big island, the description and what people wrote
-  stay on the right while you go through the commits on the left. Fold them away for more room, with
-  the files and the code next to each other. A label always says whether you're looking at a pull
-  request, one of its commits or any other.
-- **GitHub Actions on the island.** Click *Actions* for the latest runs of a repository, or *Checks* on
-  a commit or a pull request. Each run has its jobs and steps, and what failed is open already.
+- **A better list of what you copied.** It keeps 50 instead of 12, pictures as well, and you can search
+  it. Pin what you need often, and it's still there after a restart, encrypted.
+- **Find settings by other words.** Search for *sound*, *cpu* or *karaoke* and what fits shows up, with
+  similar settings below. It understands English, German, Spanish and French, also without accents.
+- **The page buttons always fit.** Leave out pages you never use, and if there are still many, the row
+  moves along with you. A shortcut still opens the ones you left out.
 - **Repositories have their own icon.** The island looks for a favicon or logo in their files first,
   so yours are easy to tell apart. Rest the pointer on one to see its name.
+- **Telling us what's wrong is easier.** *Something's wrong?* under *Updates* now opens a short form
+  that asks for what helps, with your version filled in. There's one for ideas, too.
 
-## 0.3.6
+## 0.3.6, 26 December 2026
+
+Answer Claude with one click, and see what needs you on GitHub.
+
+### New
 
 - **Answer Claude on the island.** When Claude Code gives you a few answers to choose from, they're
   buttons on the island, and one click is enough. If it only ends with a question, that's now the
   first thing on the page of the chat.
-- **Chats say what they're doing in plain words.** Instead of the start of a long command, you see
-  what it's for, or simply *Running a command*, *Editing cart.ts* and the like.
-- **Spotify's own volume.** When the island changes how loud Spotify is, the slider in Spotify
-  moves with it, in the same steps of 10. Rather have the one from Windows' mixer? Switch it off
-  under *Settings › Shortcuts › On the island*.
 - **Your repositories on GitHub.** Click GitHub under *Settings › Apps*, connect it and choose which
   ones you want to hear of. A page of its own shows what needs you: reviews, failed checks and
   what's ready to merge, with pictures of who it's from and the colours of the repository. The big
   island adds branches, the latest version and more. For each one, you choose what it tells you and
   about which branches. Sign in with your browser, or with GitHub's command line, `gh`.
-- **Everything in the middle.** With a second island beside it, all of them together can stay
-  centred: *Keep all of them centred*, under *Side islands* in the settings.
 - **A tour of the real thing.** After the introduction, a blue cursor shows you around on your own
   island: opening it, changing pages, the shelf, the volume, the shortcuts. It waits until you've
   tried each, and you can stop it any time. *Show me around* in the settings starts it again.
@@ -77,23 +97,41 @@ its text from here.
   player can now go without lyrics, too.
 - **Bring back a chat you closed.** Closed one too many? The list of what's going on has a line for
   it, for half a day.
+
+### Improved
+
+- **Chats say what they're doing in plain words.** Instead of the start of a long command, you see
+  what it's for, or simply *Running a command*, *Editing cart.ts* and the like.
+- **Spotify's own volume.** When the island changes how loud Spotify is, the slider in Spotify
+  moves with it, in the same steps of 10. Rather have the one from Windows' mixer? Switch it off
+  under *Settings › Shortcuts › On the island*.
+- **Everything in the middle.** With a second island beside it, all of them together can stay
+  centred: *Keep all of them centred*, under *Side islands* in the settings.
 - **Why it had to start again.** If the island ever crashes, the next one opens and tells you what
   happened, with the log and a way to report it one click away. For the really stubborn ones,
   *General › Detailed log* writes down what the island does. Never what you wrote or listened to.
+- **The new icon is everywhere,** also near the clock, and news about a new version sparkle.
+
+### Fixed
+
 - **Mute yourself in Discord, for real.** The microphone beside a call is now Discord's own mute
   button: press one and the other changes with it. In other apps it mutes the microphone the call
   really uses. Before, it was the one Windows prefers, so it could say you're muted while everyone
   heard you. Calls you join muted show up right away, too.
 - **Tabs that wait for you.** Click through the pages and the tabs stay out, whether the next page
   is taller or shorter.
-- **The new icon is everywhere,** also near the clock, and news about a new version sparkle.
 - ***Show* shows it.** *Your week* and *Your wrap* closed again right after you clicked *Show* in
   the settings. Now they wait for you to come over, and come out even if the island is hidden.
 - **It stays where it is while music plays.** Now and then the island was suddenly gone right
   after you paused or resumed a song. That's fixed, and if Windows ever has to close it, it
   comes back by itself.
 
-## 0.3.5
+## 0.3.5, 25 December 2026
+
+A quick bar for everything you can type, calls and reminders on the island, and a look back at
+your music.
+
+### New
 
 - **A quick bar.** Press Ctrl + K anywhere and type. `12*8`, `5 km in miles`, `time in Tokyo`:
   the answer is there while you type, and Enter copies it. `tea 5 min` starts a timer, "next
@@ -101,8 +139,7 @@ its text from here.
   Does another app of yours need Ctrl + K? Pick other keys under *Shortcuts*.
 - **Calls get their own island.** Join one in Discord, Teams, your browser or any other app,
   and it shows beside your song: the app's icon, whether your microphone is on, and how long
-  you've been in there. Click the microphone to mute yourself. Discord calls that didn't show
-  up before should now, even if you join muted.
+  you've been in there. Click the microphone to mute yourself.
 - **Reminders.** "Call Sam at 6", "trash every Monday at 9" or "stretch in 20 minutes": write it
   as a note and the island tells you when it's time. Not now? Put it off for 10 minutes.
 - **Pick a colour from the screen.** A magnifier follows the pointer, a click copies the colour as
@@ -114,12 +151,15 @@ its text from here.
   first place day by day, your hours, your colours, and what kind of listener you were. The
   covers and artists are in it too, and each page flows in the colours of its songs, as the
   player does. The pictures come from Deezer once you open it, and you can switch them off.
-- **Lyrics are kept for 30 days,** so a song you play again has them right away, also offline.
-- **Pictures are there right away.** Covers and artists from the internet are kept for a day, so
-  pages you open again don't load them once more. *Keep pictures for a day* is under *General*.
 - **A big island for every page.** Give *Big island* a shortcut under *Shortcuts*, and whatever
   page is open gets as large as the big player. With a song on the small island, it opens the big
   player right away.
+
+### Improved
+
+- **Lyrics are kept for 30 days,** so a song you play again has them right away, also offline.
+- **Pictures are there right away.** Covers and artists from the internet are kept for a day, so
+  pages you open again don't load them once more. *Keep pictures for a day* is under *General*.
 - **Big things stay as long as you like.** Until you close them, until you click elsewhere, or for
   as many seconds as you choose. The big player and the big island each have their own setting.
 - **Songs, albums and artists in their own colours.** Their pages take on the colours of the
@@ -130,31 +170,27 @@ its text from here.
   and hear it before the next timer does.
 - **More room for lyrics, only when there are some.** The small island can grow while someone
   sings, and has its usual size the rest of the time. It's under *Music › Lyrics*.
-- **Next up in the big player** now follows your setting: never, near the end or always. Before,
+
+### Fixed
+
+- **Next up in the big player.** It now follows your setting: never, near the end or always. Before,
   it was there from the start of every song.
+- **Discord calls show up.** Some didn't before, such as those you join muted.
 
-## 0.3.4
+## 0.3.4, 25 December 2026
 
-- **Settings you find your way around in.** They're sorted by where you'd look: everything
-  about how the island looks and sits is under *Look*, such as whether a second island is
-  joined to the first, and everything about songs is under *Music*.
+Settings you can search and undo, profiles, downloads and your next meeting. In four languages.
+
+### New
+
 - **Search the settings.** Type anywhere in the window, "joined" or "autostart" for example,
   and what you find can be changed right there.
-- **Controls that explain themselves.** Switches say On or Off, sliders say what their ends
-  mean, shapes and styles come with pictures, and whatever does nothing right now says why.
-  What resets or deletes everything is red.
-- **Your history is there after an update.** It was only out of sight: the page stayed empty
-  after every start until something new happened. Nothing in it was lost.
-- **Lyrics go line by line again.** On the small island the next line no longer waits behind
-  the one that's sung, as that made fast songs look choppy. The extra width and the room for
-  adlibs stay.
 - **Undo.** After every change in the settings, *Undo* waits at the lower edge for a moment.
   Ctrl and Z goes back further, even after *Reset all*.
 - **Profiles.** Another look and other rules for hiding while you play, work or listen to
   music. Pick one under *Look › Profiles*, or let the island go by the app you're in.
 - **Send your look to a friend.** Copy it as one line, or save it as a file. They paste it and
   their island looks like yours. Nothing about you is in it.
-- **Search the history**, and choose how long it goes back under *General*.
 - **Downloads on the island.** See how much is there and how fast. If you'd like your browser
   gone meanwhile, click the note: the island hides it, lets it finish and closes it for you.
   The last few downloads wait on the shelf, ready to open or drag somewhere.
@@ -170,20 +206,34 @@ its text from here.
 - **It speaks your language.** German, Spanish and French, next to English. It goes by Windows,
   or by what you choose at the top of *General*. Found a word that sounds off? Tell us under
   *Updates*.
+
+### Improved
+
+- **Settings you find your way around in.** They're sorted by where you'd look: everything
+  about how the island looks and sits is under *Look*, such as whether a second island is
+  joined to the first, and everything about songs is under *Music*.
+- **Controls that explain themselves.** Switches say On or Off, sliders say what their ends
+  mean, shapes and styles come with pictures, and whatever does nothing right now says why.
+  What resets or deletes everything is red.
+- **Search the history.** You also choose how long it goes back, under *General*.
 - **Easier to see.** The island and its settings grow along if you made text larger in Windows,
   and you can turn animations off just for the island.
 - **A clearer word from Spotify.** If it only answers with Premium, the settings say so.
 
-## 0.3.3
+### Fixed
 
-- **Read ahead in fast songs.** On the small island the next line now waits right behind the
-  one that's sung, and the words you've already heard make way for it sooner. You can also
-  make the island wider than before, and all of that goes to the lyrics and adlibs.
-- **Adlibs stop jumping.** Songs with adlibs have no bars beside their lyrics any more, so the
-  words have that room. When another adlib follows soon, it's already there instead of the
-  place closing and opening again.
-- **See updates come in.** While a new version downloads, the island fills up in green from
-  left to right. Then a small restart button waits beside it until you're ready.
+- **Your history is there after an update.** It was only out of sight: the page stayed empty
+  after every start until something new happened. Nothing in it was lost.
+- **Lyrics go line by line again.** On the small island the next line no longer waits behind
+  the one that's sung, as that made fast songs look choppy. The extra width and the room for
+  adlibs stay.
+
+## 0.3.3, 25 December 2026
+
+A big player with all of the lyrics, an overview, and small islands that are always there.
+
+### New
+
 - **An overview.** While nothing is going on, the island opens with the time and the weather
   side by side, and a click on either goes to its page. Under *Look › Overview* you choose up
   to four cards, so it can just as well be the time and your song, a timer or your batteries.
@@ -200,26 +250,41 @@ its text from here.
   the right. Adlibs sit below their line in the colour of the song. Click a line to start
   from there, or scroll to read ahead. It stays open until you close it. How it opens and how
   large the lyrics are is up to you, under *Player › Open*, and it can have a shortcut.
+
+  ![A large cover on the left, and all of the lyrics on the right](docs/big-player.webp)
+
 - **Colours from above.** Under *Player › Colours* you can turn the colours of the song
   around, so that the black is at the bottom.
 
-## 0.3.2
+### Improved
 
-- **Settings with room to breathe.** Each setting has a line of its own that says what it
-  does, on larger pages that scroll. Dropdowns, counters and sliders replace the rows of
-  tabs, and what doesn't matter right now is dimmed.
-- **As many bars as you like.** Pick any number from 3 to 8 instead of few or many.
-- **Your song in the preview.** The pages for the player and its lyrics now show the lyrics
-  of the song that plays, when the island already has them.
-- **Adlibs get their own spot.** On the small island they can take the place of the bars:
-  they're already there, dimmed, and light up when they're called out behind the lyrics.
-  Or leave them out, on the small island and in the player.
+- **Read ahead in fast songs.** On the small island the next line now waits right behind the
+  one that's sung, and the words you've already heard make way for it sooner. You can also
+  make the island wider than before, and all of that goes to the lyrics and adlibs.
+- **See updates come in.** While a new version downloads, the island fills up in green from
+  left to right. Then a small restart button waits beside it until you're ready.
+
+### Fixed
+
+- **Adlibs stop jumping.** Songs with adlibs have no bars beside their lyrics any more, so the
+  words have that room. When another adlib follows soon, it's already there instead of the
+  place closing and opening again.
+
+## 0.3.2, 25 December 2026
+
+Pages for songs, albums and artists, the weather, and settings with more room.
+
+### New
+
 - **Stars for rude words** in lyrics, if you like: the whole word, all but its first letter,
   or only its middle.
 - **Pages for songs, albums and artists.** A new button in the player opens the page of the
   song: its streams on Spotify, release date, guests and album, and a description. Go on to
   the album and its songs, or to an artist with a banner and their most popular songs. One
   arrow takes you back, and every page links to where its numbers are from.
+
+  ![The page of a song: streams, release date, album and artists](docs/song-page.webp)
+
 - **The weather**, if you turn it on: now, the next hours and the next days, for where you
   are and up to eight places you name and put in order. It can sit on the small island and
   tell you before it rains. Your PC works out which town you're in, and only that is told to
@@ -231,20 +296,45 @@ its text from here.
   Both ask once more.
 - **Stay over full screen.** Under *Look › Hiding* you can pick apps the island stays on top
   of when they fill the screen, from those that run right now or by their file.
+
+### Improved
+
+- **Settings with room to breathe.** Each setting has a line of its own that says what it
+  does, on larger pages that scroll. Dropdowns, counters and sliders replace the rows of
+  tabs, and what doesn't matter right now is dimmed.
+- **As many bars as you like.** Pick any number from 3 to 8 instead of few or many.
+- **Your song in the preview.** The pages for the player and its lyrics now show the lyrics
+  of the song that plays, when the island already has them.
+- **Adlibs get their own spot.** On the small island they can take the place of the bars:
+  they're already there, dimmed, and light up when they're called out behind the lyrics.
+  Or leave them out, on the small island and in the player.
 - **Names of songs that start right away.** When the lyrics begin before you could read
   what's playing, the name shows once on a small island beside them and leaves again.
+
+### Fixed
+
 - **The handle keeps to itself.** It only comes out when the pointer rests right at the lower
   edge, no longer while you're using a page.
 - **The tabs show below a chat too.** They were missing on that page.
 
-## 0.3.1
+## 0.3.1, 25 December 2026
+
+Shortcuts for everything, and a better throw.
+
+### New
+
+- **Shortcuts for everything.** *Settings › Shortcuts* has 30 things you can put on keys: the
+  next song, a timer, the microphone, the window of the chat that needs you. It tells you
+  when keys are already in use, or would get in the way of typing, other apps or Windows.
+
+### Improved
 
 - **Throwing it away feels right.** The island now moves as fast as your hand. Throw it hard
   and it splats, push it gently and it sinks into the edge. It never stays bent halfway any
   more. A small handle below the island shows where to take it.
-- **Shortcuts for everything.** *Settings › Shortcuts* has 30 things you can put on keys: the
-  next song, a timer, the microphone, the window of the chat that needs you. It tells you
-  when keys are already in use, or would get in the way of typing, other apps or Windows.
+
+### Fixed
+
 - **Going along with you works.** With *Goes with you* the island kept hiding and coming back
   on the spot. Now it leaves one screen and comes out on the other.
 - **Films stay undisturbed.** The island no longer comes out over a full-screen video when
@@ -252,16 +342,14 @@ its text from here.
 - **The tabs stay in** when you open the island with the keyboard. And if you'd rather not
   see the dots either, pick *Nothing* for them under *Look*.
 
-## 0.3.0
+## 0.3.0, 25 December 2026
 
-- **New icon:** a coral pill with a cover and music bars, like the island while a song plays.
+Lyrics word by word, two islands that join, and focus. Open source from now on.
+
+### New
+
 - **Open source under the MIT licence.** *Settings › Updates* shows it, along with the
   licences of everything the island uses.
-- **Chats that were already running show up.** Claude Code and Codex are now listed as soon
-  as they do something, even if the island started in the middle of their turn. Before, they
-  stayed away until your next message.
-- **Connected them with 0.1.0?** That connection couldn't show chats yet. The island now
-  tells you, and a click adds what's missing.
 - **Open it from the keyboard.** Win + Alt + I brings the island up wherever you are, and
   Tab, the arrows and Enter do the rest. Pick other keys under *Settings › Keyboard*. The
   settings work without a mouse now, too.
@@ -273,49 +361,73 @@ its text from here.
   corner and at the bottom, and which side the cover is on.
 - **Throw it away.** Take the island by its lower edge and throw it up: it splats against
   the edge of the screen and is gone. Rest the pointer up there and it pulls itself together.
-- **The bars only hear your music.** A call or a game no longer moves them.
 - **Two islands, joined.** The second one can grow out of the first, with the song's colours
   flowing across. *Settings › Going on* has it.
 - **More to choose:** covers as a record that turns, bars as dots or a line, your own accent
   colour, and what the wheel and the middle button do.
-- **A tidier sidebar.** Everything about songs is under *Player* now.
 - **Focus.** 25 minutes of work, 5 of rest, and round again, with a longer break every
   fourth time. Type `focus 50 10` for your own rhythm.
 - **The right size, in the right place.** Make the island larger or smaller, move it left
   or right along the top edge, or let it follow you from screen to screen.
-- **The time and date** are there when nothing plays, and on the small island if you like.
+- **The time and date.** They're there when nothing plays, and on the small island if you like.
 - **Can't find it?** Start it again, and its settings open. *Start over* under *General*
   puts everything back to how it came.
 - **It picks itself up.** Should something go wrong, the island comes back by itself and
   can show you what happened.
 
-## 0.2.0
+### Improved
+
+- **New icon:** a coral pill with a cover and music bars, like the island while a song plays.
+- **A tidier sidebar.** Everything about songs is under *Player* now.
+
+### Fixed
+
+- **Chats that were already running show up.** Claude Code and Codex are now listed as soon
+  as they do something, even if the island started in the middle of their turn. Before, they
+  stayed away until your next message.
+- **Connected them with 0.1.0?** That connection couldn't show chats yet. The island now
+  tells you, and a click adds what's missing.
+- **The bars only hear your music.** A call or a game no longer moves them.
+
+## 0.2.0, 24 December 2026
+
+See what Claude Code and Codex are doing, with several things at once.
+
+### New
 
 - **See whose turn it is.** The island shows whether Claude Code and Codex are working,
   done or waiting for you. A page then opens with the answer, the time it took, the steps
   and the files that changed.
+
+  ![Time, steps, files and lines of a chat](docs/turn.webp)
+
 - **Several things at once.** Swipe between your music, timers, chats and scripts. A second
   island beside the first shows the next one, and *Going on* lists them all.
 - **Hide it completely.** Is it covering your browser tabs? Push it up into the edge, and
   rest the pointer at the top of the screen to get it back. It still comes out when
   something needs you, unless you turn that off.
 - **Connect your apps** while the island shows you around, or later in the settings.
-- **Calmer settings.** Pages fade into each other instead of flying in piece by piece.
-- **A privacy page** says what the island looks at, what it saves and what goes over the
+- **A privacy page.** It says what the island looks at, what it saves and what goes over the
   internet.
 
-## 0.1.0
+### Improved
+
+- **Calmer settings.** Pages fade into each other instead of flying in piece by piece.
+
+## 0.1.0, 24 December 2026
 
 The first version.
+
+### New
 
 - **Music:** cover, controls and progress for whatever plays, with bars that move to the
   sound and the colours of the cover flowing behind it. One click opens the song on Genius.
 - **Shelf:** drop files on the island and drag them out where you need them. New
   screenshots land there too.
-- **Timers and a stopwatch**, which get a small island of their own while music plays.
+- **Timers and a stopwatch.** They get a small island of their own while music plays.
 - **Controls:** volume for the PC and for each app, brightness, microphone, keeping the PC
   awake, and the batteries of Bluetooth devices.
 - **Questions from Claude Code:** allow or deny right on the island.
-- **Your own scripts** can show progress and ask things with the `island` command.
+- **Your own scripts.** They can show progress and ask things with the `island` command.
 - **Make it yours:** look, movement, colours, buttons, and which apps may use it. A history
   shows who was on the island and what for.

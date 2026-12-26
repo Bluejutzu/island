@@ -130,8 +130,11 @@ when the site is built, so never copy their text into `site`.
   `main` directly. Several related ideas in one pull request are welcome.
 - Open pull requests as you like, but merge and release only when the owner says so.
 - If someone using the island would notice a change, it gets a line under `## Next` in
-  `CHANGELOG.md`. A release takes its text from there, so write it for them: what they can do
-  now, not what changed in the code.
+  `CHANGELOG.md`, below `### New`, `### Improved` or `### Fixed`, in that order. Fixed is only what
+  was wrong in a version that's out. A release and https://islandapp.dev/changelog take their text
+  from there, so write it for them: what they can do now, not what changed in the code.
+- *Next* starts with a sentence on what the version is about. A picture goes below its line, from
+  `docs` with a copy in `site/public/pictures`, and `tools/pictures.py` makes them.
 - When a check fails, find out why. Don't skip or weaken it. If nothing in the change explains
   it, run that part again once.
 - Changes only to `README.md`, `CHANGELOG.md` or `docs/` don't run the checks.
