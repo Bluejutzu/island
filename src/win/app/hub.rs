@@ -1,0 +1,400 @@
+//! The repositories on GitHub someone looks after: their page, what's said when something
+//! happens there, and checks that run.
+
+use island::github::{
+    Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
+};
+use island::lang::say;
+use island::places::Hub as Size;
+
+use super::super::github::{Keeper, Said};
+use super::super::ink::{HubBranch, HubFace, HubRow, HubSide};
+use super::super::panel::{HubFacts, Watched};
+use super::*;
+
+/// Checks that run are tasks of the island itself.
+const HUB: &str = "own:hub:";
+/// More news at once than that are only on the page.
+const WAITS: usize = 3;
+
+type Face = (Arc<Picture>, Option<[Colour; 4]>);
+
+pub(super) struct Hub {
+    keeper: Keeper,
+    pub(super) link: next::Link,
+    /// What to type on GitHub's page.
+    code: String,
+    /// The names it was asked about, and what came back.
+    asked: Option<Vec<String>>,
+    answer: Answer,
+    items: Vec<Item>,
+    faces: HashMap<String, Face>,
+    /// The only repository someone wants to see right now, and the first line.
+    only: Option<String>,
+    from: usize,
+    /// What's still to be said.
+    waits: VecDeque<Happened>,
+    /// Checks on the small island, and those someone took off it.
+    runs: Vec<String>,
+    away: Vec<String>,
+}
+
+impl Hub {
+    pub(super) fn new(window: HWND, store: &Store) -> Self {
+        let file = store.path.with_file_name("github.key");
+        Self {
+            link: if file.exists() { next::Link::On } else { next::Link::Off },
+            keeper: Keeper::new(window, file),
+            code: String::new(),
+            asked: None,
+            answer: Answer::default(),
+            items: Vec::new(),
+            faces: HashMap::new(),
+            only: None,
+            from: 0,
+            waits: VecDeque::new(),
+            runs: Vec::new(),
+            away: Vec::new(),
+        }
+    }
+
+    fn emblem(&self, address: &str) -> Option<Emblem> {
+        self.picture(address).map(Emblem::Picture)
+    }
+
+    pub(super) fn picture(&self, address: &str) -> Option<Arc<Picture>> {
+        self.faces.get(address).map(|(p, _)| p.clone())
+    }
+
+    fn is_on(&self) -> bool {
+        self.link == next::Link::On
+    }
+
+    /// The lines of the page, with the repository of each.
+    fn lines(&self) -> impl Iterator<Item = (&Item, &Repo)> {
+        let all = self.items.iter().filter_map(|i| Some((i, self.answer.repos.get(i.repo)?)));
+        all.filter(|(_, r)| self.only.as_ref().is_none_or(|o| *o == r.name))
+    }
+
+    /// The one that's looked at more closely, which gives the page its colours.
+    fn side(&self) -> Option<&Repo> {
+        match &self.only {
+            Some(o) => self.answer.repos.iter().find(|r| r.name == *o),
+            None => self.lines().next().map(|(_, r)| r).or(self.answer.repos.first()),
+        }
+    }
+}
+
+impl App {
+    pub(super) fn has_hub(&self) -> bool {
+        self.hub.is_on()
+    }
+
+    fn whose(&self) -> Whose {
+        Whose { mine: self.settings.doings, bots: self.settings.bots }
+    }
+
+    /// Connects GitHub, or lets go of it.
+    pub(super) fn link_hub(&mut self) {
+        if matches!(self.hub.link, next::Link::On | next::Link::Waits) {
+            self.hub.keeper.unlink();
+        } else {
+            self.hub.keeper.link();
+        }
+    }
+
+    pub(super) fn link_hub_again(&mut self) {
+        self.hub.keeper.link();
+    }
+
+    pub(super) fn hear_hub(&mut self) {
+        for said in self.hub.keeper.said.try_iter().collect::<Vec<_>>() {
+            match said {
+                Said::Link(link) => {
+                    self.hub.link = link;
+                    self.hub.code.clear();
+                    match link {
+                        next::Link::On => self.hub.asked = None,
+                        next::Link::Waits => {}
+                        _ => {
+                            self.hub.answer = Answer::default();
+                            self.hub.waits.clear();
+                        }
+                    }
+                    self.see_weather(); // there's a page more or less
+                    self.follow_hub();
+                }
+                Said::Code(code) => {
+                    // it's typed right away
+                    self.more.own_copy = true;
+                    others::copy_words(self.windows.island, &code);
+                    self.hub.code = code;
+                }
+                Said::Answer(new) if self.hub.is_on() => {
+                    self.compare(&new);
+                    self.hub.answer = *new;
+                }
+                Said::Answer(_) => {}
+                Said::Picture(address, picture, colours) => {
+                    self.hub.faces.insert(address, (picture, colours));
+                }
+            }
+        }
+        self.see_hub();
+    }
+
+    /// Finds out what happened since the last answer.
+    fn compare(&mut self, new: &Answer) {
+        for r in &new.repos {
+            let old = self.hub.answer.repos.iter().find(|o| o.name == r.name);
+            let watch = self.settings.watches.iter().find(|w| w.name.eq_ignore_ascii_case(&r.name));
+            let (Some(old), Some(w)) = (old, watch) else { continue };
+            let all = news(old, r, w, &new.me.name, self.whose());
+            self.hub.waits.extend(all.into_iter().filter(|e| w.tell(e.matter) == Tell::Note));
+        }
+        self.hub.waits.truncate(WAITS);
+    }
+
+    /// Asks about those someone chose, whenever that changed.
+    pub(super) fn follow_hub(&mut self) {
+        let names: Vec<_> = self.settings.watches.iter().map(|w| w.name.clone()).collect();
+        if self.hub.is_on() && self.hub.asked.as_ref() != Some(&names) {
+            self.hub.asked = Some(names.clone());
+            self.hub.keeper.look(names);
+        }
+        self.see_hub();
+    }
+
+    fn see_hub(&mut self) {
+        let watches = &self.settings.watches;
+        let chosen = |r: &Repo| watches.iter().any(|w| w.name.eq_ignore_ascii_case(&r.name));
+        self.hub.answer.repos.retain(chosen);
+        self.hub.items = items(&self.hub.answer.repos, watches, self.whose());
+        let there = |o: &String| self.hub.answer.repos.iter().any(|r| r.name == *o);
+        if !self.hub.only.as_ref().is_none_or(there) {
+            self.hub.only = None;
+        }
+        self.see_runs();
+    }
+
+    /// Your own checks are on the small island while they run.
+    fn see_runs(&mut self) {
+        let mut runs = Vec::new();
+        let mut all = Vec::new();
+        for i in self.hub.items.iter().filter(|_| self.settings.runs) {
+            let Some(r) = self.hub.answer.repos.get(i.repo) else { continue };
+            let watch = self.settings.watches.iter().find(|w| w.name.eq_ignore_ascii_case(&r.name));
+            let wanted = watch.is_some_and(|w| w.tell(Matter::Checks) != Tell::Off);
+            let id = format!("{HUB}{}", i.address);
+            let mine = i.by.name == self.hub.answer.me.name && i.checks.run == Run::Busy;
+            if !wanted || !mine || self.hub.away.contains(&id) {
+                continue;
+            }
+            all.push(tasks::News {
+                id: id.clone(),
+                title: i.title.clone(),
+                about: format!("{} {}", r.short(), i.mark),
+                count: Some(count(i.checks)),
+                part: Some(i.checks.part()),
+                held: true,
+                logo: Mark::named("github").map(Logo::Mark),
+                ..tasks::News::default()
+            });
+            runs.push(id);
+        }
+        let now = self.now();
+        all.into_iter().for_each(|n| _ = self.tasks.hear(n, now));
+        for id in std::mem::replace(&mut self.hub.runs, runs) {
+            if !self.hub.runs.contains(&id) {
+                self.tasks.end(&id);
+            }
+        }
+    }
+
+    /// Says what happened, one after the other.
+    pub(super) fn tell_of_hub(&mut self) {
+        let busy = self.notice.is_some_and(|(_, until)| self.now() < until);
+        if busy || self.hub.waits.is_empty() {
+            return;
+        }
+        let Some(e) = self.hub.waits.pop_front() else { return };
+        let (icon, face) = match e.mood {
+            Mood::Good => (Icon::Ended(true), " :)"),
+            Mood::Bad => (Icon::Ended(false), " :("),
+            Mood::Plain => (Icon::Words, ""),
+        };
+        let face = if self.settings.smileys { face } else { "" };
+        let words = format!("{}{face} · {}", say(&e.words), e.about);
+        let logo = match e.by.picture.is_empty() {
+            true => Mark::named("github").map(Logo::Mark),
+            false => Some(Logo::App(e.by.picture)),
+        };
+        let tap = if e.address.is_empty() { Tap::Open(Tab::Hub) } else { Tap::Link(e.address) };
+        self.say_for(logo, words, icon, tap);
+    }
+
+    /// Goes to the page if this is one of its tasks.
+    pub(super) fn go_to_hub(&mut self, id: &str) -> bool {
+        let is = id.starts_with(HUB);
+        if is {
+            self.open(Tab::Hub);
+        }
+        is
+    }
+
+    pub(super) fn take_off_run(&mut self, id: &str) {
+        if id.starts_with(HUB) {
+            self.hub.away.push(id.into());
+            let many = self.hub.away.len().saturating_sub(50);
+            self.hub.away.drain(..many);
+        }
+    }
+
+    pub(super) fn hub_size(&self) -> Size {
+        let (large, side) = (self.wide, self.hub.side().filter(|_| self.wide));
+        Size {
+            rows: self.hub.lines().count().min(Size::most(large)),
+            repos: self.hub.answer.repos.len().min(Size::REPOS),
+            large,
+            branches: side.map_or(0, |r| r.branches.len().min(Size::BRANCHES)),
+            version: side.is_some_and(|r| r.release.is_some()),
+        }
+    }
+
+    /// The colours of the repository its page is about, once its picture is there.
+    pub(super) fn hub_colours(&self) -> Option<[Colour; 4]> {
+        self.hub.faces.get(&self.hub.side()?.icon)?.1
+    }
+
+    fn first_of_hub(&self) -> usize {
+        self.hub.from.min(self.hub.lines().count() - self.hub_size().rows)
+    }
+
+    pub(super) fn scroll_hub(&mut self, by: isize) {
+        self.hub.from = self.first_of_hub().saturating_add_signed(by);
+        self.hub.from = self.first_of_hub();
+    }
+
+    pub(super) fn click_hub(&mut self, b: Button) -> bool {
+        let View::Open(places::Page::Hub(_)) = self.view() else { return false };
+        let side = self.hub.side();
+        let link = match b {
+            Button::Repo(i) => {
+                let name = self.hub.answer.repos.get(i).map(|r| r.name.clone());
+                self.hub.only = name.filter(|n| self.hub.only.as_ref() != Some(n));
+                self.hub.from = 0;
+                return true;
+            }
+            Button::Repos => {
+                let _ = self.show_settings(Section::GitHub);
+                return true;
+            }
+            Button::Row(i) => {
+                self.hub.lines().nth(self.first_of_hub() + i).map(|(i, _)| i.address.clone())
+            }
+            Button::Site => side.map(|r| r.address.clone()),
+            Button::Version => side.and_then(|r| r.release.as_ref()).map(|(_, at, _)| at.clone()),
+            Button::Branch(i) => side.and_then(|r| r.branches.get(i)).map(|b| b.address.clone()),
+            _ => return false,
+        };
+        if let Some(link) = link.filter(|l| !l.is_empty()) {
+            others::open(&link);
+        }
+        true
+    }
+
+    pub(super) fn hub_face(&self) -> HubFace {
+        let (hub, size, now) = (&self.hub, self.hub_size(), unix() as i64);
+        let repos = hub.answer.repos.iter().take(size.repos).map(|r| {
+            let on = hub.only.as_ref().map(|o| *o == r.name);
+            (hub.emblem(&r.icon), r.short().to_owned(), on)
+        });
+        let yours = hub.lines().filter(|(i, _)| i.why.is_yours()).count();
+        let row = |(i, r): (&Item, &Repo)| HubRow {
+            by: hub.emblem(&i.by.picture),
+            name: i.by.name.clone(),
+            title: i.title.clone(),
+            about: format!("{} {} · {}", r.short(), i.mark, say(i.why.words())),
+            yours: i.why.is_yours(),
+            run: i.checks.run,
+            part: i.checks.part(),
+            count: if i.checks.run == Run::Busy { count(i.checks) } else { ago(now - i.at) },
+            lines: Some(i.lines).filter(|l| size.large && *l != (0, 0)),
+            people: i.people.iter().filter_map(|p| hub.emblem(&p.picture)).take(3).collect(),
+        };
+        let branch = |b: &island::github::Branch| HubBranch {
+            by: hub.emblem(&b.by.picture),
+            person: b.by.name.clone(),
+            name: b.name.clone(),
+            words: b.words.clone(),
+            run: b.checks.run,
+            when: ago(now - b.at),
+        };
+        let side = hub.side().filter(|_| size.large).map(|r| HubSide {
+            icon: hub.emblem(&r.icon),
+            name: r.short().to_owned(),
+            whose: r.name.split('/').next().unwrap_or_default().to_owned(),
+            version: r.release.as_ref().map(|(tag, ..)| tag.clone()),
+            branches: r.branches.iter().take(size.branches).map(branch).collect(),
+            counts: [r.open.0, r.open.1, r.stars],
+        });
+        HubFace {
+            size,
+            repos: repos.collect(),
+            head: match yours {
+                0 => "Nothing waits for you".into(),
+                1 => "1 needs you".into(),
+                n => format!("{n} need you"),
+            },
+            rows: hub.lines().skip(self.first_of_hub()).take(size.rows).map(row).collect(),
+            side,
+            empty: match (self.settings.watches.is_empty(), size.repos) {
+                (true, _) => ["No repositories yet", "Choose the ones you want to hear of"],
+                (_, 0) => ["Asking GitHub …", "It takes a moment"],
+                _ => ["All quiet", "Pull requests and pushes show up here"],
+            },
+        }
+    }
+
+    pub(super) fn hub_facts(&self) -> HubFacts {
+        let known =
+            |name: &str| self.hub.answer.repos.iter().find(|r| r.name.eq_ignore_ascii_case(name));
+        let asks = self.hub.is_on() && self.hub.answer == Answer::default();
+        let watched = self.settings.watches.iter().map(|w| match known(&w.name) {
+            Some(r) => Watched {
+                about: match r.branches.first() {
+                    Some(b) => format!("{} pushed to {}", b.by.name, b.name),
+                    None => "Nothing in there yet".into(),
+                },
+                icon: self.hub.emblem(&r.icon),
+                branches: r.branches.iter().map(|b| b.name.clone()).collect(),
+            },
+            None => Watched {
+                about: match (self.hub.is_on(), asks) {
+                    (false, _) => "Needs GitHub to be connected".into(),
+                    (_, true) => "Asking for it …".into(),
+                    _ => "GitHub doesn’t show this one to you".into(),
+                },
+                ..Watched::default()
+            },
+        });
+        HubFacts {
+            link: self.hub.link,
+            code: self.hub.code.clone(),
+            me: self.hub.answer.me.name.clone(),
+            watched: watched.collect(),
+            others: self.hub.answer.others.clone(),
+        }
+    }
+
+    pub(super) fn forget_hub(&mut self) {
+        self.hub.keeper.unlink();
+        (self.hub.link, self.hub.answer) = (next::Link::Off, Answer::default());
+        self.hub.waits.clear();
+        self.see_hub();
+    }
+}
+
+fn count(c: Checks) -> String {
+    format!("{}/{}", c.done, c.all)
+}

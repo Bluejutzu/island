@@ -3,6 +3,7 @@
 
 use crate::apps::{Kind, Who};
 use crate::calendar::CALENDARS;
+use crate::github::{self, Matter, Tell};
 use crate::history::Which;
 use crate::keys::Deed;
 use crate::lang::say;
@@ -246,6 +247,7 @@ pub enum Section {
     Loads,
     Timers,
     Apps,
+    GitHub,
     History,
     General,
     Keys,
@@ -255,7 +257,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Find,
         Self::Look,
         Self::Small,
@@ -275,6 +277,7 @@ impl Section {
         Self::Loads,
         Self::Timers,
         Self::Apps,
+        Self::GitHub,
         Self::History,
         Self::General,
         Self::Keys,
@@ -306,6 +309,7 @@ impl Section {
             Self::Songs | Self::Lyrics | Self::Colours | Self::Bars => Self::Player,
             Self::Mouse => Self::Keys,
             Self::Loads | Self::Timers => Self::Shelf,
+            Self::GitHub => Self::Apps,
             other => other,
         }
     }
@@ -317,6 +321,7 @@ impl Section {
             Self::Player => &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars],
             Self::Keys => &[Self::Keys, Self::Mouse],
             Self::Shelf => &[Self::Shelf, Self::Loads, Self::Timers],
+            Self::Apps => &[Self::Apps, Self::GitHub],
             _ => &[],
         }
     }
@@ -382,6 +387,8 @@ impl Section {
             Self::Shelf => "Shelf",
             Self::Loads => "Downloads",
             Self::Timers => "Timers",
+            Self::Apps => "All apps",
+            Self::GitHub => "GitHub",
             other => other.name(),
         }
     }
@@ -416,6 +423,7 @@ impl Section {
             Self::Loads => "What your browser downloads, also in the background",
             Self::Timers => "Minutes to choose from, and rounds of focus",
             Self::Apps => "Which apps may show something, and connecting Claude or Codex",
+            Self::GitHub => "Your repositories: pull requests, checks and pushes, as they happen",
             Self::History => "What apps did on the island",
             Self::General => "Start with Windows, short notes, and resetting everything",
             Self::Keys => "Keys that work everywhere on your PC",
@@ -437,6 +445,7 @@ impl Section {
             Self::Timers => "clock pomodoro countdown",
             Self::Apps => "programs block allow browser spotify chatgpt permissions",
             Self::History => "log who accessed permissions",
+            Self::GitHub => "git repository repo pull request pr commit branch ci actions merge",
             Self::Keys => {
                 "hotkeys keybinds keyboard shortcut play pause next mute timer clipboard screenshot"
             }
@@ -517,11 +526,15 @@ pub enum Toggle {
     Reads,
     Smileys,
     Centred,
+    /// About GitHub: what one does there oneself, what bots do, and running checks.
+    Doings,
+    Bots,
+    Runs,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 43;
+    const EXTRAS: usize = 46;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -570,6 +583,9 @@ impl Toggle {
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
             Self::Centred => s.centred,
+            Self::Doings => s.doings,
+            Self::Bots => s.bots,
+            Self::Runs => s.runs,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -612,6 +628,9 @@ impl Toggle {
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
             Self::Centred => &mut s.centred,
+            Self::Doings => &mut s.doings,
+            Self::Bots => &mut s.bots,
+            Self::Runs => &mut s.runs,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -669,6 +688,9 @@ impl Toggle {
             Self::Reads,
             Self::Smileys,
             Self::Centred,
+            Self::Doings,
+            Self::Bots,
+            Self::Runs,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -718,6 +740,9 @@ impl Toggle {
             Self::Reads => 40,
             Self::Smileys => 41,
             Self::Centred => 42,
+            Self::Doings => 43,
+            Self::Bots => 44,
+            Self::Runs => 45,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -959,6 +984,14 @@ pub enum Pick {
     Rings,
     /// The colours behind a song, an album or an artist.
     Tones,
+    /// What a repository on GitHub tells, in the order of `Matter::ALL`.
+    Pulls,
+    Reviews,
+    Checks,
+    Pushes,
+    Releases,
+    Issues,
+    Stars,
 }
 
 /// Passes `$do` the setting a pick is about.
@@ -1220,12 +1253,23 @@ macro_rules! picked {
                 let $at = $s.apps.who;
                 $do
             }
+            Pick::Pulls
+            | Pick::Reviews
+            | Pick::Checks
+            | Pick::Pushes
+            | Pick::Releases
+            | Pick::Issues
+            | Pick::Stars => {
+                type $kind = Tell;
+                let $at = $s.tells[$pick as usize - Pick::Pulls as usize];
+                $do
+            }
         }
     };
 }
 
 impl Pick {
-    pub const ALL: [Self; 51] = [
+    pub const ALL: [Self; 58] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1277,7 +1321,19 @@ impl Pick {
         Self::Rings,
         Self::Tones,
         Self::Tongue,
+        Self::Pulls,
+        Self::Reviews,
+        Self::Checks,
+        Self::Pushes,
+        Self::Releases,
+        Self::Issues,
+        Self::Stars,
     ];
+
+    /// Which of them is about this, if it's one of those about a repository.
+    pub fn tells(self) -> Option<usize> {
+        (self as usize).checked_sub(Self::Pulls as usize)
+    }
 
     pub fn names(self) -> &'static [&'static str] {
         let s = Settings::default();
@@ -1371,6 +1427,13 @@ impl Pick {
             Self::Rings => s.rings = Rings::ALL[i],
             Self::Tones => s.tones = Colours::ALL[i],
             Self::Tongue => s.tongue = Tongue::ALL[i],
+            Self::Pulls
+            | Self::Reviews
+            | Self::Checks
+            | Self::Pushes
+            | Self::Releases
+            | Self::Issues
+            | Self::Stars => s.tells[self as usize - Self::Pulls as usize] = Tell::ALL[i],
         }
     }
 }
@@ -1713,6 +1776,13 @@ pub enum Part {
     Uncalendar(usize),
     /// Takes the clock of a town off.
     Unclock(usize),
+    /// Connects GitHub or lets go of it, and does so once more.
+    GitHub,
+    Again,
+    /// One of the repositories folds out, or goes, and one of its branches counts.
+    Watch(usize),
+    Unwatch,
+    Branch(usize),
     /// Picks a colour from the screen.
     Colour,
     /// Shows what was listened to, and forgets that.
@@ -1762,6 +1832,12 @@ pub struct Counts {
     pub here: bool,
     pub found: usize,
     pub calendars: usize,
+    /// GitHub is connected, the repositories, which of them is folded out, and the
+    /// branches of that one.
+    pub linked: bool,
+    pub watches: usize,
+    pub watch: Option<usize>,
+    pub branches: usize,
     /// Towns with a clock on the overview.
     pub clocks: usize,
     /// What isn't as it came: a bit for each number and each pick, and the timers
@@ -1828,6 +1904,9 @@ pub enum Line {
     Calendar(usize),
     /// A town with a clock.
     City(usize),
+    /// A repository, and a branch of the one that's folded out.
+    Watch(usize),
+    Branch(usize),
 }
 
 impl Line {
@@ -1841,11 +1920,11 @@ impl Line {
             Self::Timers | Self::Rounds => 92.0,
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
-            Self::Profile(_) => ROW,
+            Self::Profile(_) | Self::Watch(_) => ROW,
             Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) | Self::City(_) => {
                 52.0
             }
-            Self::With(_) | Self::RunsFor(_) => 46.0,
+            Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 46.0,
             Self::Find(_) | Self::Found(..) => 46.0,
         }
     }
@@ -1883,6 +1962,7 @@ impl Line {
             Self::Do(Part::Location) => ("Location in Windows", ""),
             Self::Do(Part::Forecasts | Part::Towns) => ("Where the weather comes from", ""),
             Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
+            Self::Do(Part::GitHub) => ("Connect GitHub", "Your repositories on the island"),
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Week) => ("Your week", "Songs and artists"),
             Self::Do(Part::Unweek) => ("Delete what was counted", ""),
@@ -2011,6 +2091,10 @@ impl Line {
                 "stats statistics wrapped top songs artists week listening"
             }
             Self::Do(Part::Calendar) => "meeting ics ical google outlook apple events link",
+            Self::Do(Part::GitHub) => "sign in login account authorize token disconnect",
+            Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
+            Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
+            Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
             Self::Count(Dial::Ahead, ..) => "meeting countdown reminder event calendar",
             Self::Pick(Pick::Kept, ..) => "delete old days log",
             Self::Do(Part::Report) => "bug feedback issue github help",
@@ -2621,6 +2705,56 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ]);
             list
         }
+        Section::GitHub => {
+            let mut list = vec![Do(Part::GitHub)];
+            if n.linked {
+                list.push(Do(Part::Again));
+            }
+            list.push(Head("Your repositories"));
+            let tells = |list: &mut Vec<Line>, branches: usize| {
+                for m in Matter::ALL {
+                    let p = Pick::ALL.into_iter().find(|p| p.tells() == Some(m as usize));
+                    list.extend(p.map(|p| pick(p, m.name(), m.about())));
+                    if m == Matter::Pushes {
+                        list.extend((0..branches).map(Line::Branch));
+                    }
+                }
+            };
+            for i in 0..n.watches {
+                list.push(Line::Watch(i));
+                if n.watch == Some(i) {
+                    tells(&mut list, n.branches);
+                    list.push(Do(Part::Unwatch));
+                }
+            }
+            if n.watches < github::MOST {
+                list.push(Line::Find(section));
+                list.extend((0..n.found).map(|i| Line::Found(section, i)));
+            }
+            if n.watch.is_none_or(|i| i >= n.watches) {
+                list.push(Head("What a new one tells you"));
+                tells(&mut list, 0);
+            }
+            list.extend([
+                Head("On the island"),
+                toggle(
+                    Toggle::Runs,
+                    "Show checks while they run",
+                    "Those of your pull requests, beside whatever else is going on",
+                ),
+                toggle(
+                    Toggle::Doings,
+                    "Also tell me what I did",
+                    "Such as your own pushes, from this PC or another",
+                ),
+                toggle(
+                    Toggle::Bots,
+                    "Also tell me what bots do",
+                    "Such as new versions of libraries",
+                ),
+            ]);
+            list
+        }
         Section::Weather => {
             let mut list = vec![
                 Head("Weather"),
@@ -2817,6 +2951,7 @@ impl Sample {
             (Section::Shelf | Section::Loads, ..) => Page(Tab::Shelf),
             (Section::Timers, ..) => Page(Tab::Clock),
             (Section::Calendar, ..) => Page(Tab::Calendar),
+            (Section::GitHub, ..) => Page(Tab::Hub),
             (Section::Weather, ..) => Page(Tab::Weather),
             (Section::General, _, Some(Part::Toggle(Toggle::Mixer))) => Page(Tab::Controls),
             _ => return None,
@@ -3250,6 +3385,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 Line::Find(_) => put(Part::Find, a),
                 Line::Found(_, i) => put(Part::Found(i), a),
                 Line::Profile(i) => put(Part::Profile(i), a),
+                Line::Watch(i) => put(Part::Watch(i), a),
+                Line::Branch(i) => put(Part::Branch(i), a),
                 Line::RunsFor(i) => put(Part::With(i), a),
                 Line::With(i) => put(Part::Without(i), Area { left: a.right - 44.0, ..a }),
                 Line::Runs(i) => put(Part::Stays(i), a),
@@ -3551,6 +3688,10 @@ mod tests {
                             here: timers > 4,
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
+                            linked: timers > 0,
+                            watches: timers.min(github::MOST),
+                            watch: (timers > 4).then_some(1),
+                            branches: screens,
                             clocks: timers.min(CITIES),
                             store: screens == 1,
                             keyed: if screens < 4 { u64::MAX } else { 0 },
@@ -3808,6 +3949,8 @@ mod tests {
             ("monitor", Section::Look),
             ("visualizer", Section::Bars),
             ("fahrenheit", Section::Weather),
+            ("pull requests", Section::GitHub),
+            ("dependabot", Section::GitHub),
         ] {
             let list = first(words);
             let on = |row: &Line| matches!(row, Line::Crumb(s) | Line::Go(s, ..) if *s == page);

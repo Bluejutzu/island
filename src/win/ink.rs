@@ -13,6 +13,7 @@ use island::badge::is_round;
 use island::brain::{Asking, Big, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
+use island::github::Run;
 use island::lang::say;
 use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
 use island::lyrics::{Lyrics, Moment};
@@ -20,7 +21,7 @@ use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
     self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL, End,
-    Hit, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, Quick, SMALL, STEP,
+    Hit, Hub, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, Quick, SMALL, STEP,
     STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
 };
 use island::power::Power;
@@ -29,7 +30,7 @@ use island::settings::{
 };
 use island::slime::{BELOW, HANDLE, Splash};
 use island::song::{Colour, Cover, PEACH, Repeat, Song, clock};
-use island::stats::{Goal, Kind as Sort, Sheet, grouped};
+use island::stats::{Goal, Kind as Sort, Sheet, grouped, short};
 use island::talk::Question;
 use island::tasks::{State, TaskFace};
 use island::timer::Face;
@@ -245,6 +246,7 @@ pub struct Scene {
     /// A list on the shelf or another page.
     pub board: Option<BoardFace>,
     pub wrap: Option<WrapFace>,
+    pub hub: Option<HubFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
     pub quick: Option<QuickFace>,
@@ -306,6 +308,7 @@ impl Scene {
             home: None,
             board: None,
             wrap: None,
+            hub: None,
             call: None,
             quick: None,
             large: None,
@@ -825,6 +828,70 @@ impl PartialEq for AppFace {
     fn eq(&self, other: &Self) -> bool {
         (&self.name, self.volume) == (&other.name, other.volume)
             && self.picture.is_some() == other.picture.is_some()
+    }
+}
+
+/// The page about GitHub.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HubFace {
+    pub size: Hub,
+    /// The icon and name of each repository, and whether it's the one that's looked at
+    /// if there is one.
+    pub repos: Vec<(Option<Emblem>, String, Option<bool>)>,
+    pub head: String,
+    pub rows: Vec<HubRow>,
+    pub side: Option<HubSide>,
+    /// What it says as long as there's nothing to show.
+    pub empty: [&'static str; 2],
+}
+
+/// A pull request, or a branch someone pushed to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HubRow {
+    pub by: Option<Emblem>,
+    pub name: String,
+    pub title: String,
+    pub about: String,
+    /// It waits for you.
+    pub yours: bool,
+    pub run: Run,
+    pub part: f32,
+    /// How many checks are done, or how long ago it was.
+    pub count: String,
+    /// Those that are new and gone, if there's room for them.
+    pub lines: Option<(u64, u64)>,
+    pub people: Vec<Emblem>,
+}
+
+/// One of the repositories, next to the lines on the big island.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HubSide {
+    pub icon: Option<Emblem>,
+    pub name: String,
+    pub whose: String,
+    pub version: Option<String>,
+    pub branches: Vec<HubBranch>,
+    /// Open pull requests and issues, and stars.
+    pub counts: [u64; 3],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HubBranch {
+    pub by: Option<Emblem>,
+    pub person: String,
+    pub name: String,
+    pub words: String,
+    pub run: Run,
+    pub when: String,
+}
+
+impl HubFace {
+    fn emblems(&self) -> impl Iterator<Item = &Emblem> {
+        let rows = self.rows.iter().flat_map(|r| r.by.iter().chain(&r.people));
+        let side = self.side.iter();
+        let side =
+            side.flat_map(|s| s.icon.iter().chain(s.branches.iter().filter_map(|b| b.by.as_ref())));
+        self.repos.iter().filter_map(|(e, ..)| e.as_ref()).chain(rows).chain(side)
     }
 }
 
@@ -1818,7 +1885,8 @@ impl Ink {
             _ => None,
         });
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
-        let by = by.chain(chat).chain(more).filter_map(Emblem::picture);
+        let hub = scene.hub.iter().flat_map(HubFace::emblems);
+        let by = by.chain(chat).chain(more).chain(hub).filter_map(Emblem::picture);
         let page = scene.stats.iter().flat_map(|s| {
             s.picture.iter().chain(&s.soft).chain(&s.faded).chain(s.icons.iter().map(|(_, p)| p))
         });
@@ -2022,7 +2090,7 @@ impl<'a> Pen<'a> {
             let along = scene.along(slot);
             let at = |s: &mut Self, w: f32, h: f32| {
                 let to = aside(world, along);
-                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25);
+                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25 | 26);
                 if !paged || scene.big <= 0.0 {
                     return s.enter(then(place(w, h, top(h), seen), to), seen);
                 }
@@ -2187,6 +2255,12 @@ impl<'a> Pen<'a> {
                         self.quick(q, scene)?;
                     }
                 }
+                26 => {
+                    if let Some(h) = &scene.hub {
+                        at(self, WIDTH, Page::Hub(h.size).height());
+                        self.hub(h, scene)?;
+                    }
+                }
                 25 => {
                     if let Some(w) = &scene.wrap {
                         at(self, WIDTH, places::BACK);
@@ -2207,7 +2281,7 @@ impl<'a> Pen<'a> {
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
             .chain(&scene.seen[19..21])
-            .chain([&scene.seen[22], &scene.seen[25]]);
+            .chain([&scene.seen[22], &scene.seen[25], &scene.seen[26]]);
         let large = [&scene.seen[21]].into_iter().filter(|_| scene.bigs == Big::Island);
         let pages = pages.chain(large).filter(|_| scene.bigs != Big::Player);
         let tabs = pages.copied().fold(0.0, f32::max);
@@ -3692,6 +3766,168 @@ impl<'a> Pen<'a> {
         Ok(())
     }
 
+    /// A picture of someone or something, or the first letter until it's there.
+    pub fn likeness(&self, by: Option<&Emblem>, name: &str, r: D2D_RECT_F, round: f32) {
+        match by.and_then(Emblem::picture) {
+            Some(p) => self.portrait(p, r, round, 0.0, 1.0),
+            None => {
+                self.rounded(GROOVE, r, round);
+                let first = name.chars().next().unwrap_or('?').to_uppercase().to_string();
+                self.own(&first, &self.ink.texts.hint, GREY, r);
+            }
+        }
+    }
+
+    /// How its checks went, on the corner of a picture.
+    fn fate(&self, run: Run, x: f32, y: f32) {
+        let c = match run {
+            Run::None => return,
+            Run::Busy => AMBER,
+            Run::Passed => GREEN,
+            Run::Failed => RED,
+        };
+        self.dot(full(BLACK), x, y, 5.5);
+        self.dot(c, x, y, 3.8);
+    }
+
+    /// The repositories on GitHub: who waits for what, and on the big island one of them
+    /// next to that.
+    fn hub(&mut self, h: &HubFace, scene: &Scene) -> Result<()> {
+        let (size, view) = (h.size, View::Open(Page::Hub(h.size)));
+        let (left, right) = size.sides();
+        let texts = &self.ink.texts;
+        if size.repos == 0 {
+            let y = size.empty();
+            self.text(h.empty[0], &texts.note, WHITE, rect(0.0, y + 16.0, WIDTH, y + 40.0));
+            self.text(h.empty[1], &texts.hint, GREY, rect(0.0, y + 40.0, WIDTH, y + 60.0));
+            self.button(Button::Repos, "Repositories", TILE, WHITE, view, scene);
+            return Ok(());
+        }
+        for (i, (icon, name, on)) in h.repos.iter().enumerate() {
+            let Some(a) = area(view, Button::Repo(i)) else { continue };
+            let ((x, y), over) = (a.middle(), scene.over(Button::Repo(i)));
+            if *on == Some(true) || over {
+                self.rounded(if over { GROOVE } else { TILE }, of(a), 9.0);
+            }
+            if *on == Some(false) && !over {
+                self.see = self.seen * 0.45;
+            }
+            self.likeness(icon.as_ref(), name, rect(x - 11.0, y - 11.0, x + 11.0, y + 11.0), 6.0);
+            self.see = self.seen;
+        }
+        self.text(&h.head, &texts.time_right, GREY, rect(left + 230.0, 7.0, right - 8.0, 37.0));
+        if h.rows.is_empty() {
+            let r = rect(left + 8.0, 44.0, right, 68.0);
+            self.text(h.empty[0], &texts.small_title, WHITE, r);
+            self.text(h.empty[1], &texts.time, GREY, rect(r.left, 66.0, right, 88.0));
+        }
+        for (i, row) in h.rows.iter().enumerate() {
+            let a = size.row(i);
+            self.arrive(i + 1);
+            if scene.over(Button::Row(i)) {
+                self.back(Button::Row(i), a, thin(TILE, 0.4), scene);
+            }
+            let texts = &self.ink.texts;
+            let (x, y) = (a.left + 24.0, a.middle().1);
+            let r = rect(x - 14.0, y - 14.0, x + 14.0, y + 14.0);
+            self.likeness(row.by.as_ref(), &row.name, r, 14.0);
+            let busy = row.run == Run::Busy;
+            if !busy {
+                self.fate(row.run, x + 10.5, y + 10.5);
+            }
+            // whoever gave a review, over each other, ends where the count begins
+            let mut end = a.right - if row.lines.is_some() { 84.0 } else { 66.0 };
+            for by in row.people.iter().rev() {
+                let r = rect(end - 20.0, y - 10.0, end, y + 10.0);
+                self.dot(full(BLACK), end - 10.0, y, 11.5);
+                self.likeness(Some(by), "", r, 10.0);
+                end -= 14.0;
+            }
+            let words = a.left + 48.0;
+            let end = if row.people.is_empty() { end } else { end - 12.0 };
+            let r = rect(words, y - 20.0, end, y + 1.0);
+            self.own(&row.title, &texts.small_title, WHITE, r);
+            let c = if row.yours { self.tint() } else { GREY };
+            self.own(&row.about, &texts.time, c, rect(words, y - 1.0, end, y + 19.0));
+            if busy {
+                let (y, r) = if row.lines.is_some() { (y - 9.0, 5.0) } else { (y, 6.5) };
+                self.ring(row.part, AMBER, a.right - 52.0, y, r)?;
+            }
+            let c = if busy { AMBER } else { GREY };
+            let count = |top: f32, bottom: f32| rect(a.right - 64.0, top, a.right - 8.0, bottom);
+            match row.lines {
+                Some((new, gone)) => {
+                    self.text(&row.count, &texts.time_right, c, count(y - 19.0, y + 1.0));
+                    // there's little room, in every language
+                    let few = |n: u64| match n {
+                        0..10_000 => n.to_string(),
+                        _ => format!("{}k", n / 1000),
+                    };
+                    let (new, gone) = (few(new), few(gone));
+                    let wide = self.ink.wide(&format!("−{gone}")).min(40.0);
+                    let r = count(y - 1.0, y + 19.0);
+                    self.own(&format!("−{gone}"), &texts.time_right, thin(RED, 0.85), r);
+                    let r = rect(r.left - 20.0, r.top, r.right - wide, r.bottom);
+                    self.own(&format!("+{new}"), &texts.time_right, thin(GREEN, 0.85), r);
+                }
+                None => self.text(&row.count, &texts.time_right, c, count(y - 11.0, y + 11.0)),
+            }
+        }
+        self.settle();
+        let Some(s) = &h.side else { return Ok(()) };
+        self.arrive(1);
+        self.repository(s, view, scene);
+        self.settle();
+        Ok(())
+    }
+
+    /// Everything about one of them.
+    fn repository(&self, s: &HubSide, view: View, scene: &Scene) {
+        let (texts, r) = (&self.ink.texts, of(Hub::SIDE));
+        self.rounded(thin(TILE, 0.75), r, 16.0);
+        if let Some(a) = area(view, Button::Site) {
+            if scene.over(Button::Site) {
+                self.back(Button::Site, a, thin(TILE, 0.4), scene);
+            }
+            let (x, y) = (a.left + 28.0, a.middle().1);
+            let icon = rect(x - 19.0, y - 19.0, x + 19.0, y + 19.0);
+            self.likeness(s.icon.as_ref(), &s.name, icon, 9.0);
+            let left = x + 31.0;
+            self.own(&s.name, &texts.title, WHITE, rect(left, y - 22.0, a.right - 6.0, y + 2.0));
+            self.own(&s.whose, &texts.time, GREY, rect(left, y, a.right - 6.0, y + 20.0));
+        }
+        let left = r.left + 18.0;
+        let label = if s.version.is_some() { "Latest version" } else { "No version yet" };
+        self.text(label, &texts.time, GREY, rect(left, 74.0, r.right - 18.0, 102.0));
+        if let (Some(tag), Some(a)) = (&s.version, area(view, Button::Version)) {
+            let r = self.back(Button::Version, a, TILE, scene);
+            self.own(tag, &texts.label, WHITE, r);
+        }
+        self.text("Branches", &texts.time, GREY, rect(left, 112.0, r.right, 134.0));
+        for (i, b) in s.branches.iter().enumerate() {
+            let Some(a) = area(view, Button::Branch(i)) else { continue };
+            if scene.over(Button::Branch(i)) {
+                self.back(Button::Branch(i), a, thin(TILE, 0.4), scene);
+            }
+            let (x, y) = (a.left + 22.0, a.middle().1);
+            let face = rect(x - 11.0, y - 11.0, x + 11.0, y + 11.0);
+            self.likeness(b.by.as_ref(), &b.person, face, 11.0);
+            self.fate(b.run, x + 8.5, y + 8.5);
+            let (left, right) = (a.left + 42.0, a.right - 58.0);
+            self.own(&b.name, &texts.small_title, WHITE, rect(left, y - 18.0, right, y + 1.0));
+            self.own(&b.words, &texts.time, GREY, rect(left, y - 1.0, right, y + 17.0));
+            let r = rect(right, a.top, a.right - 10.0, a.bottom);
+            self.text(&b.when, &texts.time_right, GREY, r);
+        }
+        let wide = (r.right - r.left - 24.0) / 3.0;
+        for (i, name) in ["Open pulls", "Issues", "Stars"].into_iter().enumerate() {
+            let x = r.left + 12.0 + wide * i as f32;
+            let count = short(s.counts[i]);
+            self.own(&count, &texts.label, WHITE, rect(x, 333.0, x + wide, 353.0));
+            self.text(name, &texts.time_middle, GREY, rect(x, 352.0, x + wide, 371.0));
+        }
+    }
+
     /// The bar to type into, with what came of that below.
     fn quick(&mut self, q: &QuickFace, scene: &Scene) -> Result<()> {
         let texts = &self.ink.texts;
@@ -4778,14 +5014,15 @@ impl<'a> Pen<'a> {
         self.pill(mark, rect(along - wide, y - high, along + wide, y + high));
         for (i, t) in Tab::all().iter().copied().enumerate() {
             let sign = match t {
-                Tab::Home => sign::HOME,
-                Tab::Music => sign::MUSIC,
-                Tab::Going => sign::GOING,
-                Tab::Shelf => sign::SHELF,
-                Tab::Clock => sign::CLOCK,
-                Tab::Controls => sign::CONTROLS,
-                Tab::Weather => sign::CLOUD,
-                Tab::Calendar => sign::CALENDAR,
+                Tab::Hub => None,
+                Tab::Home => Some(sign::HOME),
+                Tab::Music => Some(sign::MUSIC),
+                Tab::Going => Some(sign::GOING),
+                Tab::Shelf => Some(sign::SHELF),
+                Tab::Clock => Some(sign::CLOCK),
+                Tab::Controls => Some(sign::CONTROLS),
+                Tab::Weather => Some(sign::CLOUD),
+                Tab::Calendar => Some(sign::CALENDAR),
             };
             // the marked one is longer, so the others make room for it
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);
@@ -4795,7 +5032,12 @@ impl<'a> Pen<'a> {
             self.dot(thin(WHITE, 0.34 * hint * (1.0 - out) * (1.0 - near)), x, y, 2.0);
             let lift: f32 = if scene.over(Button::Tab(t)) { 0.8 } else { 0.5 };
             let there = ((out - 0.35) / 0.65).max(0.0);
-            self.sign(sign, false, thin(WHITE, lift.max(near) * there), x, y);
+            let c = thin(WHITE, lift.max(near) * there);
+            match (sign, Mark::named("github")) {
+                (Some(sign), _) => self.sign(sign, false, c, x, y),
+                (None, Some(m)) => _ = self.mark(m, c, x, y, 16.0),
+                _ => {}
+            }
         }
     }
 

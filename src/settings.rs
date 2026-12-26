@@ -3,6 +3,7 @@
 
 use crate::apps::{Apps, Who};
 use crate::clip::{hex, hsl_code};
+use crate::github::{Tell, Watch};
 use crate::keys::{Deed, Shortcut, Shortcuts};
 use crate::lang::Speech;
 use crate::motion::Feel;
@@ -615,6 +616,13 @@ pub struct Settings {
     pub pair: Pair,
     /// The middle is that of all islands together, not of the first.
     pub centred: bool,
+    /// Repositories on GitHub, and what a new one tells at first.
+    pub watches: Vec<Watch>,
+    pub tells: [Tell; 7],
+    /// Also what you do there yourself, what bots do, and checks while they run.
+    pub doings: bool,
+    pub bots: bool,
+    pub runs: bool,
     pub wheel: Wheel,
     pub hears: Hears,
     pub middle: Middle,
@@ -760,6 +768,11 @@ impl Default for Settings {
             cover: Shape::default(),
             pair: Pair::default(),
             centred: false,
+            watches: Vec::new(),
+            tells: Tell::USUAL,
+            doings: false,
+            bots: false,
+            runs: true,
             wheel: Wheel::default(),
             hears: Hears::default(),
             middle: Middle::default(),
@@ -946,6 +959,11 @@ impl Settings {
                 "cover" => s.cover = Shape::read(value).unwrap_or(s.cover),
                 "pair" => s.pair = Pair::read(value).unwrap_or(s.pair),
                 "centred" => s.centred = value == "on",
+                "watches" => s.watches = Watch::list(value),
+                "tells" => s.tells = Tell::read(value, s.tells),
+                "doings" => s.doings = value == "on",
+                "bots" => s.bots = value == "on",
+                "runs" => s.runs = value != "off",
                 "wheel" => s.wheel = Wheel::read(value).unwrap_or(s.wheel),
                 "middle" => s.middle = Middle::read(value).unwrap_or(s.middle),
                 "drawn" => s.bars.drawn = Drawn::read(value).unwrap_or(s.bars.drawn),
@@ -1103,6 +1121,8 @@ impl Settings {
         let [aside, chimes] = [self.aside, self.chimes].map(on);
         let (reads, smileys) = (shows(self.reads), on(self.smileys));
         let centred = on(self.centred);
+        let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
+        let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let clocks = City::write(&self.clocks);
@@ -1247,6 +1267,13 @@ impl Settings {
              # paint: the bars like the song, white or accent\npaint = {}\n\n\
              # pair: the second island apart from the first, or joined\npair = {}\n\n\
              # centred: all islands together are in the middle, on or off\ncentred = {centred}\n\n\
+             # watches: repositories on GitHub, with ; between them. Each has seven words, note, page\n\
+             # or off, for pull requests, reviews, checks, pushes, releases, issues and stars, and then\n\
+             # the branches whose pushes count, or none for all of them\nwatches = {watches}\n\n\
+             # tells: the seven words a new one starts with\ntells = {tells}\n\n\
+             # doings: also what you do on GitHub yourself, on or off\ndoings = {doings}\n\n\
+             # bots: also what bots do there, on or off\nbots = {bots}\n\n\
+             # runs: checks on GitHub show while they run, on or off\nruns = {runs}\n\n\
              # wheel: changes the volume, goes to other songs, or nothing\nwheel = {}\n\n\
              # middle: a click with that button: pause, next, mute or nothing\nmiddle = {}\n\n\
              # notes: how many seconds a few words show, 1.5 to 10\nnotes = {:.1}\n\n\
@@ -1537,6 +1564,13 @@ mod tests {
             cover: Shape::Record,
             pair: Pair::Joined,
             centred: true,
+            watches: Watch::list(
+                "a/b off note page off note ; c/d note off off off off off off main x/y",
+            ),
+            tells: [Tell::Off; 7],
+            doings: true,
+            bots: true,
+            runs: false,
             wheel: Wheel::Songs,
             middle: Middle::Mute,
             notes: 6.5,
