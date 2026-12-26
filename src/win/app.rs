@@ -5982,7 +5982,10 @@ impl App {
 
     fn facts(&mut self) -> Facts {
         let [over, running] = self.programs();
-        let spoke = self.history.speakers();
+        let mut spoke = self.history.speakers();
+        if self.hub.link == next::Link::On {
+            spoke.push((apps::GITHUB.into(), "github".into()));
+        }
         let (chosen, quiet) = (&self.settings.apps, &self.settings.quiet);
         let cards = apps::directory(chosen, &self.apps, &spoke, quiet);
         let mut logos: Vec<_> = cards.iter().filter(|c| c.seen).map(|c| &c.logo).collect();
@@ -6489,6 +6492,8 @@ impl App {
             | Part::NewProfile => {}
             Part::GitHub => self.link_hub(),
             Part::Again => self.link_hub_again(),
+            Part::Gh => self.borrow_hub(),
+            Part::Repos => others::open(super::github::CHOOSE),
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {

@@ -321,7 +321,6 @@ impl Section {
             Self::Player => &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars],
             Self::Keys => &[Self::Keys, Self::Mouse],
             Self::Shelf => &[Self::Shelf, Self::Loads, Self::Timers],
-            Self::Apps => &[Self::Apps, Self::GitHub],
             _ => &[],
         }
     }
@@ -387,7 +386,6 @@ impl Section {
             Self::Shelf => "Shelf",
             Self::Loads => "Downloads",
             Self::Timers => "Timers",
-            Self::Apps => "All apps",
             Self::GitHub => "GitHub",
             other => other.name(),
         }
@@ -396,7 +394,7 @@ impl Section {
     /// Where it is, from the sidebar on.
     pub fn path(self) -> String {
         match self.tabs() {
-            [] => self.name().into(),
+            [] if self == self.home() => self.name().into(),
             _ => format!("{} › {}", self.name(), self.tab()),
         }
     }
@@ -1784,6 +1782,9 @@ pub enum Part {
     /// Connects GitHub or lets go of it, and does so once more.
     GitHub,
     Again,
+    /// The same with its command line, and which repositories the island may see.
+    Gh,
+    Repos,
     /// One of the repositories folds out, or goes, and one of its branches counts.
     Watch(usize),
     Unwatch,
@@ -1840,6 +1841,8 @@ pub struct Counts {
     /// GitHub is connected, the repositories, which of them is folded out, and the
     /// branches of that one.
     pub linked: bool,
+    /// With the island's own app there.
+    pub own: bool,
     pub watches: usize,
     pub watch: Option<usize>,
     pub branches: usize,
@@ -2097,7 +2100,7 @@ impl Line {
                 "stats statistics wrapped top songs artists week listening"
             }
             Self::Do(Part::Calendar) => "meeting ics ical google outlook apple events link",
-            Self::Do(Part::GitHub) => "sign in login account authorize token disconnect",
+            Self::Do(Part::GitHub) => "sign in login account authorize token disconnect browser gh",
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
@@ -2715,6 +2718,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             let mut list = vec![Do(Part::GitHub)];
             if n.linked {
                 list.push(Do(Part::Again));
+                list.extend(n.own.then_some(Do(Part::Repos)));
+            } else {
+                list.push(Do(Part::Gh));
             }
             list.push(Head("Your repositories"));
             let tells = |list: &mut Vec<Line>, branches: usize| {
@@ -2889,6 +2895,8 @@ pub fn upper(section: Section) -> f32 {
         Section::Keys => KEYS,
         Section::Find => 116.0,
         Section::Player => 252.0,
+        // the same as above other apps comes first
+        Section::GitHub => 204.0,
         _ if section.has_preview() => 202.0,
         _ => 72.0,
     }
@@ -3421,6 +3429,10 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Files, go(127.0)));
             list.push((Part::Delete, go(181.0)));
         }
+        Section::GitHub => {
+            list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
+            list.push((Part::Flip, row(142.0)));
+        }
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
             if let Opened::Card { connects, lately } = n.opened {
@@ -3704,6 +3716,7 @@ mod tests {
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
                             linked: timers > 0,
+                            own: mine > 0,
                             watches: timers.min(github::MOST),
                             watch: (timers > 4).then_some(1),
                             branches: screens,

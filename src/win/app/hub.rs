@@ -1,6 +1,7 @@
 //! The repositories on GitHub someone looks after: their page, what's said when something
 //! happens there, and checks that run.
 
+use island::apps::GITHUB;
 use island::github::{
     Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
 };
@@ -22,6 +23,8 @@ type Face = (Arc<Picture>, Option<[Colour; 4]>);
 pub(super) struct Hub {
     keeper: Keeper,
     pub(super) link: next::Link,
+    /// Whether that's with the island's own app, not with the command line.
+    own: bool,
     /// What to type on GitHub's page.
     code: String,
     /// The names it was asked about, and what came back.
@@ -45,6 +48,7 @@ impl Hub {
         Self {
             link: if file.exists() { next::Link::On } else { next::Link::Off },
             keeper: Keeper::new(window, file),
+            own: false,
             code: String::new(),
             asked: None,
             answer: Answer::default(),
@@ -87,7 +91,13 @@ impl Hub {
 
 impl App {
     pub(super) fn has_hub(&self) -> bool {
-        self.hub.is_on()
+        let quiet = |q: &String| q.eq_ignore_ascii_case(GITHUB);
+        self.hub.is_on() && !self.settings.quiet.iter().any(quiet)
+    }
+
+    /// Someone who connects it wants to see it.
+    fn wake_hub(&mut self) {
+        self.change(|s| s.quiet.retain(|q| !q.eq_ignore_ascii_case(GITHUB)));
     }
 
     fn whose(&self) -> Whose {
@@ -96,15 +106,24 @@ impl App {
 
     /// Connects GitHub, or lets go of it.
     pub(super) fn link_hub(&mut self) {
-        if matches!(self.hub.link, next::Link::On | next::Link::Waits) {
-            self.hub.keeper.unlink();
-        } else {
-            self.hub.keeper.link();
+        match self.hub.link {
+            next::Link::On => self.hub.keeper.unlink(),
+            next::Link::Waits => self.hub.keeper.back(),
+            _ => {
+                self.wake_hub();
+                self.hub.keeper.link();
+            }
         }
     }
 
     pub(super) fn link_hub_again(&mut self) {
-        self.hub.keeper.link();
+        if self.hub.own { self.hub.keeper.link() } else { self.hub.keeper.borrow() }
+    }
+
+    /// Uses the sign-in of the command line instead.
+    pub(super) fn borrow_hub(&mut self) {
+        self.wake_hub();
+        self.hub.keeper.borrow();
     }
 
     pub(super) fn hear_hub(&mut self) {
@@ -124,6 +143,7 @@ impl App {
                     self.see_weather(); // there's a page more or less
                     self.follow_hub();
                 }
+                Said::Own(own) => self.hub.own = own,
                 Said::Code(code) => {
                     // it's typed right away
                     self.more.own_copy = true;
@@ -157,7 +177,12 @@ impl App {
 
     /// Asks about those someone chose, whenever that changed.
     pub(super) fn follow_hub(&mut self) {
-        let names: Vec<_> = self.settings.watches.iter().map(|w| w.name.clone()).collect();
+        let watches = self.settings.watches.iter().filter(|_| self.has_hub());
+        let names: Vec<_> = watches.map(|w| w.name.clone()).collect();
+        if !self.has_hub() {
+            self.hub.answer.repos.clear();
+            self.hub.waits.clear();
+        }
         if self.hub.is_on() && self.hub.asked.as_ref() != Some(&names) {
             self.hub.asked = Some(names.clone());
             self.hub.keeper.look(names);
@@ -372,6 +397,7 @@ impl App {
             None => Watched {
                 about: match (self.hub.is_on(), asks) {
                     (false, _) => "Needs GitHub to be connected".into(),
+                    _ if !self.has_hub() => "It may not use the island right now".into(),
                     (_, true) => "Asking for it …".into(),
                     _ => "GitHub doesn’t show this one to you".into(),
                 },
@@ -380,6 +406,7 @@ impl App {
         });
         HubFacts {
             link: self.hub.link,
+            own: self.hub.own,
             code: self.hub.code.clone(),
             me: self.hub.answer.me.name.clone(),
             watched: watched.collect(),

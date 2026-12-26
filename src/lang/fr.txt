@@ -4120,9 +4120,6 @@ Windows n’a plus pu lire son fichier
 Windows had to close it
 Windows a dû la fermer
 
-All apps
-Toutes les apps
-
 GitHub page
 Page GitHub
 
@@ -4150,8 +4147,26 @@ Ton code est {}
 It’s copied. Paste it on the page in your browser
 Il est copié. Colle-le sur la page dans ton navigateur
 
-With the sign-in of its command line, gh
-Avec la connexion de sa ligne de commande, gh
+You sign in on its own page
+Tu te connectes sur sa propre page
+
+Use GitHub’s command line
+Utiliser la ligne de commande de GitHub
+
+If you’re signed in with gh on this PC
+Si tu es connecté avec gh sur ce PC
+
+Use it
+Utiliser
+
+Choose what it may see
+Choisir ce qu’elle peut voir
+
+Private repositories show once you’ve picked them on GitHub
+Les dépôts privés s’affichent une fois choisis sur GitHub
+
+Choose
+Choisir
 
 Sign in again
 Se reconnecter
@@ -4179,6 +4194,15 @@ GitHub ne connaît plus l’île. Connecte-le à nouveau
 
 Needs GitHub to be connected
 GitHub doit être connecté
+
+It may not use the island right now
+Ne peut pas utiliser l’île pour l’instant
+
+A page of its own, notes, and checks while they run
+Une page à elle, des notes, et les vérifications en cours
+
+Pull requests, checks and pushes of your repositories
+Pull requests, vérifications et pushes de tes dépôts
 
 Your repositories
 Tes dépôts
@@ -4369,8 +4393,8 @@ Branches
 Open pulls
 PR ouvertes
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. The key is encrypted for your Windows account, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Seulement si tu le connectes : environ une fois par minute, l’île demande en HTTPS à api.github.com les dépôts que tu as choisis, avec leurs pull requests, branches, vérifications, versions et issues, et de qui ils viennent. Elle ne fait que lire. Les images viennent de githubusercontent.com, qui est à GitHub, et restent un jour, sauf si tu désactives cela. Rien d’autre n’est gardé. La clé est chiffrée pour ton compte Windows, et « Déconnecter » la supprime. Si c’est celle de la ligne de commande de GitHub, elle n’est pas enregistrée. GitHub voit ton adresse IP, comme tout site.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Seulement si tu le connectes : environ une fois par minute, l’île demande en HTTPS à api.github.com les dépôts que tu as choisis, avec leurs pull requests, branches, vérifications, versions et issues, et de qui ils viennent. Elle ne fait que lire. Les images viennent de githubusercontent.com, qui est à GitHub, et restent un jour, sauf si tu désactives cela. Rien d’autre n’est gardé. Tu te connectes sur github.com dans ton navigateur, et l’île ne voit jamais ton mot de passe. La clé qu’elle reçoit est chiffrée pour ton compte Windows et échangée contre une nouvelle sur github.com toutes les quelques heures, et « Déconnecter » la supprime. Si c’est celle de la ligne de commande de GitHub, elle n’est pas enregistrée. GitHub voit ton adresse IP, comme tout site.
 
 Covers and artists from the internet, so they’re there right away the next time
 Pochettes et artistes d’internet, pour qu’ils soient là tout de suite la prochaine fois
