@@ -507,11 +507,12 @@ pub enum Toggle {
     Wraps,
     Faces,
     KeepsPictures,
+    Details,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 39;
+    const EXTRAS: usize = 40;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -556,6 +557,7 @@ impl Toggle {
             Self::Wraps => s.wraps,
             Self::Faces => s.wrap_pictures,
             Self::KeepsPictures => s.keeps_pictures,
+            Self::Details => s.details,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -594,6 +596,7 @@ impl Toggle {
             Self::Wraps => &mut s.wraps,
             Self::Faces => &mut s.wrap_pictures,
             Self::KeepsPictures => &mut s.keeps_pictures,
+            Self::Details => &mut s.details,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -647,6 +650,7 @@ impl Toggle {
             Self::Wraps,
             Self::Faces,
             Self::KeepsPictures,
+            Self::Details,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -692,6 +696,7 @@ impl Toggle {
             Self::Wraps => 36,
             Self::Faces => 37,
             Self::KeepsPictures => 38,
+            Self::Details => 39,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1920,6 +1925,7 @@ impl Line {
             Self::Toggle(Toggle::KeepsPictures, ..) => {
                 "cache images covers photos offline internet"
             }
+            Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
             Self::Toggle(Toggle::Faces, ..) => "wrapped covers photos images deezer artists",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
@@ -2606,6 +2612,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::KeepsPictures,
                 "Keep pictures for a day",
                 "Covers and artists from the internet, so they’re there right away the next time",
+            ),
+            toggle(
+                Toggle::Details,
+                "Detailed log",
+                "Writes down what the island does, to find out what goes wrong. Never what you wrote or heard",
             ),
             Do(Part::Guide),
             Do(Part::File),

@@ -1,17 +1,20 @@
 //! What happens when something goes wrong: it's written down, and the island comes
-//! back by itself, unless it only just started.
+//! back by itself, unless it only just started. The next one says why.
 
+use std::ffi::c_void;
 use std::io::Write;
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::io::IntoRawHandle;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::time::Instant;
 use std::{env, fs, panic, ptr};
 
 use island::update::Version;
-use windows::Win32::Foundation::STATUS_HEAP_CORRUPTION;
+use windows::Win32::Foundation::{HANDLE, STATUS_HEAP_CORRUPTION};
+use windows::Win32::Storage::FileSystem::WriteFile;
 use windows::Win32::System::Diagnostics::Debug::*;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Threading::*;
@@ -32,6 +35,10 @@ const LARGEST: u64 = 64 * 1024;
 static STARTED: OnceLock<Instant> = OnceLock::new();
 /// What starts the next one, ready to use, as nothing can be put together any more then.
 static NEXT: AtomicPtr<u16> = AtomicPtr::new(ptr::null_mut());
+/// The file for the reason, open for the same reason.
+static WHY: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+/// Whether what it does is written down as well.
+static DETAILS: AtomicBool = AtomicBool::new(false);
 
 pub fn log() -> PathBuf {
     store::aside().join("island.log")
@@ -54,15 +61,34 @@ pub fn note(what: &str) {
     }
 }
 
+pub fn details(on: bool) {
+    DETAILS.store(on, Ordering::Relaxed);
+}
+
+/// Something it does, for those who want to find out what goes wrong. Never what
+/// someone wrote, listens to or is told.
+pub fn detail(what: impl FnOnce() -> String) {
+    if DETAILS.load(Ordering::Relaxed) {
+        note(&what());
+    }
+}
+
 pub fn watch() {
     let _ = STARTED.set(Instant::now());
     panic::set_hook(Box::new(|p| stopped(&p.to_string().replace('\n', " "))));
 }
 
 /// Starts another one if Windows ever has to close this one, as when its memory got mixed
-/// up. The panic hook doesn't hear of that.
-pub fn come_back() {
-    let Ok(me) = env::current_exe() else { return };
+/// up. The panic hook doesn't hear of that. Returns what the last one left behind if it
+/// didn't end as it should.
+pub fn come_back() -> Option<String> {
+    let path = store::aside().join("fell.txt");
+    let left = fs::read_to_string(&path).ok().filter(|l| !l.trim().is_empty());
+    let _ = fs::create_dir_all(store::aside());
+    if let Ok(f) = fs::File::create(&path) {
+        WHY.store(f.into_raw_handle(), Ordering::SeqCst);
+    }
+    let Ok(me) = env::current_exe() else { return left };
     let rest = format!("\" {FELL}\0");
     let line = [34].into_iter().chain(me.as_os_str().encode_wide()).chain(rest.encode_utf16());
     NEXT.store(line.collect::<Vec<u16>>().leak().as_mut_ptr(), Ordering::SeqCst);
@@ -70,9 +96,11 @@ pub fn come_back() {
         SetUnhandledExceptionFilter(Some(falls));
         AddVectoredExceptionHandler(0, Some(mixed_up));
     }
+    left
 }
 
-unsafe extern "system" fn falls(_: *const EXCEPTION_POINTERS) -> i32 {
+unsafe extern "system" fn falls(what: *const EXCEPTION_POINTERS) -> i32 {
+    leave(unsafe { (*(*what).ExceptionRecord).ExceptionCode }.0 as u32);
     start_next();
     EXCEPTION_CONTINUE_SEARCH
 }
@@ -81,9 +109,26 @@ unsafe extern "system" fn falls(_: *const EXCEPTION_POINTERS) -> i32 {
 /// also of those that someone takes care of.
 unsafe extern "system" fn mixed_up(what: *mut EXCEPTION_POINTERS) -> i32 {
     if unsafe { (*(*what).ExceptionRecord).ExceptionCode } == STATUS_HEAP_CORRUPTION {
+        leave(STATUS_HEAP_CORRUPTION.0 as u32);
         start_next();
     }
     EXCEPTION_CONTINUE_SEARCH
+}
+
+/// Leaves the reason for the next one, without asking for any memory.
+fn leave(number: u32) {
+    let mut words = *b"0x00000000";
+    for (i, b) in words[2..].iter_mut().enumerate() {
+        *b = b"0123456789ABCDEF"[(number >> (28 - 4 * i)) as usize & 15];
+    }
+    leave_words(&words);
+}
+
+fn leave_words(words: &[u8]) {
+    let file = WHY.swap(ptr::null_mut(), Ordering::SeqCst);
+    if !file.is_null() {
+        let _ = unsafe { WriteFile(HANDLE(file), Some(words), None, None) };
+    }
 }
 
 /// The next one waits until this one is gone.
@@ -104,13 +149,18 @@ fn lasted() -> bool {
 }
 
 /// The one that takes over from one like that writes it down.
-pub fn fell() {
-    note("Windows had to close it. The Event Viewer says more, under Windows Logs, Application.");
+pub fn fell(left: Option<&str>) {
+    let number = left.filter(|l| l.starts_with("0x")).map(|l| format!(" ({l})"));
+    note(&format!(
+        "Windows had to close it{}. The Event Viewer says more, under Windows Logs, Application.",
+        number.unwrap_or_default()
+    ));
 }
 
 /// Writes it down, and starts another one if that's worth trying.
 pub fn stopped(why: &str) {
     note(why);
+    leave_words(why.as_bytes());
     super::loads::bring_back(&super::loads::hidden());
     match env::current_exe() {
         Ok(me) if lasted() => _ = Command::new(me).arg(AGAIN).spawn(),

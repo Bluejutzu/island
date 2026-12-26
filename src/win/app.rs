@@ -215,8 +215,6 @@ enum Tap {
     Update,
     /// Adds the hooks an older version didn't know of.
     Renew(Agent),
-    /// Shows what went wrong.
-    Log,
     Notes,
     Copied,
     /// Opens the page of this chat, or brings up where this task runs.
@@ -249,6 +247,11 @@ struct Waiting {
     /// The chat it's about.
     chat: String,
 }
+
+/// What can be done about an island that had to start again.
+pub const FELL: [&str; 3] = ["All right", "Show the log", "Report it"];
+/// Who asks that. Nobody else has this number.
+const ITSELF: u64 = u64::MAX;
 
 /// Where a task runs.
 struct Home {
@@ -704,6 +707,8 @@ struct App {
     updater: Updater,
     /// It was just updated, and nobody has heard yet.
     updated: bool,
+    /// The same for why the last one had to stop.
+    fell: Option<String>,
     view: View,
     view_since: Instant,
     /// The programs that make sound, in the order `sound` has them, and when they
@@ -745,14 +750,12 @@ pub fn run(word: &str) -> Result<()> {
         let _ = OleInitialize(None);
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    crash::come_back();
-    if fell {
-        crash::fell();
+    let left = crash::come_back();
+    if fell || left.as_ref().is_some_and(|l| l.starts_with("0x")) {
+        crash::fell(left.as_deref());
     }
     let mut app = App::new(word == "--updated")?;
-    if again {
-        app.say("The island had to start again".into(), Icon::Ended(false), Tap::Log, None);
-    }
+    app.fell = left.or(again.then(|| "0x0".into()));
     app.run()
 }
 
@@ -1034,6 +1037,7 @@ impl App {
             roam: Roam::default(),
             updater: Updater::new(window),
             updated,
+            fell: None,
             view: View::Rest,
             view_since: started,
             windows,
@@ -3397,7 +3401,6 @@ impl App {
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::Update) => self.get_update(),
                     Some(Tap::Renew(agent)) => self.connect(agent, true),
-                    Some(Tap::Log) => others::open(&crash::log().to_string_lossy()),
                     Some(Tap::Task(id)) => self.go_to(Going::Task(id)),
                     Some(Tap::Nothing) | None => {}
                 }
@@ -3421,6 +3424,7 @@ impl App {
     }
 
     fn open(&mut self, tab: Tab) {
+        crash::detail(|| format!("opens {tab:?}"));
         if tab == Tab::Shelf {
             self.tidy();
         }
@@ -3552,6 +3556,7 @@ impl App {
     }
 
     fn click(&mut self, b: Button) {
+        crash::detail(|| format!("clicked {b:?}"));
         if self.click_more(b) {
             return;
         }
@@ -4958,7 +4963,14 @@ impl App {
     }
 
     fn answer(&mut self, reply: Reply) {
-        if let Some(q) = self.questions.pop_front() {
+        if self.questions.front().is_some_and(|q| q.from == ITSELF) {
+            self.questions.pop_front();
+            match reply {
+                Reply::Answer(1) => others::open(&crash::log().to_string_lossy()),
+                Reply::Answer(2) => others::report(),
+                _ => {}
+            }
+        } else if let Some(q) = self.questions.pop_front() {
             let answer = match reply {
                 Reply::Answer(i) => q.question.answers.get(i).map(String::as_str),
                 _ => None,
@@ -4972,6 +4984,24 @@ impl App {
             let _ = q.reply.send(reply);
         }
         self.see_questions(true);
+    }
+
+    /// Says why the last one had to stop, once someone can see it.
+    fn tell_why(&mut self) {
+        let seen = self.shown && !self.away && self.guide.is_none() && self.can_call();
+        let Some(left) = self.fell.take_if(|_| seen) else { return };
+        let question = Question {
+            title: "The island had to start again".into(),
+            // what programs ask is never translated, but this is its own
+            detail: island::lang::say(&island::fell::why(&left)).into_owned(),
+            answers: FELL.map(Into::into).into(),
+            ..Question::default()
+        };
+        let lines = self.canvas.measure_lines(&question.detail).min(places::LINES);
+        let (reply, _) = std::sync::mpsc::channel();
+        let (entry, chat) = (None, String::new());
+        self.questions.push_back(Waiting { question, lines, from: ITSELF, reply, entry, chat });
+        self.see_questions(self.questions.len() == 1);
     }
 
     /// `new` when it's another one that's on show now.
@@ -5026,6 +5056,7 @@ impl App {
         if self.settings.updates != Updates::Off && self.updater.is_due() {
             self.updater.look();
         }
+        self.tell_why();
         let seen = self.shown && !self.away && self.guide.is_none();
         if self.updated && seen {
             self.updated = false;
@@ -5601,6 +5632,7 @@ impl App {
             }
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
+                crash::detail(|| "the sound moved to another device".into());
                 self.hearing.device_changed();
                 if let Some(s) = &mut self.sound {
                     s.find_devices();
@@ -5618,6 +5650,7 @@ impl App {
                 if let Some(song) = self.media.news() {
                     let now = self.now();
                     if self.listening.update(song, now) {
+                        crash::detail(|| "another song".into());
                         self.fades.fresh.again();
                         self.song_since = now;
                         self.starts_song();
@@ -5639,7 +5672,10 @@ impl App {
                 }
             }
             Event::TrayLost => self.tray.add(),
-            Event::ScreensChanged => self.find_screen()?,
+            Event::ScreensChanged => {
+                crash::detail(|| "the screens changed".into());
+                self.find_screen()?;
+            }
             Event::SettingsChanged => {
                 self.see_motion();
                 self.windows_accent = store::accent().map_or(PEACH, lifted);

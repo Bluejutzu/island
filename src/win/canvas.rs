@@ -550,6 +550,7 @@ pub fn as_file(sheets: &mut [&mut Sheet], wall: [u8; 3]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::app::FELL;
     use super::*;
 
     use crate::win::carry::Picture;
@@ -1173,16 +1174,20 @@ mod tests {
         let command = "git push --force-with-lease origin main && gh release create v1.2.0 \
                        --title \"Island 1.2.0\" --notes-file notes.md dist/Island-Setup.exe";
         let asks = |answers: &[&str], detail: &str, mark: Option<Mark>| {
+            let title = match (detail, mark) {
+                ("", _) => "Deploy?",
+                (_, None) => "The island had to start again",
+                _ => "Claude wants to run, in island",
+            };
             let question = Question {
-                title: if detail.is_empty() { "Deploy?" } else { "Claude wants to run, in island" }
-                    .into(),
+                title: title.into(),
                 detail: detail.into(),
                 answers: answers.iter().map(|a| a.to_string()).collect(),
                 whole: true,
                 logo: mark.map(Logo::Mark),
             };
             let lines = canvas(1.0).measure_lines(detail);
-            let waiting = answers.len() - 2;
+            let waiting = if mark.is_some() { 1 } else { 0 };
             let asked = Some(Asked { question, lines, waiting });
             let asked_by = mark.map(Emblem::Mark);
             settle(
@@ -2136,6 +2141,7 @@ mod tests {
             ("going-none", going(0)),
             ("asks", asks(&["Yes", "No"], "", None)),
             ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command, claude)),
+            ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),
             ("note-claude", by(note("Claude is done, in island", Icon::Words), "claude")),
             ("note-github", by(note("Open github.com", Icon::Link), "github")),
             ("note-npm-done", by(note("npm build is done", Icon::Ended(true)), "npm")),

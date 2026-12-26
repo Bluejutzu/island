@@ -489,6 +489,8 @@ pub struct Settings {
     pub keeps_words: bool,
     /// The same for pictures from the internet, for a day.
     pub keeps_pictures: bool,
+    /// What the island does is in its log as well.
+    pub details: bool,
     /// Every song that plays is written down, for a look back at the week and the month.
     pub wraps: bool,
     /// Whether those have pictures, which come from Deezer.
@@ -675,6 +677,7 @@ impl Default for Settings {
             keeps_loads: false,
             keeps_words: true,
             keeps_pictures: true,
+            details: false,
             wraps: false,
             wrap_pictures: true,
             behind: After::default(),
@@ -884,6 +887,7 @@ impl Settings {
                 "listening" => s.listening = value == "count",
                 "lyrics kept" => s.keeps_words = value != "off",
                 "pictures kept" => s.keeps_pictures = value != "off",
+                "log" => s.details = value == "detailed",
                 "wraps" => s.wraps = value == "on",
                 "wrap pictures" => s.wrap_pictures = value != "off",
                 "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
@@ -1071,6 +1075,7 @@ impl Settings {
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
         let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
+        let log = if self.details { "detailed" } else { "short" };
         let downloaded = if self.keeps_loads { "shelf" } else { "folder" };
         let (behind, in_call) = (self.behind.word(), shows(self.in_call));
         let code = self.code.word();
@@ -1177,6 +1182,7 @@ impl Settings {
              # wrap pictures: covers and artists in it, which come from Deezer, on or off\nwrap pictures = {pictures}\n\n\
              # lyrics kept: keep the lyrics of songs on this PC for 30 days, on or off\nlyrics kept = {words}\n\n\
              # pictures kept: keep covers and artists from the internet for a day, on or off\npictures kept = {images}\n\n\
+             # log: short, only when something goes wrong, or detailed to find out why\nlog = {log}\n\n\
              # ahead: minutes before a meeting it counts down, 0 to 30\nahead = {ahead:.0}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
@@ -1444,6 +1450,7 @@ mod tests {
             keeps_loads: true,
             keeps_words: false,
             keeps_pictures: false,
+            details: true,
             wraps: true,
             wrap_pictures: false,
             behind: After::Show,
