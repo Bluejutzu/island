@@ -725,7 +725,9 @@ pub fn run(word: &str) -> Result<()> {
         let mut there = GetLastError() == ERROR_ALREADY_EXISTS;
         // the one that had to stop may not be quite gone
         let since = Instant::now();
-        while again && there && since.elapsed() < Duration::from_secs(5) {
+        // and Windows takes its time to write down why it closed one
+        let patience = Duration::from_secs(if fell { 60 } else { 5 });
+        while again && there && since.elapsed() < patience {
             let _ = CloseHandle(only);
             std::thread::sleep(Duration::from_millis(100));
             only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;

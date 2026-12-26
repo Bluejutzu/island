@@ -17,8 +17,10 @@ public static class Win {
   [StructLayout(LayoutKind.Sequential)] public struct P { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("kernel32.dll")] static extern IntPtr CreateRemoteThread(IntPtr process, IntPtr how, IntPtr stack, IntPtr start, IntPtr with, uint flags, IntPtr id);
-  // starts it somewhere there's nothing to run
-  public static void Crash(IntPtr process) { CreateRemoteThread(process, IntPtr.Zero, IntPtr.Zero, (IntPtr)16, IntPtr.Zero, 0, IntPtr.Zero); }
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibrary(string name);
+  [DllImport("kernel32.dll", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr library, string name);
+  // ends it the way Windows does when its memory got mixed up
+  public static void Crash(IntPtr process) { CreateRemoteThread(process, IntPtr.Zero, IntPtr.Zero, GetProcAddress(LoadLibrary("ntdll.dll"), "RtlRaiseStatus"), (IntPtr)unchecked((int)0xC0000374), 0, IntPtr.Zero); }
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
@@ -1090,7 +1092,7 @@ try {
     $checks.gone = $null
     $island = Start-Process $Program -PassThru; $null = $island.Handle; Note "it has to run for a minute first"; Pump 65000
     [Win]::Crash($island.Handle); $fell = $island.WaitForExit(20000); $first = $island.Id
-    Check "it can be made to crash" ($fell -and $island.ExitCode -ne 0) ("exit code 0x{0:X8}" -f $island.ExitCode)
+    Check "it can be made to crash" ($fell -and $island.ExitCode -eq 0xC0000374) ("exit code 0x{0:X8}" -f $island.ExitCode)
     $name = [IO.Path]::GetFileNameWithoutExtension($Program)
     Until { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first } 30; Pump 3000
     $next = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first)
