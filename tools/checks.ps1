@@ -2,11 +2,12 @@
 # how it went and how long it took. The names are read from the script that uses this, so
 # there's nothing to number: `. "$PSScriptRoot\checks.ps1"`, then Start-Checks right before
 # the first of them, Check for each, and Stop-Checks at the end, which returns how many failed.
+# What $checks.gone returns is why it can't go on, if anything: it's asked after each check.
 $tty = -not $env:CI -and -not [Console]::IsOutputRedirected
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 if (Get-Variable PSStyle -ErrorAction SilentlyContinue) { $PSStyle.OutputRendering = "Ansi" }
 $marks = @{ next = [char]0x25B8; ok = [char]0x2713; failed = [char]0x2717; full = [string][char]0x2588; left = [string][char]0x2591 }
-$checks = @{ title = ""; file = ""; plan = @(); at = -1; said = $false; done = @(); tried = @(); since = [DateTime]::Now; began = [DateTime]::Now }
+$checks = @{ title = ""; file = ""; plan = @(); at = -1; said = $false; done = @(); tried = @(); gone = $null; since = [DateTime]::Now; began = [DateTime]::Now }
 
 function Paint($text, $how) {
   $code = @{ green = 32; red = "1;31"; dim = 90; bold = 1; yellow = 33 }[$how]
@@ -94,6 +95,9 @@ function Check($what, $ok, $saw) {
   if ($ok) { Write-Host "  $(Paint "$($marks.ok) ok    " green) $time$name  $(Paint $saw dim)" }
   else { Write-Host "  $(Paint "$($marks.failed) FAILED" red) $time$(Paint $name red)  saw: $saw" }
   $checks.since = [DateTime]::Now
+  # nothing after that says anything if the program isn't there any more
+  $gone = if ($checks.gone) { & $checks.gone }
+  if ($gone) { $checks.done += @{ name = $gone; ok = $false; took = [TimeSpan]::Zero; saw = "after: $what" }; throw $gone }
   Show-Next ($i + 1)
 }
 
