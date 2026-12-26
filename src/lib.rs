@@ -45,6 +45,7 @@ pub mod post;
 pub mod power;
 pub mod privacy;
 pub mod profiles;
+pub mod reading;
 pub mod remind;
 pub mod roam;
 pub mod settings;

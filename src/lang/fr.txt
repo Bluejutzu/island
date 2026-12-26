@@ -3439,8 +3439,8 @@ Ce que tu copies
 Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 Seulement pour repérer les liens et les couleurs, si c’est activé. Rien n’est enregistré, et ce que les gestionnaires de mots de passe marquent comme secret n’est pas lu.
 
-The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour, a picture of the screen, which is gone once you’ve picked it.
-Les fichiers de ton dossier de captures, pour mettre les nouvelles sur l’étagère, si c’est activé. Et quand tu prélèves une couleur, une image de l’écran, qui disparaît dès que c’est fait.
+The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour or copy text from it, a picture of the screen, which is gone right after. Windows reads the text on this PC.
+Les fichiers de ton dossier de captures, pour mettre les nouvelles sur l’étagère, si c’est activé. Et quand tu prélèves une couleur ou copies du texte, une image de l’écran, qui disparaît juste après. Windows lit le texte sur ce PC.
 
 Claude Code, Codex and your terminal
 Claude Code, Codex et ton terminal
@@ -3741,6 +3741,36 @@ N’importe où sur l’écran, et la copier
 
 Colours from the screen
 Couleurs de l’écran
+
+Text from the screen
+Texte de l’écran
+
+Copy text from the screen
+Copier du texte de l’écran
+
+Drag a box around it. Windows reads it on your PC
+Trace un cadre autour. Windows le lit sur ton PC
+
+Drag a box around it, even in a picture. It’s read on your PC
+Trace un cadre autour, même dans une image. C’est lu sur ton PC
+
+Drag a box around it, even in a picture
+Trace un cadre autour, même dans une image
+
+Drag a box
+Tracer
+
+The text is copied
+Le texte est copié
+
+{} lines are copied
+{} lignes copiées
+
+No text there
+Pas de texte ici
+
+Add a language Windows can read
+Ajoute une langue que Windows sait lire
 
 Copied as
 Copiées en

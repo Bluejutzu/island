@@ -26,6 +26,7 @@ mod package;
 mod panel;
 mod pipe;
 mod pipette;
+mod reads;
 mod screens;
 mod sound;
 mod spotify;

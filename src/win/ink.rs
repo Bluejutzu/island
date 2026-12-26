@@ -190,6 +190,7 @@ mod sign {
     pub const COPY: char = '\u{E8C8}';
     pub const SUM: char = '\u{E8EF}';
     pub const PIPETTE: char = '\u{EF3C}';
+    pub const TEXT: char = '\u{E8E9}';
     pub const PIN: char = '\u{E7B7}';
     pub const BIN: char = '\u{E74D}';
     pub const CROSS: char = '\u{E711}';
@@ -1148,6 +1149,8 @@ pub enum Icon {
     Photo(Option<Arc<Picture>>),
     Shelf,
     Look,
+    /// Read from the screen.
+    Text,
     /// Caps Lock, on or off.
     Caps(bool),
     /// Something another program was busy with went well, or not.
@@ -2963,6 +2966,7 @@ impl<'a> Pen<'a> {
             }
             Icon::Headphones(_) => self.sign(sign::HEADPHONES, true, WHITE, 28.0, 20.0),
             Icon::Output(k) => self.sign(plays(*k), true, WHITE, 28.0, 20.0),
+            Icon::Text => self.sign(sign::TEXT, true, WHITE, 28.0, 20.0),
             Icon::Microphone => self.sign(sign::MICROPHONE, true, AMBER, 28.0, 20.0),
             Icon::Camera => self.sign(sign::CAMERA, true, GREEN, 28.0, 20.0),
             Icon::Link => self.sign(sign::LINK, true, WHITE, 28.0, 20.0),

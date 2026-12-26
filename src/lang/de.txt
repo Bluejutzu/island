@@ -3439,8 +3439,8 @@ Was du kopierst
 Only to spot links and colours, if that’s switched on. None of it is saved, and what password managers mark as secret isn’t read.
 Nur um Links und Farben zu erkennen, wenn das eingeschaltet ist. Nichts davon wird gespeichert, und was Passwortmanager als geheim markieren, wird nicht gelesen.
 
-The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour, a picture of the screen, which is gone once you’ve picked it.
-Die Dateien in deinem Ordner für Screenshots, damit neue auf die Ablage kommen, wenn das eingeschaltet ist. Und wenn du eine Farbe aufnimmst, ein Bild des Bildschirms, das danach wieder weg ist.
+The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour or copy text from it, a picture of the screen, which is gone right after. Windows reads the text on this PC.
+Die Dateien in deinem Ordner für Screenshots, damit neue auf die Ablage kommen, wenn das eingeschaltet ist. Und wenn du eine Farbe aufnimmst oder Text davon kopierst, ein Bild des Bildschirms, das gleich danach wieder weg ist. Windows liest den Text auf diesem PC.
 
 Claude Code, Codex and your terminal
 Claude Code, Codex und dein Terminal
@@ -3741,6 +3741,36 @@ Von überall auf dem Bildschirm, und kopieren
 
 Colours from the screen
 Farben vom Bildschirm
+
+Text from the screen
+Text vom Bildschirm
+
+Copy text from the screen
+Text vom Bildschirm kopieren
+
+Drag a box around it. Windows reads it on your PC
+Zieh einen Rahmen darum. Windows liest ihn auf deinem PC
+
+Drag a box around it, even in a picture. It’s read on your PC
+Zieh einen Rahmen darum, auch in einem Bild. Gelesen wird auf deinem PC
+
+Drag a box around it, even in a picture
+Zieh einen Rahmen darum, auch in einem Bild
+
+Drag a box
+Rahmen
+
+The text is copied
+Der Text ist kopiert
+
+{} lines are copied
+{} Zeilen sind kopiert
+
+No text there
+Da ist kein Text
+
+Add a language Windows can read
+Füge eine Sprache hinzu, die Windows lesen kann
 
 Copied as
 Kopiert als

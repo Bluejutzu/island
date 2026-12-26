@@ -20,6 +20,8 @@ use super::super::faces::{Face, Faces};
 use super::super::images;
 use super::super::ink::{BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFace, WrapWords};
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
+use super::super::pipette::Found;
+use super::super::reads::Read;
 use super::*;
 
 /// Tasks of the island itself.
@@ -32,6 +34,7 @@ const NOTES: &str = "notes.locked";
 const WEEK: &str = "week.locked";
 const WRAPS: &str = "wraps.locked";
 const PICKED: &str = "colours.locked";
+const LANGUAGES: &str = "ms-settings:regionlanguage";
 /// How many colours from the screen are kept.
 const PICKS: usize = 8;
 /// The view with a list.
@@ -505,9 +508,42 @@ impl App {
         self.store.keep(PICKED, &lines);
     }
 
-    /// Someone picked one from the screen, or didn't want to any more.
-    pub(super) fn hear_colour(&mut self) {
-        let Some(c) = self.pipette.picked() else { return };
+    /// Someone picked something from the screen, or didn't want to any more.
+    pub(super) fn hear_picked(&mut self) {
+        match self.pipette.picked() {
+            Some(Found::Colour(c)) => self.keep_colour(c),
+            Some(Found::Words(read)) => self.keep_words(read),
+            None => {}
+        }
+    }
+
+    fn keep_words(&mut self, read: Read) {
+        self.calls_until = self.now() + self.settings.notes as f64;
+        let words = match read {
+            Read::Words(text) => {
+                self.more.own_copy = true;
+                others::copy_words(self.windows.island, &text);
+                let listed = self.settings.clipboard;
+                if listed {
+                    self.more.clips.add(&text);
+                }
+                let words = match text.lines().count() {
+                    1 => "The text is copied".to_string(),
+                    n => format!("{n} lines are copied"),
+                };
+                let tap = if listed { Tap::Copied } else { Tap::Nothing };
+                return self.say(self.smile(&words, ":)"), Icon::Text, tap, None);
+            }
+            Read::Nothing => self.smile("No text there", ":("),
+            Read::NoLanguage => {
+                let words = "Add a language Windows can read".into();
+                return self.say(words, Icon::Text, Tap::Link(LANGUAGES.into()), None);
+            }
+        };
+        self.say(words, Icon::Text, Tap::Nothing, None);
+    }
+
+    fn keep_colour(&mut self, c: [u8; 3]) {
         let code = self.settings.code.write(c);
         self.more.own_copy = true;
         others::copy_words(self.windows.island, &code);

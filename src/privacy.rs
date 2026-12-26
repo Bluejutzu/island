@@ -63,8 +63,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Photo,
                 "New screenshots",
                 "The files in your screenshots folder, so new ones can go on the shelf, if that’s \
-                 switched on. And when you pick a colour, a picture of the screen, which is gone \
-                 once you’ve picked it.",
+                 switched on. And when you pick a colour or copy text from it, a picture of the \
+                 screen, which is gone right after. Windows reads the text on this PC.",
             ),
             item(
                 Sign::Chat,

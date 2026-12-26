@@ -115,6 +115,8 @@ around* in the settings does that again.
   `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.
 - **Pick a colour** from anywhere on the screen with a magnifier. Click to copy it as hex, RGB or
   HSL. Scroll to see closer. The last 8 stay on the shelf.
+- **Copy text from the screen**: drag a box around it, even in a picture or a video. Windows reads it
+  on your PC, in the languages you have there. It may mix up a 0 and an O, so check long numbers.
 - **What you copied**: the last 12 texts, if you turn that on. A click copies one again. They're
   gone once the island quits, and what a password manager copies is skipped.
 - **Downloads** of your browser: how much is there and how fast, and the last ones on the
@@ -543,7 +545,7 @@ In the settings file they're `keys` and one of these words:
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
-- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `quick`
+- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `quick`
 
 ## Where the numbers come from
 
