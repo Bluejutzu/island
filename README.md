@@ -372,6 +372,11 @@ with a password in it is too.
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
 | `pair`        | That second one is `apart`, or `joined` to the first     | apart        |
 | `centred`     | Whether all of them together are in the middle, `on` or `off` | off     |
+| `watches`     | The [repositories on GitHub](#github), what each tells and maybe only some branches, such as `owner/name note note note page note page off main` | none |
+| `tells`       | What a new one tells of pull requests, reviews, checks, pushes, releases, issues and stars: `note`, only its `page`, or `off` | note note note page note page off |
+| `runs`        | Whether checks of your pull requests are on the island while they run: `on` or `off` | on |
+| `doings`      | Whether it also tells what you did yourself: `on` or `off` | off        |
+| `bots`        | Whether it also tells what bots do: `on` or `off`        | off          |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
 | `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
@@ -449,6 +454,20 @@ calendar › Paste* under *Settings › Calendar*:
 Whoever has such a link can read the calendar, so the island keeps it encrypted for your
 account and only asks that one site, every 15 minutes.
 
+### GitHub
+
+Under *Settings › Apps › GitHub*, connect it and choose your repositories: pick one of those it
+suggests, type `owner/name`, or paste a link. Each can tell you about pull requests, reviews,
+checks, pushes, releases, issues and stars, in a note, only on its page, or not at all, and pushes
+only for the branches you want.
+
+Its page has what needs you first: reviews someone waits for, checks that failed, and what's ready
+to merge. The big island also shows the latest version, the branches and who pushed to them. Click
+one of the icons at the top for only that repository, with the colours of its icon.
+
+For now it uses the sign-in of GitHub's command line: install [gh](https://cli.github.com), run
+`gh auth login`, then click *Connect*. The island only reads, and doesn't save that key.
+
 ### Shortcuts
 
 *Settings › Shortcuts* lists everything that can have keys. Click one and press them. Escape
@@ -467,7 +486,7 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
-- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `notes`, `copied`, `downloads`, `week`
+- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `awake`, `brighter`, `darker`, `colour`, `quick`
 

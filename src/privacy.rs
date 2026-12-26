@@ -209,6 +209,17 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             ),
             item(
                 Sign::Globe,
+                "GitHub",
+                "Only if you connect it: about once a minute the island asks api.github.com over \
+                 HTTPS for the repositories you chose, with their pull requests, branches, checks, \
+                 versions and issues, and who they’re from. It only reads there. Pictures come \
+                 from githubusercontent.com, which is GitHub’s, and stay for a day, unless you \
+                 switch that off. Nothing else is kept. The key is encrypted for your Windows \
+                 account, and Disconnect deletes it. If it’s the one of GitHub’s command line, it \
+                 isn’t saved at all. GitHub sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
                 "Links",
                 "A link you copied opens in your browser when you click its note, just as it is. \
                  The island doesn’t visit it. “Something’s wrong?” under Updates opens a page \
@@ -269,7 +280,8 @@ mod tests {
         let stats = ["api.deezer.com", "dzcdn.net", "kworb.net", "en.wikipedia.org"];
         let others =
             ["api.open-meteo.com", "github.com", "genius.com", "lrclib.net", "clashgram.org"];
-        for site in others.into_iter().chain(stats).chain(next) {
+        let hub = ["api.github.com", "githubusercontent.com"];
+        for site in others.into_iter().chain(stats).chain(next).chain(hub) {
             assert!(all.contains(site), "{site}");
         }
         for site in [crate::lyrics::LRCLIB, crate::lyrics::LASTWAVE] {

@@ -7,6 +7,7 @@ pub mod crash;
 mod discord;
 mod faces;
 mod gadgets;
+mod github;
 mod hear;
 mod images;
 mod ink;

@@ -10,6 +10,7 @@ use island::apps::{self, Card, Kind, Who};
 use island::censor::censored;
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::flow::Flow;
+use island::github::{self, Tell, Watch, repository};
 use island::history::{self, Entry, Id, Which};
 use island::keys::{Deed, Shortcut, Wrong};
 use island::lang::say;
@@ -565,6 +566,28 @@ impl Drop for MenuWindow {
     }
 }
 
+/// How it's going with GitHub.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HubFacts {
+    pub link: next::Link,
+    /// What to type on GitHub's page, while someone signs in there.
+    pub code: String,
+    /// Who's signed in.
+    pub me: String,
+    /// In the order of the settings.
+    pub watched: Vec<Watched>,
+    /// Others there are to choose from.
+    pub others: Vec<String>,
+}
+
+/// One of the repositories someone chose.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Watched {
+    pub about: String,
+    pub icon: Option<Emblem>,
+    pub branches: Vec<String>,
+}
+
 /// How things are, for the settings window to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Facts {
@@ -615,6 +638,10 @@ pub struct Facts {
     pub profile: Option<usize>,
     /// What each calendar is called, and how it's going with it.
     pub calendars: Vec<(String, String)>,
+    pub hub: HubFacts,
+    /// What a new repository tells. In the settings here it's what the one tells that's
+    /// folded out.
+    pub tells: [Tell; 7],
 }
 
 impl Facts {
@@ -678,6 +705,8 @@ pub enum Wish {
     Places(Vec<Place>),
     /// And these the towns with a clock on the overview.
     Clocks(Vec<City>),
+    /// These are the repositories from now on, and what they tell.
+    Watches(Vec<Watch>),
     /// These are the profiles from now on, with this one in use.
     Profiles(Vec<Profile>, Uses),
     /// Someone wants to pick the file of an app for this profile.
@@ -774,9 +803,32 @@ struct Lists {
     pulled: f32,
     /// The profile that's folded out.
     profile: Option<usize>,
+    /// The same for a repository.
+    watch: Option<usize>,
 }
 
+/// So many repositories are suggested.
+const SUGGESTED: usize = 5;
+
 impl Lists {
+    /// Repositories to add: the one that was typed, and those of whoever is signed in.
+    fn repositories(&self, f: &Facts) -> Vec<String> {
+        let (all, words) = (&f.settings.watches, self.words.trim().to_lowercase());
+        if f.hub.link != next::Link::On || !(self.finds || all.is_empty()) {
+            return Vec::new();
+        }
+        let others = f.hub.others.iter().filter(|n| n.to_lowercase().contains(&words)).cloned();
+        let mut list: Vec<String> = Vec::new();
+        for name in repository(&self.words).into_iter().chain(others) {
+            let same = |n: &str| n.eq_ignore_ascii_case(&name);
+            if !all.iter().any(|w| same(&w.name)) && !list.iter().any(|n| same(n)) {
+                list.push(name);
+            }
+        }
+        list.truncate(SUGGESTED);
+        list
+    }
+
     /// Where to have the weather of, by its name or two numbers.
     fn find_places(&mut self) {
         let point = At::parse(&self.words).map(|at| {
@@ -835,7 +887,14 @@ impl Lists {
             opened,
             places: f.settings.places.len(),
             here: f.settings.places.contains(&Place::Here),
-            found: self.found.len(),
+            found: match section {
+                Section::GitHub => self.repositories(f).len(),
+                _ => self.found.len(),
+            },
+            linked: f.hub.link == next::Link::On,
+            watches: f.settings.watches.len(),
+            watch: self.watch,
+            branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
             calendars: f.calendars.len(),
             clocks: f.settings.clocks.len(),
             words: 0.0,
@@ -1029,6 +1088,11 @@ impl SettingsWindow {
         self.lists.profile
     }
 
+    /// The same for a repository, whose choices are on show then.
+    pub fn watch(&self) -> Option<usize> {
+        self.lists.watch.filter(|_| self.section == Section::GitHub)
+    }
+
     pub fn moves(&mut self, motion: bool) {
         self.motion = motion;
     }
@@ -1065,6 +1129,24 @@ impl SettingsWindow {
         let before = all.clone();
         how(all);
         (*all != before).then(|| Wish::Clocks(all.clone()))
+    }
+
+    /// And with the repositories.
+    fn set_watches(&mut self, how: impl FnOnce(&mut Vec<Watch>)) -> Option<Wish> {
+        let all = &mut self.seen.as_mut()?.settings.watches;
+        let before = all.clone();
+        how(all);
+        (*all != before).then(|| Wish::Watches(all.clone()))
+    }
+
+    /// What the one that's folded out tells of this.
+    fn set_tell(&mut self, matter: usize, to: Tell) -> Option<Wish> {
+        let i = self.watch()?;
+        self.set_watches(|all| {
+            if let Some(w) = all.get_mut(i) {
+                w.tells[matter] = to;
+            }
+        })
     }
 
     fn move_place(&mut self, from: usize, to: usize) -> Option<Wish> {
@@ -1231,10 +1313,19 @@ impl SettingsWindow {
                 // the keyboard starts at what it is now
                 self.focus = self.focus.map(|_| Touch::Part(Part::Pick(p, f.now(p))));
             }
+            Part::Pick(pick, i) if self.watch().is_some() && pick.tells().is_some() => {
+                self.fold();
+                return self.set_tell(pick.tells()?, *Tell::ALL.get(i)?);
+            }
+            Part::UsualPick(pick) if self.watch().is_some() && pick.tells().is_some() => {
+                let matter = pick.tells()?;
+                return self.set_tell(matter, Tell::USUAL[matter]);
+            }
             Part::Pick(..) if self.fold() => return Some(Wish::Click(p)),
             Part::Step(d, up) => return Some(Wish::Step(d, d.next(&f.settings, up))),
             Part::Tab(s) => {
                 self.section = s;
+                self.lists.words.clear();
                 self.turn_page(56.0);
             }
             Part::Back => _ = self.back(),
@@ -1243,6 +1334,41 @@ impl SettingsWindow {
                 self.lists.words.clear();
                 self.lists.found.clear();
                 self.lists.finds = true;
+            }
+            Part::Found(i) if self.section == Section::GitHub => {
+                let new = Watch::new(self.lists.repositories(&f).get(i)?)?;
+                let tells = f.tells;
+                self.lists.words.clear();
+                (self.focus, self.lists.finds) = (None, false);
+                return self.set_watches(|all| {
+                    if all.len() < github::MOST {
+                        all.push(Watch { tells, ..new });
+                    }
+                });
+            }
+            Part::Watch(i) => {
+                let open = self.lists.watch != Some(i);
+                self.lists.watch = open.then_some(i);
+            }
+            Part::Unwatch if self.sure.is_none() => self.sure = Some(p),
+            Part::Unwatch => {
+                (self.sure, self.focus) = (None, None);
+                let i = self.lists.watch.take()?;
+                return self.set_watches(|all| {
+                    if i < all.len() {
+                        all.remove(i);
+                    }
+                });
+            }
+            Part::Branch(i) => {
+                let open = self.lists.watch?;
+                let all = &f.hub.watched.get(open)?.branches;
+                let name = all.get(i)?;
+                return self.set_watches(|list| {
+                    if let Some(w) = list.get_mut(open) {
+                        w.flip(name, all);
+                    }
+                });
             }
             Part::Found(i) => {
                 let (name, _, at, zone) = self.lists.found.get(i)?.clone();
@@ -1534,8 +1660,13 @@ impl SettingsWindow {
                     let asked = self.lists.finds || self.focus == Some(FIND);
                     asked && seen.is_some_and(|s| s.clocks.len() < CITIES)
                 }
+                Section::GitHub => {
+                    let asked = self.lists.finds || self.focus == Some(FIND);
+                    asked && seen.is_some_and(|s| s.watches.len() < github::MOST)
+                }
                 _ => false,
             };
+        let hub = self.section == Section::GitHub;
         Ok(match e {
             Event::Grab(by) => {
                 let (mut window, mut inside) = (NO_AREA, NO_AREA);
@@ -1633,12 +1764,22 @@ impl SettingsWindow {
             Event::Behind if self.lists.names.is_some() => self.name_place(),
             Event::Typed(c) if finds && self.focus.is_none_or(|t| t == FIND || c != ' ') => {
                 let words = &mut self.lists.words;
+                // the names there are longer than those of towns
+                let most = if hub { 140 } else { 40 };
                 match c {
                     '\u{8}' => _ = words.pop(),
-                    c if !c.is_control() && words.chars().count() < 40 => words.push(c),
+                    // Ctrl and V
+                    '\u{16}' if hub => {
+                        let text = others::pasted(self.window).unwrap_or_default();
+                        *words = repository(&text).unwrap_or(text.trim().into());
+                        *words = words.chars().filter(|c| !c.is_control()).take(most).collect();
+                    }
+                    c if !c.is_control() && words.chars().count() < most => words.push(c),
                     _ => return Ok(None),
                 }
-                self.lists.find_places();
+                if !hub {
+                    self.lists.find_places();
+                }
                 // to where they are
                 if let Some(f) = &self.seen {
                     let n = Counts { scroll: 0.0, ..self.counts(f) };
@@ -1739,7 +1880,7 @@ impl SettingsWindow {
                         self.click(Part::Find);
                     }
                     VK_ESCAPE => return Ok(Some(Wish::Close)),
-                    VK_RETURN if finds && !self.lists.found.is_empty() => {
+                    VK_RETURN if finds && (hub || !self.lists.found.is_empty()) => {
                         return Ok(self.click(Part::Found(0)));
                     }
                     VK_RETURN if lists && !self.lists.words.is_empty() => {
@@ -2033,6 +2174,9 @@ impl Frame<'_> {
         };
         if self.section.is_list() || self.section == Section::Hiding {
             let all: Vec<_> = f.pictures.iter().map(|(_, e)| Some(e.clone())).collect();
+            ink.collect_icons(t, &all)?;
+        } else if self.section == Section::GitHub {
+            let all: Vec<_> = f.hub.watched.iter().map(|w| w.icon.clone()).collect();
             ink.collect_icons(t, &all)?;
         }
         ink.accent = f.accent;
@@ -2557,7 +2701,8 @@ impl Frame<'_> {
                 }
                 let b = button(a);
                 self.says(pen, a, left, b.left - 10.0, &name, lacks.unwrap_or(about));
-                if matches!(p, Part::Reset | Part::Unprofile) {
+                let leaves = p == Part::GitHub && f.hub.link == next::Link::On;
+                if matches!(p, Part::Reset | Part::Unprofile | Part::Unwatch) || leaves {
                     self.danger(pen, p, b, go);
                     return;
                 }
@@ -2693,7 +2838,11 @@ impl Frame<'_> {
                 }
                 if words.is_empty() {
                     let hint = rect(r.left + 5.0, r.top, r.right, r.bottom);
-                    pen.text("Type a town to add it", &texts.artist, GREY, hint);
+                    let words = match self.section {
+                        Section::GitHub => "Add one: owner/name, or paste its link",
+                        _ => "Type a town to add it",
+                    };
+                    pen.text(words, &texts.artist, GREY, hint);
                     if self.lists.finds {
                         pen.line((left, y - 9.0), (left, y + 9.0), 1.4, pen.tint());
                     }
@@ -2729,6 +2878,41 @@ impl Frame<'_> {
                 };
                 self.says(pen, a, left, right, &p.name, &p.about());
             }
+            Line::Watch(i) => {
+                let (Some(w), Some(known)) = (set.watches.get(i), f.hub.watched.get(i)) else {
+                    return;
+                };
+                let over = self.over(Part::Watch(i));
+                back(over);
+                let c = if over { WHITE } else { GREY };
+                let (x, up) = (a.right - 24.0, if self.n.watch == Some(i) { -2.5 } else { 2.5 });
+                pen.line((x - 5.0, y - up), (x, y + up), 1.8, c);
+                pen.line((x, y + up), (x + 5.0, y - up), 1.8, c);
+                let icon = rect(left, y - 15.0, left + 30.0, y + 15.0);
+                let short = w.name.rsplit('/').next().unwrap_or(&w.name);
+                pen.likeness(known.icon.as_ref(), short, icon, 8.0);
+                self.says(pen, a, left + 44.0, a.right - 44.0, &w.name, &known.about);
+            }
+            Line::Branch(i) => {
+                let Some(open) = self.n.watch else { return };
+                let name = f.hub.watched.get(open).and_then(|w| w.branches.get(i));
+                let (Some(w), Some(name)) = (set.watches.get(open), name) else { return };
+                let over = self.over(Part::Branch(i));
+                back(over);
+                let on = w.hears(name);
+                let c = if on || over { WHITE } else { GREY };
+                let left = left + 44.0;
+                pen.own(name, &texts.artist, c, rect(left, a.top, a.right - 60.0, a.bottom));
+                let (x, r) = (left - 22.0, 8.0);
+                let ring = rect(x - r, y - r, x + r, y + r);
+                if on {
+                    pen.pill(pen.tint(), ring);
+                    pen.line((x - 3.6, y + 0.2), (x - 0.9, y + 2.9), 1.8, DARK);
+                    pen.line((x - 0.9, y + 2.9), (x + 3.8, y - 2.8), 1.8, DARK);
+                } else {
+                    pen.line_box(ring, r, 1.5, c);
+                }
+            }
             Line::Over(i) | Line::Runs(i) | Line::With(i) | Line::RunsFor(i) => {
                 let on = matches!(row, Line::Over(_) | Line::With(_));
                 let all = if on { &f.over } else { &f.running };
@@ -2762,14 +2946,24 @@ impl Frame<'_> {
                 }
             }
             Line::Found(_, i) => {
-                let Some((name, land, ..)) = self.lists.found.get(i) else { return };
                 let over = self.over(Part::Found(i));
+                let (x, c) = (a.right - 24.0, if over { pen.tint() } else { GREY });
+                if self.section == Section::GitHub {
+                    let all = self.lists.repositories(f);
+                    let Some(name) = all.get(i) else { return };
+                    back(over);
+                    let r = rect(a.left + 46.0, a.top, a.right - 46.0, a.bottom);
+                    pen.own(name, &texts.small_title, WHITE, r);
+                    pen.line((x - 5.0, y), (x + 5.0, y), 1.7, c);
+                    pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
+                    return;
+                }
+                let Some((name, land, ..)) = self.lists.found.get(i) else { return };
                 back(over);
                 let r = rect(a.left + 46.0, a.top, a.right - 230.0, a.bottom);
                 pen.text(name, &texts.small_title, WHITE, r);
                 let r = rect(a.right - 230.0, a.top, a.right - 46.0, a.bottom);
                 pen.text(land, &texts.time_right, GREY, r);
-                let (x, c) = (a.right - 24.0, if over { pen.tint() } else { GREY });
                 pen.line((x - 5.0, y), (x + 5.0, y), 1.7, c);
                 pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
             }
@@ -2885,6 +3079,35 @@ impl Frame<'_> {
             _ => "Isn’t asked",
         };
         let (name, about, go) = match p {
+            Part::GitHub => match f.hub.link {
+                next::Link::On => {
+                    let me = &f.hub.me;
+                    let name =
+                        if me.is_empty() { "GitHub".into() } else { format!("GitHub, {me}") };
+                    return (name, "Connected. It looks once a minute", "Disconnect");
+                }
+                next::Link::Waits if f.hub.code.is_empty() => {
+                    ("GitHub", "Asking GitHub …", "Cancel")
+                }
+                next::Link::Waits => {
+                    let name = format!("Your code is {}", f.hub.code);
+                    return (name, "It’s copied. Paste it on the page in your browser", "Cancel");
+                }
+                next::Link::No(why) => ("GitHub", why, "Connect"),
+                next::Link::Off => {
+                    ("GitHub", "With the sign-in of its command line, gh", "Connect")
+                }
+            },
+            Part::Again => (
+                "Sign in again",
+                "If it’s another account now, or something is missing",
+                "Reauthorize",
+            ),
+            Part::Unwatch => (
+                "Take it off the island",
+                "Nothing changes on GitHub",
+                if self.sure == Some(p) { "Sure?" } else { "Remove" },
+            ),
             Part::Check => {
                 return (format!("Island {}", Version::this()), &f.update.0, f.update.1);
             }
@@ -3710,12 +3933,89 @@ mod tests {
             here: Some("Porto".into()),
             bar: None,
             profile: None,
+            hub: HubFacts::default(),
+            tells: Tell::USUAL,
             spotify: next::Link::Off,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
             accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
             palette: [[1.0, 0.54, 0.36], [0.55, 0.25, 0.75], [0.95, 0.3, 0.5], [0.16, 0.45, 0.75]],
         }
+    }
+
+    fn watches() -> Vec<Watch> {
+        ["quay/harbour", "quay/lighthouse"].into_iter().filter_map(Watch::new).collect()
+    }
+
+    fn connected() -> HubFacts {
+        let watched = |about: &str, all: &[&str]| Watched {
+            about: about.into(),
+            icon: None,
+            branches: all.iter().map(|b| b.to_string()).collect(),
+        };
+        HubFacts {
+            link: next::Link::On,
+            code: String::new(),
+            me: "sam".into(),
+            watched: vec![
+                watched("mira pushed to main", &["main", "winter-hours", "maps"]),
+                watched("GitHub doesn’t show this one to you", &[]),
+            ],
+            others: ["quay/harbour", "quay/tide-tables", "sam/maps", "sam/old-maps"]
+                .map(String::from)
+                .to_vec(),
+        }
+    }
+
+    #[test]
+    fn repositories_come_and_go() {
+        let mut f = facts();
+        f.hub = connected();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.section = Section::GitHub;
+        s.frame(&f).unwrap();
+        let names = |w: Option<Wish>| match w {
+            Some(Wish::Watches(all)) => all.into_iter().map(|w| w.name).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        // the ones there are come by themselves at first
+        assert_eq!(names(s.click(Part::Found(1))), ["quay/tide-tables"]);
+        f.settings.watches = watches();
+        s.frame(&f).unwrap();
+        assert_eq!(s.counts(&f).found, 0);
+        // then someone types a part of its name, or all of one that isn't theirs
+        s.click(Part::Find);
+        for c in "maps".chars() {
+            s.handle(Event::Typed(c)).unwrap();
+        }
+        assert_eq!((s.section, s.counts(&f).found), (Section::GitHub, 2));
+        s.lists.words = "else/where".into();
+        let all = names(s.handle(press(VK_RETURN.0)).unwrap());
+        assert_eq!(all, ["quay/harbour", "quay/lighthouse", "else/where"]);
+        // one says less than the others, and hears one branch
+        s.frame(&f).unwrap();
+        s.click(Part::Watch(0));
+        s.frame(&f).unwrap();
+        let pushes = Pick::ALL.into_iter().find(|p| p.tells() == Some(1)).unwrap();
+        s.click(Part::Open(pushes));
+        match s.click(Part::Pick(pushes, 2)) {
+            Some(Wish::Watches(all)) => {
+                assert_eq!((all[0].tells[1], all[1].tells), (Tell::Off, f.settings.tells));
+            }
+            other => panic!("{other:?}"),
+        }
+        s.frame(&f).unwrap();
+        match s.click(Part::Branch(1)) {
+            Some(Wish::Watches(all)) => {
+                let w = &all[0];
+                assert!(w.hears("main") != w.hears("winter-hours") || !w.hears("maps"));
+            }
+            other => panic!("{other:?}"),
+        }
+        // and leaves after a second click
+        s.frame(&f).unwrap();
+        assert_eq!(s.click(Part::Unwatch), None);
+        assert_eq!(names(s.click(Part::Unwatch)), ["quay/lighthouse"]);
     }
 
     /// Pictures of the menu and of every page: cargo test panel -- --ignored
@@ -3844,6 +4144,25 @@ mod tests {
         sky.settings.clocks = City::list("Tokyo = Tokyo Standard Time; Porto = GMT Standard Time");
         show(&mut s, &sky, "overview-found");
         s.lists = Lists::default();
+        // repositories on GitHub: signing in, looking for one, and what one tells
+        let mut hub = facts();
+        (hub.hub.link, hub.hub.code) = (next::Link::Waits, "WXYZ-1234".into());
+        s.section = Section::GitHub;
+        show(&mut s, &hub, "github-code");
+        hub.hub = connected();
+        s.frame(&hub).unwrap();
+        show(&mut s, &hub, "github-new");
+        hub.settings.watches = watches();
+        show(&mut s, &hub, "github-on");
+        s.lists = Lists { words: "maps".into(), finds: true, ..Lists::default() };
+        show(&mut s, &hub, "github-found");
+        s.lists = Lists { watch: Some(0), ..Lists::default() };
+        s.sure = Some(Part::Unwatch);
+        show(&mut s, &hub, "github-open");
+        s.scroll_by(1e6);
+        show(&mut s, &hub, "github-end");
+        s.scroll_by(-1e6);
+        (s.lists, s.sure) = (Lists::default(), None);
         // lyrics everywhere, with what's called out in its own place
         let mut sings = facts();
         sings.settings.small = [Thing::Cover, Thing::Words, Thing::Bars];
@@ -4228,8 +4547,8 @@ mod tests {
         assert_eq!((lists.card, lists.words.as_str()), (None, "netf"));
         let (wish, lists, _) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((wish, lists), (None, Lists::default()));
-        // the same with the Tab key at the search
-        act(&[press(VK_TAB.0)]);
+        // the same with the Tab key at the search, past the two tabs
+        act(&[press(VK_TAB.0); 3]);
         act(&"netf".chars().map(Event::Typed).collect::<Vec<_>>());
         let (_, lists, _) = act(&[press(VK_RETURN.0)]);
         assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));

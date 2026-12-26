@@ -18,6 +18,7 @@ pub mod fell;
 pub mod flow;
 pub mod gadgets;
 pub mod genius;
+pub mod github;
 pub mod history;
 pub mod hooks;
 pub mod keys;

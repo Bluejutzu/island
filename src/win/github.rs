@@ -1,0 +1,297 @@
+//! Asks GitHub about the repositories someone chose, and signs in there.
+
+use std::collections::HashSet;
+use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::{Duration, Instant};
+use std::{fs, thread};
+
+use island::github::{Answer, Door, Opened, answer, is_key, opened, question, rest};
+use island::song::{Colour, Cover};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+
+use super::carry::Picture;
+use super::next::{Link, lock};
+use super::stats::sized;
+use super::update::ask;
+use super::window::HUB_MESSAGE;
+use super::{images, others};
+
+/// The island's own app on GitHub, whose sign-in is in the browser. As long as there's
+/// none, it uses that of GitHub's command line.
+const CLIENT: &str = "";
+/// What's in the file with the key when that's from the command line.
+const BORROWED: &str = "gh";
+
+const SITE: &str = "https://api.github.com/graphql";
+const DOOR: &str = "https://github.com/login/device/code";
+const KEYS: &str = "https://github.com/login/oauth/access_token";
+/// Where someone types what's shown on the island.
+const TYPED: &str = "https://github.com/login/device";
+
+/// More than any answer or picture needs.
+const MOST: usize = 8 << 20;
+/// How large the pictures of people and repositories are kept.
+const SIDE: u32 = 112;
+/// Until the next try without an answer, and once GitHub says it's too much.
+const LATER: Duration = Duration::from_secs(2 * 60);
+const PATIENCE: Duration = Duration::from_secs(15 * 60);
+
+enum Ask {
+    Link,
+    Unlink,
+    /// About these from now on.
+    Look(Vec<String>),
+}
+
+pub enum Said {
+    Link(Link),
+    /// To type on GitHub's page.
+    Code(String),
+    Answer(Box<Answer>),
+    /// By its address, with the colours in it.
+    Picture(String, Arc<Picture>, Option<[Colour; 4]>),
+}
+
+pub struct Keeper {
+    ask: Sender<Ask>,
+    pub said: Receiver<Said>,
+}
+
+impl Keeper {
+    /// The window gets a `HUB_MESSAGE` with each answer. `file` holds the key.
+    pub fn new(window: HWND, file: PathBuf) -> Self {
+        let (ask, asked) = channel();
+        let (tell, said) = channel();
+        let window = window.0 as isize;
+        thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let (names, known) = (Vec::new(), HashSet::new());
+            let mut desk = Desk { file, key: None, door: None, names, known, tell, window };
+            let mut rest = None;
+            loop {
+                let what = match rest {
+                    None => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                    Some(r) => asked.recv_timeout(r),
+                };
+                rest = match what {
+                    Ok(Ask::Link) => desk.knock(),
+                    Ok(Ask::Unlink) => desk.leave(),
+                    Ok(Ask::Look(names)) => {
+                        desk.names = names;
+                        if desk.door.is_some() { rest } else { desk.look() }
+                    }
+                    Err(RecvTimeoutError::Timeout) if desk.door.is_some() => desk.wait(),
+                    Err(RecvTimeoutError::Timeout) => desk.look(),
+                    Err(RecvTimeoutError::Disconnected) => return,
+                };
+            }
+        });
+        Self { ask, said }
+    }
+
+    pub fn link(&self) {
+        let _ = self.ask.send(Ask::Link);
+    }
+
+    pub fn unlink(&self) {
+        let _ = self.ask.send(Ask::Unlink);
+    }
+
+    pub fn look(&self, names: Vec<String>) {
+        let _ = self.ask.send(Ask::Look(names));
+    }
+}
+
+/// The key GitHub's command line has, if someone signed in with it.
+fn borrow() -> Result<String, &'static str> {
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let out = Command::new("gh")
+        .args(["auth", "token", "--hostname", "github.com"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(NO_WINDOW)
+        .output()
+        .map_err(|_| "Install GitHub’s command line, gh, and sign in there first")?;
+    let key = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    if is_key(&key) { Ok(key) } else { Err("Sign in with gh auth login first, then come back") }
+}
+
+struct Desk {
+    file: PathBuf,
+    key: Option<String>,
+    /// While someone signs in: until when, and how long between two tries.
+    door: Option<(Door, Instant, Duration)>,
+    names: Vec<String>,
+    /// Pictures that were asked for.
+    known: HashSet<String>,
+    tell: Sender<Said>,
+    window: isize,
+}
+
+impl Desk {
+    fn say(&self, what: Said) {
+        let _ = self.tell.send(what);
+        let to = Some(HWND(self.window as *mut _));
+        let _ = unsafe { PostMessageW(to, HUB_MESSAGE, WPARAM(0), LPARAM(0)) };
+    }
+
+    fn no(&mut self, why: &'static str) -> Option<Duration> {
+        (self.key, self.door) = (None, None);
+        self.say(Said::Link(Link::No(why)));
+        None
+    }
+
+    fn leave(&mut self) -> Option<Duration> {
+        (self.key, self.door) = (None, None);
+        let _ = fs::remove_file(&self.file);
+        self.say(Said::Link(Link::Off));
+        None
+    }
+
+    /// Keeps it for the next time, and looks right away.
+    fn enter(&mut self, key: String, kept: &str) -> Option<Duration> {
+        let _ = self.file.parent().map(fs::create_dir_all);
+        let all = lock(kept.as_bytes(), false);
+        if !all.is_some_and(|all| fs::write(&self.file, all).is_ok()) {
+            return self.no("The key couldn’t be saved");
+        }
+        (self.key, self.door) = (Some(key), None);
+        self.say(Said::Link(Link::On));
+        Some(Duration::ZERO)
+    }
+
+    /// Begins to sign in.
+    fn knock(&mut self) -> Option<Duration> {
+        if CLIENT.is_empty() {
+            return match borrow() {
+                Ok(key) => self.enter(key, BORROWED),
+                Err(why) => self.no(why),
+            };
+        }
+        let form = format!("client_id={CLIENT}");
+        let door = ask(DOOR, FORM, Some(&form), MOST, |_| {}).ok();
+        let Some(door) = door.and_then(|(_, page)| Door::read(&page)) else {
+            return self.no("There’s no way to GitHub right now");
+        };
+        let every = Duration::from_secs(door.every);
+        let until = Instant::now() + Duration::from_secs(door.lasts);
+        self.say(Said::Link(Link::Waits));
+        self.say(Said::Code(door.code.clone()));
+        others::open(TYPED);
+        self.door = Some((door, until, every));
+        Some(every)
+    }
+
+    /// Looks whether someone said yes meanwhile.
+    fn wait(&mut self) -> Option<Duration> {
+        let (door, until, every) = self.door.as_mut()?;
+        if Instant::now() > *until {
+            return self.no("Nobody said yes in the browser");
+        }
+        let form = door.form(CLIENT);
+        match ask(KEYS, FORM, Some(&form), MOST, |_| {}).map(|(_, page)| opened(&page)) {
+            Ok(Opened::Key(key)) => {
+                let kept = key.clone();
+                self.enter(key, &kept)
+            }
+            Ok(Opened::No) => self.no("You said no in the browser"),
+            Ok(Opened::Slower) => {
+                *every += Duration::from_secs(5);
+                Some(*every)
+            }
+            // no internet for a moment is no reason to give up
+            Ok(Opened::Waits) | Err(_) => Some(*every),
+        }
+    }
+
+    /// Gets the key out of its file.
+    fn open(&mut self) -> Option<String> {
+        let kept = fs::read(&self.file).ok()?;
+        let kept = lock(&kept, true).and_then(|k| String::from_utf8(k).ok()).unwrap_or_default();
+        let key = match kept.as_str() {
+            BORROWED => borrow(),
+            k if is_key(k) => Ok(kept),
+            _ => Err("The key can’t be read. Connect it again"),
+        };
+        key.map_err(|why| self.no(why)).ok()
+    }
+
+    fn look(&mut self) -> Option<Duration> {
+        if self.key.is_none() {
+            self.key = Some(self.open()?);
+        }
+        let key = self.key.as_ref()?;
+        let names: Vec<_> = self.names.iter().map(String::as_str).collect();
+        let body = serde_json::json!({ "query": question(&names) }).to_string();
+        let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
+        match ask(SITE, &headers, Some(&body), MOST, |_| {}) {
+            Ok((200, page)) => {
+                let Some(a) = answer(&page) else { return Some(LATER) };
+                let next = Duration::from_secs(rest(&a.repos, a.left));
+                self.say(Said::Answer(Box::new(a.clone())));
+                self.pictures(&a);
+                // only to choose from, and that's enough once
+                (!self.names.is_empty()).then_some(next)
+            }
+            Ok((401, _)) => {
+                let _ = fs::remove_file(&self.file);
+                self.no("GitHub doesn’t know the island any more. Connect it again")
+            }
+            Ok((403 | 429, _)) => Some(PATIENCE),
+            _ => Some(LATER),
+        }
+    }
+
+    fn pictures(&mut self, a: &Answer) {
+        // those of the repositories first, as the colours are from them
+        for address in a.pictures() {
+            if self.known.contains(address) {
+                continue;
+            }
+            let Ok(p) = images::load(address, |data| sized(data, SIDE)) else { continue };
+            let cover = Cover::new(p.width as usize, p.height as usize, &p.pixels, false);
+            self.known.insert(address.into());
+            let colours = cover.map(|c| c.palette());
+            self.say(Said::Picture(address.into(), Arc::new(p), colours));
+        }
+    }
+}
+
+const FORM: &str = "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What GitHub says of a public repository, with the sign-in of the command line:
+    /// cargo test --profile checks github_answers -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn github_answers() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let (tell, said) = channel();
+        let (names, known) = (vec!["Bluejutzu/island".into()], HashSet::new());
+        let file = PathBuf::new();
+        let Ok(key) = borrow() else { return println!("nobody is signed in to gh here") };
+        let key = Some(key);
+        let mut desk = Desk { file, key, door: None, names, known, tell, window: 0 };
+        println!("again in {:?}", desk.look());
+        for what in said.try_iter() {
+            match what {
+                Said::Answer(a) => {
+                    let r = &a.repos[0];
+                    println!("{} {:?} {:?}, {} left", r.name, r.open, r.release, a.left);
+                }
+                Said::Picture(_, p, c) => println!("{} x {}, {:?}", p.width, p.height, c),
+                Said::Link(l) => println!("{l:?}"),
+                Said::Code(_) => {}
+            }
+        }
+    }
+}

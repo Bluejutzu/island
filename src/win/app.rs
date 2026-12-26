@@ -108,10 +108,12 @@ use super::watch::{Privacy, Screenshots};
 use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
 
+mod hub;
 mod more;
 mod quick;
 mod tour;
 
+use hub::Hub;
 use more::More;
 use quick::Bar;
 
@@ -488,6 +490,8 @@ enum Reach {
 struct App {
     /// Notes, downloads, calls, meetings and more of that kind.
     more: More,
+    /// GitHub.
+    hub: Hub,
     /// Those that could play a song lately.
     apps: Vec<String>,
     /// The question on show, also while it fades out, and since when.
@@ -867,6 +871,7 @@ impl App {
         }
         Ok(Self {
             more: More::new(window, &store),
+            hub: Hub::new(window, &store),
             apps: Vec::new(),
             asked: None,
             asked_at: started,
@@ -1177,6 +1182,7 @@ impl App {
                 (false, false) => None,
             },
             weather: self.weather(self.place),
+            hub: self.hub_size(),
             cards: self.cards(),
             home: self.settings.home,
         }
@@ -1572,8 +1578,13 @@ impl App {
     /// Asks for what's missing or old.
     fn see_weather(&mut self) {
         let set = &self.settings;
-        Tab::with(set.weather, self.has_calendars());
-        if self.brain.page_open() == Some(Tab::Calendar) && !self.has_calendars() {
+        Tab::with(set.weather, self.has_calendars(), self.has_hub());
+        let gone = match self.brain.page_open() {
+            Some(Tab::Calendar) => !self.has_calendars(),
+            Some(Tab::Hub) => !self.has_hub(),
+            _ => false,
+        };
+        if gone {
             self.brain.close();
         }
         let set = &self.settings;
@@ -2162,7 +2173,10 @@ impl App {
         self.fades.tint.show(back || about || coloured && self.settings.colours != Colours::Off);
         self.glides.strong.aim(if back { 1.0 } else { self.settings.strength });
         let song = self.listening.last().map(|s| self.colours_of(s));
-        let page = self.looked.last().filter(|_| about).and_then(|l| l.palette);
+        let page = match view {
+            View::Open(places::Page::Hub(_)) => self.hub_colours(),
+            _ => self.looked.last().filter(|_| about).and_then(|l| l.palette),
+        };
         if let Some(colours) = if back { Some(self.wrap_colours()) } else { page.or(song) } {
             self.blend_to(colours);
         }
@@ -2456,7 +2470,13 @@ impl App {
 
     /// Whether the page is about a song, an album or an artist, and has colours.
     fn is_about(&self, view: View) -> bool {
-        self.settings.tones != Colours::Off && matches!(view, View::Open(places::Page::Stats(_)))
+        let is = match view {
+            View::Open(places::Page::Stats(_)) => true,
+            // a repository has those of its icon
+            View::Open(places::Page::Hub(_)) => self.hub_colours().is_some(),
+            _ => false,
+        };
+        is && self.settings.tones != Colours::Off
     }
 
     fn dances(&self, view: View, playing: bool) -> bool {
@@ -2694,7 +2714,9 @@ impl App {
 
     /// Asks for the icon of an app, once for each.
     fn find_icon(&mut self, app: String) {
-        if !app.is_empty() && !self.icons.contains_key(&app) {
+        // those from GitHub come by themselves
+        let web = app.starts_with("https://");
+        if !app.is_empty() && !web && !self.icons.contains_key(&app) {
             if self.icons.len() >= 128 {
                 self.icons.clear();
             }
@@ -2705,7 +2727,7 @@ impl App {
     }
 
     fn icon(&self, app: &str) -> Option<Arc<Picture>> {
-        self.icons.get(app).cloned().flatten()
+        self.icons.get(app).cloned().flatten().or_else(|| self.hub.picture(app))
     }
 
     /// Asks for the pictures that are about to be seen, and lets go of others.
@@ -2823,6 +2845,7 @@ impl App {
             call,
             quick,
             wrap,
+            hub,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2893,6 +2916,7 @@ impl App {
             left,
             home: home.then(|| self.home_face()),
             board: board.then(|| self.board_face()),
+            hub: hub.then(|| self.hub_face()),
             wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
@@ -3598,7 +3622,7 @@ impl App {
 
     fn click(&mut self, b: Button) {
         crash::detail(|| format!("clicked {b:?}"));
-        if self.click_more(b) {
+        if self.click_more(b) || self.click_hub(b) {
             return;
         }
         let now = self.now();
@@ -3735,6 +3759,11 @@ impl App {
             | Button::RowEnd(_)
             | Button::Write
             | Button::Folder
+            | Button::Repo(_)
+            | Button::Site
+            | Button::Version
+            | Button::Branch(_)
+            | Button::Repos
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -4173,6 +4202,8 @@ impl App {
                 return self.show_settings(Section::Calendar);
             }
             Deed::Calendar => Some(Tab::Calendar),
+            Deed::Hub if !self.has_hub() => return self.show_settings(Section::GitHub),
+            Deed::Hub => Some(Tab::Hub),
             Deed::Notes => return self.call_pane(places::Pane::Notes),
             Deed::Copied => return self.call_pane(places::Pane::Copied),
             Deed::Loads => return self.call_pane(places::Pane::Loads),
@@ -4327,7 +4358,7 @@ impl App {
                 self.open_wrap(None);
             }
             Deed::Join => _ = self.click_more(Button::Join),
-            Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Notes => {}
+            Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Hub | Deed::Notes => {}
             Deed::Copied | Deed::Loads => {}
         }
         Ok(())
@@ -5261,6 +5292,8 @@ impl App {
             }
         } else if matches!(view, View::Open(places::Page::Board(_))) {
             self.scroll_board(-by.signum() as isize);
+        } else if view.tab() == Some(Tab::Hub) {
+            self.scroll_hub(-by.signum() as isize);
         } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
         } else if let (View::Open(places::Page::Chat(_)), Some(c)) = (view, &self.chat_face) {
@@ -5681,6 +5714,7 @@ impl App {
             Event::Next => self.hear_next(),
             Event::Loads => self.hear_loads(),
             Event::Calendar => self.hear_calendars(),
+            Event::Hub => self.hear_hub(),
             Event::Colour => self.hear_colour(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
@@ -5932,7 +5966,16 @@ impl App {
             history: self.past.clone(),
             minute: unix() / 60,
             links: self.links,
-            settings: self.settings.clone(),
+            tells: self.settings.tells,
+            settings: {
+                let mut set = self.settings.clone();
+                // the choices are about the one that's folded out
+                let open = self.settings_window.as_ref().and_then(SettingsWindow::watch);
+                if let Some(w) = open.and_then(|i| set.watches.get(i)) {
+                    set.tells = w.tells;
+                }
+                set
+            },
             starts: self.starts,
             keys_taken: self.keys_taken,
             screen: match self.screens.iter().position(|s| s.name == self.screen.name) {
@@ -5957,6 +6000,7 @@ impl App {
             bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
             profile: self.profile,
             calendars: self.calendar_facts(),
+            hub: self.hub_facts(),
             spotify: self.scout.link,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
@@ -6074,7 +6118,7 @@ impl App {
                 | Part::More(_)
                 | Part::UsualTimes(_)),
             ) => (None, Some(*p)),
-            Wish::Places(_) | Wish::Clocks(_) => (None, None),
+            Wish::Places(_) | Wish::Clocks(_) | Wish::Watches(_) => (None, None),
             Wish::Click(p @ (Part::UsualPick(_) | Part::NoKeys(_))) => {
                 self.named_change = name_of(None, Some(*p)).map(|n| self.names_change(n));
                 return self.fulfil(wish);
@@ -6131,6 +6175,7 @@ impl App {
             Tab::Going => !self.all().is_empty(),
             Tab::Weather => self.settings.weather,
             Tab::Calendar => self.has_calendars(),
+            Tab::Hub => self.has_hub(),
             _ => true,
         };
         if !there {
@@ -6246,6 +6291,10 @@ impl App {
             }
             Wish::Places(all) => {
                 self.change(|s| s.places = all);
+                return Ok(());
+            }
+            Wish::Watches(all) => {
+                self.change(|s| s.watches = all);
                 return Ok(());
             }
             Wish::Clocks(all) => {
@@ -6396,7 +6445,12 @@ impl App {
             | Part::Without(_)
             | Part::With(_)
             | Part::BrowseFor
+            | Part::Watch(_)
+            | Part::Unwatch
+            | Part::Branch(_)
             | Part::NewProfile => {}
+            Part::GitHub => self.link_hub(),
+            Part::Again => self.link_hub_again(),
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {
@@ -6413,6 +6467,7 @@ impl App {
                 self.history.clear();
                 self.shelf.clear();
                 self.forget_more();
+                self.forget_hub();
                 self.base = Settings { guided: true, ..Settings::default() };
                 self.undo.clear();
                 self.changed = None;

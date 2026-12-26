@@ -50,47 +50,47 @@ pub enum Tab {
     /// Only for those who want them.
     Weather,
     Calendar,
+    /// GitHub.
+    Hub,
 }
 
 thread_local! {
-    static MORE: Cell<[bool; 2]> = const { Cell::new([false; 2]) };
+    static MORE: Cell<[bool; 3]> = const { Cell::new([false; 3]) };
+}
+
+/// Those everyone has, and these.
+macro_rules! tabs {
+    ($($more:ident),*) => {
+        &[
+            Tab::Home,
+            Tab::Music,
+            Tab::Going,
+            Tab::Shelf,
+            Tab::Clock,
+            Tab::Controls,
+            $(Tab::$more),*
+        ]
+    };
 }
 
 impl Tab {
-    const ALL: [Self; 8] = [
-        Self::Home,
-        Self::Music,
-        Self::Going,
-        Self::Shelf,
-        Self::Clock,
-        Self::Controls,
-        Self::Weather,
-        Self::Calendar,
-    ];
-    /// Those of someone with a calendar who doesn't want the weather.
-    const DRY: [Self; 7] = [
-        Self::Home,
-        Self::Music,
-        Self::Going,
-        Self::Shelf,
-        Self::Clock,
-        Self::Controls,
-        Self::Calendar,
-    ];
-
-    /// Whether there's one for the weather and one for meetings, in everything
-    /// this thread lays out.
-    pub fn with(weather: bool, calendar: bool) {
-        MORE.set([weather, calendar]);
+    /// Whether there's one for the weather, for meetings and for GitHub, in
+    /// everything this thread lays out.
+    pub fn with(weather: bool, calendar: bool, hub: bool) {
+        MORE.set([weather, calendar, hub]);
     }
 
     /// Those there are, from left to right.
     pub fn all() -> &'static [Self] {
         match MORE.get() {
-            [false, false] => &Self::ALL[..6],
-            [true, false] => &Self::ALL[..7],
-            [true, true] => &Self::ALL,
-            [false, true] => &Self::DRY,
+            [false, false, false] => tabs!(),
+            [true, false, false] => tabs!(Weather),
+            [false, true, false] => tabs!(Calendar),
+            [false, false, true] => tabs!(Hub),
+            [true, true, false] => tabs!(Weather, Calendar),
+            [true, false, true] => tabs!(Weather, Hub),
+            [false, true, true] => tabs!(Calendar, Hub),
+            [true, true, true] => tabs!(Weather, Calendar, Hub),
         }
     }
 
@@ -101,7 +101,16 @@ impl Tab {
 
     /// How far apart they are.
     pub fn apart() -> f32 {
-        if Self::all().len() > 7 { 50.0 } else { 56.0 }
+        match Self::all().len() {
+            ..=7 => 56.0,
+            8 => 50.0,
+            _ => 46.0,
+        }
+    }
+
+    /// How wide each of them is.
+    pub fn wide() -> f32 {
+        Self::apart().min(48.0)
     }
 
     /// How far its middle is from that of all of them, when they're `apart`.
@@ -211,6 +220,13 @@ pub enum Button {
     Town,
     /// Looks back at the week, or at the month.
     Span(bool),
+    /// On the page about GitHub: only one of the repositories, that one there with
+    /// its latest version and branches, and where they're chosen.
+    Repo(usize),
+    Site,
+    Version,
+    Branch(usize),
+    Repos,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -949,6 +965,92 @@ impl Quick {
     }
 }
 
+/// The page about GitHub.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Hub {
+    /// Lines in sight, and repositories that can be looked at alone.
+    pub rows: usize,
+    pub repos: usize,
+    /// It's on the big island, with one of the repositories beside the lines, which
+    /// has so many branches and maybe a version.
+    pub large: bool,
+    pub branches: usize,
+    pub version: bool,
+}
+
+impl Hub {
+    /// The most repositories at the top, and branches of the one beside them.
+    pub const REPOS: usize = 7;
+    pub const BRANCHES: usize = 5;
+    const ROW: f32 = 46.0;
+    /// The big page is wider than the others to both sides.
+    pub const OUT: f32 = (large::WIDE - WIDTH) / 2.0;
+    /// The repository beside the lines.
+    pub const SIDE: Area =
+        Area { left: 286.0, top: 10.0, right: WIDTH + Self::OUT - 12.0, bottom: 380.0 };
+
+    pub fn most(large: bool) -> usize {
+        if large { 7 } else { 4 }
+    }
+
+    fn height(self) -> f32 {
+        if self.large {
+            large::HIGH
+        } else if self.repos == 0 {
+            112.0
+        } else if self.rows == 0 {
+            100.0
+        } else {
+            FIRST + Self::ROW * self.rows as f32 + 4.0
+        }
+    }
+
+    /// Where the words start as long as there's nothing.
+    pub fn empty(self) -> f32 {
+        if self.large { 130.0 } else { 0.0 }
+    }
+
+    /// Where the lines start and end.
+    pub fn sides(self) -> (f32, f32) {
+        if self.large { (12.0 - Self::OUT, Self::SIDE.left - 12.0) } else { (12.0, 424.0) }
+    }
+
+    pub fn row(self, i: usize) -> Area {
+        let ((left, right), top) = (self.sides(), FIRST + Self::ROW * i as f32);
+        Area::new(left, top, right, top + Self::ROW - 2.0)
+    }
+
+    pub fn branch(self, i: usize) -> Area {
+        let (s, top) = (Self::SIDE, 138.0 + 38.0 * i as f32);
+        Area::new(s.left + 6.0, top, s.right - 6.0, top + 36.0)
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        if self.repos == 0 {
+            let (y, half) = (self.empty() + 84.0, 64.0);
+            let (left, right) = (WIDTH / 2.0 - half, WIDTH / 2.0 + half);
+            return vec![(Button::Repos, Area::new(left, y - 15.0, right, y + 15.0))];
+        }
+        let left = |i: usize| self.sides().0 + 32.0 * i as f32;
+        let one = |i| (Button::Repo(i), Area::new(left(i), 7.0, left(i) + 32.0, 37.0));
+        let mut list: Vec<_> = (0..self.repos).map(one).collect();
+        list.extend((0..self.rows).map(|i| (Button::Row(i), self.row(i))));
+        if self.large {
+            let s = Self::SIDE;
+            // the corner is for making it small again
+            list.push((Button::Site, Area::new(s.left + 6.0, 16.0, s.right - 40.0, 66.0)));
+            if self.version {
+                list.push((
+                    Button::Version,
+                    Area::new(s.left + 130.0, 74.0, s.right - 12.0, 102.0),
+                ));
+            }
+            list.extend((0..self.branches).map(|i| (Button::Branch(i), self.branch(i))));
+        }
+        list
+    }
+}
+
 /// What the open island can show, above its tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
@@ -986,6 +1088,7 @@ pub enum Page {
         gadgets: bool,
     },
     Weather(Weather),
+    Hub(Hub),
 }
 
 /// The cards of the overview that have something to show, from the first on.
@@ -1078,6 +1181,7 @@ impl Page {
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
             Self::Weather(_) => Tab::Weather,
+            Self::Hub(_) => Tab::Hub,
         }
     }
 
@@ -1107,6 +1211,7 @@ impl Page {
             Self::Clock(_) => 114.0,
             Self::Weather(Weather { knows: Knows::Nowhere, .. }) => 132.0,
             Self::Weather(_) => 262.0,
+            Self::Hub(h) => h.height(),
             Self::Controls { gadgets, .. } => {
                 self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
             }
@@ -1144,8 +1249,8 @@ pub fn asks_height(a: Asking) -> f32 {
 
 /// Where the tab of a page of this height sits.
 fn tab(t: Tab, height: f32) -> Area {
-    let x = WIDTH / 2.0 + Tab::along(t.at() as f32, Tab::apart());
-    Area::new(x - 24.0, height + 1.0, x + 24.0, height + 29.0)
+    let (x, half) = (WIDTH / 2.0 + Tab::along(t.at() as f32, Tab::apart()), Tab::wide() / 2.0);
+    Area::new(x - half, height + 1.0, x + half, height + 29.0)
 }
 
 /// How a page is made larger to fill the big island, whose middle it stays in.
@@ -1323,6 +1428,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
         }
         Page::Board(b) => list.extend(b.buttons()),
+        Page::Hub(h) => list.extend(h.buttons()),
         Page::Shelf(count, panes) => {
             let heads = panes.heads(Tab::Shelf);
             let all = heads.first().map_or(Area::new(12.0, 11.0, 200.0, 35.0), |(_, a)| *a);
@@ -1627,6 +1733,12 @@ mod tests {
                 [true, false].map(|month| View::Open(Page::Wrap(Back { at, sheets, month }))),
             );
         }
+        for (repos, large) in [(0, false), (1, false), (Hub::REPOS, true)] {
+            let most = if repos > 0 { Hub::most(large) } else { 0 };
+            let branches = if large { Hub::BRANCHES } else { 0 };
+            let hub = |rows| Hub { rows, repos, large, branches, version: large };
+            list.extend((0..=most).map(|n| View::Open(Page::Hub(hub(n)))));
+        }
         list.extend([true, false].map(|joins| View::Call(210.0, joins)));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
         for knows in [Knows::Looks, Knows::Weather, Knows::Nowhere, Knows::Nothing] {
@@ -1683,18 +1795,21 @@ mod tests {
             (Some(WIDTH / 2.0 + Tab::apart() / 2.0), None)
         );
         assert_eq!(Tab::Controls.beside(1), None);
-        Tab::with(true, false);
+        Tab::with(true, false, false);
         assert_eq!(x(Tab::Weather), Some(388.0));
         assert_eq!(Tab::Controls.beside(1), Some(Tab::Weather));
         everything_fits_on_its_page();
-        Tab::with(true, true);
+        Tab::with(true, true, false);
         assert_eq!(Tab::Weather.beside(1), Some(Tab::Calendar));
         everything_fits_on_its_page();
-        Tab::with(false, true);
+        Tab::with(true, true, true);
+        assert_eq!((Tab::Hub.at(), Tab::Hub.beside(1)), (8, None));
+        everything_fits_on_its_page();
+        Tab::with(false, true, false);
         assert_eq!((Tab::Calendar.at(), x(Tab::Weather)), (6, None));
         assert_eq!(Tab::Controls.beside(1), Some(Tab::Calendar));
         everything_fits_on_its_page();
-        Tab::with(false, false);
+        Tab::with(false, false, false);
     }
 
     #[test]
@@ -1709,9 +1824,11 @@ mod tests {
                 _ => (350.0, 92.0),
             };
             let list = buttons(view);
+            let big = matches!(view, View::Open(Page::Hub(Hub { large: true, .. })));
+            let out = if big { Hub::OUT } else { 0.0 };
             for (b, a) in &list {
                 let inside =
-                    a.left >= 0.0 && a.right <= width && a.top >= 0.0 && a.bottom <= height;
+                    a.left >= -out && a.right <= width + out && a.top >= 0.0 && a.bottom <= height;
                 assert!(inside && a.left < a.right && a.top < a.bottom, "{b:?} {view:?}");
                 for (other, o) in &list {
                     let cross = matches!((b, other), (Button::Remove(i), Button::Tile(j)) if i == j)
