@@ -111,6 +111,9 @@ const fn app(
     Known { name, kind, mark, about, keys }
 }
 
+/// Has a page of its own, with the repositories.
+pub const GITHUB: &str = "GitHub";
+
 /// Those whose names begin alike have the longer one first.
 #[rustfmt::skip]
 const DIRECTORY: [Known; 54] = {
@@ -118,6 +121,7 @@ const DIRECTORY: [Known; 54] = {
     [
         app(Tool, "Claude", "claude", "Claude Code asks here, and shows whose turn it is", &[]),
         app(Tool, "ChatGPT", "chatgpt", "Codex asks here, and shows whose turn it is", &[]),
+        app(Tool, GITHUB, "github", "Pull requests, checks and pushes of your repositories", &[]),
         app(Music, "Spotify", "spotify", "Songs, playlists and podcasts, with shuffle and repeat", &["spotify"]),
         app(Music, "Apple Music", "applemusic", "Songs from the catalogue and your own library", &["applemusic"]),
         app(Music, "YouTube Music", "youtubemusic", "Songs, live versions and music videos", &["youtube-music", "youtubemusic", "youtube music"]),
@@ -157,7 +161,6 @@ const DIRECTORY: [Known; 54] = {
         app(Tool, "Ollama", "ollama", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Perplexity", "perplexity", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Git", "git", "How long it takes, and how it went, with island run", &[]),
-        app(Tool, "GitHub", "github", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Docker", "docker", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "npm", "npm", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "pnpm", "pnpm", "How long it takes, and how it went, with island run", &[]),
@@ -202,6 +205,12 @@ pub struct Card {
     pub seen: bool,
     /// Whose icon it has: a mark, or an app.
     pub logo: String,
+}
+
+impl Card {
+    pub fn is_github(&self) -> bool {
+        self.kind == Kind::Tool && self.name == GITHUB
+    }
 }
 
 /// Those that were there lately, and then all others worth knowing. `spoke` are
