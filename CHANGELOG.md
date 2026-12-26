@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+## 0.3.6
+
 - **Answer Claude on the island.** When Claude Code gives you a few answers to choose from, they're
   buttons on the island, and one click is enough. If it only ends with a question, that's now the
   first thing on the page of the chat.
