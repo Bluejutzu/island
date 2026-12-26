@@ -508,6 +508,12 @@ Wie die beiden zusammensitzen
 Also for the next song, and what always stays there
 Auch beim nächsten Song, und bei dem, was immer da ist
 
+Keep all of them centred
+Alle zusammen mittig halten
+
+Otherwise the first stays in the middle, with the others beside it
+Sonst bleibt die erste in der Mitte, die anderen daneben
+
 Swipe to switch between things
 Wischen, um zu wechseln
 

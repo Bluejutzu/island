@@ -516,11 +516,12 @@ pub enum Toggle {
     Details,
     Reads,
     Smileys,
+    Centred,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 42;
+    const EXTRAS: usize = 43;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -568,6 +569,7 @@ impl Toggle {
             Self::Details => s.details,
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
+            Self::Centred => s.centred,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -609,6 +611,7 @@ impl Toggle {
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
+            Self::Centred => &mut s.centred,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -665,6 +668,7 @@ impl Toggle {
             Self::Details,
             Self::Reads,
             Self::Smileys,
+            Self::Centred,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -713,6 +717,7 @@ impl Toggle {
             Self::Details => 39,
             Self::Reads => 40,
             Self::Smileys => 41,
+            Self::Centred => 42,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1907,6 +1912,7 @@ impl Line {
             }
             Self::Toggle(Toggle::Second, ..) => "two islands several multiple double beside split",
             Self::Toggle(Toggle::Swipe, ..) => "switch slide touchpad next",
+            Self::Toggle(Toggle::Centred, ..) => "center centre middle uneven off side",
             Self::Pick(Pick::Left | Pick::Right, ..) => {
                 "side beside lip clock time date day weather battery"
             }
@@ -2227,6 +2233,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Pick::Pair,
                 "How the two sit together",
                 "Also for the next song, and what always stays there",
+            ),
+            toggle(
+                Toggle::Centred,
+                "Keep all of them centred",
+                "Otherwise the first stays in the middle, with the others beside it",
             ),
             toggle(
                 Toggle::Swipe,
@@ -2957,7 +2968,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.wraps, "Needs weekly and monthly wraps")
         }
         Line::Pick(Pick::Kept, ..) => (s.history, "Needs the history to be on"),
-        Line::Show(Pick::Pair, ..) => (sides, "Needs something beside the island"),
+        Line::Show(Pick::Pair, ..) | Line::Toggle(Toggle::Centred, ..) => {
+            (sides, "Needs something beside the island")
+        }
         Line::Pick(Pick::Own, ..) => {
             (s.wheel == Wheel::Volume, "Only if scrolling changes the volume")
         }

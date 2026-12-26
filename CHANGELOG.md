@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **Everything in the middle.** With a second island beside it, all of them together can stay
+  centred: *Keep all of them centred*, under *Side islands* in the settings.
 - **A tour of the real thing.** After the introduction, a blue cursor shows you around on your own
   island: opening it, changing pages, the shelf, the volume, the shortcuts. It waits until you've
   tried each, and you can stop it any time. *Show me around* in the settings starts it again.

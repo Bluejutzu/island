@@ -613,6 +613,8 @@ pub struct Settings {
     pub hand: Hand,
     pub cover: Shape,
     pub pair: Pair,
+    /// The middle is that of all islands together, not of the first.
+    pub centred: bool,
     pub wheel: Wheel,
     pub hears: Hears,
     pub middle: Middle,
@@ -757,6 +759,7 @@ impl Default for Settings {
             hand: Hand::default(),
             cover: Shape::default(),
             pair: Pair::default(),
+            centred: false,
             wheel: Wheel::default(),
             hears: Hears::default(),
             middle: Middle::default(),
@@ -942,6 +945,7 @@ impl Settings {
                 "side" => s.hand = Hand::read(value).unwrap_or(s.hand),
                 "cover" => s.cover = Shape::read(value).unwrap_or(s.cover),
                 "pair" => s.pair = Pair::read(value).unwrap_or(s.pair),
+                "centred" => s.centred = value == "on",
                 "wheel" => s.wheel = Wheel::read(value).unwrap_or(s.wheel),
                 "middle" => s.middle = Middle::read(value).unwrap_or(s.middle),
                 "drawn" => s.bars.drawn = Drawn::read(value).unwrap_or(s.bars.drawn),
@@ -1098,6 +1102,7 @@ impl Settings {
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
         let (reads, smileys) = (shows(self.reads), on(self.smileys));
+        let centred = on(self.centred);
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let clocks = City::write(&self.clocks);
@@ -1241,6 +1246,7 @@ impl Settings {
              # drawn: the bars as bars, dots or a line\ndrawn = {}\n\n\
              # paint: the bars like the song, white or accent\npaint = {}\n\n\
              # pair: the second island apart from the first, or joined\npair = {}\n\n\
+             # centred: all islands together are in the middle, on or off\ncentred = {centred}\n\n\
              # wheel: changes the volume, goes to other songs, or nothing\nwheel = {}\n\n\
              # middle: a click with that button: pause, next, mute or nothing\nmiddle = {}\n\n\
              # notes: how many seconds a few words show, 1.5 to 10\nnotes = {:.1}\n\n\
@@ -1530,6 +1536,7 @@ mod tests {
             hand: Hand::Right,
             cover: Shape::Record,
             pair: Pair::Joined,
+            centred: true,
             wheel: Wheel::Songs,
             middle: Middle::Mute,
             notes: 6.5,

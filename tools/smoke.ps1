@@ -610,8 +610,8 @@ try {
     Pick-Setting 146 3; Check "the overview shows what you like" ((Settings) -match "overview = song, weather, nothing, nothing") "settings file"
     Pick-Setting 146 1; Check "and what it had again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
     In-Settings 733 34 1300; Picture "26j-settings-side-islands" 700
-    Pick-Above 466 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
-    Pick-Above 466 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
+    Pick-Above 526 1 5 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
+    Pick-Above 526 0 5 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
     # what people call it finds it, and it works right there
     foreach ($k in 0x4A, 0x4F, 0x49, 0x4E, 0x45, 0x44) { Press $k }
     Pump 500; Picture "26k-settings-find-joined" 700

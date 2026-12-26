@@ -371,6 +371,7 @@ with a password in it is too.
 | `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
 | `pair`        | That second one is `apart`, or `joined` to the first     | apart        |
+| `centred`     | Whether all of them together are in the middle, `on` or `off` | off     |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
 | `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |

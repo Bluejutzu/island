@@ -191,6 +191,8 @@ pub struct Canvas {
     drawn: Option<(Drawn, RECT)>,
     /// How solid the windows are.
     opacity: u8,
+    /// How many pixels they were moved aside.
+    shift: i32,
     /// The windows haven't seen these sheets yet.
     fresh: bool,
 }
@@ -209,6 +211,7 @@ impl Canvas {
                 screen,
                 drawn: None,
                 opacity: 0,
+                shift: 0,
                 fresh: true,
             })
         }
@@ -262,12 +265,15 @@ impl Canvas {
             other => other?,
         };
         let (size, area) = (self.island.size, &self.screen.area);
-        let at = POINT { x: area[0] + (self.screen.middle_twice() - size.cx) / 2, y: area[1] };
+        let shift = (scene.shift * self.screen.scale).round() as i32;
+        let left = area[0] + (self.screen.middle_twice() - size.cx) / 2;
+        let at = POINT { x: left + shift, y: area[1] };
         let everything = std::mem::take(&mut self.fresh);
         let only = |r: RECT| (!everything).then_some(r);
         let opacity = (solid(scene.pose) * 255.0).round() as u8;
         let faded = std::mem::replace(&mut self.opacity, opacity) != opacity;
-        if everything || changed.shadow || faded {
+        let moved = std::mem::replace(&mut self.shift, shift) != shift;
+        if everything || changed.shadow || faded || moved {
             self.shadow.give_to(windows.shadow, at, only(changed.pixels), opacity)?;
         }
         self.island.give_to(windows.island, at, only(changed.pixels), opacity)

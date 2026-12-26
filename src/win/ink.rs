@@ -194,6 +194,8 @@ pub struct Scene {
     pub accent: Colour,
     /// How the second island sits next to the first.
     pub pair: Pair,
+    /// How far it's moved, so that all islands together are in the middle.
+    pub shift: f32,
     /// The words of the song, in the player and on the small island.
     pub words: Voices,
     /// What's where on the small island and in the player.
@@ -290,6 +292,7 @@ impl Scene {
             bars: Bars::default(),
             accent: PEACH,
             pair: Pair::Apart,
+            shift: 0.0,
             words: Voices::default(),
             small: Small::default(),
             player: Layout::default(),
