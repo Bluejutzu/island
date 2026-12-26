@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **Answer Claude on the island.** When Claude Code gives you a few answers to choose from, they're
+  buttons on the island, and one click is enough. If it only ends with a question, that's now the
+  first thing on the page of the chat.
 - **Chats say what they're doing in plain words.** Instead of the start of a long command, you see
   what it's for, or simply *Running a command*, *Editing cart.ts* and the like.
 - **Spotify's own volume.** When the island changes how loud Spotify is, the slider in Spotify

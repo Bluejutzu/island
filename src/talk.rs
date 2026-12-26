@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::agents::Agent;
+use crate::brain::Asking;
 use crate::marks::Logo;
 use crate::tasks::{News, State};
 use crate::turn::Detail;
@@ -57,6 +58,16 @@ pub struct Question {
     pub whole: bool,
     /// Whose question it is.
     pub logo: Option<Logo>,
+}
+
+impl Question {
+    /// How much room it needs with this many lines of detail.
+    pub fn size(&self, lines: usize) -> Asking {
+        let answers = self.answers.len();
+        let most = [ANSWER, 24, 15, 11].get(answers.max(1) - 1).copied().unwrap_or(0);
+        let below = self.answers.iter().any(|a| a.chars().count() > most);
+        Asking { lines, answers, below }
+    }
 }
 
 /// Where a message comes from, by its own account.
@@ -145,7 +156,7 @@ pub fn clean(text: &str, longest: usize) -> String {
 const TITLE: usize = 80;
 /// What fits below the title of a question.
 pub const DETAIL: usize = 400;
-const ANSWER: usize = 24;
+pub const ANSWER: usize = 48;
 
 impl Said {
     /// With where it comes from.
@@ -539,6 +550,12 @@ mod tests {
         assert_eq!((q.title.as_str(), q.answers.len()), ("a answer=Allow", 2));
         assert_eq!(clean("rm\u{202e} x\u{200b}y\tz", 80), "rm xy z");
         assert_eq!(clean("abcdef", 4), "abc…");
+        let below = |all: &[&str]| {
+            let answers = all.iter().map(|a| a.to_string()).collect();
+            Question { answers, ..Default::default() }.size(1).below
+        };
+        assert!(!below(&["Allow", "Deny", "In the terminal"]) && !below(&["Yes", "No"]));
+        assert!(below(&["Push both (Recommended)", "Not yet", "In the terminal"]));
         for bad in ["", "\n", "note=", "what=x", "ask=\nanswer=x", "task=x", "task=x\nabout=y"] {
             assert_eq!(Said::read(bad), None, "{bad:?}");
         }

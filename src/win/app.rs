@@ -2061,7 +2061,7 @@ impl App {
     fn asks(&self) -> Option<Asking> {
         let answers = matches!(self.held, None | Some(Hit::Button(Button::Answer(_))));
         let q = self.questions.front().filter(|_| answers && self.typing.is_none())?;
-        Some(Asking { lines: q.lines, answers: q.question.answers.len() })
+        Some(q.question.size(q.lines))
     }
 
     /// Follows the pointer, moves everything along and draws it.

@@ -1,10 +1,11 @@
 //! What Claude Code and Codex say when they call: what they want to do, and
 //! whose turn it is.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use crate::history::IN_TERMINAL;
 use crate::marks::{Logo, Mark};
-use crate::talk::{DETAIL, Origin, Question, Said, clean, hidden};
+use crate::talk::{ANSWER, ANSWERS, DETAIL, Origin, Question, Said, clean, hidden};
 use crate::tasks::{News, State};
 use crate::turn::{self, Detail, Kind};
 
@@ -210,6 +211,9 @@ fn step(tool: &str, input: &Value) -> Detail {
     Detail { step: Some(kind), ..d }
 }
 
+/// The tool it asks you with.
+const ASKS: &str = "AskUserQuestion";
+
 /// The first thing it wants to know, with what there is to choose from.
 fn question(input: &Value) -> String {
     let q = &input["questions"][0];
@@ -217,6 +221,60 @@ fn question(input: &Value) -> String {
     let labels: Vec<_> = labels.filter_map(|o| o["label"].as_str()).collect();
     let words = q["question"].as_str().unwrap_or_default();
     turn::plain(&format!("{words}\n{}", labels.join(" / ")))
+}
+
+/// What there is to choose from, if a click can answer it: one question, with a few
+/// short answers and nothing to look at.
+fn choices(input: &Value) -> Option<Vec<&str>> {
+    let [q] = input["questions"].as_array()?.as_slice() else { return None };
+    let options = q["options"].as_array()?;
+    let labels: Vec<_> = options.iter().filter_map(|o| o["label"].as_str()).collect();
+    let plain = q["multiSelect"] != true && options.iter().all(|o| o["preview"].is_null());
+    let whole = labels.iter().all(|l| !l.is_empty() && clean(l, ANSWER) == *l);
+    // one more is for answering it there
+    let fits = (1..ANSWERS).contains(&labels.len()) && labels.len() == options.len();
+    (plain && whole && fits).then_some(labels)
+}
+
+/// One of its questions, with a click for each answer.
+fn picks(agent: Agent, input: &Value, folder: &str) -> Said {
+    let words = input["questions"][0]["question"].as_str().unwrap_or_default();
+    let detail = turn::plain(words);
+    let labels = choices(input).filter(|_| (1..=SHOWN_WHOLE).contains(&detail.chars().count()));
+    let asks = labels.is_some();
+    let labels = labels.unwrap_or_default().into_iter().chain([IN_TERMINAL]);
+    let q = Question {
+        title: format!("{} has a question{}", agent.name(), place(folder)),
+        detail,
+        answers: labels.map(String::from).collect(),
+        whole: true,
+        logo: agent.logo(),
+    };
+    if asks { Said::Ask(q) } else { Said::Left(q) }
+}
+
+/// What to tell it after a click on this answer. Without anything it asks by itself.
+pub fn decide(hook: &Value, answer: usize) -> Option<Value> {
+    if hook["tool_name"] == ASKS {
+        let mut input = hook["tool_input"].clone();
+        let label = choices(&hook["tool_input"])?.get(answer)?.to_string();
+        let question = input["questions"][0]["question"].as_str()?.to_owned();
+        input["answers"] = json!({ question: label });
+        return Some(json!({ "behavior": "allow", "updatedInput": input }));
+    }
+    match answer {
+        0 => Some(json!({ "behavior": "allow" })),
+        1 => Some(json!({ "behavior": "deny", "message": "Denied on the island." })),
+        _ => None,
+    }
+}
+
+/// If it ends with a question, that comes first, as it's what you're waited for with.
+fn question_first(text: &str) -> Option<String> {
+    let text = text.trim();
+    let (before, last) = text.rsplit_once("\n\n").unwrap_or(("", text));
+    let asks = last.trim_end_matches(['*', '_', ' ']).ends_with('?');
+    asks.then(|| format!("{last}\n{before}"))
 }
 
 /// How much it may do by itself, in a word or two.
@@ -266,7 +324,7 @@ fn asks(agent: Agent, tool: &str, inputs: &Inputs, folder: &str, how: &str) -> (
     let q = Question {
         title: format!("{} wants to {does}{}", agent.name(), place(folder)),
         detail: clean(&detail, DETAIL),
-        answers: ["Allow", "Deny", "In the terminal"].map(String::from).to_vec(),
+        answers: ["Allow", "Deny", IN_TERMINAL].map(String::from).to_vec(),
         whole: true,
         logo: agent.logo(),
     };
@@ -321,6 +379,7 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
     };
     let origin = Origin { folder: folder.into(), chat: chat.clone(), ..Origin::default() };
     let said = match word("hook_event_name") {
+        "PermissionRequest" if tool == ASKS => picks(agent, &hook["tool_input"], folder),
         "PermissionRequest" if hook["tool_input"].is_object() => {
             let (said, origin) = asks(agent, tool, &inputs(), folder, word("permission_mode"));
             return Some((said, Origin { chat, ..origin }));
@@ -328,7 +387,13 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         "Notification" if word("notification_type") != "idle_prompt" => {
             Said::Note { words: clean(word("message"), 80), logo: agent.logo() }
         }
-        "Stop" => turn(State::Done, "is done", turn::plain(word("last_assistant_message"))),
+        "Stop" => {
+            let text = word("last_assistant_message");
+            match question_first(text) {
+                Some(text) => turn(State::Done, "has a question", turn::plain(&text)),
+                None => turn(State::Done, "is done", turn::plain(text)),
+            }
+        }
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
             let about = clean(word("session_title"), 60);
@@ -337,9 +402,7 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
             Said::Task(News { about, known: false, detail, ..news() })
         }
         "PreToolUse" => match tool {
-            "AskUserQuestion" => {
-                turn(State::Waiting, "has a question", question(&hook["tool_input"]))
-            }
+            ASKS => turn(State::Waiting, "has a question", question(&hook["tool_input"])),
             "ExitPlanMode" => {
                 let plan = hook["tool_input"]["plan"].as_str().unwrap_or_default();
                 turn(State::Waiting, "has a plan", turn::plain(plan))
@@ -449,6 +512,62 @@ mod tests {
     }
 
     #[test]
+    fn a_click_answers_its_question() {
+        let hook = |tool: &str, input: Value| {
+            json!({
+                "hook_event_name": "PermissionRequest", "session_id": "7f",
+                "cwd": "/code/shop", "tool_name": tool, "tool_input": input,
+            })
+        };
+        let asks = |input: &Value| match hear(Agent::Claude, &hook(ASKS, input.clone())) {
+            Some((Said::Ask(q), from)) if from.chat == "claude-7f" => Some(q),
+            Some((Said::Left(_), _)) => None,
+            other => panic!("{other:?}"),
+        };
+        let labels = [json!({ "label": "Push both" }), json!({ "label": "Not yet" })];
+        let one = json!({ "question": "Push them?", "header": "Push", "options": labels });
+        let input = json!({ "questions": [one] });
+        let q = asks(&input).unwrap();
+        assert_eq!(
+            (q.title.as_str(), q.detail.as_str()),
+            ("Claude has a question, in shop", "Push them?")
+        );
+        assert_eq!(q.answers, ["Push both", "Not yet", IN_TERMINAL]);
+        let says = decide(&hook(ASKS, input.clone()), 1).unwrap();
+        assert_eq!(says["behavior"], "allow");
+        assert_eq!(says["updatedInput"]["questions"], input["questions"]);
+        assert_eq!(says["updatedInput"]["answers"], json!({ "Push them?": "Not yet" }));
+        assert_eq!(decide(&hook(ASKS, input), 2), None);
+        // more than one click can say is asked there
+        let with = |name: &str, v: Value| {
+            let mut q = one.clone();
+            q[name] = v;
+            json!({ "questions": [q] })
+        };
+        let long = json!([{ "label": "x".repeat(ANSWER + 1) }]);
+        let seen = json!([{ "label": "This", "preview": "a picture" }]);
+        let many = json!((0..4).map(|i| json!({ "label": i.to_string() })).collect::<Vec<_>>());
+        for input in [
+            json!({ "questions": [one, one] }),
+            json!({ "questions": [] }),
+            with("multiSelect", json!(true)),
+            with("options", long),
+            with("options", seen),
+            with("options", many),
+            with("question", json!("")),
+        ] {
+            assert_eq!(asks(&input), None, "{input}");
+        }
+        // whether it may do something is still only that
+        let run = hook("Bash", json!({ "command": "ls" }));
+        assert_eq!(decide(&run, 0), Some(json!({ "behavior": "allow" })));
+        assert_eq!(
+            (decide(&run, 1).unwrap()["behavior"].as_str(), decide(&run, 2)),
+            (Some("deny"), None)
+        );
+    }
+
+    #[test]
     fn tells_whose_turn_it_is() {
         let hear = |event: &str, tool: &str, input: Value| {
             let hook = json!({
@@ -517,6 +636,11 @@ mod tests {
         let n = task("Stop", "", Value::Null);
         assert_eq!((n.words.as_str(), n.state), ("Claude is done, in shop", State::Done));
         assert_eq!((n.detail.answer.as_str(), n.detail.runs), ("All done.", 1));
+        assert_eq!(
+            question_first("I built it.\n\n**Push it?**").unwrap(),
+            "**Push it?**\nI built it."
+        );
+        assert!(question_first("Why? Because.").is_none() && question_first("").is_none());
         assert_eq!(task("StopFailure", "", Value::Null).state, State::Failed);
         for event in ["SessionEnd", "Interrupt"] {
             assert_eq!(hear(event, "", Value::Null), Some(Said::Drop("claude-7f".into())));

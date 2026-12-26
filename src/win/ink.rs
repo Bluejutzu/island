@@ -977,7 +977,7 @@ pub struct Asked {
 
 impl Asked {
     pub fn size(&self) -> Asking {
-        Asking { lines: self.lines, answers: self.question.answers.len() }
+        self.question.size(self.lines)
     }
 }
 

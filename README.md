@@ -552,6 +552,12 @@ with the whole command and *Allow*, *Deny* and *In the terminal*. What it can't 
 full, or while the island is hidden, is asked in the terminal as usual, and so are changes
 to files. The history lists those as well.
 
+When Claude Code asks you something with a few answers to choose from, those are buttons on the
+island too, and a click there is your answer. Several questions at once, or ones with long
+answers, are asked in the terminal or the app. So is a question that's only written at the end of
+an answer: no program may agree to that for you. It comes first on the page of the chat, and the
+arrow brings you there.
+
 A click on a chat opens its page, and the arrow there brings its window to the front. What
 you and they write is only on that page, never saved, and forgotten when the chat leaves
 the island. You can also leave it out. Closed one too many? The *Going on* page has a line that
