@@ -84,7 +84,7 @@ impl Kept {
     fn file(&self, address: &str) -> PathBuf {
         let mut number = DefaultHasher::new();
         address.hash(&mut number);
-        self.0.join(format!("{:016x}", number.finish()))
+        self.0.join(format!("{:016x}.locked", number.finish()))
     }
 
     fn find(&self, address: &str) -> Option<Vec<u8>> {
@@ -112,7 +112,9 @@ impl Kept {
         let mut taken = 0;
         for (age, size, file) in all {
             taken += size;
-            if age >= DAY || taken > room {
+            // older islands didn't lock them
+            let plain = file.extension().is_none_or(|e| e != "locked");
+            if age >= DAY || taken > room || plain {
                 let _ = fs::remove_file(file);
             }
         }
@@ -147,7 +149,10 @@ mod tests {
         old("b", 23);
         assert_eq!((kept.find("a"), kept.find("b")), (None, Some(b"bbbbbbbbbb".to_vec())));
         let one = fs::metadata(kept.file("b")).unwrap().len();
+        let plain = folder.join("0123456789abcdef");
+        fs::write(&plain, "c").unwrap();
         kept.tidy(3 * one);
+        assert!(!plain.exists());
         assert!(!kept.file("a").exists() && kept.file("b").exists());
         // only the newest has room
         kept.tidy(one + one / 2);
