@@ -3655,8 +3655,8 @@ Seulement si tu les connectes ou utilises la commande island : le dossier, ce qu
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Les noms et tailles des fichiers de ton dossier de téléchargements, pour montrer ceux en cours et les derniers, avec le site que Windows a noté pour chacun. Elle ne regarde jamais dans les fichiers, ni dans ton navigateur. Tu peux désactiver ça sous Étagère et temps.
 
-The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
-La souris, si quelque chose remplit l’écran, quel programme c’est ou lequel est devant si tu utilises des profils, le volume, par où peut sortir le son, la luminosité, les batteries, Verr. Maj. et, tant que l’île est masquée, si un bouton de la souris est enfoncé. Windows lui dit quand tu appuies sur les touches qui l’ouvrent. Elle ne connaît pas les autres touches, sauf ce que tu tapes pendant qu’elle est ouverte ainsi, ou ce que tu écris dedans.
+The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory and network are if you want to see that, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
+La souris, si quelque chose remplit l’écran, quel programme c’est ou lequel est devant si tu utilises des profils, le volume, par où peut sortir le son, la luminosité, les batteries, l’activité du processeur, de la mémoire et du réseau si tu veux la voir, Verr. Maj. et, tant que l’île est masquée, si un bouton de la souris est enfoncé. Windows lui dit quand tu appuies sur les touches qui l’ouvrent. Elle ne connaît pas les autres touches, sauf ce que tu tapes pendant qu’elle est ouverte ainsi, ou ce que tu écris dedans.
 
 What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
 Ce qui te concerne est chiffré pour ton compte Windows avant d’être enregistré : l’historique, tes notes, tes propres événements, ce que tu as écouté, l’étagère, les paroles, les pochettes et les cartes, et les lieux, dépôts, apps et profils des paramètres. Un autre compte, ou quelqu’un avec une copie des fichiers, ne peut pas le lire. Un programme que tu lances toi-même le pourrait encore. Le reste de tes choix est du texte simple, et le journal aussi.
@@ -3741,6 +3741,18 @@ Tous les dimanches
 
 World clocks
 Horloges du monde
+
+How busy the PC is
+Activité du PC
+
+Processor
+Processeur
+
+Memory
+Mémoire
+
+Network
+Réseau
 
 World clocks, on a card
 Horloges du monde, sur une carte

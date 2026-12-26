@@ -18,6 +18,7 @@ mod lock;
 mod lyrics;
 mod maps;
 mod media;
+mod meter;
 mod next;
 mod now;
 mod others;
