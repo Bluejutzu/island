@@ -6,7 +6,7 @@ export interface Release {
   day: string;
   /** Of the installer, in bytes. */
   size: number;
-  changes: { title: string; text: string }[];
+  changes: { kind: string; title: string; text: string }[];
 }
 
 interface Raw {
@@ -33,20 +33,22 @@ export async function releases(): Promise<Release[]> {
     }));
 }
 
-/** The notes are a list of `- **What's new.** More about it.`, the first ones without the bold
- *  part, and how to install it. */
+/** The notes are lists of `- **What's new.** More about it.` below `### New` and the like, the
+ *  first ones without either, and how to install it. */
 function changes(body: string) {
+  let kind = "";
   return body
     .replaceAll("\r", "")
     .split(/^## /m)
     .filter((part) => !part.startsWith("Install"))
     .join("")
-    .split(/^- /m)
-    .slice(1)
-    .map((c) => {
-      const one = c.split("\n\n")[0].trim();
+    .split(/^(?=- |### )/m)
+    .flatMap((c) => {
+      if (c.startsWith("### ")) kind = c.slice(4).trim();
+      if (!c.startsWith("- ")) return [];
+      const one = c.slice(2).split("\n\n")[0].trim();
       const [, title, text] = one.match(/^\*\*(.+?)\*\*[.,:]?\s*([\s\S]*)$/) ?? [, one, ""];
-      return { title: bare(title ?? "").replace(/[.,:]$/, ""), text: text ?? "" };
+      return { kind, title: bare(title ?? "").replace(/[.,:]$/, ""), text: text ?? "" };
     });
 }
 
@@ -60,6 +62,6 @@ export const html = (md: string) =>
   safe(md)
     .replace(/&lt;(\/?)kbd&gt;/g, "<$1kbd>")
     .replace(/\[([^\]]+)\]\((https:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/`([^`]+)`/g, (_, c) => `<code>${c.replaceAll("*", "&#42;")}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>");

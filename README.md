@@ -669,7 +669,8 @@ again. `tools/pictures.py` puts the pictures up here together, and `tools/icon.p
 
 Changes come in as pull requests and are squashed into one commit each. If you'd notice a
 change while using the island, it gets a line under *Next* in [CHANGELOG.md](CHANGELOG.md),
-written for the people who use it.
+as something new, improved or fixed, written for the people who use it.
+[The website](https://islandapp.dev/changelog) shows them all.
 
 ## Releasing
 

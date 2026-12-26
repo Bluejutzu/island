@@ -92,7 +92,7 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 const FIRST = 5;
-const change = (c: Release["changes"][number]) => `<li><h3>${html(c.title)}</h3>${c.text && `<p>${html(c.text)}</p>`}</li>`;
+const change = (c: Release["changes"][number]) => `<li>${c.kind && `<small class="${html(c.kind.toLowerCase())}">${html(c.kind)}</small>`}<h3>${html(c.title)}</h3>${c.text && `<p>${html(c.text)}</p>`}</li>`;
 
 function news(v: Release) {
   document.title = `Get the latest version of Island, ${v.tag}`;
