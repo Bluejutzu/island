@@ -1,6 +1,9 @@
 //! What Claude Code or Codex did since you wrote to it, for the page of its chat.
 //! It's only kept while the chat is on the island, and never written down.
 
+use std::borrow::Cow;
+
+use crate::lang::say;
 use crate::song::clock;
 use crate::talk::clean;
 
@@ -284,6 +287,28 @@ fn unlinked(text: &str) -> String {
         }
     }
     out + rest
+}
+
+/// How everything begins that the island says of a chat by itself.
+const OURS: [&str; 13] = [
+    "Running",
+    "Reading ",
+    "Looking for ",
+    "Editing ",
+    "Opening ",
+    "Searching for ",
+    "Sending out a helper",
+    "Making a plan",
+    "Using ",
+    "Working",
+    "Needs you",
+    "It’s your turn",
+    "Stopped by an error",
+];
+
+/// What a chat is doing, in the language of the island. What the chat calls it stays as it is.
+pub fn told(words: &str) -> Cow<'_, str> {
+    if OURS.iter().any(|o| words.starts_with(o)) { say(words) } else { Cow::Borrowed(words) }
 }
 
 /// `claude-opus-4-8` is Opus 4.8.
