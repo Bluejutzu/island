@@ -1,0 +1,64 @@
+name: Something's wrong
+description: It crashes, looks odd, or doesn't do what it says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for telling us. Everyone can read this page, so leave out names, paths and passwords, also in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what should have happened instead? A picture or a short recording helps a lot. You can drop it in here.
+    validations:
+      required: true
+  - type: textarea
+    id: again
+    attributes:
+      label: How can we see it too?
+      description: What you did just before, step by step. If it only happens sometimes, say so.
+      placeholder: |
+        1. Play a song in Spotify
+        2. Open the island and click ...
+  - type: input
+    id: version
+    attributes:
+      label: Version of Island
+      description: It's in the settings, under *Updates*. If you came from there, it's filled in already.
+      placeholder: 0.3.6
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: dropdown
+    id: about
+    attributes:
+      label: What is it about?
+      options:
+        - Music and lyrics
+        - Claude Code or Codex
+        - Shelf, files and screenshots
+        - Timers, notes and calendars
+        - Weather
+        - Calls, microphone and camera
+        - Volume, brightness and batteries
+        - GitHub
+        - How it looks or moves
+        - Settings and shortcuts
+        - Installing and updates
+        - Something else
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: |
+        Only if it crashed. Press Win + R, open `%LOCALAPPDATA%\Island` and copy the end of `island.log`. Read it first, and take out what's nobody's business.
+      render: text

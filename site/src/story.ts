@@ -1,8 +1,8 @@
-// What happens as you scroll away from the desktop. Each shot says where the camera is and
-// what the island does, only from how far you've scrolled, so all of it also goes backwards.
+// What happens once you step away from the desktop. A scroll goes to the next shot, and the shot
+// plays by itself. The camera and the pointer are on springs, so you can go on at any moment.
 
 import type { Ask, Note, Shelved, Want } from "./island";
-import { EMPH, ease, mix, part } from "./motion";
+import { EMPH, Spring, calm, ease, mix, part } from "./motion";
 import { SONGS } from "./songs";
 import { answer } from "./sums";
 
@@ -16,6 +16,8 @@ export interface Camera {
   wide: number;
   /** From the lit desktop, 0, to only a pool of light around the island, 1. */
   dark: number;
+  /** How far the room has opened up, with the real pictures in it. */
+  room?: number;
 }
 
 /** The pointer: when, where in units from the middle of the edge, and whether it's pressed. */
@@ -23,13 +25,18 @@ type Key = [at: number, x: number, y: number, down?: boolean];
 
 interface Shot {
   name: string;
-  /** In heights of the window. */
-  long: number;
+  /** How many scrolls it takes to get past it, if that's more than one. */
+  stops?: number;
+  /** Seconds it plays. After a while it starts over. */
+  plays: number;
+  /** The moment to show to someone who'd rather not see things move. */
+  still: number;
   camera: Camera;
   /** On a narrow window, if that's different. */
   narrow?: Partial<Camera>;
   hand?: Key[];
-  want: (p: number) => Want;
+  /** From how far along it is, the seconds since it began, and the stop within it. */
+  want: (p: number, time: number, stop: number) => Want;
 }
 
 const base = { volume: 0.6, light: 0.7, playing: true };
@@ -83,14 +90,16 @@ export const WHEEL: [string, (p: number) => Partial<Want> & { note?: Note }][] =
 export const SHOTS: Shot[] = [
   {
     name: "room",
-    long: 1.3,
+    plays: 1,
+    still: 1,
     camera: { zoom: 0.56, x: 0.5, y: 0.09, wide: 700, dark: 0 },
     narrow: { zoom: 0.62, y: 0.1 },
     want: () => ({ ...base, view: "rest" }),
   },
   {
     name: "lip",
-    long: 1.2,
+    plays: 3.2,
+    still: 0.9,
     camera: { zoom: 3.4, x: 0.5, y: 0.26, wide: 190, dark: 1 },
     hand: [
       [0.05, 260, 190],
@@ -102,17 +111,19 @@ export const SHOTS: Shot[] = [
   },
   {
     name: "song",
-    long: 0.95,
+    plays: 3.4,
+    still: 1,
     camera: { zoom: 2.6, x: 0.5, y: 0.26, wide: 290, dark: 1 },
     hand: [
       [0.3, 60, 74],
       [0.9, 40, 24],
     ],
-    want: (p) => ({ ...base, view: p < 0.12 ? "rest" : "song", song: TIDE, at: 40 + p * 6 }),
+    want: (p, time) => ({ ...base, view: p < 0.16 ? "rest" : "song", song: TIDE, at: 40 + time }),
   },
   {
     name: "player",
-    long: 1.9,
+    plays: 8,
+    still: 0.3,
     camera: { zoom: 1.55, x: 0.68, y: 0.2, wide: 480, dark: 1 },
     narrow: { x: 0.5 },
     hand: [
@@ -124,31 +135,33 @@ export const SHOTS: Shot[] = [
       [0.8, -40, 116],
       [0.95, -186, 156],
     ],
-    want: (p) => {
+    want: (p, time) => {
       const second = p > 0.5;
       return {
         ...base,
         view: p > 0.03 ? "music" : "song",
         song: second ? BUS : TIDE,
-        at: second ? (p - 0.5) * 30 : 46 + p * 40,
+        at: second ? time - 4 : 44 + time,
         shuffle: true,
       };
     },
   },
   {
     name: "lyrics",
-    long: 2.2,
+    plays: 24.5,
+    still: 0.4,
     camera: { zoom: 1.3, x: 0.5, y: 0.08, wide: 800, dark: 1 },
     // only the lyrics fit
     narrow: { zoom: 0.8, x: 0.23, y: 0.14, wide: 450 },
-    want: (p) => ({ ...base, view: "large", song: TIDE, at: mix(3, 27.5, part(p, 0.12, 0.96)) }),
+    want: (_, time) => ({ ...base, view: "large", song: TIDE, at: 3 + time }),
   },
   {
     name: "split",
-    long: 1.8,
+    plays: 10,
+    still: 0.4,
     camera: { zoom: 2.5, x: 0.44, y: 0.26, wide: 500, dark: 1 },
     narrow: { x: 0.38 },
-    want: (p) => {
+    want: (p, time) => {
       const left = mix(300, 0, part(p, 0.26, 0.72));
       const timer = { label: "Tea", left, total: 300 };
       const on = p > 0.14 && p < 0.9;
@@ -156,7 +169,7 @@ export const SHOTS: Shot[] = [
         ...base,
         view: p > 0.72 && on ? "rang" : "song",
         song: TIDE,
-        at: 60 + p * 8,
+        at: 60 + time,
         timer: on ? timer : null,
         side: on && p <= 0.72 ? "timer" : null,
       };
@@ -164,7 +177,8 @@ export const SHOTS: Shot[] = [
   },
   {
     name: "claude",
-    long: 1.7,
+    plays: 9.5,
+    still: 0.3,
     camera: { zoom: 1.55, x: 0.32, y: 0.22, wide: 480, dark: 1 },
     narrow: { x: 0.5 },
     hand: [
@@ -189,7 +203,8 @@ export const SHOTS: Shot[] = [
   },
   {
     name: "shelf",
-    long: 1.4,
+    plays: 5,
+    still: 1,
     camera: { zoom: 1.55, x: 0.68, y: 0.22, wide: 480, dark: 1 },
     narrow: { x: 0.5 },
     want: (p) => ({
@@ -200,17 +215,16 @@ export const SHOTS: Shot[] = [
   },
   {
     name: "wheel",
-    long: 2.8,
+    stops: WHEEL.length,
+    plays: 2.4,
+    still: 1,
     camera: { zoom: 2.1, x: 0.5, y: 0.16, wide: 460, dark: 1 },
-    want: (p) => {
-      const at = wheelAt(p);
-      const i = Math.min(WHEEL.length - 1, Math.floor(at));
-      return { ...base, view: "note", ...WHEEL[i][1](at - i) };
-    },
+    want: (p, _, stop) => ({ ...base, view: "note", ...WHEEL[stop][1](p) }),
   },
   {
     name: "throw",
-    long: 1.9,
+    plays: 7.5,
+    still: 0.1,
     camera: { zoom: 2.2, x: 0.5, y: 0.3, wide: 290, dark: 1 },
     hand: [
       [0.06, 90, 120],
@@ -223,80 +237,123 @@ export const SHOTS: Shot[] = [
       [0.8, 0, 3],
       [1, 0, 3],
     ],
-    want: (p) => ({
+    want: (p, time) => ({
       ...base,
       view: "song",
       song: TIDE,
-      at: 70 + p * 8,
+      at: 70 + time,
       handle: p > 0.14 && p < 0.38,
       push: p > 0.24 && p < 0.38 ? part(p, 0.24, 0.38) : undefined,
       thrown: p >= 0.38 && p < 0.86 ? 0.55 : null,
     }),
   },
+  {
+    name: "real",
+    plays: 1,
+    still: 1,
+    camera: { zoom: 0.5, x: 0.5, y: 0.12, wide: 700, dark: 0, room: 1 },
+    want: () => ({ ...base, view: "rest" }),
+  },
 ];
 
-const wheelAt = (p: number) => part(p, 0.08, 0.96) * (WHEEL.length - 0.001);
-
-/** How much there is to scroll, in heights of the window. */
-export const LONG = SHOTS.reduce((n, s) => n + s.long, 0);
-
-const starts = SHOTS.map((_, i) => SHOTS.slice(0, i).reduce((n, s) => n + s.long, 0));
+/** Every place a scroll stops at. The first is the desktop. */
+export const STOPS = [null, ...SHOTS.flatMap((shot) => Array.from({ length: shot.stops ?? 1 }, (_, stop) => ({ shot, stop })))];
 
 const HOME: Camera = { zoom: 1, x: 0.5, y: 0, wide: 0, dark: 0 };
+/** Seconds a shot rests before it plays again. */
+const RESTS = 2.6;
 
-const hands = SHOTS.flatMap((s, i) =>
-  (s.hand ?? []).map(([at, x, y, down]) => ({ at: starts[i] + at * s.long, x, y, down: !!down, i })),
-);
-
-export interface Take {
-  /** Which shot it is, and how far along. */
-  index: number;
-  name: string;
-  p: number;
-  camera: Camera;
-  want: Want;
-  hand: { x: number; y: number; seen: number; down: boolean } | null;
-  wheel: number;
+/** Where the pointer is in a shot by itself. */
+function points(keys: Key[], p: number) {
+  const next = keys.findIndex((k) => k[0] > p);
+  const [a, b] = next < 0 ? [keys.at(-1)!, keys.at(-1)!] : next === 0 ? [keys[0], keys[0]] : [keys[next - 1], keys[next]];
+  const t = a === b ? 0 : ease(EMPH, part(p, a[0], b[0]));
+  return { x: mix(a[1], b[1], t), y: mix(a[2], b[2], t), down: b[3] && (a[3] || t > 0.98) ? true : !!a[3] && t < 0.5 };
 }
 
-/** `at` counts heights of the window from where the scrolling starts. */
-export function take(at: number, narrow: boolean): Take {
-  let index = 0;
-  starts.forEach((s, i) => at >= s && (index = i));
-  const shot = SHOTS[index];
-  const p = part(at, starts[index], starts[index] + shot.long);
-  const of = (i: number): Camera =>
-    i < 0 ? HOME : { ...SHOTS[i].camera, ...(narrow ? { x: 0.5, ...SHOTS[i].narrow } : {}) };
-  const [from, to] = [of(index - 1), of(index)];
-  // it moves during the first bit of each shot, and rests for what's left
-  const moves = ease(EMPH, part(at - starts[index], 0, index ? 0.62 : 0.95));
-  const go = (k: "x" | "y" | "wide" | "dark") => mix(from[k], to[k], moves);
-  // sizes feel even when they're multiplied rather than added
-  const zoom = from.zoom * (to.zoom / from.zoom) ** moves;
-  const camera: Camera = { zoom, x: go("x"), y: go("y"), wide: go("wide"), dark: go("dark") };
+export class Story {
+  shot = SHOTS[0];
+  /** Which of the shot's own stops. */
+  stop = 0;
+  /** Seconds since it got here, however often the shot has played since. */
+  here = 0;
+  away = new Spring(0);
+  room = new Spring(0);
+  readonly hand = { x: 0, y: 0, seen: 0, down: false };
+  private at = 0;
+  private time = 0;
+  private cam = {
+    // sizes feel even when they're multiplied rather than added
+    zoom: new Spring(0),
+    x: new Spring(HOME.x),
+    y: new Spring(HOME.y),
+    wide: new Spring(HOME.wide),
+    dark: new Spring(HOME.dark),
+  };
+  private seen = new Spring(0);
+  /** What's left of where the pointer was when a shot began. */
+  private off = { x: new Spring(0), y: new Spring(0) };
 
-  let hand: Take["hand"] = null;
-  if (shot.hand) {
-    const mine = hands.filter((h) => h.i === index);
-    const next = mine.findIndex((h) => h.at > at);
-    const [first, last] = [mine[0], mine[mine.length - 1]];
-    const [a, b] = next < 0 ? [last, last] : next === 0 ? [first, first] : [mine[next - 1], mine[next]];
-    const t = a === b ? 0 : ease(EMPH, part(at, a.at, b.at));
-    // whoever was in the shot before is there already
-    const before = !!SHOTS[index - 1]?.hand;
-    const after = !!SHOTS[index + 1]?.hand;
-    const seen = Math.min(
-      before ? 1 : part(at, first.at - 0.12, first.at + 0.05),
-      after ? 1 : 1 - part(p, 0.93, 1),
-    );
-    const start = before && next === 0 ? hands.filter((h) => h.i === index - 1).pop()! : null;
-    const s = start ? ease(EMPH, part(at, starts[index], first.at)) : 0;
-    hand = {
-      x: start ? mix(start.x, first.x, s) : mix(a.x, b.x, t),
-      y: start ? mix(start.y, first.y, s) : mix(a.y, b.y, t),
-      down: b.down && (a.down || t > 0.98) ? true : a.down && t < 0.5,
-      seen,
-    };
+  private play() {
+    this.time = 0;
+    const keys = this.shot.hand;
+    if (!keys) return;
+    const start = points(keys, 0);
+    const from = this.seen.at > 0.1 ? this.hand : start;
+    this.off.x.at = from.x - start.x;
+    this.off.y.at = from.y - start.y;
   }
-  return { index, name: shot.name, p, camera, want: shot.want(p), hand, wheel: shot.name === "wheel" ? wheelAt(p) : 0 };
+
+  /** `at` counts the stops from the desktop. */
+  step(dt: number, at: number, narrow: boolean, first: boolean) {
+    if (at !== this.at) {
+      this.at = at;
+      const s = STOPS[at];
+      if (s) [this.shot, this.stop] = [s.shot, s.stop];
+      this.here = 0;
+      this.play();
+    }
+    this.here += dt;
+    this.time += dt;
+    const { plays, still, hand: keys } = this.shot;
+    if (this.time > plays + RESTS && !calm()) this.play();
+
+    const c: Camera = at ? { ...this.shot.camera, ...(narrow ? { x: 0.5, ...this.shot.narrow } : {}) } : HOME;
+    this.cam.zoom.to = Math.log(c.zoom);
+    for (const k of ["x", "y", "wide", "dark"] as const) this.cam[k].to = c[k];
+    this.away.to = at ? 1 : 0;
+    this.room.to = c.room ?? 0;
+    // leaving the screen and opening the room are the long ways
+    const slow = this.away.at < 0.9 || !at || Math.abs(this.room.to - this.room.at) > 0.02;
+    for (const s of [...Object.values(this.cam), this.away, this.room]) {
+      if (calm() || first) s.jump();
+      s.step(dt, 0, slow ? 1.5 : 1.05, 0.0004);
+    }
+
+    const p = this.p;
+    this.seen.to = at && keys && (this.seen.at > 0.5 || p >= keys[0][0] - 0.06 || calm()) ? 1 : 0;
+    this.seen.step(dt, 0, 0.4, 0.002);
+    for (const o of [this.off.x, this.off.y]) o.step(dt, 0, 0.8, 0.05);
+    if (keys) {
+      const on = points(keys, calm() ? still : p);
+      this.hand.x = on.x + this.off.x.at;
+      this.hand.y = on.y + this.off.y.at;
+      this.hand.down = on.down;
+    }
+    this.hand.seen = this.seen.at;
+  }
+
+  private get p() {
+    return calm() ? this.shot.still : part(this.time, 0, this.shot.plays);
+  }
+
+  get want(): Want {
+    const time = calm() ? this.shot.still * this.shot.plays : this.time;
+    return this.shot.want(this.p, time, this.stop);
+  }
+
+  get camera(): Camera {
+    const { zoom, x, y, wide, dark } = this.cam;
+    return { zoom: Math.exp(zoom.at), x: x.at, y: y.at, wide: wide.at, dark: dark.at };
+  }
 }

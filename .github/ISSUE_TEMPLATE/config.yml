@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: What can it do, and how?
+    url: https://github.com/Bluejutzu/island#readme
+    about: Every feature and every setting is in the README
+  - name: Get the latest version
+    url: https://island.bluejutzu.dev/download
+    about: It may be fixed there already

@@ -3,6 +3,7 @@
 // places.rs, in units of 1/96 inch.
 
 import { Flow, css, type Palette } from "./flow";
+import { ON_WINDOWS, SETUP, type Setup, mega } from "./get";
 import { type Icon, icon } from "./icons";
 import { Fade, Spring, calm, clamp, mix } from "./motion";
 import { type Pose, Slime, neck, path, points, type Point } from "./shape";
@@ -83,16 +84,14 @@ export interface Want {
   ask?: Ask | null;
   files?: Shelved[];
   quick?: { typed: string; icon: Icon; answer: string; hint: string } | null;
-  got?: boolean;
+  /** The installer on its way, and whether the link was sent instead. */
+  setup?: Setup;
+  sent?: boolean;
   /** The handle below it is out, someone pushes it that far, or threw it that hard. */
   handle?: boolean;
   push?: number;
   thrown?: number | null;
 }
-
-export const SETUP =
-  "https://github.com/Bluejutzu/island/releases/latest/download/Island-Setup.exe";
-export const ON_WINDOWS = /Windows/.test(navigator.userAgent);
 
 const WIDTH = 440;
 /** Half of what's kept free for it to move in. */
@@ -675,17 +674,22 @@ export class Island {
       }
     }
     if (w.view === "install") {
-      const go = ON_WINDOWS ? "Install now" : "Send it to your PC";
-      this.text("head", w.got ? "It’s on its way" : "Island");
+      const { got, part, bytes, size } = w.setup ?? { got: "no", part: 0, bytes: 0, size: 0 };
+      const go = this.q<HTMLElement>(".v-install .tint");
+      go.dataset.got = got;
+      go.style.setProperty("--full", part.toFixed(4));
+      this.text("head", got === "yes" ? "It’s in your downloads" : got === "loading" ? "It’s on its way" : "Island");
       this.text(
         "sub",
-        !w.got
+        got !== "yes" && !w.sent
           ? "Free and open, for Windows 10 and 11."
           : ON_WINDOWS
             ? "Run Island-Setup.exe. If Windows warns you: More info, then Run anyway."
             : "Open the link on a PC with Windows, and it installs from there.",
       );
-      this.text("go", w.got && ON_WINDOWS ? "Download it again" : go);
+      const loading = size ? `${mega(bytes)} of ${mega(size)} MB` : "Asking for the newest one";
+      const install = got === "yes" ? "Download it again" : got === "loading" ? loading : "Install now";
+      this.text("go", ON_WINDOWS ? install : "Send it to your PC");
     }
     this.beside();
   }

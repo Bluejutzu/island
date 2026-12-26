@@ -38,13 +38,12 @@ pub fn open(what: &str) {
     }
 }
 
-/// A new page on GitHub to say what's wrong. The version is on it, for whoever
+/// The form on GitHub to say what's wrong. The version is on it, for whoever
 /// writes it to see and send, or not.
 pub fn report() {
-    let words = format!("What happened?%0A%0A%0A%0AIsland {}", Version::this());
     open(&format!(
-        "https://github.com/Bluejutzu/island/issues/new?body={}",
-        words.replace(' ', "%20")
+        "https://github.com/Bluejutzu/island/issues/new?template=1-wrong.yml&version={}",
+        Version::this()
     ));
 }
 

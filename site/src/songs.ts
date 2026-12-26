@@ -126,6 +126,8 @@ export const SONGS: Song[] = [
 
 /** The colours of the icon, for when it's about the island itself. */
 export const OWN = palette("#ffd4a3", "#ff9a66", "#ef5b58", "#c43d6b");
+/** The blues of Windows' own logo. */
+export const WINDOWS = palette("#3fa9ff", "#0078d4", "#1590f0", "#3355e0");
 
 /** Which line it is, and how much of it has been sung. */
 export function sung(song: Song, time: number) {

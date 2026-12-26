@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **Telling us what's wrong is easier.** *Something's wrong?* under *Updates* now opens a short form
+  that asks for what helps, with your version filled in. There's one for ideas, too.
+
 ## 0.3.6
 
 - **Answer Claude on the island.** When Claude Code gives you a few answers to choose from, they're
