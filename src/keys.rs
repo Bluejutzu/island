@@ -557,7 +557,7 @@ mod tests {
         let more = [
             Page::Stats(stats),
             Page::Shelf(5, Default::default()),
-            Page::Going(4),
+            Page::Going(4, true),
             Page::Running { stopwatch: true },
         ];
         let large = |e| Page::Large(Layout::new(Some(200.0), true, e));

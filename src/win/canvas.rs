@@ -714,6 +714,7 @@ mod tests {
                 call.or_else(|| task().map(|t| Main::Task(canvas(1.0).measure_task(t))))
             },
             going: scene.going.len(),
+            closed: scene.closed.is_some(),
             chat: scene.chat.as_ref().map(|c| c.size),
             stats: scene.stats.as_ref().map(|s| s.size),
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
@@ -1143,7 +1144,7 @@ mod tests {
                     a coupon with and without free shipping. All 48 tests pass. You may want to \
                     look at the old orders as well, because 12 of them could have been charged \
                     too little. Shall I write a script that lists them, or leave that to you?";
-        let going = |n: usize| {
+        let going = |n: usize, closed: Option<&str>| {
             let row = |what, title: &str, about: &str, text: &str| {
                 let (title, about, text) = (title.into(), about.into(), text.into());
                 Going { what, title, about, text }
@@ -1160,7 +1161,8 @@ mod tests {
                 row(Second::Timer(face(48.0)), "Tea", "Timer", "4:12"),
             ];
             going.truncate(n);
-            let s = Scene { going, count: 5, strip: 1.0, ..empty(LIP) };
+            let closed = closed.map(Into::into);
+            let s = Scene { going, closed, count: 5, strip: 1.0, ..empty(LIP) };
             let hover = over(Button::Going(1));
             let s = settle(edge, Some(Tab::Going), None, Scene { hover, ..s });
             Scene { playing: Some(song.clone()), ..s }
@@ -2136,9 +2138,11 @@ mod tests {
                 "turn-failed",
                 turn(State::Failed, "claude", "API Error: Rate limit reached", 3, None),
             ),
-            ("going", going(4)),
-            ("going-few", going(2)),
-            ("going-none", going(0)),
+            ("going", going(4, None)),
+            ("going-few", going(2, None)),
+            ("going-closed", going(2, Some("Claude in island"))),
+            ("going-none", going(0, None)),
+            ("going-none-closed", going(0, Some("Claude in island"))),
             ("asks", asks(&["Yes", "No"], "", None)),
             ("asks-claude", asks(&["Allow", "Deny", "In the terminal"], command, claude)),
             ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),

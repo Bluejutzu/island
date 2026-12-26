@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **Bring back a chat you closed.** Closed one too many? The list of what's going on has a line for
+  it, for half a day.
 - **Why it had to start again.** If the island ever crashes, the next one opens and tells you what
   happened, with the log and a way to report it one click away. For the really stubborn ones,
   *General › Detailed log* writes down what the island does. Never what you wrote or listened to.

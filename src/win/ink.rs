@@ -209,6 +209,8 @@ pub struct Scene {
     /// The things going on that are in sight on their page, and how many there
     /// are.
     pub going: Vec<Going>,
+    /// The chat that can be brought back.
+    pub closed: Option<String>,
     pub chat: Option<ChatFace>,
     pub stats: Option<StatsFace>,
     pub weather: Option<WeatherFace>,
@@ -301,6 +303,7 @@ impl Scene {
             large: None,
             ticks: false,
             going: Vec::new(),
+            closed: None,
             chat: None,
             stats: None,
             weather: None,
@@ -2049,7 +2052,8 @@ impl<'a> Pen<'a> {
                     }
                 }
                 12 => {
-                    at(self, WIDTH, Page::Going(scene.going.len()).height());
+                    let page = Page::Going(scene.going.len(), scene.closed.is_some());
+                    at(self, WIDTH, page.height());
                     self.going(scene)?;
                 }
                 16 => {
@@ -3854,8 +3858,13 @@ impl<'a> Pen<'a> {
 
     /// Everything that's going on, with a line for each.
     fn going(&mut self, scene: &Scene) -> Result<()> {
-        let view = View::Open(Page::Going(scene.going.len()));
+        let view = View::Open(Page::Going(scene.going.len(), scene.closed.is_some()));
         let texts = &self.ink.texts;
+        if let (Some(title), Some(a)) = (&scene.closed, area(view, Button::Reopen)) {
+            let r = rect(20.0, a.top + 4.0, a.left - 8.0, a.bottom);
+            self.text(&format!("Closed: {title}"), &texts.time, GREY, r);
+            self.button(Button::Reopen, "Bring back", TILE, WHITE, view, scene);
+        }
         if scene.going.is_empty() {
             self.text("Nothing going on", &texts.note, WHITE, rect(0.0, 18.0, WIDTH, 42.0));
             let hint = "Songs, timers, Claude, Codex and your terminal show up here";

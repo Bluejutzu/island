@@ -525,7 +525,8 @@ to files. The history lists those as well.
 
 A click on a chat opens its page, and the arrow there brings its window to the front. What
 you and they write is only on that page, never saved, and forgotten when the chat leaves
-the island. You can also leave it out.
+the island. You can also leave it out. Closed one too many? The *Going on* page has a line that
+brings it back, for half a day.
 
 This works wherever Claude Code and Codex run on this PC, so also in editors. Plain chats
 in the Claude and ChatGPT apps don't tell anyone how far they are. If you interrupt an
