@@ -28,7 +28,7 @@ run, and upload the `Island.msix` in it as the package of a new submission.
 
 **Privacy policy:** <https://github.com/Bluejutzu/island/blob/main/PRIVACY.md>
 
-**Support:** <https://github.com/Bluejutzu/island/issues>
+**Support:** <https://github.com/Bluejutzu/island/issues/new/choose>
 
 **Why it needs `runFullTrust`:**
 

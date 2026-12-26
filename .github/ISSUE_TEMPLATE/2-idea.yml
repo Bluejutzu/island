@@ -1,0 +1,16 @@
+name: An idea
+description: Something it could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like it to do?
+      description: Tell us when you'd use it, too. A sketch or a picture from somewhere else is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: With another program, by hand, or not at all.

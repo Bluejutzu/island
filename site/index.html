@@ -69,6 +69,7 @@
             </div>
           </div>
           <div class="veil"></div>
+          <div class="grain"></div>
           <div class="hangs"></div>
           <div class="hand" aria-hidden="true">
             <svg width="24" height="32" viewBox="0 0 24 32">
@@ -93,7 +94,7 @@
             <p>The colours behind a song are those of its cover. When the next one starts, they run into each other.</p>
           </div>
           <div class="say low" data-shot="lyrics">
-            <h2 data-rise>Scroll to sing</h2>
+            <h2 data-rise>Sing along</h2>
             <p>Lyrics light up word by word. If nobody knows when a word is sung, it doesn’t guess.</p>
           </div>
           <div class="say below" data-shot="split">
@@ -117,31 +118,44 @@
             <p>It splats and it’s gone. Rest the pointer up there, and it pulls itself together.</p>
           </div>
 
+          <div class="show" role="group" aria-label="Pictures of the program" hidden inert>
+            <svg class="vh" width="0" height="0" aria-hidden="true"><filter id="rush" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="0 0" /></filter></svg>
+            <div class="tv">
+              <div class="strip">
+                <figure data-name="The big player"><img data-src="/pictures/big-player.webp" draggable="false" alt="A large cover on the left, and all of the lyrics on the right" /></figure>
+                <figure data-name="A song and a timer"><img data-src="/pictures/song-and-timer.webp" draggable="false" alt="A song, with a timer beside it" /></figure>
+                <figure data-name="The weather"><img data-src="/pictures/weather.webp" draggable="false" alt="The weather now, by the hour and for the next days" /></figure>
+                <figure data-name="What Claude is doing"><img data-src="/pictures/turn.webp" draggable="false" alt="Time, steps, files and lines of a chat with Claude" /></figure>
+                <figure data-name="Everything about a song"><img data-src="/pictures/song-page.webp" draggable="false" alt="Streams, release date, album and artists of a song" /></figure>
+                <figure data-name="Controls"><img data-src="/pictures/controls.webp" draggable="false" alt="Volume, brightness, microphone and batteries" /></figure>
+                <figure data-name="What’s going on"><img data-src="/pictures/going-on.webp" draggable="false" alt="A song, two chats and a timer in a list" /></figure>
+                <figure data-name="Nearly everything can be changed"><img data-src="/pictures/settings-colours.webp" draggable="false" alt="The settings for the colours behind a song" /></figure>
+                <figure data-name="Apps that work with it"><img data-src="/pictures/settings-apps.webp" draggable="false" alt="The directory of apps in the settings" /></figure>
+              </div>
+            </div>
+            <div class="names">
+              <button type="button" aria-label="The one before"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M12.500 4l-6 6 6 6" /></svg></button>
+              <span aria-live="polite"></span>
+              <button type="button" aria-label="The next one"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M7.500 4l6 6-6 6" /></svg></button>
+            </div>
+          </div>
+          <div class="say low" data-shot="real">
+            <h2 data-rise>The real thing</h2>
+            <p>Up to here it was a copy in your browser. These are pictures of the program.</p>
+          </div>
+
+          <nav class="ticks" aria-label="Go to"></nav>
           <p class="down" aria-hidden="true">Scroll to step away from the screen</p>
         </div>
       </section>
 
-      <section class="pictures" id="pictures">
-        <header class="arrives">
-          <h2 data-rise>The real thing</h2>
-          <p>Up to here it was a copy in your browser. These are pictures of the program.</p>
-        </header>
-        <div class="strip" tabindex="0" role="group" aria-label="Pictures of Island">
-          <figure><img src="/pictures/big-player.webp" width="1840" height="960" loading="lazy" alt="A large cover on the left, and all of the lyrics on the right" /><figcaption>The big player</figcaption></figure>
-          <figure><img src="/pictures/song-and-timer.webp" width="1120" height="700" loading="lazy" alt="A song, with a timer beside it" /><figcaption>A song and a timer</figcaption></figure>
-          <figure><img src="/pictures/weather.webp" width="1120" height="700" loading="lazy" alt="The weather now, by the hour and for the next days" /><figcaption>The weather</figcaption></figure>
-          <figure><img src="/pictures/turn.webp" width="1120" height="700" loading="lazy" alt="Time, steps, files and lines of a chat with Claude" /><figcaption>What Claude is doing</figcaption></figure>
-          <figure><img src="/pictures/song-page.webp" width="1120" height="700" loading="lazy" alt="Streams, release date, album and artists of a song" /><figcaption>Everything about a song</figcaption></figure>
-          <figure><img src="/pictures/controls.webp" width="1120" height="700" loading="lazy" alt="Volume, brightness, microphone and batteries" /><figcaption>Controls</figcaption></figure>
-          <figure><img src="/pictures/going-on.webp" width="1120" height="700" loading="lazy" alt="A song, two chats and a timer in a list" /><figcaption>What’s going on</figcaption></figure>
-          <figure><img src="/pictures/settings-colours.webp" width="1200" height="860" loading="lazy" alt="The settings for the colours behind a song" /><figcaption>Nearly everything can be changed</figcaption></figure>
-          <figure><img src="/pictures/settings-apps.webp" width="1200" height="860" loading="lazy" alt="The directory of apps in the settings" /><figcaption>Apps that work with it</figcaption></figure>
-        </div>
-      </section>
-
       <section class="close-up" id="install" aria-label="Install Island">
-        <div class="wall"></div>
-        <div class="blur"></div>
+        <div class="scene">
+          <div class="wall"></div>
+          <div class="blur"></div>
+          <div class="blur more"></div>
+          <div class="grain"></div>
+        </div>
         <div class="edge"></div>
         <p>No account, no ads, no tracking. It installs for you only and needs no administrator.</p>
       </section>
@@ -155,7 +169,7 @@
         </div>
         <nav aria-label="Island">
           <h2>Island</h2>
-          <a href="https://github.com/Bluejutzu/island/releases/latest">Download</a>
+          <a href="/download">Download</a>
           <a href="https://github.com/Bluejutzu/island/blob/main/CHANGELOG.md">What’s new</a>
           <a href="https://github.com/Bluejutzu/island#settings">All settings</a>
           <a href="https://github.com/Bluejutzu/island#the-island-command">The command</a>
@@ -163,9 +177,10 @@
         <nav aria-label="Project">
           <h2>Project</h2>
           <a href="https://github.com/Bluejutzu/island">Source</a>
-          <a href="https://github.com/Bluejutzu/island/issues">Something’s wrong?</a>
-          <a href="https://github.com/Bluejutzu/island/blob/main/PRIVACY.md">Privacy</a>
-          <a href="https://github.com/Bluejutzu/island/blob/main/LICENSE">Licence</a>
+          <a href="https://github.com/Bluejutzu/island/issues/new/choose">Something’s wrong?</a>
+          <a href="/legal/privacy">Privacy</a>
+          <a href="/legal/license">Licence</a>
+          <a href="/legal/credits">Credits</a>
         </nav>
         <nav aria-label="Also from me">
           <h2>Also from me</h2>
@@ -176,7 +191,8 @@
       </div>
       <div class="small">
         <span>© 2026 bluejutzu</span>
-        <span>Windows and its wallpapers belong to Microsoft, who have nothing to do with this.</span>
+        <span>Wallpaper by <a class="by" href="/legal/credits#wallpapers">photographers</a> on Unsplash</span>
+        <span>Windows belongs to Microsoft, who have nothing to do with this.</span>
       </div>
       <div class="rising">Island</div>
     </footer>

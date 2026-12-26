@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Get the latest version of Island</title>
+    <meta name="description" content="A dynamic island for Windows 10 and 11. Free and open source." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://island.bluejutzu.dev/download" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://island.bluejutzu.dev/download" />
+    <meta property="og:site_name" content="Island" />
+    <meta property="og:title" content="Get the latest version of Island" />
+    <meta property="og:description" content="Your music, timers, files and AI chats, at the top of the screen. Free, for Windows 10 and 11." />
+    <meta property="og:image" content="https://island.bluejutzu.dev/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  </head>
+  <body class="page get">
+    <header>
+      <a class="mark" href="/"><img src="/icon.svg" alt="" width="34" height="34" />Island</a>
+    </header>
+    <main>
+      <section class="first">
+        <h1>Get the latest version</h1>
+        <p class="tag">For Windows 10 and 11</p>
+        <div class="lamp">
+          <canvas class="shine" aria-hidden="true"></canvas>
+          <a class="plays" href="https://github.com/Bluejutzu/island/releases/latest/download/Island-Setup.exe">
+            <canvas aria-hidden="true"></canvas>
+            <span>
+              <svg width="38" height="38" viewBox="0 0 34 34" fill="currentColor" aria-hidden="true">
+                <path d="M0 1.500a1.500 1.500 0 0 1 1.500-1.500h14.500v16H0zM18 0h14.500a1.500 1.500 0 0 1 1.500 1.500v14.500H18zM0 18h16v16H1.500a1.500 1.500 0 0 1-1.500-1.500zM18 18h16v14.500a1.500 1.500 0 0 1-1.500 1.500H18z" />
+              </svg>
+            </span>
+            <span class="words"><b>Download for Windows</b><small>Windows 10 and 11</small></span>
+            <span class="end" aria-hidden="true"></span>
+          </a>
+        </div>
+        <p class="after" role="status">It installs for you only and needs no administrator. Windows doesn’t know who made it, so it may warn you: click <em>More info</em>, then <em>Run anyway</em>.</p>
+        <p class="instead" hidden>What’s new, and every older version, is <a href="https://github.com/Bluejutzu/island/releases">on GitHub</a>.</p>
+      </section>
+
+      <section class="news" hidden>
+        <h2>What’s new</h2>
+        <ul></ul>
+        <button type="button" class="quiet"></button>
+      </section>
+
+      <details class="older" hidden>
+        <summary class="quiet">Want an older version?</summary>
+        <input type="search" placeholder="Search for a version, or something it can do" aria-label="Search older versions" />
+        <ul></ul>
+        <p class="none" hidden>No version says anything about that.</p>
+      </details>
+    </main>
+    <footer>
+      <nav aria-label="More">
+        <a href="https://github.com/Bluejutzu/island">Source</a>
+        <a href="https://github.com/Bluejutzu/island/issues/new/choose">Something’s wrong?</a>
+        <a href="/legal/privacy">Privacy</a>
+        <a href="/legal/license">Licence</a>
+      </nav>
+    </footer>
+    <script type="module" src="/src/download.ts"></script>
+  </body>
+</html>

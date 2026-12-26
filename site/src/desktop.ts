@@ -162,7 +162,7 @@ export class Desktop {
     this.q(".start-menu").innerHTML =
       `<p>Pinned</p><div>${(["island", "harp", "terminal", "try"] as App[])
         .map((a) => `<button type="button" data-run="${a}">${LOOKS[a][1]}<span>${LOOKS[a][0].replace(/\..*/, "")}</span></button>`)
-        .join("")}</div><p>Leave the screen</p><nav><a href="#pictures">Pictures</a><a href="#install">Install</a><a href="https://github.com/Bluejutzu/island">Source</a></nav>`;
+        .join("")}</div><p>Leave the screen</p><nav><a href="#pictures">Pictures</a><a href="/download">Download</a><a href="https://github.com/Bluejutzu/island">Source</a></nav>`;
     this.q(".toast").innerHTML =
       `<img src="/icon.svg" alt=""><div><b>Island isn’t running yet</b><span>Open it, and look at the top of the screen.</span></div><button type="button" class="shut" aria-label="Close">${icon("close", 14)}</button><button type="button" class="go">Open Island.exe</button>`;
 
