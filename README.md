@@ -378,6 +378,11 @@ with a password in it is too.
 | `runs`        | Whether checks of your pull requests are on the island while they run: `on` or `off` | on |
 | `doings`      | Whether it also tells what you did yourself: `on` or `off` | off        |
 | `bots`        | Whether it also tells what bots do: `on` or `off`        | off          |
+| `badges`      | Whether repositories have their own icon, if there's one: `on` or `off` | on |
+| `changes`     | Commits and pull requests open on the `island` or in the `browser` | island |
+| `diffs`       | The colours of changes: `pierre`, `island`, `blue` for blue and orange, or `quiet` | pierre |
+| `beside`      | What's beside lines that changed: `bars`, `signs` or `nothing` | bars   |
+| `syntax`      | Whether code in there has colours: `on` or `off`         | on           |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
 | `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
@@ -464,7 +469,25 @@ page, or not at all, and pushes only for the branches you want.
 
 Its page has what needs you first: reviews someone waits for, checks that failed, and what's ready
 to merge. The big island also shows the latest version, the branches and who pushed to them. Click
-one of the icons at the top for only that repository, with the colours of its icon.
+one of the icons at the top for only that repository, with the colours of its icon. That icon is the
+favicon or logo it has in its files. Only if there's none, it's GitHub's picture.
+
+Click a commit, a pull request or a branch to look into it. A label below the title always says what
+that is: *Open pull request #128*, *Commit a1b2c3d in #128* for one that belongs to it, or only
+*Commit a1b2c3d*. A commit has its files as a tree, and what changed in each. The big island shows both
+next to each other. The wheel, the arrow keys, Page Up and Page Down go through the code, Escape goes
+back, and the globe opens it on GitHub. Click a picture to see who someone is. Very long files stop
+after at most 4000 lines, and the rest is on GitHub. Choose the colours under *Settings › Apps › GitHub*.
+
+On the big island, a pull request has its description and what people wrote about it on the right, and
+its commits on the left. Click one, or *All changes*, and the description stays where it is. The arrows
+at its corner fold it into a strip, so the files and the code are next to each other. On the small
+island, the description is the first line of the list.
+
+*Checks* on a commit or a pull request shows how each of them went. *Actions* on the page of GitHub has
+the latest runs of a repository. Click a run for its jobs, and a job for its steps. Those that failed
+are open already. What still runs is looked at again every 12 seconds. For private repositories, the
+island needs to be allowed to read Actions.
 
 *Connect* opens GitHub in your browser with a code that's already copied: paste it there and say
 yes. For private repositories, click *Choose* and pick the ones the island may see. If you'd

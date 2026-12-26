@@ -1,5 +1,6 @@
 //! Asks GitHub about the repositories someone chose, and signs in there.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
@@ -9,18 +10,23 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
 
+use island::change::{Asks, Found, Goal};
 use island::github::{Answer, Door, Key, Opened, answer, opened, question, rest};
 use island::song::{Colour, Cover};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+use windows::Win32::System::Threading::{
+    GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST, THREAD_PRIORITY_NORMAL,
+};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{Error, Result};
 
 use super::carry::Picture;
 use super::next::{Link, lock};
 use super::stats::sized;
 use super::update::ask;
 use super::window::HUB_MESSAGE;
-use super::{images, others};
+use super::{badge, images, others};
 
 /// The island's own app on GitHub, whose sign-in is in the browser. Its ID is no secret.
 const CLIENT: &str = "Iv23liLneC7dRD4A1bDM";
@@ -31,6 +37,10 @@ pub const CHOOSE: &str =
 const BORROWED: &str = "gh";
 
 const SITE: &str = "https://api.github.com/graphql";
+const PAGES: &str = "https://api.github.com/";
+/// How it sends something, and a file just as it is.
+const PLAIN: &str = "application/vnd.github+json";
+pub const RAW: &str = "application/vnd.github.raw+json";
 const DOOR: &str = "https://github.com/login/device/code";
 const KEYS: &str = "https://github.com/login/oauth/access_token";
 /// Where someone types what's shown on the island.
@@ -52,8 +62,10 @@ enum Ask {
     /// Leaves the sign-in in the browser as it was before.
     Back,
     Unlink,
-    /// About these from now on, or nothing at all.
-    Look(Option<Vec<String>>),
+    /// About these from now on, or nothing at all, and whether to look for their icons.
+    Look(Option<Vec<String>>, bool),
+    /// Something someone wants to see more of.
+    Show(Goal),
 }
 
 pub enum Said {
@@ -65,6 +77,8 @@ pub enum Said {
     Answer(Box<Answer>),
     /// By its address, with the colours in it.
     Picture(String, Arc<Picture>, Option<[Colour; 4]>),
+    /// What there was to see, if anything.
+    Shown(Goal, Option<Arc<Found>>),
 }
 
 pub struct Keeper {
@@ -81,14 +95,16 @@ impl Keeper {
         thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
             let (names, known) = (None, HashSet::new());
-            let mut desk = Desk { file, key: None, door: None, names, known, tell, window };
-            let mut rest = None;
+            let (key, door, badges) = (None, None, false);
+            let shows = None;
+            let mut desk = Desk { file, key, door, names, badges, known, tell, window, shows };
+            let mut due: Option<Instant> = None;
             loop {
-                let what = match rest {
+                let what = match due {
                     None => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                    Some(r) => asked.recv_timeout(r),
+                    Some(at) => asked.recv_timeout(at.saturating_duration_since(Instant::now())),
                 };
-                rest = match what {
+                let rest = match what {
                     Ok(Ask::Link) => desk.knock(),
                     Ok(Ask::Borrow) => match borrow() {
                         Ok(key) => desk.enter(key, BORROWED),
@@ -96,14 +112,23 @@ impl Keeper {
                     },
                     Ok(Ask::Back) => desk.back(),
                     Ok(Ask::Unlink) => desk.leave(),
-                    Ok(Ask::Look(names)) => {
-                        desk.names = names;
-                        if desk.door.is_some() { rest } else { desk.look() }
+                    Ok(Ask::Look(names, badges)) => {
+                        (desk.names, desk.badges) = (names, badges);
+                        if desk.door.is_some() {
+                            continue;
+                        }
+                        desk.look()
+                    }
+                    // the next look is when it would have been anyway
+                    Ok(Ask::Show(goal)) => {
+                        desk.show(goal);
+                        continue;
                     }
                     Err(RecvTimeoutError::Timeout) if desk.door.is_some() => desk.wait(),
                     Err(RecvTimeoutError::Timeout) => desk.look(),
                     Err(RecvTimeoutError::Disconnected) => return,
                 };
+                due = rest.map(|r| Instant::now() + r);
             }
         });
         Self { ask, said }
@@ -125,13 +150,17 @@ impl Keeper {
         let _ = self.ask.send(Ask::Unlink);
     }
 
-    pub fn look(&self, names: Option<Vec<String>>) {
-        let _ = self.ask.send(Ask::Look(names));
+    pub fn look(&self, names: Option<Vec<String>>, badges: bool) {
+        let _ = self.ask.send(Ask::Look(names, badges));
+    }
+
+    pub fn show(&self, goal: Goal) {
+        let _ = self.ask.send(Ask::Show(goal));
     }
 }
 
 /// The key GitHub's command line has, if someone signed in with it.
-fn borrow() -> Result<Key, &'static str> {
+fn borrow() -> std::result::Result<Key, &'static str> {
     const NO_WINDOW: u32 = 0x0800_0000;
     let out = Command::new("gh")
         .args(["auth", "token", "--hostname", "github.com"])
@@ -142,6 +171,52 @@ fn borrow() -> Result<Key, &'static str> {
         .map_err(|_| "Install GitHub’s command line, gh, and sign in there first")?;
     let key = Key::lasting(String::from_utf8_lossy(&out.stdout).trim());
     key.ok_or("Sign in with gh auth login first, then come back")
+}
+
+/// Something GitHub has at this address, for whoever the key belongs to.
+pub fn page(at: &str, key: &str, kind: &str) -> Result<Vec<u8>> {
+    let headers = format!("Authorization: bearer {key}\r\nAccept: {kind}");
+    match ask(&format!("{PAGES}{at}"), &headers, None, MOST, |_| {})? {
+        (200, page) => Ok(page),
+        _ => Err(Error::from_hresult(E_FAIL)),
+    }
+}
+
+/// The same for a question of several parts, with the number GitHub answers with.
+fn put(question: &str, key: &str) -> Result<(u32, Vec<u8>)> {
+    let body = serde_json::json!({ "query": question }).to_string();
+    let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
+    ask(SITE, &headers, Some(&body), MOST, |_| {})
+}
+
+/// All there is about something. What GitHub doesn't say is empty.
+fn pages(goal: &Goal, key: &str) -> Vec<Vec<u8>> {
+    let mut all = Vec::new();
+    for asks in goal.asks() {
+        let page = match asks {
+            Asks::Page(at) => page(&at, key, PLAIN).unwrap_or_default(),
+            Asks::Question(q) => put(&q, key).map(|(_, page)| page).unwrap_or_default(),
+        };
+        // the others only add to the first, unless each is about another repository
+        let is_over = page.is_empty() && !matches!(goal, Goal::Runs(_));
+        all.push(page);
+        if is_over {
+            break;
+        }
+    }
+    all
+}
+
+fn say(tell: &Sender<Said>, window: isize, what: Said) {
+    let _ = tell.send(what);
+    let to = Some(HWND(window as *mut _));
+    let _ = unsafe { PostMessageW(to, HUB_MESSAGE, WPARAM(0), LPARAM(0)) };
+}
+
+fn pictured(address: &str, p: Picture) -> Said {
+    let cover = Cover::new(p.width as usize, p.height as usize, &p.pixels, false);
+    let colours = cover.map(|c| c.palette());
+    Said::Picture(address.into(), Arc::new(p), colours)
 }
 
 fn now() -> i64 {
@@ -155,17 +230,17 @@ struct Desk {
     door: Option<(Door, Instant, Duration)>,
     /// Without any list nothing is asked, as it's switched off.
     names: Option<Vec<String>>,
+    badges: bool,
     /// Pictures that were asked for.
     known: HashSet<String>,
     tell: Sender<Said>,
     window: isize,
+    shows: Option<Sender<Wish>>,
 }
 
 impl Desk {
     fn say(&self, what: Said) {
-        let _ = self.tell.send(what);
-        let to = Some(HWND(self.window as *mut _));
-        let _ = unsafe { PostMessageW(to, HUB_MESSAGE, WPARAM(0), LPARAM(0)) };
+        say(&self.tell, self.window, what);
     }
 
     fn no(&mut self, why: &'static str) -> Option<Duration> {
@@ -263,7 +338,7 @@ impl Desk {
     }
 
     /// Gets the next key before this one is over. If that didn't work, how long to wait.
-    fn renew(&mut self) -> Result<(), Option<Duration>> {
+    fn renew(&mut self) -> std::result::Result<(), Option<Duration>> {
         let form = self.key.as_ref().and_then(|k| k.renews(CLIENT, now()));
         let Some(form) = form else { return Ok(()) };
         match ask(KEYS, FORM, Some(&form), MOST, |_| {}).map(|(_, page)| opened(&page, now())) {
@@ -288,14 +363,13 @@ impl Desk {
         }
         let key = &self.key.as_ref()?.key;
         let list: Vec<_> = names.iter().map(String::as_str).collect();
-        let body = serde_json::json!({ "query": question(&list) }).to_string();
-        let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
-        match ask(SITE, &headers, Some(&body), MOST, |_| {}) {
+        match put(&question(&list), key) {
             Ok((200, page)) => {
                 let Some(a) = answer(&page) else { return Some(LATER) };
                 let next = Duration::from_secs(rest(&a.repos, a.left));
                 self.say(Said::Answer(Box::new(a.clone())));
                 self.pictures(&a);
+                self.badges(&a);
                 // only to choose from, and that's enough once
                 (!names.is_empty()).then_some(next)
             }
@@ -312,14 +386,88 @@ impl Desk {
                 continue;
             }
             let Ok(p) = images::load(address, |data| sized(data, SIDE)) else { continue };
-            let cover = Cover::new(p.width as usize, p.height as usize, &p.pixels, false);
             self.known.insert(address.into());
-            let colours = cover.map(|c| c.palette());
-            self.say(Said::Picture(address.into(), Arc::new(p), colours));
+            self.say(pictured(address, p));
         }
+    }
+
+    /// The repositories' own icons, by their address. It's looked for them once.
+    fn badges(&mut self, a: &Answer) {
+        let Some(key) = self.key.as_ref().filter(|_| self.badges) else { return };
+        let key = key.key.clone();
+        let mut new = a.repos.clone();
+        new.retain(|r| self.known.insert(r.address.clone()));
+        let (tell, window) = (self.tell.clone(), self.window);
+        thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            for r in new {
+                if let Some(p) = badge::own(&r.name, &key, SIDE) {
+                    say(&tell, window, pictured(&r.address, p));
+                }
+            }
+        });
+    }
+
+    /// Has one thing looked at more closely, without anything else waiting for it.
+    fn show(&mut self, goal: Goal) {
+        if self.key.is_none() {
+            self.key = self.open();
+        }
+        let renewed = self.renew().is_ok();
+        let Some(key) = self.key.as_ref().filter(|_| renewed) else {
+            return self.say(Said::Shown(goal, None));
+        };
+        let wish = Wish { goal, key: key.key.clone(), known: self.known.clone() };
+        let (tell, window) = (self.tell.clone(), self.window);
+        let shows = self.shows.get_or_insert_with(|| {
+            let (ask, asked) = channel();
+            thread::spawn(move || fetch(&asked, &tell, window));
+            ask
+        });
+        let _ = shows.send(wish);
     }
 }
 
+/// Something to look at more closely, and the pictures that are there already.
+struct Wish {
+    goal: Goal,
+    key: String,
+    known: HashSet<String>,
+}
+
+/// Gets one after the other. Whoever clicks on wants the last one, so those in between
+/// are left out and there's never more than one on its way.
+fn fetch(asked: &Receiver<Wish>, tell: &Sender<Said>, window: isize) {
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let mut next = None;
+    while let Some(first) = next.take().or_else(|| asked.recv().ok()) {
+        let Wish { goal, key, known } = asked.try_iter().last().unwrap_or(first);
+        let found = goal.read(&pages(&goal, &key)).map(Arc::new);
+        let pictures = found.iter().flat_map(|f| f.pictures()).map(str::to_owned);
+        let pictures: Vec<_> = pictures.filter(|p| !known.contains(p)).collect();
+        say(tell, window, Said::Shown(goal, found.clone()));
+        for address in pictures {
+            next = asked.try_recv().ok();
+            if next.is_some() {
+                break;
+            }
+            if let Ok(p) = images::load(&address, |data| sized(data, SIDE)) {
+                say(tell, window, pictured(&address, p));
+            }
+        }
+        let Some(found) = found.filter(|_| next.is_none()) else { continue };
+        // nobody waits for this, so everything else comes first
+        let hurry = |how| _ = unsafe { SetThreadPriority(GetCurrentThread(), how) };
+        hurry(THREAD_PRIORITY_LOWEST);
+        let last = RefCell::new(None);
+        found.prepare(|| {
+            *last.borrow_mut() = asked.try_recv().ok();
+            last.borrow().is_none()
+        });
+        next = last.into_inner();
+        hurry(THREAD_PRIORITY_NORMAL);
+    }
+}
 const FORM: &str = "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json";
 
 #[cfg(test)]
@@ -332,7 +480,9 @@ mod tests {
         let key = Key::lasting("ghu_0123456789abcdefghij");
         assert!(key.is_some());
         let (file, known) = (PathBuf::new(), HashSet::new());
-        let mut desk = Desk { file, key, door: None, names: None, known, tell, window: 0 };
+        let (door, names, window) = (None, None, 0);
+        let (badges, shows) = (true, None);
+        let mut desk = Desk { file, key, door, names, badges, known, tell, window, shows };
         assert!(desk.look().is_none() && said.try_recv().is_err());
     }
 
@@ -347,15 +497,42 @@ mod tests {
         let file = PathBuf::new();
         let Ok(key) = borrow() else { return println!("nobody is signed in to gh here") };
         let key = Some(key);
-        let mut desk = Desk { file, key, door: None, names, known, tell, window: 0 };
+        let (door, window) = (None, 0);
+        let (badges, shows) = (true, None);
+        let mut desk = Desk { file, key, door, names, badges, known, tell, window, shows };
         println!("again in {:?}", desk.look());
-        for what in said.try_iter() {
+        let repo = || "Bluejutzu/island".to_owned();
+        for goal in [
+            Goal::Branch { repo: repo(), name: "main".into() },
+            Goal::Commit { repo: repo(), id: "a4b6703".into() },
+            Goal::Pull { repo: repo(), number: 53 },
+            Goal::Files { repo: repo(), number: 53 },
+            Goal::Runs(vec![repo()]),
+            Goal::Checks { repo: repo(), id: "a4b6703".into() },
+            Goal::Person("octocat".into()),
+        ] {
+            desk.show(goal);
+            thread::sleep(Duration::from_secs(4));
+        }
+        drop(desk);
+        for what in said.iter() {
             match what {
                 Said::Answer(a) => {
                     let r = &a.repos[0];
                     println!("{} {:?} {:?}, {} left", r.name, r.open, r.release, a.left);
                 }
-                Said::Picture(_, p, c) => println!("{} x {}, {:?}", p.width, p.height, c),
+                Said::Picture(at, p, _) => println!("{at}: {} x {}", p.width, p.height),
+                Said::Shown(goal, found) => match found.as_deref() {
+                    Some(Found::Commits(all)) => println!("{} commits", all.len()),
+                    Some(Found::Change(c)) => {
+                        println!("{}, {} files, {:?}", c.title, c.files.len(), c.checks);
+                    }
+                    Some(Found::Pull(t)) => println!("{} {:?}, {} said", t.title, t.stand, t.said),
+                    Some(Found::Runs(all)) => println!("{} runs", all.len()),
+                    Some(Found::Run(run, jobs)) => println!("{}, {} jobs", run.name, jobs.len()),
+                    Some(Found::Person(p)) => println!("{} since {}", p.name, p.since),
+                    None => println!("nothing for {goal:?}"),
+                },
                 Said::Link(l) => println!("{l:?}"),
                 Said::Own(_) | Said::Code(_) => {}
             }

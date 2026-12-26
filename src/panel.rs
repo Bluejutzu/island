@@ -10,10 +10,10 @@ use crate::lang::say;
 use crate::places::{Area, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
-    AHEAD, Accent, Adlibs, After, BARS, Black, Card, Censor, Closes, Code, Colours, Drawn, EARLY,
-    EVERY, Extra, From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion, NOTES, Names,
-    Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES, SOON, STAYS, Settings,
-    Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
+    AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
+    Dye, EARLY, EVERY, Extra, From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion,
+    NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES, SOON,
+    STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -529,11 +529,15 @@ pub enum Toggle {
     Bots,
     Runs,
     Slider,
+    /// Whether commits open on the island, icons of repositories, and colours in code.
+    Inside,
+    Badges,
+    Syntax,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 47;
+    const EXTRAS: usize = 50;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -586,6 +590,9 @@ impl Toggle {
             Self::Bots => s.bots,
             Self::Runs => s.runs,
             Self::Slider => s.slider,
+            Self::Inside => s.inside,
+            Self::Badges => s.badges,
+            Self::Syntax => s.syntax,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -632,6 +639,9 @@ impl Toggle {
             Self::Bots => &mut s.bots,
             Self::Runs => &mut s.runs,
             Self::Slider => &mut s.slider,
+            Self::Inside => &mut s.inside,
+            Self::Badges => &mut s.badges,
+            Self::Syntax => &mut s.syntax,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -693,6 +703,9 @@ impl Toggle {
             Self::Bots,
             Self::Runs,
             Self::Slider,
+            Self::Inside,
+            Self::Badges,
+            Self::Syntax,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -746,6 +759,9 @@ impl Toggle {
             Self::Bots => 44,
             Self::Runs => 45,
             Self::Slider => 46,
+            Self::Inside => 47,
+            Self::Badges => 48,
+            Self::Syntax => 49,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -987,6 +1003,9 @@ pub enum Pick {
     Rings,
     /// The colours behind a song, an album or an artist.
     Tones,
+    /// The colours of changes, and what's beside their lines.
+    Dye,
+    Beside,
     /// What a repository on GitHub tells, in the order of `Matter::ALL`.
     Pulls,
     Reviews,
@@ -1186,6 +1205,16 @@ macro_rules! picked {
                 let $at = $s.tones;
                 $do
             }
+            Pick::Dye => {
+                type $kind = Dye;
+                let $at = $s.dye;
+                $do
+            }
+            Pick::Beside => {
+                type $kind = Beside;
+                let $at = $s.beside;
+                $do
+            }
             Pick::Paused => {
                 type $kind = Paused;
                 let $at = $s.paused;
@@ -1272,7 +1301,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 60] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1324,6 +1353,8 @@ impl Pick {
         Self::Rings,
         Self::Tones,
         Self::Tongue,
+        Self::Dye,
+        Self::Beside,
         Self::Pulls,
         Self::Reviews,
         Self::Checks,
@@ -1430,6 +1461,8 @@ impl Pick {
             Self::Rings => s.rings = Rings::ALL[i],
             Self::Tones => s.tones = Colours::ALL[i],
             Self::Tongue => s.tongue = Tongue::ALL[i],
+            Self::Dye => s.dye = Dye::ALL[i],
+            Self::Beside => s.beside = Beside::ALL[i],
             Self::Pulls
             | Self::Reviews
             | Self::Checks
@@ -2103,6 +2136,12 @@ impl Line {
             Self::Do(Part::GitHub) => "sign in login account authorize token disconnect browser gh",
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
+            Self::Pick(Pick::Dye | Pick::Beside, ..) => {
+                "diff colors theme pierre added removed red green color blind gutter"
+            }
+            Self::Toggle(Toggle::Syntax, ..) => "diff highlighting theme colors",
+            Self::Toggle(Toggle::Inside, ..) => "diff files code open browser tree profile",
+            Self::Toggle(Toggle::Badges, ..) => "favicon logo brand avatar picture",
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
             Self::Count(Dial::Ahead, ..) => "meeting countdown reminder event calendar",
             Self::Pick(Pick::Kept, ..) => "delete old days log",
@@ -2764,6 +2803,28 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Also tell me what bots do",
                     "Such as new versions of libraries",
                 ),
+                toggle(
+                    Toggle::Badges,
+                    "Icons from the repositories",
+                    "Their favicon or logo if there’s one, instead of GitHub’s picture",
+                ),
+                Head("Commits and changes"),
+                toggle(
+                    Toggle::Inside,
+                    "Open them on the island",
+                    "With their files and who they’re from, instead of in your browser",
+                ),
+                pick(Pick::Dye, "Colours of changes", "For what’s new, what’s gone and the code"),
+                pick(
+                    Pick::Beside,
+                    "Beside lines that changed",
+                    "To find them without colours, too",
+                ),
+                toggle(
+                    Toggle::Syntax,
+                    "Colours in code",
+                    "So names, numbers and texts are easy to tell apart",
+                ),
             ]);
             list
         }
@@ -2935,6 +2996,8 @@ pub enum Sample {
     Small,
     /// The big player.
     Large,
+    /// A commit, with its code.
+    Change,
 }
 
 impl Sample {
@@ -2970,6 +3033,8 @@ impl Sample {
             (Section::Shelf | Section::Loads, ..) => Page(Tab::Shelf),
             (Section::Timers, ..) => Page(Tab::Clock),
             (Section::Calendar, ..) => Page(Tab::Calendar),
+            (_, _, Some(Part::Pick(Pick::Dye | Pick::Beside, _)))
+            | (_, _, Some(Part::Toggle(Toggle::Syntax))) => Self::Change,
             (Section::GitHub, ..) => Page(Tab::Hub),
             (Section::Weather, ..) => Page(Tab::Weather),
             (Section::General, _, Some(Part::Toggle(Toggle::Mixer))) => Page(Tab::Controls),
@@ -3104,6 +3169,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         }
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
             (s.next != Next::Never, "Only if the next song shows")
+        }
+        Line::Pick(Pick::Dye | Pick::Beside, ..) | Line::Toggle(Toggle::Syntax, ..) => {
+            (s.inside, "Only if changes open on the island")
         }
         Line::Toggle(Toggle::KeepsLoads, ..) | Line::Pick(Pick::Behind, ..) => {
             (s.loads, "Needs downloads to show")

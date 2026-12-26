@@ -7,6 +7,17 @@ its text from here.
 
 - **Telling us what's wrong is easier.** *Something's wrong?* under *Updates* now opens a short form
   that asks for what helps, with your version filled in. There's one for ideas, too.
+- **See what changed, right on the island.** Click a commit, a pull request or a branch on the page of
+  GitHub to see its files and what's new and gone in each. Click a picture to see who someone is.
+  Choose from four sets of colours under *Settings › Apps › GitHub*, or keep opening your browser.
+- **Pull requests have a page of their own.** On the big island, the description and what people wrote
+  stay on the right while you go through the commits on the left. Fold them away for more room, with
+  the files and the code next to each other. A label always says whether you're looking at a pull
+  request, one of its commits or any other.
+- **GitHub Actions on the island.** Click *Actions* for the latest runs of a repository, or *Checks* on
+  a commit or a pull request. Each run has its jobs and steps, and what failed is open already.
+- **Repositories have their own icon.** The island looks for a favicon or logo in their files first,
+  so yours are easy to tell apart. Rest the pointer on one to see its name.
 
 ## 0.3.6
 

@@ -11,9 +11,10 @@ use island::adlibs::{Heard, Place, Shown};
 use island::agents::Agent;
 use island::badge::is_round;
 use island::brain::{Asking, Big, IDLE, MORE, SIDE, SIGN, SKY, View, art, side};
+use island::diff::{self, Fate, Paints, Token};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
-use island::github::Run;
+use island::github::{Run, Stand};
 use island::lang::say;
 use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
 use island::lyrics::{Lyrics, Moment};
@@ -21,12 +22,15 @@ use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
 use island::places::{
     self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL, End,
-    Hit, Hub, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panes, Quick, SMALL, STEP,
-    STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area, track,
+    Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panel,
+    Panes, Quick, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area,
+    track,
 };
+use island::post::{self, Block};
 use island::power::Power;
 use island::settings::{
-    Bars, Card, Drawn, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot, Sung, Thing,
+    Bars, Beside, Card, Drawn, Dye, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot,
+    Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
 use island::song::{Colour, Cover, PEACH, Repeat, Song, clock};
@@ -83,6 +87,8 @@ const RAIN: Paint = [0.45, 0.72, 1.0, 1.0];
 /// Of Spotify, whose streams are counted.
 const SPOTIFY: Paint = [0.118, 0.843, 0.376, 1.0];
 const RED: Paint = [1.0, 0.49, 0.455, 1.0];
+/// A pull request that's in.
+const MERGED: Paint = [0.74, 0.58, 1.0, 1.0];
 
 pub const fn full(c: Colour) -> Paint {
     [c[0], c[1], c[2], 1.0]
@@ -247,6 +253,7 @@ pub struct Scene {
     pub board: Option<BoardFace>,
     pub wrap: Option<WrapFace>,
     pub hub: Option<HubFace>,
+    pub inside: Option<InsideFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
     pub quick: Option<QuickFace>,
@@ -309,6 +316,7 @@ impl Scene {
             board: None,
             wrap: None,
             hub: None,
+            inside: None,
             call: None,
             quick: None,
             large: None,
@@ -846,9 +854,37 @@ pub struct HubFace {
     pub empty: [&'static str; 2],
 }
 
+/// What something on GitHub is, which looks the same wherever it's said.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum What {
+    #[default]
+    Nothing,
+    /// How it stands, if that's known, and whether it's only a draft.
+    Pull(Option<Stand>, bool),
+    Commit,
+    Branch,
+    /// All that a pull request changes, and what was said about it.
+    Changes,
+    Words,
+    Actions,
+}
+
+impl What {
+    fn paint(self) -> Paint {
+        match self {
+            Self::Pull(Some(Stand::Open), false) => GREEN,
+            Self::Pull(Some(Stand::Merged), _) => MERGED,
+            Self::Pull(Some(Stand::Closed), _) => RED,
+            Self::Commit | Self::Branch => RAIN,
+            _ => QUIET,
+        }
+    }
+}
+
 /// A pull request, or a branch someone pushed to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HubRow {
+    pub what: What,
     pub by: Option<Emblem>,
     pub name: String,
     pub title: String,
@@ -894,6 +930,158 @@ impl HubFace {
             side.flat_map(|s| s.icon.iter().chain(s.branches.iter().filter_map(|b| b.by.as_ref())));
         self.repos.iter().filter_map(|(e, ..)| e.as_ref()).chain(rows).chain(side)
     }
+}
+
+/// Something on that page looked at more closely.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct InsideFace {
+    pub size: Inside,
+    pub by: Option<Emblem>,
+    pub name: String,
+    pub title: String,
+    /// What it is, in its colour.
+    pub what: What,
+    pub label: String,
+    pub about: String,
+    pub lines: (u64, u64),
+    pub checks: Run,
+    pub rows: Vec<CommitFace>,
+    pub leaves: Vec<LeafFace>,
+    pub steps: Vec<StepFace>,
+    /// The pull request on the right, and how far that's folded from 0 to 1.
+    pub pull: (What, String),
+    pub fold: f32,
+    pub talk: Option<TalkFace>,
+    /// Where the list is, from 0 to 1, if there's more of it.
+    pub at: Option<(f32, f32)>,
+    pub sheet: Option<CodeFace>,
+    pub person: Option<PersonFace>,
+    pub dye: Dye,
+    pub beside: Beside,
+    /// What it says as long as there's nothing to show.
+    pub empty: [&'static str; 2],
+}
+
+impl InsideFace {
+    fn emblems(&self) -> impl Iterator<Item = &Emblem> {
+        let rows = self.rows.iter().filter_map(|r| r.by.as_ref());
+        let talk = self.talk.iter().flat_map(|t| &t.blocks).filter_map(|b| b.by.as_ref());
+        self.by.iter().chain(rows).chain(talk)
+    }
+}
+
+/// A commit, all of the changes, or what Actions did.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CommitFace {
+    /// Its sign, if there's nobody to show.
+    pub what: What,
+    pub by: Option<Emblem>,
+    pub name: String,
+    pub run: Run,
+    pub idle: bool,
+    pub words: String,
+    pub about: String,
+    pub when: String,
+    /// The pull request it came with, or how long it took.
+    pub foot: String,
+    pub pull: bool,
+    pub lines: (u64, u64),
+}
+
+/// A job, which can be open, or one of its steps.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StepFace {
+    pub name: String,
+    pub run: Run,
+    pub idle: bool,
+    pub when: String,
+    pub open: Option<bool>,
+}
+
+/// What was said that's in sight.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TalkFace {
+    pub blocks: Vec<BlockFace>,
+    pub at: Option<(f32, f32)>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BlockFace {
+    pub block: Block,
+    /// From the top of what's in sight.
+    pub top: f32,
+    pub high: f32,
+    pub by: Option<Emblem>,
+    pub when: String,
+}
+
+/// A file or a folder.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LeafFace {
+    pub deep: usize,
+    pub name: String,
+    pub fate: Option<Fate>,
+    pub lines: (u64, u64),
+    /// It's the one next to the list.
+    pub on: bool,
+}
+
+/// The lines of a file that are in sight.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CodeFace {
+    pub name: String,
+    pub folders: String,
+    pub lines: (u64, u64),
+    pub rows: Vec<CodeRow>,
+    /// How much of the first one is scrolled away.
+    pub gone: f32,
+    /// How many letters the longest number has, or none without any.
+    pub digits: usize,
+    pub at: Option<(f32, f32)>,
+    pub empty: &'static str,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CodeRow {
+    pub side: diff::Side,
+    /// Which line it is, unless it's the rest of the one above.
+    pub number: Option<usize>,
+    /// The places from the left, and what's there.
+    pub pieces: Vec<(usize, Token, String)>,
+    pub marked: Option<(usize, usize)>,
+}
+
+impl CodeRow {
+    /// As much of a row as fits, in pieces of one colour each.
+    pub fn of(rows: &[diff::Row], cut: &diff::Cut, colours: bool) -> Self {
+        let r = &rows[cut.row];
+        let place = |to: usize| r.text[cut.from..to].iter().map(|c| diff::wide(*c)).sum();
+        let ends = r.tokens.iter().skip(1).map(|(at, _)| *at).chain([r.text.len()]);
+        let all: Vec<_> = match colours && !r.tokens.is_empty() {
+            true => r.tokens.iter().zip(ends).map(|((at, t), end)| (*at, end, *t)).collect(),
+            false => vec![(0, r.text.len(), Token::Plain)],
+        };
+        let pieces = all.into_iter().filter_map(|(from, to, token)| {
+            let (from, to) = (from.max(cut.from), to.min(cut.to));
+            let words: String = r.text.get(from..to)?.iter().collect();
+            (!words.trim().is_empty()).then(|| (place(from), token, words))
+        });
+        let (first, last) = (r.marked.start.max(cut.from), r.marked.end.min(cut.to));
+        Self {
+            side: r.side,
+            number: (cut.from == 0 && r.number > 0).then_some(r.number),
+            pieces: pieces.collect(),
+            marked: (first < last).then(|| (place(first), place(last))),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PersonFace {
+    pub login: String,
+    pub about: String,
+    pub counts: [u64; 2],
+    pub since: String,
 }
 
 /// The icon of whoever something is from.
@@ -1157,6 +1345,11 @@ pub struct Texts {
     /// The same, but smaller, and in letters of the same width.
     pub about: IDWriteTextFormat,
     pub code: IDWriteTextFormat,
+    /// A line of it in a change, and its number.
+    pub small_code: IDWriteTextFormat,
+    /// What letters of the same width are called.
+    mono: HSTRING,
+    code_number: IDWriteTextFormat,
     pub signs: IDWriteTextFormat,
     pub small_signs: IDWriteTextFormat,
 }
@@ -1184,6 +1377,8 @@ pub struct Ink {
     /// The marks drawn so far, by name.
     marks: RefCell<HashMap<&'static str, ID2D1PathGeometry>>,
     pub texts: Texts,
+    /// How wide a letter of a change is, as all of them are the same.
+    letter: f32,
     /// The colour of switches and marks.
     pub accent: Colour,
 }
@@ -1339,7 +1534,9 @@ impl Ink {
                 },
                 None,
             )?;
+            let texts = Texts::new()?;
             Ok(Self {
+                letter: texts.width(&"0".repeat(40), &texts.small_code)? / 40.0,
                 factory: factory.clone(),
                 mask: None,
                 prints: [None, None],
@@ -1349,7 +1546,7 @@ impl Ink {
                 marks: RefCell::default(),
                 pictures: Vec::new(),
                 round,
-                texts: Texts::new()?,
+                texts,
                 accent: PEACH,
             })
         }
@@ -1419,6 +1616,24 @@ impl Ink {
         self.texts.layout(&say(words), &self.texts.about).and_then(lines).unwrap_or(3)
     }
 
+    /// How high a piece of what someone wrote is.
+    pub fn measure_block(&self, b: &Block, wide: f32) -> f32 {
+        let lines = |l: IDWriteTextLayout| unsafe {
+            let mut m = DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            Ok(m.height)
+        };
+        match b.shape {
+            post::Shape::Rule => 1.0,
+            post::Shape::Who => 22.0,
+            post::Shape::Fact(_) => 18.0,
+            s => {
+                let more = if s == post::Shape::Code { 14.0 } else { 0.0 };
+                self.texts.block(b, wide).and_then(lines).unwrap_or(17.0) + more
+            }
+        }
+    }
+
     /// How many lines a description takes.
     pub fn measure_words(&self, words: &str) -> usize {
         let lines = |l: IDWriteTextLayout| unsafe {
@@ -1453,6 +1668,17 @@ impl Ink {
     /// The same for what somebody else wrote.
     pub fn wide(&self, words: &str) -> f32 {
         self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
+    }
+
+    /// How far from the left code starts, after its numbers.
+    fn gutter(&self, digits: usize, beside: Beside) -> f32 {
+        let signs = if beside == Beside::Signs && digits > 0 { 2.0 } else { 0.0 };
+        12.0 + self.letter * (digits as f32 + signs) + if digits > 0 { 12.0 } else { 0.0 }
+    }
+
+    /// How many letters fit in a line of code.
+    pub fn places(&self, wide: f32, digits: usize, beside: Beside) -> usize {
+        ((wide - self.gutter(digits, beside) - 12.0) / self.letter).max(1.0) as usize
     }
 
     /// How wide the song's title is on the small and on the large island, and the
@@ -1887,7 +2113,8 @@ impl Ink {
         });
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
         let hub = scene.hub.iter().flat_map(HubFace::emblems);
-        let by = by.chain(chat).chain(more).chain(hub).filter_map(Emblem::picture);
+        let inside = scene.inside.iter().flat_map(InsideFace::emblems);
+        let by = by.chain(chat).chain(more).chain(hub).chain(inside).filter_map(Emblem::picture);
         let page = scene.stats.iter().flat_map(|s| {
             s.picture.iter().chain(&s.soft).chain(&s.faded).chain(s.icons.iter().map(|(_, p)| p))
         });
@@ -2091,7 +2318,7 @@ impl<'a> Pen<'a> {
             let along = scene.along(slot);
             let at = |s: &mut Self, w: f32, h: f32| {
                 let to = aside(world, along);
-                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25 | 26);
+                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25..=27);
                 if !paged || scene.big <= 0.0 {
                     return s.enter(then(place(w, h, top(h), seen), to), seen);
                 }
@@ -2262,6 +2489,12 @@ impl<'a> Pen<'a> {
                         self.hub(h, scene)?;
                     }
                 }
+                27 => {
+                    if let Some(i) = &scene.inside {
+                        at(self, WIDTH, Page::Inside(i.size).height());
+                        self.inside(i, scene);
+                    }
+                }
                 25 => {
                     if let Some(w) = &scene.wrap {
                         at(self, WIDTH, places::BACK);
@@ -2282,7 +2515,8 @@ impl<'a> Pen<'a> {
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
             .chain(&scene.seen[19..21])
-            .chain([&scene.seen[22], &scene.seen[25], &scene.seen[26]]);
+            .chain([&scene.seen[22]])
+            .chain(&scene.seen[25..28]);
         let large = [&scene.seen[21]].into_iter().filter(|_| scene.bigs == Big::Island);
         let pages = pages.chain(large).filter(|_| scene.bigs != Big::Player);
         let tabs = pages.copied().fold(0.0, f32::max);
@@ -3819,7 +4053,16 @@ impl<'a> Pen<'a> {
             self.likeness(icon.as_ref(), name, rect(x - 11.0, y - 11.0, x + 11.0, y + 11.0), 6.0);
             self.see = self.seen;
         }
-        self.text(&h.head, &texts.time_right, GREY, rect(left + 230.0, 7.0, right - 8.0, 37.0));
+        let end = if size.large { right - 8.0 } else { size.actions().left - 4.0 };
+        self.text(&h.head, &texts.time_right, GREY, rect(left + 226.0, 7.0, end, 37.0));
+        if !size.large {
+            let (a, over) = (size.actions(), scene.over(Button::Actions));
+            if over {
+                self.back(Button::Actions, a, TILE, scene);
+            }
+            let c = if over { WHITE } else { thin(WHITE, 0.8) };
+            self.glyph(What::Actions, c, a.middle().0, a.middle().1);
+        }
         if h.rows.is_empty() {
             let r = rect(left + 8.0, 44.0, right, 68.0);
             self.text(h.empty[0], &texts.small_title, WHITE, r);
@@ -3852,7 +4095,8 @@ impl<'a> Pen<'a> {
             let r = rect(words, y - 20.0, end, y + 1.0);
             self.own(&row.title, &texts.small_title, WHITE, r);
             let c = if row.yours { self.tint() } else { GREY };
-            self.own(&row.about, &texts.time, c, rect(words, y - 1.0, end, y + 19.0));
+            self.glyph(row.what, c, words + 6.0, y + 9.5);
+            self.own(&row.about, &texts.time, c, rect(words + 17.0, y - 1.0, end, y + 19.0));
             if busy {
                 let (y, r) = if row.lines.is_some() { (y - 9.0, 5.0) } else { (y, 6.5) };
                 self.ring(row.part, AMBER, a.right - 52.0, y, r)?;
@@ -3908,6 +4152,16 @@ impl<'a> Pen<'a> {
             self.own(tag, &texts.label, WHITE, r);
         }
         self.text("Branches", &texts.time, GREY, rect(left, 112.0, r.right, 134.0));
+        if let Some(a) = area(view, Button::Actions) {
+            let r = self.back(Button::Actions, a, TILE, scene);
+            self.glyph(What::Actions, WHITE, r.left + 17.0, a.middle().1);
+            self.text(
+                "Actions",
+                &texts.time_middle,
+                WHITE,
+                rect(r.left + 22.0, r.top, r.right, r.bottom),
+            );
+        }
         for (i, b) in s.branches.iter().enumerate() {
             let Some(a) = area(view, Button::Branch(i)) else { continue };
             if scene.over(Button::Branch(i)) {
@@ -3930,6 +4184,573 @@ impl<'a> Pen<'a> {
             self.own(&count, &texts.label, WHITE, rect(x, 333.0, x + wide, 353.0));
             self.text(name, &texts.time_middle, GREY, rect(x, 352.0, x + wide, 371.0));
         }
+    }
+
+    /// One of the pull requests, a commit in it, what that changed, or who did it.
+    fn inside(&mut self, i: &InsideFace, scene: &Scene) {
+        let (size, view) = (i.size, View::Open(Page::Inside(i.size)));
+        let (left, right) = size.sides();
+        let there = |b| area(view, b);
+        for b in [Button::Before, Button::Site, Button::Person, Button::Fold] {
+            let Some(a) = there(b) else { continue };
+            let over = scene.over(b);
+            if over {
+                self.back(b, a, TILE, scene);
+            }
+            let ((x, y), c) = (a.middle(), if over { WHITE } else { thin(WHITE, 0.8) });
+            match b {
+                Button::Before => {
+                    self.line((x + 2.5, y - 5.5), (x - 3.0, y), 1.7, c);
+                    self.line((x - 3.0, y), (x + 2.5, y + 5.5), 1.7, c);
+                }
+                Button::Site => self.sign(sign::GLOBE, false, c, x, y),
+                // where the pull request goes, and where it comes back from
+                Button::Fold => {
+                    let to = if size.panel == Panel::Open { 1.5 } else { -1.5 };
+                    let y = if size.panel == Panel::Open { y } else { a.top + 20.0 };
+                    for x in [x - 2.5, x + 2.5] {
+                        self.line((x - to, y - 4.0), (x + to, y), 1.6, c);
+                        self.line((x + to, y), (x - to, y + 4.0), 1.6, c);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let texts = &self.ink.texts;
+        let is_person = size.inner == Inner::Person;
+        let mut words = left + 42.0;
+        if !is_person && size.person {
+            let (x, y) = (left + 52.0, 26.0);
+            let face = rect(x - 13.0, y - 13.0, x + 13.0, y + 13.0);
+            self.likeness(i.by.as_ref(), &i.name, face, 13.0);
+            words = left + 76.0;
+        }
+        let mut end = there(Button::Site).map_or(right, |a| a.left) - 8.0;
+        if let Some(a) = there(Button::Checks) {
+            let r = self.back(Button::Checks, a, TILE, scene);
+            self.state(i.checks, false, a.left + 15.0, a.middle().1, 6.5);
+            let r = rect(r.left + 22.0, r.top, r.right - 5.0, r.bottom);
+            self.text("Checks", &texts.time_middle, WHITE, r);
+            end = a.left - 10.0;
+        }
+        let small = !size.both();
+        let paints = Paints::of(i.dye);
+        // there's more room for the title if they're below it
+        let mut foot = end;
+        // but what it is comes first
+        let label = texts.width(&i.label, &texts.time).unwrap_or(0.0) + 32.0;
+        if i.lines != (0, 0) && !(size.panel == Panel::Open && end - words - label < 90.0) {
+            foot = self.lines_of(i.lines, &paints, end, if small { 35.0 } else { 26.0 }) - 10.0;
+            end = if small { end } else { foot };
+        }
+        if is_person {
+            self.text("Profile", &texts.small_title, GREY, rect(words, 10.0, end, 42.0));
+        } else {
+            self.own(&i.title, &texts.small_title, WHITE, rect(words, 5.0, end, 25.0));
+            let mut from = words;
+            if i.what != What::Nothing {
+                from = self.chip(i.what, &i.label, words, 35.0, foot - words) + 8.0;
+            }
+            if foot - from > 50.0 {
+                self.own(&i.about, &texts.time, GREY, rect(from, 25.0, foot, 45.0));
+            }
+        }
+        let lists = i.rows.is_empty() && i.leaves.is_empty() && i.steps.is_empty();
+        let nothing = lists && i.sheet.is_none() && size.inner != Inner::Words;
+        if let Some(p) = &i.person {
+            self.person(p, i);
+        } else if nothing {
+            let y = if size.large { 180.0 } else { 52.0 };
+            self.text(i.empty[0], &texts.note, WHITE, rect(left, y, right, y + 24.0));
+            self.text(i.empty[1], &texts.hint, GREY, rect(left, y + 24.0, right, y + 44.0));
+        }
+        for (n, row) in i.rows.iter().enumerate() {
+            let a = size.row(n);
+            self.arrive(n + 1);
+            if scene.over(Button::Row(n)) {
+                self.back(Button::Row(n), a, thin(TILE, 0.4), scene);
+            }
+            let texts = &self.ink.texts;
+            let maker = Button::Face(n);
+            if let Some(a) = there(maker).filter(|_| scene.over(maker)) {
+                self.back(maker, a, TILE, scene);
+            }
+            let (x, y) = (a.left + 24.0, a.middle().1);
+            match row.what {
+                What::Actions => self.state(row.run, row.idle, x, y, 10.0),
+                What::Nothing => {
+                    let face = rect(x - 13.0, y - 13.0, x + 13.0, y + 13.0);
+                    self.likeness(row.by.as_ref(), &row.name, face, 13.0);
+                    self.fate(row.run, x + 9.5, y + 9.5);
+                }
+                what => {
+                    self.dot(TILE, x, y, 13.0);
+                    self.glyph(what, WHITE, x, y);
+                }
+            }
+            let (from, to) =
+                (a.left + 48.0, a.right - if row.what == What::Actions { 96.0 } else { 70.0 });
+            self.own(&row.words, &texts.small_title, WHITE, rect(from, y - 20.0, to, y + 1.0));
+            self.own(&row.about, &texts.time, GREY, rect(from, y - 1.0, to, y + 19.0));
+            let end = a.right - 10.0;
+            let high = if row.foot.is_empty() { y - 11.0 } else { y - 20.0 };
+            let r = rect(to, high, end, high + 22.0);
+            self.text(&row.when, &texts.time_right, GREY, r);
+            if !row.foot.is_empty() {
+                let r = rect(to, y - 1.0, end, y + 19.0);
+                self.own(&row.foot, &texts.time_right, GREY, r);
+                if row.pull {
+                    let wide = texts.width(&row.foot, &texts.time).unwrap_or(24.0);
+                    self.glyph(What::Pull(None, false), GREY, end - wide - 10.0, y + 9.5);
+                }
+            }
+            if row.lines != (0, 0) {
+                self.lines_of(row.lines, &paints, end, y);
+            }
+        }
+        for (n, step) in i.steps.iter().enumerate() {
+            self.arrive(n / 3 + 1);
+            self.step(step, n, size, scene);
+        }
+        for (n, leaf) in i.leaves.iter().enumerate() {
+            self.arrive(n / 3 + 1);
+            self.leaf(leaf, n, i, &paints, scene);
+        }
+        self.settle();
+        if let Some(at) = i.at {
+            let (first, last) = (size.row(0), size.row(size.rows.max(1) - 1));
+            self.thumb(at, first.right + 4.0, first.top + 4.0, last.bottom - 4.0);
+        }
+        if let (Some(c), Some(a)) = (&i.sheet, size.sheet()) {
+            self.code(c, a, i, &paints);
+        }
+        match (&i.talk, size.talk()) {
+            (Some(t), Some(a)) if size.inner == Inner::Words => self.talk(t, a, 0.0, 1.0),
+            _ if size.panel != Panel::None => self.panel(i),
+            _ => {}
+        }
+    }
+
+    /// The pull request on the right, or what's left of it.
+    fn panel(&mut self, i: &InsideFace) {
+        let (texts, fold) = (&self.ink.texts, i.fold.clamp(0.0, 1.0));
+        let (p, s) = (Inside::PANEL, of(Inside::STRIP));
+        if fold > 0.0 {
+            self.see = self.seen * fold;
+            if i.size.panel == Panel::Folded {
+                self.rounded(thin(TILE, 0.75), s, 14.0);
+            }
+            let x = (s.left + s.right) / 2.0;
+            self.glyph(i.pull.0, i.pull.0.paint(), x, s.top + 48.0);
+            // along the strip, from top to bottom
+            let y = s.top + 130.0;
+            let turned = then(around(x, y, 1.0, 90.0, 0.0), self.place);
+            unsafe { self.t.SetTransform(&turned) };
+            let r = rect(x - 66.0, y - 10.0, x + 66.0, y + 10.0);
+            self.text("Description", &texts.time, GREY, r);
+            self.settle();
+        }
+        if fold < 1.0 {
+            let (away, seen) = (36.0 * fold, (1.0 - 2.0 * fold).max(0.0));
+            self.see = self.seen * seen;
+            unsafe { self.t.SetTransform(&then(stretch(1.0, away, 0.0), self.place)) };
+            self.rounded(thin(TILE, 0.75), of(p), 16.0);
+            self.chip(i.pull.0, &i.pull.1, p.left + 42.0, 29.0, p.right - p.left - 84.0);
+            self.settle();
+            if let Some(t) = &i.talk {
+                self.talk(t, Inside::TALK, away, seen);
+            }
+        }
+    }
+
+    /// What someone wrote, moved to the right and only partly in sight if it's to be.
+    fn talk(&mut self, t: &TalkFace, a: Area, away: f32, seen: f32) {
+        self.clip(rect(a.left - 4.0, a.top, a.right + 4.0, a.bottom));
+        self.see = self.seen * seen;
+        unsafe { self.t.SetTransform(&then(stretch(1.0, away, 0.0), self.place)) };
+        for b in &t.blocks {
+            self.block(b, a);
+        }
+        self.unclip();
+        if let Some(at) = t.at.filter(|_| seen >= 1.0) {
+            self.thumb(at, a.right + 9.0, a.top, a.bottom);
+        }
+    }
+
+    fn block(&self, f: &BlockFace, a: Area) {
+        let (texts, b) = (&self.ink.texts, &f.block);
+        let (y, bottom) = (a.top + f.top, a.top + f.top + f.high);
+        let left = a.left + b.shape.inset();
+        match b.shape {
+            post::Shape::Rule => return self.flat(TILE, rect(a.left, y, a.right, y + 1.0)),
+            post::Shape::Who => {
+                let face = rect(a.left, y + 1.0, a.left + 20.0, y + 21.0);
+                self.likeness(f.by.as_ref(), &b.by.name, face, 10.0);
+                let end = a.right - texts.width(&f.when, &texts.time).unwrap_or(30.0) - 10.0;
+                let wide = self.ink.wide(&b.by.name).min(end - left);
+                self.own(
+                    &b.by.name,
+                    &texts.small_title,
+                    WHITE,
+                    rect(left, y, left + wide + 2.0, bottom),
+                );
+                self.text(&b.text, &texts.time, GREY, rect(left + wide + 6.0, y, end, bottom));
+                return self.own(&f.when, &texts.time_right, GREY, rect(end, y, a.right, bottom));
+            }
+            post::Shape::Fact(run) => {
+                let (x, y) = (a.left + 8.0, y + 9.0);
+                match b.mark.as_str() {
+                    "branch" => self.glyph(What::Branch, GREY, x, y),
+                    "file" => self.glyph(What::Changes, GREY, x, y),
+                    "label" => self.line_circle(x, y, 3.5, 1.4, GREY),
+                    _ => self.state(run, false, x, y, 6.5),
+                }
+                let words = if b.ours { say(&b.text) } else { (&b.text).into() };
+                return self.own(&words, &texts.time, QUIET, rect(left, y - 9.0, a.right, y + 9.0));
+            }
+            post::Shape::Quote => {
+                self.pill(FAINT, rect(a.left + 1.0, y, a.left + 3.5, bottom));
+            }
+            post::Shape::Code => self.rounded(TILE, rect(a.left, y, a.right, bottom), 8.0),
+            post::Shape::Point(_) => {
+                let (x, y) = (left - 10.0, y + 8.5);
+                match b.mark.as_str() {
+                    "☐" | "☑" => {
+                        self.rounded(FAINT, rect(x - 5.0, y - 5.0, x + 5.0, y + 5.0), 3.0);
+                        if b.mark == "☑" {
+                            self.line((x - 2.6, y + 0.2), (x - 0.7, y + 2.1), 1.5, WHITE);
+                            self.line((x - 0.7, y + 2.1), (x + 2.8, y - 2.0), 1.5, WHITE);
+                        }
+                    }
+                    mark => {
+                        let r = rect(left - 16.0, y - 8.5, left, y + 8.5);
+                        self.own(mark, &texts.time, GREY, r);
+                    }
+                }
+            }
+            _ => {}
+        }
+        let Ok(l) = texts.block(b, a.right - a.left) else { return };
+        let top = if b.shape == post::Shape::Code { y + 7.0 } else { y };
+        // what's code within a line has something below it
+        for (from, to) in &b.code {
+            let mut all = [DWRITE_HIT_TEST_METRICS::default(); 8];
+            let mut many = 0;
+            let of = unsafe {
+                l.HitTestTextRange(*from, to - from, left, top, Some(&mut all), &mut many)
+            };
+            for m in all.iter().take(if of.is_ok() { many as usize } else { 0 }) {
+                let r = rect(m.left - 2.0, m.top + 1.0, m.left + m.width + 2.0, m.top + 16.0);
+                self.rounded(TILE, r, 3.5);
+            }
+        }
+        let c = match b.shape {
+            post::Shape::Title | post::Shape::Head => WHITE,
+            post::Shape::Quote => GREY,
+            _ if b.ours => GREY,
+            _ => thin(WHITE, 0.86),
+        };
+        let (at, options) = (Vector2 { x: left, y: top }, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+        unsafe { self.t.DrawTextLayout(at, &l, self.colour(c), options) };
+    }
+
+    /// What something is, in a few words. Returns where that ends.
+    fn chip(&self, what: What, words: &str, x: f32, y: f32, most: f32) -> f32 {
+        let (texts, c) = (&self.ink.texts, what.paint());
+        let wide = texts.width(words, &texts.time).unwrap_or(80.0) + 32.0;
+        let end = x + wide.min(most.max(24.0));
+        self.pill(thin(c, 0.13), rect(x, y - 9.0, end, y + 9.0));
+        self.glyph(what, c, x + 12.0, y);
+        self.own(words, &texts.time, c, rect(x + 22.0, y - 10.0, end - 7.0, y + 9.0));
+        end
+    }
+
+    /// The sign for it, as people know it from GitHub.
+    fn glyph(&self, what: What, c: Paint, x: f32, y: f32) {
+        let line = |from: (f32, f32), to: (f32, f32)| {
+            self.line((x + from.0, y + from.1), (x + to.0, y + to.1), 1.4, c);
+        };
+        let ring = |dx: f32, dy: f32| self.line_circle(x + dx, y + dy, 1.7, 1.3, c);
+        match what {
+            What::Nothing => {}
+            What::Pull(..) => {
+                ring(-3.8, -3.8);
+                ring(-3.8, 3.8);
+                line((-3.8, -2.0), (-3.8, 2.0));
+                ring(3.8, 3.8);
+                line((3.8, 2.0), (3.8, -3.6));
+                line((3.8, -3.6), (0.6, -3.6));
+                line((0.6, -3.6), (2.2, -5.4));
+                line((0.6, -3.6), (2.2, -1.8));
+            }
+            What::Commit => {
+                self.line_circle(x, y, 2.7, 1.4, c);
+                line((-6.0, 0.0), (-2.8, 0.0));
+                line((2.8, 0.0), (6.0, 0.0));
+            }
+            What::Branch => {
+                ring(-3.2, -3.8);
+                ring(-3.2, 3.8);
+                line((-3.2, -2.0), (-3.2, 2.0));
+                ring(3.6, -3.8);
+                line((3.6, -2.0), (3.2, 0.2));
+                line((3.2, 0.2), (-3.0, 1.0));
+            }
+            What::Changes => {
+                line((-3.0, -3.0), (3.0, -3.0));
+                line((0.0, -6.0), (0.0, 0.0));
+                line((-3.0, 4.0), (3.0, 4.0));
+            }
+            What::Words => {
+                line((-5.0, -3.8), (5.0, -3.8));
+                line((-5.0, 0.0), (5.0, 0.0));
+                line((-5.0, 3.8), (1.0, 3.8));
+            }
+            What::Actions => {
+                self.line_circle(x, y, 5.8, 1.3, c);
+                line((-1.4, -2.4), (2.4, 0.0));
+                line((2.4, 0.0), (-1.4, 2.4));
+                line((-1.4, 2.4), (-1.4, -2.4));
+            }
+        }
+    }
+
+    /// How something went, or that it goes on.
+    fn state(&self, run: Run, idle: bool, x: f32, y: f32, r: f32) {
+        let p = r / 10.0;
+        let line = |from: (f32, f32), to: (f32, f32), c| {
+            self.line(
+                (x + p * from.0, y + p * from.1),
+                (x + p * to.0, y + p * to.1),
+                1.2 + 0.5 * p,
+                c,
+            );
+        };
+        match run {
+            Run::Passed => {
+                self.dot(thin(GREEN, 0.2), x, y, r);
+                line((-4.0, 0.5), (-1.2, 3.2), GREEN);
+                line((-1.2, 3.2), (4.2, -3.2), GREEN);
+            }
+            Run::Failed => {
+                self.dot(thin(RED, 0.2), x, y, r);
+                line((-3.2, -3.2), (3.2, 3.2), RED);
+                line((3.2, -3.2), (-3.2, 3.2), RED);
+            }
+            Run::Busy => {
+                self.dot(thin(AMBER, 0.2), x, y, r);
+                self.dot(AMBER, x, y, 3.6 * p);
+            }
+            Run::None => {
+                self.dot(TILE, x, y, r);
+                line((-3.2, 0.0), (3.2, 0.0), if idle { GREY } else { FAINT });
+            }
+        }
+    }
+
+    /// A job of Actions, or a step below it.
+    fn step(&self, s: &StepFace, n: usize, size: Inside, scene: &Scene) {
+        let (texts, a, b) = (&self.ink.texts, size.row(n), Button::Row(n));
+        if s.open.is_some() && scene.over(b) {
+            self.back(b, a, thin(TILE, 0.4), scene);
+        }
+        let (mut x, y) = (a.left + 14.0, a.middle().1);
+        if let Some(open) = s.open {
+            let (from, middle, to) = match open {
+                true => ((-3.5, -2.0), (0.0, 2.0), (3.5, -2.0)),
+                false => ((-2.0, -3.5), (2.0, 0.0), (-2.0, 3.5)),
+            };
+            let at = |p: (f32, f32)| (x + p.0, y + p.1);
+            self.line(at(from), at(middle), 1.4, GREY);
+            self.line(at(middle), at(to), 1.4, GREY);
+            x += 19.0;
+        } else {
+            x += 42.0;
+        }
+        self.state(s.run, s.idle, x, y, if s.open.is_some() { 8.0 } else { 6.0 });
+        let format = if s.open.is_some() { &texts.said } else { &texts.time };
+        let c = match (s.open, s.run) {
+            (Some(_), _) | (_, Run::Failed) => WHITE,
+            _ => GREY,
+        };
+        let end = a.right - 100.0;
+        self.own(&s.name, format, c, rect(x + 15.0, a.top, end, a.bottom));
+        self.text(&s.when, &texts.time_right, GREY, rect(end, a.top, a.right - 10.0, a.bottom));
+    }
+
+    /// How many lines are new and gone, up to `end`. Returns where that starts.
+    fn lines_of(&self, (new, gone): (u64, u64), p: &Paints, end: f32, y: f32) -> f32 {
+        let texts = &self.ink.texts;
+        let mut end = end;
+        for (n, sign, c) in [(gone, '−', p.gone), (new, '+', p.new)] {
+            if n == 0 {
+                continue;
+            }
+            let words = match n {
+                0..10_000 => format!("{sign}{n}"),
+                _ => format!("{sign}{}k", n / 1000),
+            };
+            let wide = texts.width(&words, &texts.time).unwrap_or(30.0);
+            let r = rect(end - wide - 2.0, y - 10.0, end, y + 10.0);
+            self.own(&words, &texts.time_right, full(c), r);
+            end = r.left - 5.0;
+        }
+        end
+    }
+
+    /// Where a list is that has more than what's in sight.
+    fn thumb(&self, (from, to): (f32, f32), x: f32, top: f32, bottom: f32) {
+        let high = bottom - top;
+        let from = (top + high * from).min(bottom - 16.0);
+        let to = (top + high * to).max(from + 16.0);
+        self.pill(FAINT, rect(x - 1.5, from, x + 1.5, to));
+    }
+
+    fn leaf(&self, l: &LeafFace, n: usize, i: &InsideFace, p: &Paints, scene: &Scene) {
+        let (texts, a, b) = (&self.ink.texts, i.size.row(n), Button::Row(n));
+        if l.on || scene.over(b) {
+            self.back(b, a, if l.on { TILE } else { thin(TILE, 0.4) }, scene);
+        }
+        let (x, y) = (a.left + 12.0 + 12.0 * l.deep as f32, a.middle().1);
+        let Some(fate) = l.fate else {
+            // a folder, always open
+            self.line((x - 3.5, y - 2.0), (x, y + 2.0), 1.4, FAINT);
+            self.line((x, y + 2.0), (x + 3.5, y - 2.0), 1.4, FAINT);
+            let r = rect(x + 10.0, a.top, a.right - 8.0, a.bottom);
+            return self.own(&l.name, &texts.time, GREY, r);
+        };
+        let mut end = a.right - 10.0;
+        let (sign, c) = match fate {
+            Fate::Changed => ("", GREY),
+            Fate::Added => ("A", full(p.new)),
+            Fate::Removed => ("D", full(p.gone)),
+            Fate::Renamed => ("R", AMBER),
+        };
+        if !sign.is_empty() {
+            self.own(sign, &texts.time_right, c, rect(end - 14.0, a.top, end, a.bottom));
+            end -= 18.0;
+        }
+        if !i.size.both() {
+            end = self.lines_of(l.lines, p, end, y);
+        }
+        let c = if l.on { WHITE } else { thin(WHITE, 0.86) };
+        // in line with the names of the folders next to it
+        let from = if l.deep > 0 { x - 2.0 } else { x - 4.0 };
+        self.own(&l.name, &texts.said, c, rect(from, a.top, end - 4.0, a.bottom));
+    }
+
+    /// The lines of a file, those that are new and gone on their colours.
+    fn code(&mut self, c: &CodeFace, a: Area, i: &InsideFace, p: &Paints) {
+        const HIGH: f32 = Inside::CODE;
+        let Some((lines, fits)) = i.size.lines() else { return };
+        // the island's colours don't get in the way of those in there
+        self.rounded([0.03, 0.03, 0.035, 0.86], of(a), 12.0);
+        if i.size.large {
+            let texts = &self.ink.texts;
+            let y = a.top + Inside::NAME / 2.0;
+            let end = self.lines_of(c.lines, p, a.right - 14.0, y) - 8.0;
+            let wide = texts.width(&c.name, &texts.said).unwrap_or(100.0) + 2.0;
+            let (top, bottom) = (y - 11.0, y + 11.0);
+            self.own(&c.name, &texts.said, WHITE, rect(a.left + 14.0, top, end, bottom));
+            let from = a.left + 22.0 + wide;
+            if end - from > 40.0 {
+                self.own(&c.folders, &texts.time, FAINT, rect(from, top, end, bottom));
+            }
+        }
+        if c.rows.is_empty() {
+            let y = (lines.top + lines.bottom) / 2.0;
+            let r = rect(a.left + 10.0, y - 12.0, a.right - 10.0, y + 12.0);
+            return self.text(c.empty, &self.ink.texts.hint, GREY, r);
+        }
+        self.clip(rect(lines.left, lines.top, lines.right, lines.top + HIGH * fits as f32));
+        let letter = self.ink.letter;
+        let from = lines.left + self.ink.gutter(c.digits, i.beside);
+        let mut skips = Vec::new();
+        for (n, row) in c.rows.iter().enumerate() {
+            let y = lines.top + HIGH * (n as f32 - c.gone);
+            let texts = &self.ink.texts;
+            let whole = rect(lines.left, y, lines.right, y + HIGH);
+            let own = match row.side {
+                diff::Side::New => Some(p.new),
+                diff::Side::Gone => Some(p.gone),
+                diff::Side::Skip | diff::Side::Rest => {
+                    skips.push((row.side, row.number.unwrap_or(0), whole));
+                    continue;
+                }
+                _ => None,
+            };
+            let mut ink = thin(WHITE, 0.36);
+            if let Some(own) = own {
+                self.flat(thin(full(own), 0.15), whole);
+                if let Some((first, last)) = row.marked {
+                    let at = |place: usize| from + letter * place as f32;
+                    self.rounded(thin(full(own), 0.3), rect(at(first), y, at(last), y + HIGH), 3.0);
+                }
+                if i.beside == Beside::Bars {
+                    self.flat(full(own), rect(lines.left, y, lines.left + 3.0, y + HIGH));
+                }
+                ink = thin(full(own), 0.9);
+            }
+            if let Some(number) = row.number {
+                let end = lines.left + 12.0 + letter * c.digits as f32;
+                let r = rect(lines.left, y, end + 0.5, y + HIGH);
+                self.own(&number.to_string(), &texts.code_number, ink, r);
+                if i.beside == Beside::Signs && own.is_some() {
+                    let sign = if row.side == diff::Side::New { "+" } else { "−" };
+                    let r = rect(end + 8.0, y, end + 8.0 + letter * 2.0, y + HIGH);
+                    self.own(sign, &texts.small_code, ink, r);
+                }
+            }
+            for (place, token, words) in &row.pieces {
+                let r = rect(from + letter * *place as f32, y, lines.right - 4.0, y + HIGH);
+                self.own(words, &texts.small_code, full(p.token(*token)), r);
+            }
+        }
+        for (side, number, r) in skips {
+            let words = match (side, number) {
+                (diff::Side::Rest, _) => "The rest is on GitHub".to_owned(),
+                (_, 1) => "1 unchanged line".to_owned(),
+                (_, n) => format!("{n} unchanged lines"),
+            };
+            self.flat(thin(WHITE, 0.055), r);
+            let r = rect(lines.left + 12.0, r.top, lines.right - 8.0, r.bottom);
+            self.text(&words, &self.ink.texts.end, thin(WHITE, 0.5), r);
+        }
+        self.unclip();
+        if let Some(at) = c.at {
+            self.thumb(at, a.right - 5.0, lines.top, lines.bottom);
+        }
+    }
+
+    fn flat(&self, c: Paint, r: D2D_RECT_F) {
+        unsafe { self.t.FillRectangle(&r, self.colour(c)) };
+    }
+
+    /// Who someone is. There's no way on from here.
+    fn person(&self, p: &PersonFace, i: &InsideFace) {
+        let texts = &self.ink.texts;
+        self.likeness(i.by.as_ref(), &i.name, rect(24.0, 54.0, 96.0, 126.0), 36.0);
+        let (left, right) = (114.0, WIDTH - 24.0);
+        self.own(&i.title, &texts.title, WHITE, rect(left, 50.0, right, 74.0));
+        self.own(&p.login, &texts.time, GREY, rect(left, 72.0, right, 92.0));
+        if !p.about.is_empty() {
+            let r = rect(left, 95.0, right, 127.0);
+            self.own(&p.about, &texts.about, thin(WHITE, 0.86), r);
+        }
+        let of = |n: u64, one: &str, many: &str| match n {
+            1 => say(one).into_owned(),
+            _ => say(&format!("{} {many}", short(n))).into_owned(),
+        };
+        let [repos, followers] = p.counts;
+        let mut all = vec![
+            of(repos, "1 repository", "repositories"),
+            of(followers, "1 follower", "followers"),
+        ];
+        if !p.since.is_empty() {
+            all.push(say(&format!("Since {}", p.since)).into_owned());
+        }
+        let r = rect(left, 136.0, right, 156.0);
+        self.own(&all.join(" · "), &texts.time, GREY, r);
     }
 
     /// The bar to type into, with what came of that below.
@@ -6152,6 +6973,9 @@ impl Texts {
                 f.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
                 f.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, line, line * 0.8)?;
             }
+            let lines = |align| from(&mono, 11.5, DWRITE_FONT_WEIGHT_NORMAL, align);
+            let small_code = lines(start)?;
+            small_code.SetTrimming(&DWRITE_TRIMMING::default(), None)?;
             let (left, middle, right) = (
                 DWRITE_TEXT_ALIGNMENT_LEADING,
                 DWRITE_TEXT_ALIGNMENT_CENTER,
@@ -6163,6 +6987,9 @@ impl Texts {
                 long,
                 about,
                 code,
+                small_code,
+                mono: mono.clone(),
+                code_number: lines(right)?,
                 signs: from(&signs, 16.0, normal, middle)?,
                 small_signs: from(&signs, 14.0, normal, middle)?,
                 time_middle: make(12.0, normal, middle)?,
@@ -6193,6 +7020,37 @@ impl Texts {
     fn layout(&self, words: &str, format: &IDWriteTextFormat) -> Result<IDWriteTextLayout> {
         let words: Vec<u16> = words.encode_utf16().collect();
         unsafe { self.write.CreateTextLayout(&words, format, 4000.0, 100.0) }
+    }
+
+    /// The words of a piece in a place this wide, with what's bold and what's code.
+    fn block(&self, b: &Block, wide: f32) -> Result<IDWriteTextLayout> {
+        let is_code = b.shape == post::Shape::Code;
+        let words = if b.ours { say(&b.text) } else { (&b.text).into() };
+        let l = self.layout(&words, if is_code { &self.code } else { &self.about })?;
+        let all = DWRITE_TEXT_RANGE { startPosition: 0, length: u32::MAX };
+        let (size, line, weight) = match b.shape {
+            post::Shape::Title => (15.0, 20.0, DWRITE_FONT_WEIGHT_SEMI_BOLD),
+            post::Shape::Head => (13.5, 18.0, DWRITE_FONT_WEIGHT_SEMI_BOLD),
+            post::Shape::Code => (11.0, 15.0, DWRITE_FONT_WEIGHT_NORMAL),
+            _ => (12.5, 17.0, DWRITE_FONT_WEIGHT_NORMAL),
+        };
+        let sides = b.shape.inset() + if is_code { 10.0 } else { 0.0 };
+        unsafe {
+            l.SetMaxWidth((wide - sides).max(20.0))?;
+            l.SetFontSize(size, all)?;
+            l.SetFontWeight(weight, all)?;
+            l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, line, line * 0.78)?;
+            for (from, to) in &b.bold {
+                let some = DWRITE_TEXT_RANGE { startPosition: *from, length: to - from };
+                l.SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, some)?;
+            }
+            for (from, to) in &b.code {
+                let some = DWRITE_TEXT_RANGE { startPosition: *from, length: to - from };
+                l.SetFontFamilyName(&self.mono, some)?;
+                l.SetFontSize(size - 1.5, some)?;
+            }
+        }
+        Ok(l)
     }
 
     /// How wide the first letters are, also in the middle of one.

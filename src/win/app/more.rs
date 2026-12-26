@@ -1297,6 +1297,7 @@ impl App {
         self.see_call();
         self.see_meetings();
         self.tell_of_hub();
+        self.look_again_inside();
         images::tidy();
         if self.more.behind.as_mut().is_some_and(Behind::is_back) {
             // someone opened it, so the rest of it comes back as well

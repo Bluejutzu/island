@@ -76,6 +76,25 @@ choice! {
     }
 }
 choice! {
+    /// The colours of what's new and gone in a change.
+    Dye {
+        /// Those of Pierre, whose way to show changes this follows.
+        Pierre = "pierre", "Pierre";
+        Island = "island", "Like the island";
+        /// Easier to tell apart for some.
+        Blue = "blue", "Blue and orange";
+        Quiet = "quiet", "Quiet";
+    }
+}
+choice! {
+    /// What's beside the lines that changed.
+    Beside {
+        Bars = "bars", "Bars";
+        Signs = "signs", "Plus and minus";
+        Nothing = "nothing", "Nothing";
+    }
+}
+choice! {
     /// What one hears when a timer ends.
     Rings {
         Alarm = "alarm", "Windows’ alarm";
@@ -625,6 +644,15 @@ pub struct Settings {
     pub doings: bool,
     pub bots: bool,
     pub runs: bool,
+    /// A click there shows what changed on the island, and repositories have an icon
+    /// of their own.
+    pub inside: bool,
+    pub badges: bool,
+    /// How changes look: their colours, what's beside the lines, and whether code has
+    /// colours of its own.
+    pub dye: Dye,
+    pub beside: Beside,
+    pub syntax: bool,
     pub wheel: Wheel,
     pub hears: Hears,
     pub middle: Middle,
@@ -776,6 +804,11 @@ impl Default for Settings {
             doings: false,
             bots: false,
             runs: true,
+            inside: true,
+            badges: true,
+            dye: Dye::default(),
+            beside: Beside::default(),
+            syntax: true,
             wheel: Wheel::default(),
             hears: Hears::default(),
             middle: Middle::default(),
@@ -967,6 +1000,11 @@ impl Settings {
                 "doings" => s.doings = value == "on",
                 "bots" => s.bots = value == "on",
                 "runs" => s.runs = value != "off",
+                "changes" => s.inside = value != "browser",
+                "badges" => s.badges = value != "off",
+                "diffs" => s.dye = Dye::read(value).unwrap_or(s.dye),
+                "beside" => s.beside = Beside::read(value).unwrap_or(s.beside),
+                "syntax" => s.syntax = value != "off",
                 "slider" => s.slider = value != "windows",
                 "wheel" => s.wheel = Wheel::read(value).unwrap_or(s.wheel),
                 "middle" => s.middle = Middle::read(value).unwrap_or(s.middle),
@@ -1127,6 +1165,9 @@ impl Settings {
         let centred = on(self.centred);
         let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
+        let [badges, syntax] = [self.badges, self.syntax].map(on);
+        let changes = if self.inside { "island" } else { "browser" };
+        let (dye, beside) = (self.dye.word(), self.beside.word());
         let slider = if self.slider { "spotify" } else { "windows" };
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
@@ -1279,6 +1320,11 @@ impl Settings {
              # doings: also what you do on GitHub yourself, on or off\ndoings = {doings}\n\n\
              # bots: also what bots do there, on or off\nbots = {bots}\n\n\
              # runs: checks on GitHub show while they run, on or off\nruns = {runs}\n\n\
+             # changes: a click on one there shows it on the island, or in the browser\nchanges = {changes}\n\n\
+             # badges: repositories have their own icon if there is one, on or off\nbadges = {badges}\n\n\
+             # diffs: the colours of changes: pierre, island, blue or quiet\ndiffs = {dye}\n\n\
+             # beside: what's next to lines that changed: bars, signs or nothing\nbeside = {beside}\n\n\
+             # syntax: colours for the code in there, on or off\nsyntax = {syntax}\n\n\
              # slider: the volume of Spotify is the one in its own window, spotify, or the one\n\
              # Windows has for it, windows\nslider = {slider}\n\n\
              # wheel: changes the volume, goes to other songs, or nothing\nwheel = {}\n\n\
@@ -1578,6 +1624,11 @@ mod tests {
             doings: true,
             bots: true,
             runs: false,
+            inside: false,
+            badges: false,
+            dye: Dye::Blue,
+            beside: Beside::Signs,
+            syntax: false,
             slider: false,
             wheel: Wheel::Songs,
             middle: Middle::Mute,

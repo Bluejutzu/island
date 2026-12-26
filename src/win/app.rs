@@ -111,6 +111,7 @@ use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
 
 mod hub;
+mod inside;
 mod more;
 mod quick;
 mod tour;
@@ -172,6 +173,7 @@ const SHOWS: f64 = 9.0;
 /// The view with it.
 const CHAT: usize = 16;
 const STATS: usize = 18;
+const INSIDE: usize = 27;
 const LARGE: usize = 21;
 /// How old a forecast can get, and how long until the next try without one.
 const FRESH: f64 = 15.0 * 60.0;
@@ -394,6 +396,11 @@ struct Glides {
     line: Glide,
     /// How far down the page of a song is scrolled.
     page: Glide,
+    /// The first line of code in sight.
+    code: Glide,
+    /// How far down what was said about a pull request is, and how far that's folded.
+    talk: Glide,
+    fold: Glide,
     /// Where someone looks in the words of the big player, and whether they do.
     look: Glide,
     browse: Glide,
@@ -454,6 +461,9 @@ impl Glides {
             strong,
             line,
             page,
+            code,
+            talk,
+            fold,
             look,
             browse,
             roomy,
@@ -461,8 +471,8 @@ impl Glides {
             centred,
         } = self;
         [
-            tab, strip, step, colours, pulled, turn, act, black, strong, line, page, look, browse,
-            roomy, big, centred,
+            tab, strip, step, colours, pulled, turn, act, black, strong, line, page, code, talk,
+            fold, look, browse, roomy, big, centred,
         ]
         .into_iter()
         .chain(switches)
@@ -928,6 +938,9 @@ impl App {
                 turn: resting(1.0),
                 act: resting(0.0),
                 page: Glide::resting(0.0),
+                code: Glide::resting(0.0),
+                talk: Glide::resting(0.0),
+                fold: Glide::resting(0.0),
                 look: Glide::resting(0.0),
                 browse: Glide::resting(0.0),
                 roomy: Glide::resting(0.0),
@@ -1197,6 +1210,7 @@ impl App {
             },
             weather: self.weather(self.place),
             hub: self.hub_size(),
+            inside: self.inside(),
             cards: self.cards(),
             home: self.settings.home,
         }
@@ -2161,6 +2175,8 @@ impl App {
         self.hear_words();
         self.see_verses();
         self.forget_pages();
+        self.forget_inside();
+        self.fit_code();
         self.see_room(playing);
         self.brain.small = self.small();
         self.brain.hint = if self.tour_tabs() { Tabs::Always } else { self.settings.tabs };
@@ -2191,7 +2207,7 @@ impl App {
         self.glides.strong.aim(if back { 1.0 } else { self.settings.strength });
         let song = self.listening.last().map(|s| self.colours_of(s));
         let page = match view {
-            View::Open(places::Page::Hub(_)) => self.hub_colours(),
+            View::Open(places::Page::Hub(_) | places::Page::Inside(_)) => self.hub_colours(),
             _ => self.looked.last().filter(|_| about).and_then(|l| l.palette),
         };
         if let Some(colours) = if back { Some(self.wrap_colours()) } else { page.or(song) } {
@@ -2490,7 +2506,9 @@ impl App {
         let is = match view {
             View::Open(places::Page::Stats(_)) => true,
             // a repository has those of its icon
-            View::Open(places::Page::Hub(_)) => self.hub_colours().is_some(),
+            View::Open(places::Page::Hub(_) | places::Page::Inside(_)) => {
+                self.hub_colours().is_some()
+            }
             _ => false,
         };
         is && self.settings.tones != Colours::Off
@@ -2863,6 +2881,7 @@ impl App {
             quick,
             wrap,
             hub,
+            inside,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2934,6 +2953,7 @@ impl App {
             home: home.then(|| self.home_face()),
             board: board.then(|| self.board_face()),
             hub: hub.then(|| self.hub_face()),
+            inside: if inside { self.inside_face() } else { None },
             wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
@@ -3801,6 +3821,11 @@ impl App {
             | Button::Version
             | Button::Branch(_)
             | Button::Repos
+            | Button::Actions
+            | Button::Person
+            | Button::Face(_)
+            | Button::Checks
+            | Button::Fold
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -3819,6 +3844,7 @@ impl App {
                 self.open(Tab::Music);
             }
             Button::Tab(tab) => {
+                self.leave_inside();
                 self.look_at(None);
                 self.open(tab);
             }
@@ -4528,6 +4554,7 @@ impl App {
             VK_ESCAPE if matches!(view, View::Open(places::Page::Stats(_))) => {
                 return self.look_back();
             }
+            VK_ESCAPE if view.tab() == Some(Tab::Hub) && self.step_out() => return,
             VK_ESCAPE if self.wide || self.large && is_player(view) && !self.settings.big => {
                 return self.shrink();
             }
@@ -4572,6 +4599,8 @@ impl App {
                 }
                 return;
             }
+            VK_PRIOR | VK_NEXT if self.leaf_through(key == VK_NEXT, true, at) => return,
+            VK_UP | VK_DOWN if self.leaf_through(key == VK_DOWN, false, at) => return,
             VK_PRIOR => return self.wheel(120),
             VK_NEXT => return self.wheel(-120),
             VK_LEFT | VK_RIGHT if matches!(at, Some(Hit::Bar(..))) => {
@@ -6205,6 +6234,7 @@ impl App {
         let tab = match sample {
             Sample::Page(tab) => tab,
             Sample::Large => Tab::Music,
+            Sample::Change => Tab::Hub,
             Sample::Small => {
                 self.brain.close();
                 self.calls_until = now + PREVIEW;
@@ -6231,6 +6261,7 @@ impl App {
         // as much room as the largest of them needs
         let (half, high) = match sample {
             Sample::Large => (large::WIDE / 2.0 + 20.0, large::HIGH + 20.0),
+            Sample::Change => (places::WIDTH / 2.0 + 40.0, 330.0),
             _ => (places::WIDTH / 2.0 + 40.0, 250.0),
         };
         let middle = self.middle();
@@ -6247,6 +6278,9 @@ impl App {
         }
         if sample == Sample::Large {
             self.widen(true);
+        }
+        if sample == Sample::Change {
+            self.show_example();
         }
         self.brain.show(tab, now + PREVIEW);
         let window = self.settings_window.as_ref().and_then(|s| screens::area_of(s.window));

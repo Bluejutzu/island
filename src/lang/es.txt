@@ -4393,11 +4393,230 @@ Ramas
 Open pulls
 PR abiertas
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Allí solo lee. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. Inicias sesión en github.com en tu navegador, y la isla nunca ve tu contraseña. La clave que recibe está cifrada para tu cuenta de Windows y se cambia por una nueva en github.com cada pocas horas, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Al empezar también busca un icono entre los nombres de sus archivos, salvo que lo desactives. Lo que cambió en un commit, lo que se escribió sobre un pull request, lo que hizo Actions y el perfil de alguien solo lo pide cuando lo abres en la isla, de nuevo cada pocos segundos mientras sigan las comprobaciones, y lo olvida cuando la cierras. Allí solo lee. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. Inicias sesión en github.com en tu navegador, y la isla nunca ve tu contraseña. La clave que recibe está cifrada para tu cuenta de Windows y se cambia por una nueva en github.com cada pocas horas, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
 
 Covers and artists from the internet, so they’re there right away the next time
 Portadas y artistas de internet, para que la próxima vez aparezcan al momento
 
 Only if you switched wraps on, and only when you open one: the titles of your top five songs, a song of each of your top five artists, and who sings them go to api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is Deezer’s. How often you played them isn’t sent, but they see your IP address, as any site does. You can switch that off under Music › Songs.
 Solo si activaste los resúmenes, y solo cuando abres uno: los títulos de tus cinco canciones más escuchadas, una canción de cada uno de tus cinco artistas favoritos y quién las canta van a api.deezer.com por HTTPS, y las imágenes vienen de dzcdn.net, que es de Deezer. No se envía cuánto las escuchaste, pero ven tu dirección IP, como cualquier sitio. Puedes desactivarlo en Música › Canciones.
+
+Icons from the repositories
+Iconos de los repositorios
+
+Their favicon or logo if there’s one, instead of GitHub’s picture
+Su favicon o logo si lo hay, en vez de la imagen de GitHub
+
+Commits and changes
+Commits y cambios
+
+Open them on the island
+Abrirlos en la isla
+
+With their files and who they’re from, instead of in your browser
+Con sus archivos y de quién son, en vez de en tu navegador
+
+Colours of changes
+Colores de los cambios
+
+For what’s new, what’s gone and the code
+Para lo nuevo, lo quitado y el código
+
+Beside lines that changed
+Junto a las líneas cambiadas
+
+To find them without colours, too
+Para encontrarlas también sin colores
+
+Colours in code
+Colores en el código
+
+So names, numbers and texts are easy to tell apart
+Así nombres, números y textos se distinguen bien
+
+Only if changes open on the island
+Solo si los cambios se abren en la isla
+
+Pierre
+Pierre
+
+Like the island
+Como la isla
+
+Blue and orange
+Azul y naranja
+
+Quiet
+Discreto
+
+Plus and minus
+Más y menos
+
+An example
+Un ejemplo
+
+Latest commits
+Últimos commits
+
+1 commit
+1 commit
+
+{} commits
+{} commits
+
+{}+ files
+{}+ archivos
+
+1 unchanged line
+1 línea sin cambios
+
+{} unchanged lines
+{} líneas sin cambios
+
+The rest is on GitHub
+El resto está en GitHub
+
+Too long for here, but it’s on GitHub
+Demasiado largo para aquí, pero está en GitHub
+
+Only its name or place changed
+Solo cambió su nombre o su lugar
+
+There are no lines to show
+No hay líneas que mostrar
+
+Nothing came back
+No llegó nada
+
+It may be too large, or there’s no internet
+Quizá es demasiado grande, o no hay internet
+
+Nothing in here
+No hay nada aquí
+
+No files changed
+Ningún archivo cambió
+
+Message
+Mensaje
+
+Description
+Descripción
+
+1 repository
+1 repositorio
+
+{} repositories
+{} repositorios
+
+1 follower
+1 seguidor
+
+{} followers
+{} seguidores
+
+Since {}
+Desde {}
+
+opened it
+lo abrió
+
+wrote
+escribió
+
+approved it
+lo aprobó
+
+wants changes
+quiere cambios
+
+looked at it
+lo revisó
+
+Nobody wrote a description
+Nadie escribió una descripción
+
+What was said before that is on GitHub
+Lo que se dijo antes está en GitHub
+
+Approved
+Aprobado
+
+Waits for a review
+Espera una revisión
+
+{} of {} checks done
+{} de {} comprobaciones hechas
+
+{} of {} checks failed
+{} de {} comprobaciones han fallado
+
+{} checks passed
+{} comprobaciones superadas
+
+1 check passed
+1 comprobación superada
+
+What changed
+Qué ha cambiado
+
+All changes
+Todos los cambios
+
+1 comment
+1 comentario
+
+{} comments
+{} comentarios
+
+Nobody said anything yet
+Nadie ha dicho nada todavía
+
+Actions
+Actions
+
+Commit {} in #{}
+Commit {} en #{}
+
+Commit {} from #{}
+Commit {} de #{}
+
+Commit {}
+Commit {}
+
+Branch
+Rama
+
+Pull request #{}
+Pull request #{}
+
+Open pull request #{}
+Pull request abierto #{}
+
+Draft pull request #{}
+Borrador de pull request #{}
+
+Merged pull request #{}
+Pull request fusionado #{}
+
+Closed pull request #{}
+Pull request cerrado #{}
+
+Run #{} of Actions
+Ejecución #{} de Actions
+
+All your repositories
+Todos tus repositorios
+
+Skipped
+Omitido
+
+The island may not be allowed to see Actions here
+Puede que la isla no tenga permiso para ver Actions aquí
+
+Actions didn’t run yet
+Actions aún no se ha ejecutado
+
+Still open
+Sigue abierto

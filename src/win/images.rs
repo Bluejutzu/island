@@ -30,13 +30,22 @@ fn hold<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The picture at an address, from this PC if it was there in the last 24 hours.
 pub fn load<T>(address: &str, read: impl Fn(&[u8]) -> Result<T>) -> Result<T> {
+    load_by(address, || get(address, MOST), read)
+}
+
+/// The same for one that has to be asked for in another way.
+pub fn load_by<T>(
+    address: &str,
+    get: impl Fn() -> Result<Vec<u8>>,
+    read: impl Fn(&[u8]) -> Result<T>,
+) -> Result<T> {
     let kept = Kept(store::pictures());
     if *hold(&KEEPS)
         && let Some(p) = kept.find(address).and_then(|data| read(&data).ok())
     {
         return Ok(p);
     }
-    let data = get(address, MOST)?;
+    let data = get()?;
     // what can't be read isn't worth keeping
     let p = read(&data)?;
     let keeps = hold(&KEEPS);
