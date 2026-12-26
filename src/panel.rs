@@ -1,6 +1,8 @@
 //! The island's own menu, and what its settings window holds: where everything
 //! sits and what a click lands on, in units from the top left corner.
 
+use std::sync::LazyLock;
+
 use crate::apps::{Kind, Who};
 use crate::calendar::CALENDARS;
 use crate::github::{self, Matter, Tell};
@@ -2127,6 +2129,9 @@ impl Line {
             Self::Pick(Pick::Gauges, ..) => {
                 "computer cpu ram processor memory disk network task manager btop htop style"
             }
+            Self::Toggle(Toggle::Page(Tab::Busy), ..) => {
+                "tabs navigation bottom bar remove hide computer cpu ram task manager"
+            }
             Self::Toggle(Toggle::Page(_), ..) => "tabs navigation bottom bar remove hide",
             Self::Toggle(Toggle::Clock, ..) => "clock hour",
             Self::Pick(Pick::Hides, ..) => "hide hidden always visible hover auto",
@@ -2234,6 +2239,63 @@ impl Line {
             }
             Self::Pick(Pick::Kept, ..) => "delete old days log",
             Self::Do(Part::Report) => "bug feedback issue github help",
+            Self::Pick(Pick::Names, ..) => "music track artist text name small",
+            Self::Pick(Pick::Card1 | Pick::Card2 | Pick::Card3 | Pick::Card4, ..) => {
+                "home widget dashboard tile time weather song timer battery calendar notes week \
+                 clocks pc cpu ram start page"
+            }
+            Self::Toggle(Toggle::Home, ..) => "home first page default dashboard open",
+            Self::Pick(Pick::Hand, ..) => "left right artwork album picture position mirror",
+            Self::Toggle(Toggle::Extra(Extra::Progress), ..) => {
+                "seek timeline position time left bar skip"
+            }
+            Self::Toggle(Toggle::Extra(Extra::Modes), ..) => "loop random mix order buttons",
+            Self::Toggle(Toggle::Extra(Extra::Genius), ..) => "lyrics meaning annotations website",
+            Self::Toggle(Toggle::Extra(Extra::Stats), ..) => {
+                "statistics plays streams numbers popularity chart kworb"
+            }
+            Self::Toggle(Toggle::Extra(Extra::Icon), ..) => "logo badge spotify source player",
+            Self::Do(Part::Origin(_)) => "source provider statistics streams website credits",
+            Self::Do(Part::Site(_)) => "source provider website credits",
+            Self::Toggle(Toggle::Song, ..) => "music track now playing media hide title",
+            Self::Pick(Pick::Paused, ..) => "stop resume hide stay music",
+            Self::Count(Dial::Every, ..) => "scroll marquee pause wait repeat title",
+            Self::Do(Part::Dashboard | Part::Address) => "developer client id api key account",
+            Self::Toggle(Toggle::Along, ..) => "karaoke sing text lines verse",
+            Self::Toggle(Toggle::Within, ..) => "karaoke sing text lines verse",
+            Self::Toggle(Toggle::Reads, ..) => "karaoke sing text lines verse large fullscreen",
+            Self::Toggle(Toggle::Intro, ..) => "song name track start beginning",
+            Self::Pick(Pick::Adlibs, ..) | Self::Toggle(Toggle::Calls | Toggle::Aside, ..) => {
+                "ad-libs background vocals brackets shouts yeah"
+            }
+            Self::Toggle(Toggle::Gives, ..) => "ad-libs visualizer room space vocals",
+            Self::Dial(Dial::Strength, ..) => "intensity saturation bright vivid opacity glow",
+            Self::Dial(Dial::Speed, ..) => "animation motion slow fast flow",
+            Self::Dial(Dial::Waves, ..) => "wavy animation bend curve liquid flow",
+            Self::Pick(Pick::Paint, ..) => "color visualizer tint white accent cover",
+            Self::Count(Dial::Bars, ..) => "visualizer amount count more fewer",
+            Self::Pick(Pick::Below, ..) => "visualizer direction up down middle centre center",
+            Self::Dial(Dial::Lively, ..) => "visualizer jump sensitivity animation height bounce",
+            Self::Toggle(Toggle::Said, ..) => "claude codex prompt question answer message text",
+            Self::Count(Dial::Stays, ..) => "claude codex done duration time hide remove minutes",
+            Self::Toggle(Toggle::Weather, ..) => "forecast temperature hourly days page",
+            Self::Toggle(Toggle::Sky, ..) => "forecast temperature degrees sun lip idle",
+            Self::Toggle(Toggle::Rain, ..) => "umbrella warning notification alert shower",
+            Self::Pick(Pick::Degrees, ..) => "celsius fahrenheit temperature unit",
+            Self::Pick(Pick::Near, ..) => "privacy gps position accuracy approximate precise",
+            Self::Do(Part::Location) => "gps position permission allow privacy",
+            Self::Do(Part::Forecasts | Part::Towns) => "source provider website credits forecast",
+            Self::Toggle(Toggle::Screenshots, ..) => "capture snip print screen picture image save",
+            Self::Toggle(Toggle::Copied, ..) => "clipboard hex url notification paste color",
+            Self::Timers => "minutes preset length duration alarm countdown quick",
+            Self::Toggle(Toggle::Doings, ..) => "own push commit notification self activity",
+            Self::Toggle(Toggle::Caps, ..) => "keyboard key capital letters notification",
+            Self::Toggle(Toggle::History, ..) => "log privacy record apps past",
+            Self::Do(Part::Guide) => "tutorial help tour welcome onboarding learn",
+            Self::Do(Part::File) => "config configuration folder edit backup text",
+            Self::Do(Part::Check) => "upgrade version new download latest",
+            Self::Do(Part::News) => "changelog release notes changes version",
+            Self::Do(Part::Licences) => "license open source credits legal libraries",
             _ => "",
         }
     }
@@ -2241,6 +2303,38 @@ impl Line {
 
 /// What most rows take.
 const ROW: f32 = 60.0;
+
+/// The words in a text, without capitals and accents, as not everyone types those.
+fn split(text: &str) -> Vec<String> {
+    let plain = |c| match c {
+        'á' | 'à' | 'â' | 'ä' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'î' | 'ï' => 'i',
+        'ó' | 'ô' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ñ' => 'n',
+        'ç' => 'c',
+        c => c,
+    };
+    let text: String = text.to_lowercase().chars().map(plain).collect();
+    let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
+    words.map(Into::into).collect()
+}
+
+/// Words that mean about the same, in all languages, a line for each meaning.
+static ALIKE: LazyLock<Vec<Vec<String>>> =
+    LazyLock::new(|| include_str!("lang/alike.txt").lines().map(split).collect());
+
+/// The start of a word, unless it's so short that it starts many others.
+fn starts(word: &str, with: &str) -> bool {
+    word == with || with.chars().count() > 3 && word.starts_with(with)
+}
+
+/// Other words for one, also while it's still being typed or with another ending.
+fn alike(word: &str) -> Vec<&'static String> {
+    let is = |w: &String| starts(w, word) || starts(word, w) && word.len() - w.len() < 4;
+    ALIKE.iter().filter(|line| line.iter().any(is)).flatten().collect()
+}
 
 /// What's found on all pages at most.
 const MOST: usize = 12;
@@ -2260,11 +2354,6 @@ impl Hits {
             "the", "a", "an", "of", "by", "to", "on", "in", "is", "it", "and", "or", "for", "my",
             "with", "how", "i",
         ];
-        let split = |text: &str| -> Vec<String> {
-            let text = text.to_lowercase();
-            let words = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty());
-            words.map(Into::into).collect()
-        };
         let mut asks = split(words);
         if asks.is_empty() {
             return Self::default();
@@ -2272,6 +2361,7 @@ impl Hits {
         if asks.iter().any(|w| !SMALL.contains(&w.as_str())) {
             asks.retain(|w| !SMALL.contains(&w.as_str()));
         }
+        let asks: Vec<_> = asks.into_iter().map(|w| (alike(&w), w)).collect();
         // half a word is enough, and so is "connected" for "connect"
         let has = |text: &[String], ask: &String| {
             let fits = |w: &String| {
@@ -2281,8 +2371,18 @@ impl Hits {
         };
         let points = |texts: &[(&str, usize)]| {
             let texts: Vec<_> = texts.iter().map(|(t, p)| (split(t), *p)).collect();
-            let there = |ask| texts.iter().filter(move |(t, _)| has(t, ask)).map(|(_, p)| *p);
-            let found: Vec<_> = asks.iter().filter_map(|a| there(a).max()).collect();
+            // another word for it counts half
+            let there = |(others, ask): &(Vec<&String>, String)| -> Vec<usize> {
+                let much = |(t, p): &(Vec<String>, usize)| match has(t, ask) {
+                    true => Some(*p),
+                    false => others
+                        .iter()
+                        .any(|o| t.iter().any(|w| starts(w, o)))
+                        .then_some((p / 2).max(1)),
+                };
+                texts.iter().filter_map(much).collect()
+            };
+            let found: Vec<_> = asks.iter().filter_map(|a| there(a).into_iter().max()).collect();
             // whatever says it more than once is more about that
             let all = asks.iter().flat_map(there).sum::<usize>();
             (found.len(), found.iter().sum::<usize>(), all)
@@ -3995,6 +4095,21 @@ mod tests {
     }
 
     #[test]
+    fn every_setting_has_other_words() {
+        let n = Counts { screens: 2, linked: true, own: true, ..Counts::default() };
+        let mut without = Vec::new();
+        for s in Section::ALL {
+            for row in rows(s, &n) {
+                let named = !matches!(row, Line::Head(_) | Line::Go(..) | Line::Crumb(_));
+                if named && !row.says().0.is_empty() && row.more().is_empty() {
+                    without.push((s, row));
+                }
+            }
+        }
+        assert!(without.is_empty(), "{without:#?}");
+    }
+
+    #[test]
     fn a_list_scrolls_to_its_end() {
         let n = Counts { mine: 3, cards: 48, entries: 100, ..Counts::default() };
         for (section, last) in [
@@ -4207,6 +4322,23 @@ mod tests {
             ("fahrenheit", Section::Weather),
             ("pull requests", Section::GitHub),
             ("dependabot", Section::GitHub),
+            // in other languages, and without their accents
+            ("farbe", Section::Colours),
+            ("couleur", Section::Colours),
+            ("zurücksetzen", Section::General),
+            ("wetter", Section::Weather),
+            ("meteo", Section::Weather),
+            ("calendario", Section::Calendar),
+            ("kopfhörer", Section::General),
+            ("sprache", Section::General),
+            ("idioma", Section::General),
+            ("vollbild", Section::Hiding),
+            // and what's like it
+            ("celsius", Section::Weather),
+            ("changelog", Section::Updates),
+            ("cpu", Section::Overview),
+            ("tutorial", Section::General),
+            ("karaoke", Section::Lyrics),
         ] {
             let list = first(words);
             let on = |row: &Line| matches!(row, Line::Crumb(s) | Line::Go(s, ..) if *s == page);
@@ -4224,6 +4356,12 @@ mod tests {
             assert!(list.iter().any(on), "{words}: {list:?}");
         }
         assert!(matches!(first("xyzzy")[..], [Line::Note(_)]));
+        // what's called that comes before what's only like it
+        assert!(first("volume").iter().all(|r| r.says().0 != "Song title"));
+        for words in ["volume", "language", "size", "number of bars"] {
+            let name = split(first(words)[1].says().0);
+            assert!(split(words).iter().all(|w| name.contains(w)), "{words}: {name:?}");
+        }
         // without any words, all pages are there
         let all = first(" ");
         let on = |s: &Section| all.iter().any(|r| matches!(r, Line::Go(o, ..) if o == s));

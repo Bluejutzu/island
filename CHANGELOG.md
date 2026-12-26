@@ -11,6 +11,8 @@ its text from here.
   that are always there.
 - **The page buttons always fit.** Leave out pages you never use, and if there are still many, the row
   moves along with you.
+- **Find settings by other words.** Search for *sound*, *cpu* or *karaoke* and what fits shows up, with
+  similar settings below. It understands English, German, Spanish and French, also without accents.
 - **A better list of what you copied.** It keeps 50 instead of 12, pictures as well, and you can search
   it. Pin what you need often, and it's still there after a restart, encrypted.
 - **Snippets in the quick bar.** Type `;mail = sam@example.com` to save a text you need often, then
