@@ -110,6 +110,7 @@ use super::window::{Event, Windows, take_events};
 
 mod more;
 mod quick;
+mod tour;
 
 use more::More;
 use quick::Bar;
@@ -517,6 +518,7 @@ struct App {
     /// Where the introduction is, and where it was last.
     guide: Option<Step>,
     guide_step: Step,
+    touring: Option<tour::Touring>,
     /// What the left button went down on, until it's released, and where the
     /// pointer was then.
     held: Option<Hit>,
@@ -913,6 +915,7 @@ impl App {
             },
             guide: (!settings.guided).then_some(Step::Welcome),
             guide_step: Step::Welcome,
+            touring: None,
             held: None,
             held_at: (0, 0),
             held_tasks: Vec::new(),
@@ -1634,7 +1637,7 @@ impl App {
             _ => None,
         };
         // whoever is busy with the island hears of it with the next forecast
-        if let Some(words) = words.filter(|_| self.notice.is_none() && self.guide.is_none()) {
+        if let Some(words) = words.filter(|_| self.notice.is_none() && !self.shows_around()) {
             self.rained = Some(now);
             let sky = if words.starts_with("Snow") { Sky::Snow } else { Sky::Rain };
             self.say(words, Icon::Weather(sky), Tap::Open(Tab::Weather), None);
@@ -2032,6 +2035,7 @@ impl App {
     /// Follows the pointer, moves everything along and draws it.
     fn frame(&mut self) -> Result<Next> {
         self.follow_pointer();
+        self.see_tour();
         if self.hand.is_none() {
             self.slime.let_go(); // however that ended
         }
@@ -2039,6 +2043,7 @@ impl App {
         self.turn_to(view);
         let playing = self.listening.last().is_some_and(|s| s.playing);
         self.aim(view, playing);
+        self.aim_tour(view);
         if !self.motion {
             self.body.jump();
             self.fades.all().for_each(Fade::jump);
@@ -2054,6 +2059,7 @@ impl App {
             self.fades.all().for_each(|f| f.step(dt));
             self.glides.all().for_each(|g| g.step(dt));
             self.slime.step(dt);
+            self.step_tour(dt);
         }
         self.dance(view, playing);
         self.see_weather();
@@ -2124,7 +2130,7 @@ impl App {
         self.forget_pages();
         self.see_room(playing);
         self.brain.small = self.small();
-        self.brain.hint = self.settings.tabs;
+        self.brain.hint = if self.tour_tabs() { Tabs::Always } else { self.settings.tabs };
         let mut pose = self.brain.pose(self.settings.look, view);
         if self.away {
             pose = away(self.settings.look, pose);
@@ -2575,6 +2581,9 @@ impl App {
         if let Some(until) = self.brain.shows_until() {
             within(until - now);
         }
+        if let Some(s) = self.tour_goes_in() {
+            within(s);
+        }
         if now < self.dots_until {
             within(self.dots_until - now);
         }
@@ -2652,6 +2661,7 @@ impl App {
             || self.slime.moving()
             || self.hand.is_some()
             || self.age() < LOOKED
+            || self.tour_moves()
     }
 
     fn palette(&self) -> [Colour; 4] {
@@ -2947,6 +2957,7 @@ impl App {
             now: (idle && self.ticks() || nothing || home).then(now::now),
             ticks: self.ticks(),
             ring: self.ring(),
+            tour: self.tour_face(),
             guide: guide.then(|| Guide {
                 step: self.guide_step,
                 dot: self.glides.step.now(),
@@ -3008,7 +3019,7 @@ impl App {
     /// A connection an older version made knows less, such as no chats at all, and
     /// nobody would look for that in the settings.
     fn tell_of_old_links(&mut self) {
-        let busy = self.notice.is_some() || self.guide.is_some() || self.now() < TELLS;
+        let busy = self.notice.is_some() || self.shows_around() || self.now() < TELLS;
         if busy {
             return;
         }
@@ -3081,6 +3092,7 @@ impl App {
         // neither a drag nor typing closes anything, nor does its own menu
         let holds = self.held.is_some() || self.pull.is_some() || self.hand.is_some();
         let busy = holds || self.typing.is_some() || self.menu.is_some() || self.keys.is_some();
+        let busy = busy || self.tour_holds();
         // what's big stays for as long as someone likes, if they opened it
         let (big, off) = (self.closes(), d > 0.0);
         let busy = match big {
@@ -3114,6 +3126,8 @@ impl App {
         let click = matches!(big, Some((Closes::Click, _)));
         let shows = self.brain.shows_until().is_some_and(|t| self.now() >= t);
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds || shows || click;
+        self.pointer_close |= self.tours();
+        self.point_at_tour(x - middle, y);
         self.over = d <= 0.0;
         self.near = d <= NEAR;
         let top = y;
@@ -3386,6 +3400,9 @@ impl App {
         let view = self.view();
         let hit = self.find_pixel(x, y).filter(|_| self.handle != Reach::On);
         let past = x as f32 / self.screen.scale - self.canvas.middle();
+        if self.press_tour(past, y as f32 / self.screen.scale) {
+            return;
+        }
         let mut sides = self.body.sides_target().into_iter().zip([1.0, -1.0]);
         let beside =
             sides.position(|(s, sign)| s.out() && (past - sign * s.x).abs() <= s.width / 2.0);
@@ -3738,7 +3755,10 @@ impl App {
                     self.links = Agent::ALL.map(store::link);
                     self.guide = Some(step);
                 }
-                None => self.end_guide(),
+                None => {
+                    self.end_guide();
+                    self.start_tour();
+                }
             },
             Button::Card(i) => {
                 let tab = match self.cards().get(i) {
@@ -4332,6 +4352,7 @@ impl App {
             return Ok(());
         }
         self.take_keys()?;
+        self.tour_did(island::tour::Did::Called);
         let busy = matches!(self.view(), View::Asks(_) | View::Rang | View::Guide(_));
         if !busy && (page.is_some() || !matches!(self.view(), View::Open(_))) {
             self.open(page.unwrap_or_else(|| self.signals().first()));
@@ -4577,7 +4598,7 @@ impl App {
             || self.keys.is_some()
             || self.typing.is_some()
             || self.menu.is_some()
-            || self.guide.is_some()
+            || self.shows_around()
             || !self.questions.is_empty()
             || self.brain.page_open().is_some();
         if self.roam.look(there.is_some(), busy, self.shown)
@@ -5024,7 +5045,7 @@ impl App {
 
     /// Says why the last one had to stop, once someone can see it.
     fn tell_why(&mut self) {
-        let seen = self.shown && !self.away && self.guide.is_none() && self.can_call();
+        let seen = self.shown && !self.away && !self.shows_around() && self.can_call();
         let Some(left) = self.fell.take_if(|_| seen) else { return };
         let question = Question {
             title: self.smile("The island had to start again", ":("),
@@ -5086,6 +5107,7 @@ impl App {
             && self.menu.is_none()
             && self.settings_window.is_none()
             && !self.awake
+            && !self.tours()
     }
 
     fn see_update(&mut self) {
@@ -5093,7 +5115,7 @@ impl App {
             self.updater.look();
         }
         self.tell_why();
-        let seen = self.shown && !self.away && self.guide.is_none();
+        let seen = self.shown && !self.away && !self.shows_around();
         if self.updated && seen {
             self.updated = false;
             let v = Version::this();
@@ -5283,6 +5305,7 @@ impl App {
 
     /// Of the app that plays, or of the whole PC.
     fn louder(&mut self, notches: f32) {
+        self.tour_did(island::tour::Did::Scrolled);
         if self.finds_own(self.view()) {
             self.set_voice(self.own, |v| v.change(notches * NOTCH));
             self.show_level(Slider::Own);
@@ -5426,7 +5449,7 @@ impl App {
             || self.brain.page_open().is_some();
         let rang = self.timer.as_ref().is_some_and(Timer::rang);
         let calls = !self.questions.is_empty() || rang || now < self.calls_until;
-        let needed = self.guide.is_some()
+        let needed = self.shows_around()
             || self.keys.is_some()
             || self.hint_until.is_some()
             || self.brain.stays()
@@ -6079,7 +6102,7 @@ impl App {
     /// Opens what was just changed, for a while.
     fn sample(&mut self, sample: Sample) {
         let now = self.now();
-        let busy = self.guide.is_some() || !self.questions.is_empty() || self.keys.is_some();
+        let busy = self.shows_around() || !self.questions.is_empty() || self.keys.is_some();
         if busy || self.typing.is_some() || !self.can_call() {
             return;
         }
@@ -6393,7 +6416,7 @@ impl App {
             Part::Guide => {
                 self.settings_window = None;
                 self.brain.close();
-                self.guide = Some(Step::Welcome);
+                (self.guide, self.touring) = (Some(Step::Welcome), None);
                 self.paused_until = None;
                 self.look_around()?;
             }
