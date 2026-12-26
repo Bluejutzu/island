@@ -555,9 +555,9 @@ try {
     Picture "24d-settings-small-turned" 700
     Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
     In-Settings 60 183 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
-    Pick-Setting 560 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+    Pick-Above 560 2 3 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
-    Pick-Setting 560 0; In-Settings 300 276
+    Pick-Above 560 0 3; In-Settings 300 276
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
     [Win]::Wheel(-3); Pump 700
     Pick-Setting 290 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
