@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- ***Show* shows it.** *Your week* and *Your wrap* closed again right after you clicked *Show* in
+  the settings. Now they wait for you to come over, and come out even if the island is hidden.
+
 ## 0.3.5
 
 - **A quick bar.** Press Ctrl + K anywhere and type. `12*8`, `5 km in miles`, `time in Tokyo`:
