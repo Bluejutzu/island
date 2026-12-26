@@ -6,8 +6,10 @@ use crate::clip::{hex, hsl_code};
 use crate::github::{Tell, Watch};
 use crate::keys::{Deed, Shortcut, Shortcuts};
 use crate::lang::Speech;
+use crate::maps::Maps;
 use crate::motion::Feel;
 use crate::next::is_client;
+use crate::places::Sight;
 use crate::profiles::{PROFILES, Profile, Uses};
 use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
@@ -527,6 +529,13 @@ pub struct Settings {
     pub listening: bool,
     /// Minutes before a meeting the island counts down to it, or 0.
     pub ahead: f32,
+    /// The calendar has its page without a link, for what someone types into it.
+    pub agenda: bool,
+    /// What it starts with on the big island.
+    pub sight: Sight,
+    /// Maps of where something is, which come from OpenStreetMap, and who opens a place.
+    pub maps: bool,
+    pub opens: Maps,
     pub updates: Updates,
     /// The `island` command may show and ask things.
     pub commands: bool,
@@ -731,6 +740,10 @@ impl Default for Settings {
             in_call: true,
             listening: false,
             ahead: 10.0,
+            agenda: false,
+            sight: Sight::default(),
+            maps: false,
+            opens: Maps::default(),
             tabs: Tabs::default(),
             updates: Updates::default(),
             commands: true,
@@ -975,6 +988,10 @@ impl Settings {
                 "wraps" => s.wraps = value == "on",
                 "wrap pictures" => s.wrap_pictures = value != "off",
                 "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
+                "calendar" => s.agenda = value == "show",
+                "calendar view" => s.sight = Sight::read(value).unwrap_or(s.sight),
+                "maps" => s.maps = value == "on",
+                "places in" => s.opens = Maps::read(value).unwrap_or(s.opens),
                 "player" => s.extras = Extras::parse(value),
                 "guide" => s.guided = value == "seen",
                 "timers" => {
@@ -1172,6 +1189,8 @@ impl Settings {
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
+        let (agenda, sight) = (if self.agenda { "show" } else { "linked" }, self.sight.word());
+        let (maps, whose) = (on(self.maps), self.opens.word());
         let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
         let log = if self.details { "detailed" } else { "short" };
         let downloaded = if self.keeps_loads { "shelf" } else { "folder" };
@@ -1294,6 +1313,11 @@ impl Settings {
              # pictures kept: keep covers and artists from the internet for a day, on or off\npictures kept = {images}\n\n\
              # log: short, only when something goes wrong, or detailed to find out why\nlog = {log}\n\n\
              # ahead: minutes before a meeting it counts down, 0 to 30\nahead = {ahead:.0}\n\n\
+             # calendar: show its page always, or only once one is linked\ncalendar = {agenda}\n\n\
+             # calendar view: what it starts with on the big island: day, week, month or map\n\
+             calendar view = {sight}\n\n\
+             # maps: of where something in the calendar is, from OpenStreetMap, on or off\nmaps = {maps}\n\n\
+             # places in: what opens a place: google, apple, bing or openstreetmap\nplaces in = {whose}\n\n\
              # updates: auto to install them, tell to only say so, or off\nupdates = {updates}\n\n\
              # commands: on lets the island command show and ask things, or off\ncommands = {commands}\n\n\
              # chats: show whose turn it is in Claude Code and Codex, or hide\nchats = {chats}\n\n\
@@ -1604,6 +1628,10 @@ mod tests {
             in_call: false,
             listening: true,
             ahead: 5.0,
+            agenda: true,
+            sight: Sight::Month,
+            maps: true,
+            opens: Maps::Bing,
             tabs: Tabs::Hidden,
             guided: true,
             extras: Extras([true, false, true, false, false, true, false, false]),

@@ -296,6 +296,10 @@ impl Canvas {
         self.ink.places(wide, digits, beside)
     }
 
+    pub fn measure_notes(&self, words: &str, wide: f32) -> usize {
+        self.ink.measure_notes(words, wide)
+    }
+
     pub fn measure_words(&self, words: &str) -> usize {
         self.ink.measure_words(words)
     }
@@ -757,7 +761,8 @@ mod tests {
             wrap: scene.wrap.as_ref().map(|w| w.size),
             hub: scene.hub.as_ref().map(|h| h.size).unwrap_or_default(),
             inside: scene.inside.as_ref().map(|i| i.size),
-            meetings: scene.board.as_ref().map(|b| b.board).unwrap_or_default(),
+            agenda: scene.agenda.as_ref().map(|a| a.size).unwrap_or_default(),
+            event: scene.event.as_ref().map(|e| e.size),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
@@ -825,6 +830,308 @@ mod tests {
     fn enlarged(scene: Scene) -> Scene {
         let look = if scene.pose.gap > 0.0 { Look::Floating } else { Look::Edge };
         settle(look, scene.view.tab(), None, Scene { big: 1.0, bigs: Big::Island, ..scene })
+    }
+
+    /// A week with a trip in it.
+    fn calendar(edge: Look) -> Vec<(&'static str, Scene)> {
+        use island::agenda::{SHADES, Span, clashes, lines, month, sight, week};
+        use island::calendar::{Comes, days};
+        use island::maps::{Frame, Spot, night};
+        use island::places::{Agenda, Chart, Event, Sight};
+        use island::weather::At;
+
+        let over = |b| Some(Hit::Button(b));
+        let day = days(2026, 5, 14);
+        let paint = |i: usize| full(SHADES[i].map(|v| v as f32 / 255.0));
+        let at = |d: i64, h: f32| (day + d) * 86_400 + (h * 3600.0) as i64;
+        // a title, the day, from when to when, its colour, the place and where that is
+        type Some = (&'static str, i64, f32, f32, usize, &'static str, Option<(f32, f32)>);
+        let porto = Some((41.146, -8.611));
+        let all: Vec<Some> = vec![
+            ("Trip to Porto", 0, 0.0, 72.0, 1, "Porto, Portugal", None),
+            ("Standup", -3, 9.5, 9.75, 0, "", None),
+            ("Review", -3, 11.0, 12.5, 0, "", None),
+            ("Dentist", -2, 16.0, 17.0, 2, "Main Street 4", None),
+            ("Standup", -1, 9.5, 9.75, 0, "", None),
+            ("Lunch with Sam", -1, 12.5, 13.5, 4, "", None),
+            ("Pack the bags", -1, 19.0, 19.0, 9, "", None),
+            ("Train to Porto", 0, 8.0, 11.25, 1, "Campanhã Station", Some((41.149, -8.585))),
+            ("Standup", 0, 9.5, 9.75, 0, "Google Meet", None),
+            ("Harbour Hotel", 0, 13.0, 14.0, 1, "Harbour Hotel", porto),
+            (
+                "Boat tour on the river with a very long name",
+                0,
+                15.0,
+                17.0,
+                1,
+                "Quay 1",
+                Some((41.140, -8.615)),
+            ),
+            ("Dinner", 0, 19.5, 21.0, 4, "Garden Street 12", Some((41.155, -8.630))),
+            ("Call Nora", 0, 18.0, 18.0, 9, "", None),
+            ("Museum", 1, 10.0, 12.0, 1, "", None),
+            ("Beach", 1, 14.0, 18.0, 1, "", None),
+            ("Holiday", 4, 0.0, 24.0, 2, "", None),
+        ];
+        let span = |s: &Some| Span { start: at(s.1, s.2), end: at(s.1, s.3), whole: s.2 == 0.0 };
+        let colour = |s: &Some| if s.4 == 9 { REMINDER } else { paint(s.4) };
+        let clock = |h: f32| format!("{:02}:{:02}", h as i32, (h.fract() * 60.0) as i32);
+        let spans: Vec<_> = all.iter().map(span).collect();
+        let now = at(0, 12.4);
+
+        // light like the real ones, with a river and streets
+        let picture = |f: &Frame| {
+            let (wide, high) = (f.wide, f.high);
+            let pixel = |i: usize| {
+                let (x, y) = ((i % wide) as f32, (i / wide) as f32);
+                let river = y - high as f32 * 0.62 - 26.0 * (x / 60.0).sin();
+                let street = |v: f32, by: f32| v.rem_euclid(by) < 3.0;
+                night(match () {
+                    _ if river.abs() < 22.0 => [223, 211, 170, 255],
+                    _ if street(x + 0.3 * y, 170.0) => [162, 214, 252, 255],
+                    _ if street(x - 0.6 * y, 61.0) || street(y + 0.4 * x, 47.0) => [255; 4],
+                    _ if (x - 120.0).hypot(y - 70.0) < 50.0 => [204, 235, 200, 255],
+                    _ => [233, 239, 242, 255],
+                })
+            };
+            let pixels = (0..wide * high).map(pixel).collect();
+            let (width, height) = (wide as u32, high as u32);
+            Arc::new(Picture { path: Default::default(), width, height, pixels })
+        };
+        let chart = |some: &[&Some], a: Area, numbers: bool, exact: bool| {
+            let at = |s: &&Some| s.6.map(|(lat, lon)| Spot { at: At { lat, lon }, exact });
+            let spots: Vec<_> = some.iter().filter_map(at).collect();
+            let f = Frame::of(&spots, a.right - a.left, a.bottom - a.top).unwrap();
+            let pin = |(i, s): (usize, &Spot)| Pin {
+                at: f.place(s.at),
+                colour: colour(some[i]),
+                number: numbers.then_some(i + 1),
+                exact,
+            };
+            let pins = spots.iter().enumerate().map(pin).collect();
+            ChartFace { picture: Some(picture(&f)), pins, why: "" }
+        };
+
+        let show = |s: Scene| {
+            Tab::with(false, true, false);
+            let s = settle(edge, Some(Tab::Calendar), None, s);
+            Tab::with(false, false, false);
+            s
+        };
+        let page = |large: bool, sight_: Sight, on: i64, typed: Option<&str>, hover| {
+            let picked = day + on;
+            let mut here: Vec<_> = all.iter().filter(|s| span(s).on(picked)).collect();
+            here.sort_by_key(|s| (!span(s).is_long(), span(s).start));
+            let stops: Vec<_> = here.iter().filter(|s| s.6.is_some()).copied().collect();
+            let mut size = Agenda {
+                sight: sight_,
+                large,
+                calendars: if large { 3 } else { 0 },
+                weeks: if large && sight_ == Sight::Month {
+                    sight(sight_, picked, 0).1 / 7
+                } else {
+                    0
+                },
+                writes: typed.is_some(),
+                focus: on == 0,
+                away: on != 0,
+                chart: match large && sight_ == Sight::Map {
+                    true if stops.is_empty() => Chart::None,
+                    true => Chart::Shown,
+                    _ => Chart::None,
+                },
+                ..Agenda::default()
+            };
+            size.rows = here.len().min(size.most());
+            let clash = clashes(&here.iter().map(|s| span(s)).collect::<Vec<_>>());
+            let row = |(i, s): (usize, &&Some)| {
+                let whole = span(s).whole;
+                let long = |t: &str| match (large, whole, t.is_empty()) {
+                    (false, ..) => t.to_owned(),
+                    (_, true, true) => "All day".into(),
+                    (_, true, _) => format!("All day, {t}"),
+                    (.., true) => format!("{} – {}", clock(s.2), clock(s.3)),
+                    _ => format!("{} – {}, {t}", clock(s.2), clock(s.3)),
+                };
+                EntryFace {
+                    time: if whole { "All day".into() } else { clock(s.2) },
+                    until: if whole || s.2 == s.3 { String::new() } else { clock(s.3) },
+                    title: s.0.into(),
+                    about: long(if clash[i] && !whole { "Overlaps" } else { s.5 }),
+                    colour: colour(s),
+                    soon: s.0 == "Harbour Hotel" && on == 0,
+                    past: !whole && span(s).end < now,
+                    clash: clash[i] && !whole,
+                    pin: stops
+                        .iter()
+                        .position(|o| std::ptr::eq(*o, *s))
+                        .filter(|_| large && sight_ == Sight::Map)
+                        .map(|i| i + 1),
+                }
+            };
+            for (i, s) in here.iter().take(size.rows).enumerate() {
+                size.joins |= ((s.5 == "Google Meet") as u16) << i;
+            }
+            let shows = large && sight_ == Sight::Month;
+            let (first, count) = sight(if shows { sight_ } else { Sight::Week }, picked, 0);
+            let fits = match shows {
+                true => ((size.day(0).bottom - size.day(0).top - 17.0) / 14.0) as usize,
+                _ => 9,
+            };
+            let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+            let days = (first..first + count as i64).enumerate().map(|(i, d)| {
+                let (some, more) = month(&spans, d, fits);
+                let (_, m, number) = island::calendar::date(d);
+                let on = |i: &usize| (all[*i].0.to_owned(), colour(&all[*i]));
+                DayFace {
+                    name: names[i % 7].into(),
+                    number: number.to_string(),
+                    today: d == day,
+                    picked: d == picked,
+                    other: shows && m != 5,
+                    on: some.iter().take(if shows { fits } else { 3 }).map(on).collect(),
+                    more,
+                }
+            });
+            let mut face = AgendaFace {
+                size,
+                title: match sight_ {
+                    Sight::Week if large => "11 – 17 May 2026",
+                    Sight::Month => "May 2026",
+                    _ => "Thu, 14 May",
+                }
+                .into(),
+                day: "Thu, 14 May".into(),
+                caption: if on == 0 { "Free until 13:00" } else { "" }.into(),
+                typed: typed.map(String::from),
+                comes: typed.filter(|t| t.contains("at 1")).map_or("", |_| "Fri 15, 13:00").into(),
+                days: days.collect(),
+                rows: here.iter().take(size.rows).enumerate().map(row).collect(),
+                empty: ["Nothing on this day", "Add something with the plus"],
+                opens: "Google Maps",
+                ..AgendaFace::default()
+            };
+            if large {
+                let names = [("Work", 0, true), ("Trips", 1, true), ("Family", 2, false)];
+                face.calendars = names.map(|(n, c, on)| (n.into(), paint(c), on)).into();
+                let (from, count) = sight(sight_, picked, 0);
+                let long = lines(&spans, from, count);
+                (face.long, face.count, face.from) = (long, count, 7.5);
+                face.hours = (0..24).map(|h| format!("{h:02}:00")).collect();
+                face.now = Some(((day - from) as usize, 12.4)).filter(|(d, _)| *d < count);
+                face.blocks = week(&spans, from, count, face.from, long)
+                    .into_iter()
+                    .map(|block| {
+                        let s = &all[block.i];
+                        PieceFace {
+                            i: block.i,
+                            block,
+                            title: s.0.into(),
+                            time: match s.2 == s.3 || count > 1 {
+                                true => clock(s.2),
+                                false => format!("{} – {}", clock(s.2), clock(s.3)),
+                            },
+                            colour: colour(s),
+                            past: span(s).end < now,
+                            reminder: s.4 == 9,
+                        }
+                    })
+                    .collect();
+            }
+            if size.chart == Chart::Shown {
+                face.map = chart(&stops, Agenda::MAP, true, true);
+            } else {
+                face.map.why = "Nothing on this day has a place";
+            }
+            show(Scene {
+                agenda: Some(face),
+                hover: over(hover),
+                big: large as u8 as f32,
+                bigs: if large { Big::Island } else { Big::default() },
+                ..empty(LIP)
+            })
+        };
+        let event = |large: bool, chart_: Chart, place: bool, own: bool, exact: bool| {
+            let who = [
+                (Comes::Yes, "Sam invites"),
+                (Comes::Maybe, "Nora, maybe"),
+                (Comes::No, "Kim can’t come"),
+                (Comes::Unsaid, "Alex"),
+            ];
+            let notes = "The room is booked under Sam’s name.\n\nBring the tickets, they check \
+                         them at the door. Breakfast is from 7 to 10, and the boat leaves right \
+                         in front of the hotel.";
+            let mut size = Event {
+                large,
+                joins: !place && !own,
+                own,
+                place,
+                chart: chart_,
+                people: if own {
+                    0
+                } else if large {
+                    4
+                } else {
+                    1
+                },
+                notes: 0,
+            };
+            let (left, right) = size.sides();
+            let lines = canvas(1.0).measure_notes(notes, right - left - 14.0);
+            size.notes = if own { 0 } else { lines.min(size.fits()) };
+            let people = match (own, large) {
+                (true, _) => Vec::new(),
+                (_, true) => who.map(|(c, n)| (c, n.to_owned())).into(),
+                _ => vec![(Comes::Unsaid, "Sam, Nora, Kim, Alex".into())],
+            };
+            let map = match size.map() {
+                Some(a) if chart_ == Chart::Shown => chart(&[&all[9]], a, false, exact),
+                _ => ChartFace::default(),
+            };
+            let face = EventFace {
+                size,
+                title: if place { "Harbour Hotel" } else { "Planning the next quarter" }.into(),
+                when: "Thu, 14 May, 13:00 – 14:00".into(),
+                from: if own { "" } else { "Trips" }.into(),
+                colour: paint(1),
+                address: "Harbour Hotel, Quay 1, 4050-120 Porto".into(),
+                people,
+                notes: if own { String::new() } else { notes.into() },
+                scrolled: 0.0,
+                map,
+                opens: "Google Maps",
+                sure: own && !large,
+            };
+            show(Scene {
+                event: Some(face),
+                hover: over(Button::Before),
+                big: large as u8 as f32,
+                bigs: if large { Big::Island } else { Big::default() },
+                ..empty(LIP)
+            })
+        };
+        let types = Some("Lunch with Sam tomorrow at 1");
+        vec![
+            ("agenda", page(false, Sight::Week, 0, None, Button::Row(1))),
+            ("agenda-empty", page(false, Sight::Week, 2 + 1, None, Button::Turn(true))),
+            ("agenda-typed", page(false, Sight::Week, 0, types, Button::Write)),
+            ("agenda-types", page(false, Sight::Week, 1, Some(""), Button::Day(5))),
+            ("big-agenda-day", page(true, Sight::Day, 0, None, Button::Sight(Sight::Week))),
+            ("big-agenda-week", page(true, Sight::Week, 0, None, Button::Event(9))),
+            ("big-agenda-week-typed", page(true, Sight::Week, 0, types, Button::Row(2))),
+            ("big-agenda-month", page(true, Sight::Month, 0, None, Button::Day(20))),
+            ("big-agenda-month-empty", page(true, Sight::Month, 3, None, Button::Calendar(1))),
+            ("big-agenda-map", page(true, Sight::Map, 0, None, Button::Place)),
+            ("big-agenda-map-empty", page(true, Sight::Map, 3, None, Button::Today)),
+            ("event-map", event(false, Chart::Shown, true, false, true)),
+            ("event-off", event(false, Chart::Off, true, false, true)),
+            ("event-own", event(false, Chart::None, false, true, true)),
+            ("event-joins", event(false, Chart::None, false, false, true)),
+            ("big-event-map", event(true, Chart::Shown, true, false, true)),
+            ("big-event-town", event(true, Chart::Shown, true, false, false)),
+            ("big-event-off", event(true, Chart::Off, true, false, true)),
+            ("big-event-joins", event(true, Chart::None, false, false, true)),
+        ]
     }
 
     /// With the black at the bottom.
@@ -1532,7 +1839,6 @@ mod tests {
                 ..row(RowIcon::Rank(i), name, about)
             };
             let end = |end, r| RowFace { end, ..r };
-            let soon = |time: &str, day: &str, soon| RowIcon::Time(time.into(), day.into(), soon);
             let (rows, ends): (Vec<_>, Vec<_>) = match pane {
                 Pane::Notes => vec![
                     (
@@ -1617,21 +1923,6 @@ mod tests {
                     ),
                     (rank(4, "Slow Letter", "Nora Field, once", "4 min"), End::Nothing),
                 ],
-                Pane::Meetings => vec![
-                    (
-                        end("Join", row(soon("14:15", "Today", true), "Standup", "in 10 min")),
-                        End::Word,
-                    ),
-                    (
-                        row(
-                            soon("16:00", "Today", false),
-                            "Dentist",
-                            "in 1 h 55 min, Main Street 4",
-                        ),
-                        End::Nothing,
-                    ),
-                    (row(soon("All day", "Mon 28", false), "Holiday", ""), End::Nothing),
-                ],
                 _ => Vec::new(),
             }
             .into_iter()
@@ -1639,14 +1930,12 @@ mod tests {
             let all = |list: &[Pane]| list.iter().fold(Panes::default(), |a, p| a.with(*p, true));
             let panes = match pane {
                 Pane::Songs | Pane::Artists => all(&Pane::WEEK),
-                Pane::Meetings => Panes::default(),
                 _ => all(&Pane::SHELF),
             };
             let mut five = [End::Nothing; 5];
             five.iter_mut().zip(&ends).for_each(|(a, b): (_, &End)| *a = *b);
             let head = match pane {
                 Pane::Songs | Pane::Artists => "6 h 40 min in 7 days",
-                Pane::Meetings => "Thursday, 24 December",
                 _ => "",
             };
             let face = BoardFace {
@@ -1661,7 +1950,7 @@ mod tests {
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
             };
-            Tab::with(pane != Pane::Meetings, pane == Pane::Meetings, false);
+            Tab::with(true, false, false);
             let s = settle(
                 edge,
                 Some(pane.tab()),
@@ -2222,7 +2511,6 @@ mod tests {
             ("board-loads", board(Pane::Loads, None, over(Button::Row(1)))),
             ("board-songs", board(Pane::Songs, None, None)),
             ("board-artists", board(Pane::Artists, None, None)),
-            ("board-meetings", board(Pane::Meetings, None, None)),
             ("shelf-shared", shared(3)),
             ("shelf-shared-empty", shared(0)),
             ("call-on", call(edge, Some(false), None)),
@@ -2656,7 +2944,9 @@ mod tests {
         std::fs::create_dir_all("pictures").unwrap();
         // PICS=compact draws only those with that in their name
         let only = std::env::var("PICS").unwrap_or_default();
-        for (name, scene) in views.into_iter().filter(|(n, _)| n.contains(&only)) {
+        for (name, scene) in
+            views.into_iter().chain(calendar(edge)).filter(|(n, _)| n.contains(&only))
+        {
             let mut c = canvas(2.0);
             c.draw_both(&scene).unwrap();
             // over a light wallpaper, shadow first, as the screen would show it

@@ -97,10 +97,11 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Lock,
                 "Encrypted for you",
                 "What’s about you is encrypted for your Windows account before it’s saved: the \
-                 history, your notes, what you listened to, the shelf, lyrics and covers, and \
-                 the places, repositories, apps and profiles in the settings. Another account, \
-                 or someone with a copy of the files, can’t read it. A program you run yourself \
-                 still could. Everything else you choose is plain text, and so is the log.",
+                 history, your notes, your own events, what you listened to, the shelf, lyrics, \
+                 covers and maps, and the places, repositories, apps and profiles in the \
+                 settings. Another account, or someone with a copy of the files, can’t read it. \
+                 A program you run yourself still could. Everything else you choose is plain \
+                 text, and so is the log.",
             ),
             item(
                 Sign::History,
@@ -122,7 +123,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Notes, calendars and your listening",
                 "Your quick notes and reminders, until you tick them off. The last 8 colours you \
                  picked. The links of your calendars, \
-                 encrypted for your Windows account, but not what’s in them. And only if you \
+                 encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself, until you delete it. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
                  If you switch wraps on, every play for 100 days: when it began, how long it \
                  went on, its title, artist and album, the colours of its cover and the app. \
@@ -212,10 +213,21 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Globe,
                 "Calendars",
-                "Only if you add one: the island asks the site its link leads to for it every 15 \
-                 minutes, over HTTPS. That site sees your IP address, and that someone reads this \
-                 calendar. Nothing about your meetings goes anywhere else. Join opens the link \
-                 of the meeting in your browser, or in the app for it.",
+                "Only if you add one: the island asks the site its link leads to for it every \
+                 15 minutes, over HTTPS. That site sees your IP address, and that someone reads \
+                 this calendar. Your events, with their notes, places and guests, stay on this \
+                 PC and are gone once the island quits. What you add yourself never leaves it. \
+                 Join opens the link of the meeting in your browser, or in the app for it.",
+            ),
+            item(
+                Sign::Globe,
+                "Maps",
+                "Only if you turn them on: once you look at an event with a place, pictures of \
+                 that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your \
+                 IP address and which area it is, but not the address or what the event is \
+                 about. If your calendar only has an address, your PC looks up the town itself. \
+                 The pictures stay on this PC for a week. A click on the button to open a place \
+                 gives its address to the site you chose for that, in your browser.",
             ),
             item(
                 Sign::Globe,

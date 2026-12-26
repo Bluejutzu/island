@@ -7,7 +7,8 @@ use crate::github::{self, Matter, Tell};
 use crate::history::Which;
 use crate::keys::Deed;
 use crate::lang::say;
-use crate::places::{Area, Tab, Track};
+use crate::maps::Maps;
+use crate::places::{Area, Sight, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
@@ -416,7 +417,7 @@ impl Section {
             Self::Bars => "How the moving bars look, and what they listen to",
             Self::Chats => "Claude Code, Codex, and how long you’re in a call",
             Self::Weather => "Your places, rain, and degrees",
-            Self::Calendar => "Your next meetings, with a button to join them",
+            Self::Calendar => "Your days, with maps and a button to join meetings",
             Self::Shelf => "Files, screenshots, quick notes and what you copied",
             Self::Loads => "What your browser downloads, also in the background",
             Self::Timers => "Minutes to choose from, and rounds of focus",
@@ -438,7 +439,9 @@ impl Section {
             Self::Hiding => "hide fullscreen",
             Self::Profiles => "share export import code theme preset gaming switch friend",
             Self::Chats => "ai agents discord teams zoom voice",
-            Self::Calendar => "meeting event appointment google outlook ics teams zoom join",
+            Self::Calendar => {
+                "meeting event appointment google outlook ics teams zoom join week month trip"
+            }
             Self::Loads => "browser file chrome edge firefox save",
             Self::Timers => "clock pomodoro countdown",
             Self::Apps => "programs block allow browser spotify chatgpt permissions",
@@ -533,11 +536,14 @@ pub enum Toggle {
     Inside,
     Badges,
     Syntax,
+    /// The calendar shows without a link, and where something is.
+    Agenda,
+    Maps,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 50;
+    const EXTRAS: usize = 52;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -593,6 +599,8 @@ impl Toggle {
             Self::Inside => s.inside,
             Self::Badges => s.badges,
             Self::Syntax => s.syntax,
+            Self::Agenda => s.agenda,
+            Self::Maps => s.maps,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -642,6 +650,8 @@ impl Toggle {
             Self::Inside => &mut s.inside,
             Self::Badges => &mut s.badges,
             Self::Syntax => &mut s.syntax,
+            Self::Agenda => &mut s.agenda,
+            Self::Maps => &mut s.maps,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -706,6 +716,8 @@ impl Toggle {
             Self::Inside,
             Self::Badges,
             Self::Syntax,
+            Self::Agenda,
+            Self::Maps,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -762,6 +774,8 @@ impl Toggle {
             Self::Inside => 47,
             Self::Badges => 48,
             Self::Syntax => 49,
+            Self::Agenda => 50,
+            Self::Maps => 51,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1006,6 +1020,9 @@ pub enum Pick {
     /// The colours of changes, and what's beside their lines.
     Dye,
     Beside,
+    /// What the calendar starts with, and who opens its places.
+    Sight,
+    Opens,
     /// What a repository on GitHub tells, in the order of `Matter::ALL`.
     Pulls,
     Reviews,
@@ -1285,6 +1302,16 @@ macro_rules! picked {
                 let $at = $s.apps.who;
                 $do
             }
+            Pick::Sight => {
+                type $kind = Sight;
+                let $at = $s.sight;
+                $do
+            }
+            Pick::Opens => {
+                type $kind = Maps;
+                let $at = $s.opens;
+                $do
+            }
             Pick::Pulls
             | Pick::Reviews
             | Pick::Checks
@@ -1301,7 +1328,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 62] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1355,6 +1382,8 @@ impl Pick {
         Self::Tongue,
         Self::Dye,
         Self::Beside,
+        Self::Sight,
+        Self::Opens,
         Self::Pulls,
         Self::Reviews,
         Self::Checks,
@@ -1463,6 +1492,8 @@ impl Pick {
             Self::Tongue => s.tongue = Tongue::ALL[i],
             Self::Dye => s.dye = Dye::ALL[i],
             Self::Beside => s.beside = Beside::ALL[i],
+            Self::Sight => s.sight = Sight::ALL[i],
+            Self::Opens => s.opens = Maps::ALL[i],
             Self::Pulls
             | Self::Reviews
             | Self::Checks
@@ -1807,9 +1838,11 @@ pub enum Part {
     PasteLook,
     SaveLook,
     OpenLook,
-    /// Adds the calendar whose link was copied, and takes one off.
+    /// Adds the calendar whose link was copied, takes one off, and gives it another
+    /// colour.
     Calendar,
     Uncalendar(usize),
+    Shade(usize),
     /// Takes the clock of a town off.
     Unclock(usize),
     /// Connects GitHub or lets go of it, and does so once more.
@@ -2144,6 +2177,11 @@ impl Line {
             Self::Toggle(Toggle::Badges, ..) => "favicon logo brand avatar picture",
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
             Self::Count(Dial::Ahead, ..) => "meeting countdown reminder event calendar",
+            Self::Toggle(Toggle::Agenda, ..) => "own events add local offline",
+            Self::Pick(Pick::Sight, ..) => "day week month map view calendar",
+            Self::Toggle(Toggle::Maps, ..) | Self::Pick(Pick::Opens, ..) => {
+                "place address trip route google apple bing openstreetmap directions"
+            }
             Self::Pick(Pick::Kept, ..) => "delete old days log",
             Self::Do(Part::Report) => "bug feedback issue github help",
             _ => "",
@@ -2738,7 +2776,28 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             if n.calendars < CALENDARS {
                 list.push(Do(Part::Calendar));
             }
+            if n.calendars > 0 {
+                list.push(Note("Click the dot of a calendar to give it another colour."));
+            } else {
+                list.push(toggle(
+                    Toggle::Agenda,
+                    "Use it without a link",
+                    "For what you add yourself, which stays on this PC",
+                ));
+            }
             list.extend([
+                Head("Days and places"),
+                pick(
+                    Pick::Sight,
+                    "The big island starts with",
+                    "Its other views are one click away",
+                ),
+                toggle(
+                    Toggle::Maps,
+                    "Show places on a map",
+                    "OpenStreetMap learns which part of the world you look at",
+                ),
+                pick(Pick::Opens, "Open places in", "In your browser, with a click"),
                 Head("Where to find the link"),
                 Note("Google: Settings, your calendar, then its secret address in iCal format."),
                 Note("Outlook: Settings, Shared calendars, publish one, and copy its ICS link."),
@@ -2998,6 +3057,8 @@ pub enum Sample {
     Large,
     /// A commit, with its code.
     Change,
+    /// The big calendar, or a map in it.
+    Days(bool),
 }
 
 impl Sample {
@@ -3032,6 +3093,10 @@ impl Sample {
             (Section::Chats, ..) => Page(Tab::Going),
             (Section::Shelf | Section::Loads, ..) => Page(Tab::Shelf),
             (Section::Timers, ..) => Page(Tab::Clock),
+            (_, _, Some(Part::Pick(Pick::Sight, _) | Part::UsualPick(Pick::Sight))) => {
+                Self::Days(false)
+            }
+            (_, _, Some(Part::Toggle(Toggle::Maps))) => Self::Days(true),
             (Section::Calendar, ..) => Page(Tab::Calendar),
             (_, _, Some(Part::Pick(Pick::Dye | Pick::Beside, _)))
             | (_, _, Some(Part::Toggle(Toggle::Syntax))) => Self::Change,
@@ -3484,6 +3549,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 Line::City(i) => put(Part::Unclock(i), Area { left: a.right - 44.0, ..a }),
                 Line::Calendar(i) => {
                     put(Part::Uncalendar(i), Area { left: a.right - 44.0, ..a });
+                    put(Part::Shade(i), Area { right: a.left + 44.0, ..a });
                 }
                 Line::Over(i) => put(Part::Leaves(i), Area { left: a.right - 44.0, ..a }),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}

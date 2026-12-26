@@ -235,6 +235,17 @@ pub enum Button {
     Person,
     Checks,
     Fold,
+    /// In the calendar: how much of it, a day of what's in sight, something on it, and
+    /// one of the calendars.
+    Sight(Sight),
+    Today,
+    Day(usize),
+    Event(usize),
+    Calendar(usize),
+    /// Opens where that is somewhere else, as the map does. The other one takes it out.
+    Place,
+    Chart,
+    Delete,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -763,7 +774,6 @@ pub enum Pane {
     Artists,
     /// Goes on to the look back.
     Wrap,
-    Meetings,
 }
 
 impl Pane {
@@ -775,7 +785,6 @@ impl Pane {
         match self {
             Self::Files | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
             Self::Songs | Self::Artists | Self::Wrap => Tab::Music,
-            Self::Meetings => Tab::Calendar,
         }
     }
 
@@ -788,7 +797,6 @@ impl Pane {
             Self::Songs => "Songs",
             Self::Artists => "Artists",
             Self::Wrap => "Wrap",
-            Self::Meetings => "Meetings",
         }
     }
 
@@ -1070,6 +1078,329 @@ impl Hub {
     }
 }
 
+/// How much of the calendar is in sight on the big island.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sight {
+    Day,
+    #[default]
+    Week,
+    Month,
+    /// Where everything of a day is.
+    Map,
+}
+
+impl Sight {
+    pub const ALL: &[Self] = &[Self::Day, Self::Week, Self::Month, Self::Map];
+    pub const NAMES: &[&str] = &["Day", "Week", "Month", "Map"];
+
+    pub fn word(self) -> &'static str {
+        ["day", "week", "month", "map"][self as usize]
+    }
+
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|s| s.word() == word)
+    }
+}
+
+/// Whether there's a map.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Chart {
+    /// Nobody knows where that is.
+    #[default]
+    None,
+    /// There could be one, once someone wants maps.
+    Off,
+    Shown,
+}
+
+/// The page of the calendar: a day with its week, and on the big island more of it
+/// with that day beside it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Agenda {
+    pub sight: Sight,
+    pub large: bool,
+    /// What's on that day, as far as it's in sight, with a bit for each that can be joined.
+    pub rows: usize,
+    pub joins: u16,
+    /// Those to show or to hide, and the weeks of the month.
+    pub calendars: usize,
+    pub weeks: usize,
+    /// Someone types something new.
+    pub writes: bool,
+    /// There's time to start something.
+    pub focus: bool,
+    /// It isn't today.
+    pub away: bool,
+    pub chart: Chart,
+}
+
+impl Agenda {
+    /// Below the names of the days, how high something for whole days is, and how
+    /// many of those there's room for.
+    pub const HEADS: f32 = 64.0;
+    pub const BAR: f32 = 18.0;
+    pub const LONG: usize = 3;
+    pub const HOUR: f32 = 28.0;
+    /// The days of a month, and the map in the same place.
+    pub const MONTH: Area = Area { left: 12.0 - Hub::OUT, top: 58.0, right: 340.0, bottom: 380.0 };
+    pub const MAP: Area = Area { top: 44.0, ..Self::MONTH };
+    /// The day beside all that.
+    pub const SIDE: Area = Area { left: 352.0, ..Hub::SIDE };
+
+    /// Where the hours are, below so many lines for whole days.
+    pub fn hours(long: usize) -> Area {
+        let top = Self::HEADS + Self::BAR * long as f32 + 4.0;
+        Area { left: Self::MONTH.left + 36.0, top, ..Self::MONTH }
+    }
+
+    /// Where the days of the week are that lead to them.
+    pub fn day(self, i: usize) -> Area {
+        let (col, row) = ((i % 7) as f32, (i / 7) as f32);
+        let m = Self::MONTH;
+        let (left, wide, top, high) = match self.sight {
+            _ if !self.large => (12.0, 59.0, 42.0, 50.0),
+            Sight::Month => {
+                let high = (m.bottom - m.top) / self.weeks.max(1) as f32;
+                (m.left, (m.right - m.left) / 7.0, m.top + high * row, high)
+            }
+            _ => {
+                let a = Self::hours(0);
+                (a.left, (a.right - a.left) / 7.0, 39.0, 25.0)
+            }
+        };
+        let x = left + wide * col;
+        Area::new(x, top, x + wide - 2.0, top + high - 2.0)
+    }
+
+    /// When there's time, and where to type.
+    pub fn caption(self) -> Area {
+        if self.large {
+            Area::new(368.0, 38.0, 576.0, 60.0)
+        } else {
+            Area::new(20.0, 95.0, 424.0, 117.0)
+        }
+    }
+
+    pub fn field(self) -> Area {
+        if self.large {
+            Area::new(360.0, 66.0, 580.0, 100.0)
+        } else {
+            Area::new(16.0, 94.0, 424.0, 128.0)
+        }
+    }
+
+    fn first(self) -> f32 {
+        match (self.large, self.writes) {
+            (true, false) => 66.0,
+            (true, true) => 106.0,
+            (false, false) => 120.0,
+            (false, true) => 132.0,
+        }
+    }
+
+    /// Where the calendars start.
+    fn foot(self) -> f32 {
+        Self::SIDE.bottom - 6.0 - 22.0 * self.calendars.div_ceil(2) as f32
+    }
+
+    /// The most lines there's room for.
+    pub fn most(self) -> usize {
+        if self.large { ((self.foot() - self.first()) / 40.0) as usize } else { 3 }
+    }
+
+    pub fn row(self, i: usize) -> Area {
+        let joins = self.joins >> i & 1 == 1;
+        let (left, right, high) = match (self.large, joins) {
+            (true, false) => (358.0, 582.0, 40.0),
+            (true, true) => (358.0, 546.0, 40.0),
+            (false, false) => (12.0, 424.0, 46.0),
+            (false, true) => (12.0, 312.0, 46.0),
+        };
+        let top = self.first() + high * i as f32;
+        Area::new(left, top, right, top + high - 2.0)
+    }
+
+    pub fn calendar(self, i: usize) -> Area {
+        let (x, y) = (360.0 + 111.0 * (i % 2) as f32, self.foot() + 22.0 * (i / 2) as f32);
+        Area::new(x, y, x + 109.0, y + 22.0)
+    }
+
+    fn height(self) -> f32 {
+        if self.large {
+            return large::HIGH;
+        }
+        self.first() + if self.rows == 0 { 52.0 } else { 46.0 * self.rows as f32 + 4.0 }
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        let mut list = Vec::new();
+        // the corner is for making it small again
+        let (turn, write) = if self.large { (272.0, 530.0) } else { (324.0, 392.0) };
+        list.push((Button::Turn(false), Area::new(turn, 7.0, turn + 32.0, 37.0)));
+        list.push((Button::Turn(true), Area::new(turn + 34.0, 7.0, turn + 66.0, 37.0)));
+        list.push((Button::Write, Area::new(write, 7.0, write + 32.0, 37.0)));
+        if self.away {
+            list.push((Button::Today, Area::new(turn - 70.0, 10.0, turn - 4.0, 34.0)));
+        }
+        if self.focus && !self.writes {
+            let a = self.caption();
+            list.push((Button::Focus, Area { left: a.right - 86.0, ..a }));
+        }
+        if self.large {
+            list.extend(Sight::ALL.iter().enumerate().map(|(i, s)| {
+                let x = Self::MONTH.left + 57.0 * i as f32;
+                (Button::Sight(*s), Area::new(x, 11.0, x + 55.0, 35.0))
+            }));
+            let all = (0..self.calendars).map(|i| (Button::Calendar(i), self.calendar(i)));
+            list.extend(all);
+        }
+        let days = match self.sight {
+            Sight::Map if self.large => 0,
+            Sight::Month if self.large => 7 * self.weeks,
+            _ => 7,
+        };
+        list.extend((0..days).map(|i| (Button::Day(i), self.day(i))));
+        if self.large && self.sight == Sight::Map {
+            list.extend(self.chart.buttons(Self::MAP));
+            if self.chart == Chart::Shown {
+                let a = Self::MAP;
+                let y = a.bottom - 8.0;
+                list.insert(
+                    0,
+                    (Button::Place, Area::new(a.left + 8.0, y - 28.0, a.left + 188.0, y)),
+                );
+            }
+        }
+        for i in 0..self.rows {
+            let a = self.row(i);
+            list.push((Button::Row(i), a));
+            if self.joins >> i & 1 == 1 {
+                let (_, y) = a.middle();
+                let end = if self.large { (550.0, 580.0) } else { (316.0, 420.0) };
+                list.push((Button::RowEnd(i), Area::new(end.0, y - 15.0, end.1, y + 15.0)));
+            }
+        }
+        list
+    }
+}
+
+impl Chart {
+    /// Whose map it is on top of it, or what brings it there.
+    fn buttons(self, a: Area) -> Vec<(Button, Area)> {
+        let ((x, y), low) = (a.middle(), a.bottom);
+        match self {
+            Self::None => Vec::new(),
+            Self::Off => vec![(Button::Allow, Area::new(x - 80.0, y + 14.0, x + 80.0, y + 44.0))],
+            Self::Shown => vec![
+                (Button::Site, Area::new(a.right - 174.0, low - 18.0, a.right - 4.0, low - 2.0)),
+                (Button::Chart, a),
+            ],
+        }
+    }
+}
+
+/// Everything about something in the calendar.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Event {
+    pub large: bool,
+    pub joins: bool,
+    /// Someone typed it here, so it can go.
+    pub own: bool,
+    pub place: bool,
+    pub chart: Chart,
+    /// Lines with people, and lines of its notes in sight.
+    pub people: usize,
+    pub notes: usize,
+}
+
+impl Event {
+    const TOP: f32 = 54.0;
+    pub const PERSON: f32 = 20.0;
+    /// The map next to it on the big island.
+    pub const MAP: Area = Area { left: 286.0, top: 44.0, ..Hub::SIDE };
+
+    /// The most people and lines of notes.
+    pub fn most(large: bool) -> (usize, usize) {
+        if large { (6, 16) } else { (1, 5) }
+    }
+
+    pub fn sides(self) -> (f32, f32) {
+        match (self.large, self.chart) {
+            (false, _) => (12.0, 424.0),
+            (true, Chart::None) => (12.0 - Hub::OUT, Hub::SIDE.right),
+            (true, _) => (12.0 - Hub::OUT, Self::MAP.left - 12.0),
+        }
+    }
+
+    pub fn map(self) -> Option<Area> {
+        match self.chart {
+            Chart::None => None,
+            _ if self.large => Some(Self::MAP),
+            Chart::Off => None,
+            Chart::Shown => Some(Area::new(16.0, Self::TOP, 424.0, Self::TOP + 104.0)),
+        }
+    }
+
+    /// Where it says where that is.
+    pub fn place_at(self) -> f32 {
+        let map = self.map().filter(|_| !self.large);
+        map.map_or(Self::TOP, |a| a.bottom + 6.0)
+    }
+
+    pub fn people_at(self) -> f32 {
+        self.place_at() + if self.place { 60.0 } else { 0.0 }
+    }
+
+    pub fn notes_at(self) -> f32 {
+        let more = if self.people > 0 { 6.0 } else { 0.0 };
+        self.people_at() + Self::PERSON * self.people as f32 + more
+    }
+
+    /// How many lines of notes fit.
+    pub fn fits(self) -> usize {
+        let (_, most) = Self::most(self.large);
+        let room = (large::HIGH - 14.0 - self.notes_at()) / SMALL;
+        if self.large { (room as usize).min(most) } else { most }
+    }
+
+    /// Where the title and what's beside it end.
+    pub fn end(self) -> f32 {
+        let end = if self.large { Hub::SIDE.right - 40.0 } else { 424.0 };
+        end - self.own as u8 as f32 * 36.0 - self.joins as u8 as f32 * 90.0
+    }
+
+    fn height(self) -> f32 {
+        if self.large {
+            return large::HIGH;
+        }
+        (self.notes_at() + SMALL * self.notes as f32 + 8.0).max(74.0)
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        let (left, _) = self.sides();
+        let mut list = vec![(Button::Before, Area::new(left, 10.0, left + 32.0, 42.0))];
+        let mut end = if self.large { Hub::SIDE.right - 40.0 } else { 424.0 };
+        if self.own {
+            list.push((Button::Delete, Area::new(end - 32.0, 10.0, end, 42.0)));
+            end -= 36.0;
+        }
+        if self.joins {
+            list.push((Button::Join, Area::new(end - 84.0, 12.0, end, 40.0)));
+        }
+        if self.place {
+            let y = self.place_at() + 24.0;
+            list.push((Button::Place, Area::new(left + 4.0, y, left + 204.0, y + 28.0)));
+            if self.chart == Chart::Off && !self.large {
+                list.push((Button::Allow, Area::new(left + 212.0, y, 424.0, y + 28.0)));
+            }
+        }
+        if let Some(a) = self.map() {
+            list.extend(self.chart.buttons(a));
+        }
+        list
+    }
+}
+
 /// What there is to see of something on the page about GitHub.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Inner {
@@ -1292,6 +1623,8 @@ pub enum Page {
     Weather(Weather),
     Hub(Hub),
     Inside(Inside),
+    Agenda(Agenda),
+    Event(Event),
 }
 
 /// The cards of the overview that have something to show, from the first on.
@@ -1385,6 +1718,7 @@ impl Page {
             Self::Controls { .. } => Tab::Controls,
             Self::Weather(_) => Tab::Weather,
             Self::Hub(_) | Self::Inside(_) => Tab::Hub,
+            Self::Agenda(_) | Self::Event(_) => Tab::Calendar,
         }
     }
 
@@ -1416,6 +1750,8 @@ impl Page {
             Self::Weather(_) => 262.0,
             Self::Hub(h) => h.height(),
             Self::Inside(i) => i.height(),
+            Self::Agenda(a) => a.height(),
+            Self::Event(e) => e.height(),
             Self::Controls { gadgets, .. } => {
                 self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
             }
@@ -1643,6 +1979,8 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         Page::Board(b) => list.extend(b.buttons()),
         Page::Hub(h) => list.extend(h.buttons()),
         Page::Inside(i) => list.extend(i.buttons()),
+        Page::Agenda(a) => list.extend(a.buttons()),
+        Page::Event(e) => list.extend(e.buttons()),
         Page::Shelf(count, panes) => {
             let heads = panes.heads(Tab::Shelf);
             let all = heads.first().map_or(Area::new(12.0, 11.0, 200.0, 35.0), |(_, a)| *a);
@@ -1935,10 +2273,9 @@ mod tests {
         for panes in [Panes::default(), all] {
             list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n, panes))));
         }
-        for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Meetings, Pane::Songs] {
+        for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs] {
             for ends in [[End::Nothing; 5], [End::Sign; 5], [End::Word; 5]] {
-                let panes = if pane == Pane::Meetings { Panes::default() } else { all };
-                let board = |rows| Board { pane, panes, rows, ends };
+                let board = |rows| Board { pane, panes: all, rows, ends };
                 list.extend((0..=pane.row().1).map(|n| View::Open(Page::Board(board(n)))));
             }
         }
@@ -1978,6 +2315,35 @@ mod tests {
                     panel,
                 };
                 list.extend((0..=most).map(|n| View::Open(Page::Inside(page(n)))));
+            }
+        }
+        for chart in [Chart::None, Chart::Off, Chart::Shown] {
+            for (large, on) in [(false, false), (false, true), (true, false), (true, true)] {
+                for sight in Sight::ALL.iter().copied() {
+                    let calendars = if on { crate::calendar::CALENDARS + 1 } else { 0 };
+                    let page = Agenda {
+                        sight,
+                        large,
+                        joins: if on { 0b101 } else { 0 },
+                        calendars: if large { calendars } else { 0 },
+                        weeks: if on { 6 } else { 4 },
+                        writes: on,
+                        focus: !on,
+                        away: on,
+                        chart,
+                        ..Agenda::default()
+                    };
+                    let rows = [0, 1, page.most()];
+                    list.extend(rows.map(|rows| View::Open(Page::Agenda(Agenda { rows, ..page }))));
+                }
+                let (people, _) = Event::most(large);
+                for place in [false, true] {
+                    let people = if on { people } else { 0 };
+                    let chart = if place { chart } else { Chart::None };
+                    let page = Event { large, joins: on, own: on, place, chart, people, notes: 0 };
+                    let rows = [0, page.fits()];
+                    list.extend(rows.map(|notes| View::Open(Page::Event(Event { notes, ..page }))));
+                }
             }
         }
         list.extend([true, false].map(|joins| View::Call(210.0, joins)));
@@ -2068,7 +2434,10 @@ mod tests {
             let big = matches!(
                 view,
                 View::Open(
-                    Page::Hub(Hub { large: true, .. }) | Page::Inside(Inside { large: true, .. })
+                    Page::Hub(Hub { large: true, .. })
+                        | Page::Inside(Inside { large: true, .. })
+                        | Page::Agenda(Agenda { large: true, .. })
+                        | Page::Event(Event { large: true, .. })
                 )
             );
             let out = if big { Hub::OUT } else { 0.0 };
@@ -2081,6 +2450,8 @@ mod tests {
                         || matches!((other, b), (Button::Remove(i), Button::Tile(j)) if i == j)
                         || matches!((b, other), (Button::Face(i), Button::Row(j)) if i == j)
                         || matches!((other, b), (Button::Face(i), Button::Row(j)) if i == j)
+                        || matches!((b, other), (Button::Site | Button::Place, Button::Chart))
+                        || matches!((other, b), (Button::Site | Button::Place, Button::Chart))
                         || matches!((b, other), (Button::Toggle, Button::Card(_)))
                         || matches!((other, b), (Button::Toggle, Button::Card(_)));
                     let apart = a.right <= o.left
@@ -2090,6 +2461,19 @@ mod tests {
                     assert!(b == other || cross || apart, "{b:?} on {other:?} in {view:?}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_day_has_room_next_to_the_calendars() {
+        let page = Agenda { large: true, calendars: 9, writes: true, ..Agenda::default() };
+        assert!(page.most() >= 3);
+        assert!(page.row(page.most() - 1).bottom <= page.calendar(0).top);
+        assert!(Agenda { calendars: 0, writes: false, ..page }.most() >= 7);
+        let event = Event { large: true, place: true, people: 6, ..Event::default() };
+        assert!(event.fits() >= 6 && Event { people: 0, ..event }.fits() >= 14);
+        for s in Sight::ALL {
+            assert_eq!(Sight::read(s.word()), Some(*s));
         }
     }
 

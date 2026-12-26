@@ -292,4 +292,31 @@ mod tests {
             assert!(crate::remind::read(reminder, 1_800_000_000).is_some(), "{reminder}");
         }
     }
+
+    /// The same with what the calendar suggests.
+    #[test]
+    fn what_the_calendar_suggests_works() {
+        use crate::remind::plan;
+        const WORDS: &str = "Lunch tomorrow at 1";
+        let all =
+            [include_str!("lang/de.txt"), include_str!("lang/es.txt"), include_str!("lang/fr.txt")];
+        let own = all.iter().map(|t| pairs(t).find(|(e, _)| *e == WORDS).expect("has it").1);
+        let day = 20_600;
+        let now = day * 86_400 + 9 * 3600;
+        for words in own.chain([WORDS]) {
+            let p = plan(words, now, day).expect(words);
+            assert_eq!(p.start, (day + 1) * 86_400 + 13 * 3600, "{words}");
+            assert!(!p.whole && !p.what.contains(' '), "{}", p.what);
+        }
+        // and what the README says
+        for (words, what, place) in [
+            ("lunch with Sam tomorrow at 1", "lunch with Sam", ""),
+            ("dentist on Friday 16:00", "dentist", ""),
+            ("trip 14-17 May", "trip", ""),
+            ("gym every Monday at 7pm @ Main Street 4", "gym", "Main Street 4"),
+        ] {
+            let p = plan(words, now, day).expect(words);
+            assert_eq!((p.what.as_str(), p.place.as_str()), (what, place));
+        }
+    }
 }

@@ -1034,6 +1034,14 @@ try {
     try { $null = Invoke-WebRequest "http://localhost:8753/end" -UseBasicParsing -TimeoutSec 5 } catch {}
     $null = $slow.BeginStop($null, $null); Remove-Item $film -ErrorAction SilentlyContinue
 
+    # the calendar without a link, and something typed into it
+    Set-Island "calendar" "show"; Set-Island "keys page calendar" "Ctrl + Alt + K" 800
+    Chord 0x11, 0x12, 0x4B; Pump 1200; Picture "36g-calendar"
+    Enter-Text "lunch tomorrow at 1 @ Main Street 4"; Picture "36h-calendar-typed"
+    Press 0x0D; Pump 1000; Picture "36i-calendar-added"
+    Check "an event of your own is saved, and encrypted" ((Get-Locked "events") -match "lunch") "events: $((Get-Locked "events").Length) letters"
+    Press 0x1B; Press 0x1B; Move-To $middle 600 800; Set-Island "calendar" "linked"
+
     # and the pages in the settings that are about all that
     Open-Settings; $corner = [Win]::Corner()
     In-Settings 60 282 1300; Picture "37-settings-calendar" 700

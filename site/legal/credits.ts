@@ -107,7 +107,7 @@ const ICONS_AND_DATA: Credit[] = [
     what: "The colours of changes on GitHub, which also look much like in Pierre’s Diffs.",
     licence: mit("2026 The Pierre Computer Company"),
   },
-  { name: "GeoNames", url: "https://www.geonames.org", mark: "place", what: "The towns for the weather, those with 5000 people or more.", licence: cc("by/4.0") },
+  { name: "GeoNames", url: "https://www.geonames.org", mark: "place", what: "The towns for the weather and the calendar, those with 5000 people or more.", licence: cc("by/4.0") },
   {
     name: "Unicode CLDR",
     url: "https://cldr.unicode.org",
@@ -119,6 +119,7 @@ const ICONS_AND_DATA: Credit[] = [
 
 const SITES: Credit[] = [
   { name: "Open-Meteo", url: "https://open-meteo.com", mark: "sun", what: "The weather.", licence: cc("by/4.0") },
+  { name: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright", mark: "place", what: "The maps in the calendar, by its contributors.", licence: ["ODbL 1.0", "https://opendatacommons.org/licenses/odbl/1-0/"] },
   { name: "LRCLIB", url: "https://lrclib.net", mark: "mic", what: "Lyrics, and when each line is sung." },
   { name: "Lastwave Lyrics", url: "https://clashgram.org", mark: "music", what: "Lyrics, and when each word is sung." },
   { name: "Deezer", url: "https://www.deezer.com", mark: "deezer", what: "Songs, albums and artists, with their pictures." },

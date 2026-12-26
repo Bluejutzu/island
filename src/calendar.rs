@@ -1,6 +1,10 @@
 //! Reads calendars the way every program can write them (iCalendar, RFC 5545):
 //! meetings, also those that come again, when they are here, and where to join.
 
+use std::sync::Arc;
+
+use crate::weather::At;
+
 /// Seconds since 1970, in UTC.
 pub type Time = i64;
 const DAY: i64 = 86_400;
@@ -9,6 +13,9 @@ const EVENTS: usize = 20_000;
 const ROUNDS: usize = 4_000;
 /// Days that have to be counted from the first one on, which is 54 years of them.
 const COUNTED: usize = 20_000;
+/// The most letters of notes, and people, anyone looks at.
+const NOTES: usize = 4_000;
+const PEOPLE: usize = 60;
 /// How many calendars someone can add.
 pub const CALENDARS: usize = 8;
 
@@ -16,7 +23,35 @@ pub const CALENDARS: usize = 8;
 /// for a time as the wall has it.
 pub type Offset<'a> = &'a dyn Fn(i64) -> i64;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What else there is to know about a meeting.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct About {
+    pub notes: String,
+    /// All of the place, the way a map wants it.
+    pub address: String,
+    /// Where that is, if the calendar says so.
+    pub at: Option<At>,
+    pub people: Vec<Person>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Person {
+    pub name: String,
+    pub comes: Comes,
+    pub hosts: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Comes {
+    /// Nobody knows yet.
+    #[default]
+    Unsaid,
+    Yes,
+    Maybe,
+    No,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Meeting {
     /// The same for each time a meeting comes again.
     pub id: String,
@@ -27,6 +62,8 @@ pub struct Meeting {
     pub all_day: bool,
     /// Where to join it.
     pub link: Option<String>,
+    /// The same one for each time it comes again.
+    pub about: Arc<About>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,6 +112,7 @@ struct Event {
     title: String,
     place: String,
     link: Option<String>,
+    about: Arc<About>,
     start: Stamp,
     long: i64,
     rules: Vec<Rule>,
@@ -96,6 +134,8 @@ struct Clock {
 #[derive(Clone, Debug, Default)]
 pub struct Calendar {
     pub name: String,
+    /// The one it has where it comes from.
+    pub colour: Option<[u8; 3]>,
     events: Vec<Event>,
     zones: Vec<(String, Vec<Clock>)>,
 }
@@ -122,7 +162,7 @@ pub fn date(days: i64) -> (i64, i64, i64) {
 }
 
 /// Monday is 0.
-fn weekday(day: i64) -> i64 {
+pub fn weekday(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
@@ -554,6 +594,11 @@ impl Calendar {
                         }
                     }
                     Some("VCALENDAR") if e.name == "X-WR-CALNAME" => new.name = e.words(),
+                    Some("VCALENDAR")
+                        if matches!(e.name.as_str(), "X-APPLE-CALENDAR-COLOR" | "COLOR") =>
+                    {
+                        new.colour = hex(&e.value).or(new.colour);
+                    }
                     _ => {}
                 },
             }
@@ -586,6 +631,7 @@ impl Calendar {
         let mut out = Vec::new();
         // the wall is never further away than this
         let spare = DAY;
+        let changed: Vec<&Event> = self.events.iter().filter(|e| e.instead.is_some()).collect();
         for e in self.events.iter().filter(|e| !e.cancelled) {
             let start = e.start.wall;
             let (low, high) = (from - spare - e.long, to + spare);
@@ -601,9 +647,9 @@ impl Calendar {
                     s.whole && s.wall == wall.div_euclid(DAY) * DAY
                         || self.time(s.wall, s, local) == at
                 };
-                let moved = |o: &Event| o.id == e.id && o.instead.as_ref().is_some_and(&same);
+                let moved = |o: &&Event| o.id == e.id && o.instead.as_ref().is_some_and(&same);
                 if e.not.iter().any(same)
-                    || e.instead.is_none() && !e.id.is_empty() && self.events.iter().any(moved)
+                    || e.instead.is_none() && !e.id.is_empty() && changed.iter().any(moved)
                 {
                     continue;
                 }
@@ -621,6 +667,7 @@ impl Calendar {
                         end,
                         all_day: e.start.whole,
                         link: e.link.clone(),
+                        about: e.about.clone(),
                     });
                 }
             }
@@ -678,12 +725,37 @@ impl Event {
             some.flat_map(Entry::stamps).collect::<Vec<_>>()
         };
         let title = words("SUMMARY");
+        let address = words("LOCATION");
+        let lines = address.lines().map(str::trim).filter(|l| !l.is_empty() && room(l).is_none());
+        let address = lines.collect::<Vec<_>>().join(", ");
         let place = words("LOCATION").lines().next().unwrap_or_default().to_owned();
+        // Apple has it in one of its own
+        let known =
+            |name: &str| At::parse(&get(name)?.value.trim_start_matches("geo:").replace(';', ","));
+        let people = entries.iter().filter_map(Person::read).take(PEOPLE);
+        let mut about = About {
+            notes: plain(&words("DESCRIPTION")),
+            address: if address.starts_with("https://") { String::new() } else { address },
+            at: known("GEO").or_else(|| known("X-APPLE-STRUCTURED-LOCATION")),
+            people: Vec::new(),
+        };
+        for p in people {
+            // whoever invites is often one of the guests as well
+            match about.people.iter_mut().find(|o| o.name == p.name) {
+                Some(o) => {
+                    o.hosts |= p.hosts;
+                    o.comes = if o.comes == Comes::Unsaid { p.comes } else { o.comes };
+                }
+                None => about.people.push(p),
+            }
+        }
+        about.people.sort_by_key(|p| !p.hosts);
         Some(Self {
             id: words("UID"),
             title: if title.is_empty() { "Busy".into() } else { title },
             place: if place.starts_with("https://") { String::new() } else { place },
             link,
+            about: Arc::new(about),
             long: long.clamp(0, 400 * DAY),
             rules: entries
                 .iter()
@@ -697,6 +769,77 @@ impl Event {
             start,
         })
     }
+}
+
+impl Person {
+    fn read(e: &Entry) -> Option<Self> {
+        let hosts = match e.name.as_str() {
+            "ORGANIZER" => true,
+            "ATTENDEE" => false,
+            _ => return None,
+        };
+        // rooms and projectors are invited as well
+        if e.of("CUTYPE").is_some_and(|c| !c.eq_ignore_ascii_case("INDIVIDUAL")) {
+            return None;
+        }
+        let mail = e.value.trim();
+        let mail = mail.split_once(':').map_or(mail, |(_, m)| m);
+        let name = e.of("CN").map(str::trim).filter(|n| !n.is_empty()).unwrap_or(mail);
+        let comes = match e.of("PARTSTAT").unwrap_or_default().to_ascii_uppercase().as_str() {
+            "ACCEPTED" => Comes::Yes,
+            "TENTATIVE" => Comes::Maybe,
+            "DECLINED" => Comes::No,
+            _ => Comes::Unsaid,
+        };
+        (!name.is_empty()).then(|| Self { name: name.into(), comes, hosts })
+    }
+}
+
+/// `#FF2968`, or the same with how see-through it is.
+fn hex(text: &str) -> Option<[u8; 3]> {
+    let text = text.trim().strip_prefix('#')?;
+    if !text.is_ascii() || !matches!(text.len(), 6 | 8) {
+        return None;
+    }
+    let one = |i: usize| u8::from_str_radix(&text[i..i + 2], 16).ok();
+    Some([one(0)?, one(2)?, one(4)?])
+}
+
+/// Notes without what's only there for a browser, as Google and Outlook write them.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let tag = rest[1..].trim_start_matches('/');
+        let end = rest.find('>').filter(|_| tag.starts_with(|c: char| c.is_ascii_alphabetic()));
+        // `<https://…>` is a link, and `a < b` is nothing at all
+        let Some(end) = end.filter(|_| !tag.starts_with("http") && !tag.starts_with("mailto"))
+        else {
+            out.push('<');
+            rest = &rest[1..];
+            continue;
+        };
+        let name = tag.split(|c: char| !c.is_ascii_alphanumeric()).next().unwrap_or_default();
+        if matches!(name.to_ascii_lowercase().as_str(), "br" | "p" | "div" | "li" | "tr" | "ul") {
+            out.push('\n');
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    let signs = [("&nbsp;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'")];
+    let signs = signs.into_iter().chain([("\u{a0}", " "), ("&amp;", "&")]);
+    let out = signs.fold(out, |out, (from, to)| out.replace(from, to));
+    // no lines made of dashes, and never two empty ones
+    let mut lines: Vec<&str> = Vec::new();
+    for l in out.lines().map(str::trim) {
+        let ruled = l.len() > 3 && l.chars().all(|c| "_-=~*:.".contains(c));
+        if !ruled && !(l.is_empty() && lines.last().is_none_or(|l| l.is_empty())) {
+            lines.push(l);
+        }
+    }
+    lines.join("\n").trim_end().chars().take(NOTES).collect()
 }
 
 /// The address of a calendar the way it's asked for, or `None` if that's none.
@@ -790,6 +933,42 @@ mod tests {
         assert_eq!(c.between(at("20261225T123000"), at("20261225T124000"), &|_| 0).len(), 1);
         assert_eq!(c.between(at("20261225T130000"), at("20261225T140000"), &|_| 0).len(), 0);
         assert!(Calendar::read("<html>").is_none() && Calendar::read("").is_none());
+    }
+
+    #[test]
+    fn knows_all_about_it() {
+        let c = Calendar::read(
+            "BEGIN:VCALENDAR\r\nX-APPLE-CALENDAR-COLOR:#FF2968FF\r\nBEGIN:VEVENT\r\n\
+             DTSTART:20261225T120000Z\r\nLOCATION:Harbour Hotel\\nQuay 1\\, Porto\r\n\
+             GEO:41.14;-8.61\r\n\
+             DESCRIPTION:<p>Bring <b>shoes</b> &amp\\; a coat</p><br>\\n\\n\\n____\\nMap: <https://a.example>\r\n\
+             ATTENDEE;CN=Nora;PARTSTAT=ACCEPTED:mailto:nora@example.com\r\n\
+             ATTENDEE;PARTSTAT=DECLINED:mailto:sam@example.com\r\n\
+             ATTENDEE;CUTYPE=ROOM;CN=Big room:mailto:room@example.com\r\n\
+             ORGANIZER;CN=\"Nora\":mailto:nora@example.com\r\n\
+             END:VEVENT\r\nEND:VCALENDAR",
+        )
+        .unwrap();
+        assert_eq!(c.colour, Some([255, 41, 104]));
+        let m = &c.between(at("20261225T000000"), at("20261226T000000"), &|_| 0)[0];
+        assert_eq!(m.place, "Harbour Hotel");
+        assert_eq!(m.about.address, "Harbour Hotel, Quay 1, Porto");
+        assert_eq!(m.about.at, At::new(41.14, -8.61));
+        assert_eq!(m.about.notes, "Bring shoes & a coat\n\nMap: <https://a.example>");
+        let people: Vec<_> =
+            m.about.people.iter().map(|p| (p.name.as_str(), p.comes, p.hosts)).collect();
+        assert_eq!(people, [("Nora", Comes::Yes, true), ("sam@example.com", Comes::No, false)]);
+        // Apple's own, and a place that's a call
+        let c = calendar(&[
+            "DTSTART:20260105T090000Z\r\nX-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE=\"A: b\":geo:48.1,11.5",
+            "DTSTART:20260105T100000Z\r\nLOCATION:https://meet.google.com/abc-defg-hij",
+        ]);
+        let all = c.between(at("20260105T000000"), at("20260106T000000"), &|_| 0);
+        assert_eq!((all[0].about.at, all[1].about.address.as_str()), (At::new(48.1, 11.5), ""));
+        for odd in ["<", "a < b", "<<b", "</", "<p", "é<é>é"] {
+            let _ = plain(odd);
+        }
+        assert_eq!(plain("1 < 2 > 0"), "1 < 2 > 0");
     }
 
     #[test]

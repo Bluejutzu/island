@@ -16,6 +16,7 @@ mod light;
 mod loads;
 mod lock;
 mod lyrics;
+mod maps;
 mod media;
 mod next;
 mod now;

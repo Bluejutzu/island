@@ -176,6 +176,79 @@ pub fn search(words: &str, most: usize) -> Vec<Town> {
     found.concat().into_iter().take(most).collect()
 }
 
+/// What people write behind towns in America, and countries in their own language.
+const SHORT: &str = "al Alabama|ak Alaska|az Arizona|ar Arkansas|ca California|co Colorado|\
+    ct Connecticut|de Delaware|dc District of Columbia|fl Florida|ga Georgia|hi Hawaii|id Idaho|\
+    il Illinois|in Indiana|ia Iowa|ks Kansas|ky Kentucky|la Louisiana|me Maine|md Maryland|\
+    ma Massachusetts|mi Michigan|mn Minnesota|ms Mississippi|mo Missouri|mt Montana|ne Nebraska|\
+    nv Nevada|nh New Hampshire|nj New Jersey|nm New Mexico|ny New York|nc North Carolina|\
+    nd North Dakota|oh Ohio|ok Oklahoma|or Oregon|pa Pennsylvania|ri Rhode Island|\
+    sc South Carolina|sd South Dakota|tn Tennessee|tx Texas|ut Utah|vt Vermont|va Virginia|\
+    wa Washington|wv West Virginia|wi Wisconsin|wy Wyoming|uk United Kingdom|\
+    england United Kingdom|scotland United Kingdom|wales United Kingdom|\
+    grossbritannien United Kingdom|reinounido United Kingdom|royaumeuni United Kingdom|\
+    deutschland Germany|alemania Germany|allemagne Germany|osterreich Austria|autriche Austria|\
+    schweiz Switzerland|suisse Switzerland|suiza Switzerland|frankreich France|francia France|\
+    espana Spain|espagne Spain|spanien Spain|italien Italy|italie Italy|italia Italy|\
+    niederlande The Netherlands|nederland The Netherlands|netherlands The Netherlands|\
+    belgien Belgium|belgique Belgium|danemark Denmark|danmark Denmark|polen Poland|\
+    polska Poland|tschechien Czechia|griechenland Greece|kroatien Croatia|schweden Sweden|\
+    norwegen Norway|turkei Turkey|turkiye Turkey|japon Japan|mexiko Mexico|mexique Mexico";
+
+/// The town an address is in, if there's no doubt which one that is.
+pub fn within(address: &str) -> Option<Town> {
+    let parts: Vec<&str> = address
+        .split([',', ';', '\n', '(', ')'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    let mut lands: Vec<String> = Vec::new();
+    // a name, and which part of the address it's from
+    let mut names: Vec<(String, usize)> = Vec::new();
+    for (i, part) in parts.iter().enumerate() {
+        let words: Vec<&str> = part.split_whitespace().collect();
+        let digits = |w: &&str| w.chars().any(|c| c.is_ascii_digit());
+        for w in [plain(part)].into_iter().chain(words.iter().copied().map(plain)) {
+            let land = SHORT.split('|').filter_map(|s| s.split_once(' ')).find(|(s, _)| *s == w);
+            lands.push(land.map_or(w, |(_, land)| plain(land)));
+        }
+        if !words.iter().any(digits) {
+            names.push((plain(part), i));
+            continue;
+        }
+        // `4050-120 Porto` or `00184 Roma RM`, but not `Main Street 4`
+        let code = |w: &&str| w.chars().filter(char::is_ascii_digit).count() >= 4;
+        let Some(at) = words.iter().position(code) else { continue };
+        for from in 0..words.len() {
+            for to in from + 1..=words.len().min(from + 4) {
+                if !(from..to).contains(&at) && (to == at || from == at + 1) {
+                    names.push((plain(&words[from..to].concat()), i));
+                }
+            }
+        }
+    }
+    names.retain(|(n, _)| n.len() > 2);
+    if names.is_empty() {
+        return None;
+    }
+    // for each part, those it can be, the largest first
+    let mut found: Vec<(usize, usize, bool, Town)> = Vec::new();
+    for t in towns() {
+        let own = [t.name].into_iter().chain(t.others.split('|')).filter(|o| !o.is_empty());
+        let own: Vec<String> = own.map(plain).collect();
+        let here = names.iter().filter(|(n, _)| own.contains(n)).max_by_key(|(n, i)| (*i, n.len()));
+        if let Some((name, part)) = here {
+            found.push((*part, name.len(), lands.contains(&plain(t.land)), t));
+        }
+    }
+    // the country says more than anything, and a town is behind its street
+    let best = found.iter().map(|(part, long, land, _)| (*land, *part, *long)).max()?;
+    let mut same = found.iter().filter(|(part, long, land, _)| (*land, *part, *long) == best);
+    let (.., first) = same.next()?;
+    let doubt = !best.0 && same.next().is_some_and(|(.., t)| t.people > first.people / 10.0);
+    (!doubt).then_some(*first)
+}
+
 /// How exactly the island tells where someone is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Near {
@@ -524,6 +597,28 @@ mod tests {
 
     fn at(lat: f32, lon: f32) -> At {
         At { lat, lon }
+    }
+
+    #[test]
+    fn finds_the_town_in_an_address() {
+        let of = |a: &str| within(a).map_or(String::new(), |t| format!("{}, {}", t.name, t.land));
+        for (address, is) in [
+            ("Harbour Hotel, Quay 1, Porto, Portugal", "Porto, Portugal"),
+            ("Café Milano, Via Torino 3, 00184 Roma RM, Italia", "Rome, Italy"),
+            ("Marienplatz 1, 80331 München", "Munich, Germany"),
+            ("Rome", "Rome, Italy"),
+            ("12 Main St, Columbus, GA 31901, USA", "Columbus, Georgia"),
+            ("5 Broad St, Portland, OR", "Portland, Oregon"),
+            ("Valencia, España", "Valencia, Spain"),
+            // that could be anywhere
+            ("Valencia", ""),
+            ("Room 4", ""),
+            ("Main Street 4", ""),
+            ("", ""),
+            ("é, ;(", ""),
+        ] {
+            assert_eq!(of(address), is, "{address}");
+        }
     }
 
     #[test]

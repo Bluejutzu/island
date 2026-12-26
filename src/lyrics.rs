@@ -6,17 +6,19 @@ use serde_json::{Value, json};
 
 use crate::adlibs::Echo;
 use crate::genius;
+use crate::maps::TILES;
 use crate::settings::{Lines, Sung};
 
 /// Who has them. Nothing is asked unless you put them on the island.
 pub const LRCLIB: &str = "https://lrclib.net";
 pub const LASTWAVE: &str = "https://clashgram.org";
 
-/// How the island introduces itself to a site. Lastwave wants to know where to
-/// find whoever asks, so it gets the address of the code as well.
+/// How the island introduces itself to a site. Lastwave and OpenStreetMap want to know
+/// where to find whoever asks, so they get the address of the code as well.
 pub fn introduction(address: &str) -> String {
     let name = concat!("Island/", env!("CARGO_PKG_VERSION"));
-    let asks = address.strip_prefix(LASTWAVE).is_some_and(|rest| rest.starts_with('/'));
+    let is = |site: &str| address.strip_prefix(site).is_some_and(|rest| rest.starts_with('/'));
+    let asks = is(LASTWAVE) || is(TILES);
     if asks { format!("{name} (+https://github.com/Bluejutzu/island)") } else { name.into() }
 }
 /// Versions of a song this many seconds longer or shorter have other times.
@@ -560,6 +562,7 @@ mod tests {
         let name = concat!("Island/", env!("CARGO_PKG_VERSION"));
         let long = format!("{name} (+https://github.com/Bluejutzu/island)");
         assert_eq!(introduction("https://clashgram.org/v1/lyrics?title=a"), long);
+        assert_eq!(introduction("https://tile.openstreetmap.org/1/0/0.png"), long);
         for other in [
             "https://lrclib.net/api/get",
             "https://clashgram.org.example/v1",

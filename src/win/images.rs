@@ -1,5 +1,6 @@
 //! Pictures from the internet, such as covers and artists. Windows doesn't keep what's
-//! downloaded this way, so the island does, for a day.
+//! downloaded this way, so the island does, for a day. Pieces of maps stay for a week, as
+//! OpenStreetMap asks for.
 
 use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -9,13 +10,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 use windows::core::Result;
 
-use super::lock::{seal, unseal};
+use super::lock::{random, seal, unseal};
 use super::store;
 use super::update::get;
 
 /// More than any picture needs.
 const MOST: usize = 8 << 20;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// So many bytes at most, all together.
 const ROOM: u64 = 100 << 20;
 /// How often it's looked for those that are too old.
@@ -23,6 +25,8 @@ const LOOKS: Duration = Duration::from_secs(30 * 60);
 
 /// Held while they're written or deleted, so nothing is written after it was switched off.
 static KEEPS: Mutex<bool> = Mutex::new(false);
+/// The same for maps, which are there or not.
+static MAPS: Mutex<bool> = Mutex::new(false);
 static LOOKED: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn hold<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -40,8 +44,22 @@ pub fn load_by<T>(
     get: impl Fn() -> Result<Vec<u8>>,
     read: impl Fn(&[u8]) -> Result<T>,
 ) -> Result<T> {
-    let kept = Kept(store::pictures());
-    if *hold(&KEEPS)
+    load_from(&KEEPS, Kept(store::pictures(), DAY), address, get, read)
+}
+
+/// A piece of a map.
+pub fn load_map<T>(address: &str, read: impl Fn(&[u8]) -> Result<T>) -> Result<T> {
+    load_from(&MAPS, Kept(store::maps(), WEEK), address, || get(address, MOST), read)
+}
+
+fn load_from<T>(
+    wanted: &Mutex<bool>,
+    kept: Kept,
+    address: &str,
+    get: impl Fn() -> Result<Vec<u8>>,
+    read: impl Fn(&[u8]) -> Result<T>,
+) -> Result<T> {
+    if *hold(wanted)
         && let Some(p) = kept.find(address).and_then(|data| read(&data).ok())
     {
         return Ok(p);
@@ -49,7 +67,7 @@ pub fn load_by<T>(
     let data = get()?;
     // what can't be read isn't worth keeping
     let p = read(&data)?;
-    let keeps = hold(&KEEPS);
+    let keeps = hold(wanted);
     if *keeps {
         kept.keep(address, &data);
     }
@@ -65,31 +83,59 @@ pub fn keep(on: bool) {
     }
 }
 
+pub fn keep_maps(on: bool) {
+    let mut keeps = hold(&MAPS);
+    *keeps = on;
+    if !on {
+        store::forget_maps();
+    }
+}
+
 /// Lets go of old ones now and then.
 pub fn tidy() {
     let mut looked = hold(&LOOKED);
     if looked.is_none_or(|t| t.elapsed() > LOOKS) {
         *looked = Some(Instant::now());
         std::thread::spawn(|| {
-            let _keeps = hold(&KEEPS);
-            Kept(store::pictures()).tidy(ROOM);
+            for (keeps, kept) in
+                [(&KEEPS, Kept(store::pictures(), DAY)), (&MAPS, Kept(store::maps(), WEEK))]
+            {
+                let _keeps = hold(keeps);
+                kept.tidy(ROOM);
+            }
         });
     }
 }
 
-/// A file for each picture.
-struct Kept(PathBuf);
+/// A file for each picture, and for how long.
+struct Kept(PathBuf, Duration);
+
+/// Without what's in there nobody finds out which picture a file is by its name.
+const NAMES: &str = "names";
 
 impl Kept {
+    fn secret(&self) -> Vec<u8> {
+        let file = self.0.join(NAMES);
+        if let Some(s) = fs::read(&file).ok().and_then(|s| unseal(&s)) {
+            return s;
+        }
+        let new = random::<16>().unwrap_or_default().to_vec();
+        if let Some(sealed) = seal(&new) {
+            let _ = fs::create_dir_all(&self.0);
+            let _ = fs::write(file, sealed);
+        }
+        new
+    }
+
     fn file(&self, address: &str) -> PathBuf {
         let mut number = DefaultHasher::new();
-        address.hash(&mut number);
+        (self.secret(), address).hash(&mut number);
         self.0.join(format!("{:016x}", number.finish()))
     }
 
     fn find(&self, address: &str) -> Option<Vec<u8>> {
         let file = self.file(address);
-        (age(&file)? < DAY).then(|| unseal(&fs::read(file).ok()?))?
+        (age(&file)? < self.1).then(|| unseal(&fs::read(file).ok()?))?
     }
 
     fn keep(&self, address: &str, data: &[u8]) {
@@ -106,13 +152,16 @@ impl Kept {
     fn tidy(&self, room: u64) {
         let all = fs::read_dir(&self.0).into_iter().flatten().flatten();
         let size = |p: &Path| fs::metadata(p).map_or(0, |m| m.len());
-        let all = all.map(|f| f.path()).filter_map(|p| Some((age(&p)?, size(&p), p)));
+        let all = all
+            .map(|f| f.path())
+            .filter(|f| !f.ends_with(NAMES))
+            .filter_map(|p| Some((age(&p)?, size(&p), p)));
         let mut all: Vec<_> = all.collect();
         all.sort();
         let mut taken = 0;
         for (age, size, file) in all {
             taken += size;
-            if age >= DAY || taken > room {
+            if age >= self.1 || taken > room {
                 let _ = fs::remove_file(file);
             }
         }
@@ -134,7 +183,7 @@ mod tests {
     fn pictures_stay_for_a_day() {
         let folder = std::env::temp_dir().join("island-pictures-test");
         let _ = fs::remove_dir_all(&folder);
-        let kept = Kept(folder.clone());
+        let kept = Kept(folder.clone(), DAY);
         let old = |name: &str, hours: u64| {
             let file = fs::File::options().write(true).open(kept.file(name)).unwrap();
             file.set_modified(SystemTime::now() - Duration::from_secs(hours * 3600)).unwrap();
@@ -156,6 +205,9 @@ mod tests {
         old("c", 25);
         kept.keep("c", b"new");
         assert_eq!(kept.find("c"), Some(b"new".to_vec()));
+        // its name says nothing to anyone else
+        fs::remove_file(folder.join(NAMES)).unwrap();
+        assert_eq!(kept.find("c"), None);
         let _ = fs::remove_dir_all(folder);
     }
 }

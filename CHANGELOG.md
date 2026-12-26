@@ -5,6 +5,14 @@ its text from here.
 
 ## Next
 
+- **The calendar is a calendar now.** See a week with what's on each day, and on the big island a day,
+  a week, a month or a map, each calendar in its own colour. Click an event for its notes, its guests
+  and where it is, and see how long you're free.
+- **Your trips on a map.** Events with a place show up on a map from OpenStreetMap once you turn that
+  on under *Settings › Calendar*. One click opens the place, or the way through your day, in Google
+  Maps, Apple Maps, Bing Maps or OpenStreetMap.
+- **Add your own events** by typing them, such as `lunch with Sam tomorrow at 1`. They stay on your
+  PC, encrypted, and work without linking a calendar.
 - **What the island saves about you is encrypted.** Your history, notes, shelf, what you listened
   to, and the places, repositories, apps and profiles in the settings can only be read from your
   Windows account. What's already there is moved over the first time it starts.
