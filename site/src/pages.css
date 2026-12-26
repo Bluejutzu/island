@@ -668,7 +668,7 @@
   width: 34px;
   height: 34px;
 }
-.words {
+.terms-of {
   position: fixed;
   inset: 0;
   width: min(680px, 92vw);
@@ -692,27 +692,27 @@
     display 0.2s allow-discrete,
     overlay 0.2s allow-discrete;
 }
-.words:popover-open {
+.terms-of:popover-open {
   opacity: 1;
   scale: 1;
 }
 @starting-style {
-  .words:popover-open {
+  .terms-of:popover-open {
     opacity: 0;
     scale: 0.96;
   }
 }
-.words::backdrop {
+.terms-of::backdrop {
   background: rgb(0 0 0 / 0.65);
 }
-.words h4 {
+.terms-of h4 {
   margin-right: 50px;
   font: 600 21px/1.3 var(--head);
 }
-.words p + h4 {
+.terms-of p + h4 {
   margin-top: 38px;
 }
-.page .words p {
+.page .terms-of p {
   margin-top: 13px;
   color: #c3c3c8;
   font-size: 15px;
