@@ -1,16 +1,32 @@
-//! One thing on GitHub looked at more closely: the commits of a branch, what changed in
-//! one of them or in a pull request, and who someone is. That's as far as it goes.
+//! One thing on GitHub looked at more closely: a pull request with everything about it,
+//! the commits of a branch, what changed in one of them, what Actions did, and who someone
+//! is. That's as far as it goes.
+
+use std::sync::Arc;
 
 use serde_json::Value;
 
 use crate::diff::{Fate, File};
-use crate::github::{Person, link, picture, when, word};
+use crate::github::{
+    self, Checks, Person, Run, Stand, Verdict, checks, link, nodes, picture, stand, verdict, when,
+    word,
+};
+use crate::post::{Block, Shape};
 
-/// So many commits of a branch are asked for, and files of a pull request.
+/// So many commits of a branch are asked for, and of a pull request.
 const COMMITS: usize = 30;
+const PULLED: usize = 60;
+/// Files of a pull request.
 const FILES: usize = 100;
 /// GitHub gives no more files of a commit at once.
 const COMMIT_FILES: usize = 300;
+/// What people said about a pull request, and so many pieces of it are kept.
+const SAID: usize = 40;
+const BLOCKS: usize = 600;
+/// So many runs of Actions, and of each repository if there are several.
+const RUNS: usize = 30;
+const FEW: usize = 8;
+const JOBS: usize = 50;
 /// Letters of a title, as some have a whole book in their first line.
 const TITLE: usize = 200;
 /// So many lines are made ready before anyone looks at them.
@@ -18,24 +34,42 @@ const READY: usize = 12_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Goal {
-    /// The last commits of a branch, and those of a pull request.
+    /// The last commits of a branch.
     Branch {
         repo: String,
         name: String,
-    },
-    Commits {
-        repo: String,
-        number: u64,
     },
     Commit {
         repo: String,
         id: String,
     },
+    /// A pull request, and all it changes.
     Pull {
         repo: String,
         number: u64,
     },
+    Files {
+        repo: String,
+        number: u64,
+    },
+    /// What Actions did in these, one of those runs, and all that checked a commit.
+    Runs(Vec<String>),
+    Run {
+        repo: String,
+        id: u64,
+    },
+    Checks {
+        repo: String,
+        id: String,
+    },
     Person(String),
+}
+
+/// How to ask api.github.com.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Asks {
+    Page(String),
+    Question(String),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -45,6 +79,20 @@ pub struct Commit {
     pub address: String,
     pub by: Person,
     pub at: i64,
+    pub checks: Checks,
+    /// The pull request it came with.
+    pub pull: Option<u64>,
+}
+
+impl Commit {
+    /// As much of its name as people use.
+    pub fn short(&self) -> &str {
+        short(&self.id)
+    }
+}
+
+pub fn short(id: &str) -> &str {
+    id.get(..7).unwrap_or(id)
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,12 +101,51 @@ pub struct Change {
     pub by: Person,
     pub at: i64,
     pub lines: (u64, u64),
-    /// Of a pull request.
-    pub commits: usize,
+    pub checks: Checks,
+    /// The pull request a commit came with.
+    pub pull: Option<u64>,
     /// What someone wrote about it comes first, if they did.
     pub files: Vec<File>,
     /// There are files GitHub didn't send along.
     pub more: bool,
+}
+
+/// A pull request with all that was said about it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Talk {
+    pub title: String,
+    pub stand: Stand,
+    pub draft: bool,
+    pub by: Person,
+    pub at: i64,
+    pub address: String,
+    pub lines: (u64, u64),
+    pub files: usize,
+    pub checks: Checks,
+    /// The newest first, and how many there are.
+    pub commits: Vec<Commit>,
+    pub many: usize,
+    /// How often someone said something.
+    pub said: usize,
+    pub blocks: Arc<Vec<Block>>,
+}
+
+/// Something Actions did or do: a run, a job in it or a step of that.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Job {
+    pub name: String,
+    pub about: String,
+    pub repo: String,
+    pub run: Run,
+    /// It didn't have to do anything, or someone stopped it.
+    pub idle: &'static str,
+    pub by: Person,
+    pub at: i64,
+    /// Seconds it took, once it's done.
+    pub took: Option<i64>,
+    pub number: u64,
+    pub address: String,
+    pub goal: Option<Goal>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,6 +163,10 @@ pub struct Profile {
 pub enum Found {
     Commits(Vec<Commit>),
     Change(Change),
+    Pull(Talk),
+    Runs(Vec<Job>),
+    /// The run, and its jobs with their steps.
+    Run(Job, Vec<(Job, Vec<Job>)>),
     Person(Profile),
 }
 
@@ -90,15 +181,38 @@ pub fn safe(text: &str) -> String {
     text.bytes().map(one).collect()
 }
 
+const WHO: &str = "login avatarUrl(size: 96) __typename";
+const COUNTS: &str = "statusCheckRollup { state contexts(first: 1) { \
+                      checkRunCountsByState { state count } \
+                      statusContextCountsByState { state count } } }";
+
+/// A question about one repository.
+fn about(repo: &str, what: &str) -> Asks {
+    let (owner, name) = repo.split_once('/').unwrap_or_default();
+    let (owner, name) = (Value::from(owner), Value::from(name));
+    Asks::Question(format!("query {{ repository(owner: {owner}, name: {name}) {{ {what} }} }}"))
+}
+
+/// What's asked about each commit in a list.
+fn a_commit() -> String {
+    format!(
+        "oid messageHeadline committedDate url author {{ name user {{ {WHO} }} }} {COUNTS} \
+         associatedPullRequests(first: 1) {{ nodes {{ number }} }}"
+    )
+}
+
 impl Goal {
     /// The repository it's in. Someone isn't in any.
     pub fn repo(&self) -> Option<&str> {
         match self {
             Self::Branch { repo, .. }
-            | Self::Commits { repo, .. }
             | Self::Commit { repo, .. }
-            | Self::Pull { repo, .. } => Some(repo),
-            Self::Person(_) => None,
+            | Self::Pull { repo, .. }
+            | Self::Files { repo, .. }
+            | Self::Run { repo, .. }
+            | Self::Checks { repo, .. } => Some(repo),
+            Self::Runs(all) if all.len() == 1 => Some(&all[0]),
+            Self::Runs(_) | Self::Person(_) => None,
         }
     }
 
@@ -107,48 +221,120 @@ impl Goal {
         matches!(self, Self::Commit { .. })
     }
 
-    /// What to ask api.github.com for.
-    pub fn asks(&self) -> Vec<String> {
+    /// It goes on while someone looks.
+    pub fn moves(&self) -> bool {
+        matches!(self, Self::Runs(_) | Self::Run { .. } | Self::Checks { .. })
+    }
+
+    pub fn asks(&self) -> Vec<Asks> {
+        use Asks::Page;
         match self {
             Self::Branch { repo, name } => {
-                vec![format!("repos/{repo}/commits?per_page={COMMITS}&sha={}", safe(name))]
+                let (name, one) = (Value::from(format!("refs/heads/{name}")), a_commit());
+                let what = format!(
+                    "ref(qualifiedName: {name}) {{ target {{ ... on Commit {{ \
+                     history(first: {COMMITS}) {{ nodes {{ {one} }} }} }} }} }}"
+                );
+                vec![about(repo, &what)]
             }
-            // the last ones may be on another page, but these are what it began with
-            Self::Commits { repo, number } => {
-                vec![format!("repos/{repo}/pulls/{number}/commits?per_page={FILES}")]
+            Self::Commit { repo, id } => {
+                let what = format!(
+                    "object(expression: {}) {{ ... on Commit {{ {COUNTS} \
+                     associatedPullRequests(first: 1) {{ nodes {{ number }} }} }} }}",
+                    Value::from(id.as_str())
+                );
+                vec![Page(format!("repos/{repo}/commits/{}", safe(id))), about(repo, &what)]
             }
-            Self::Commit { repo, id } => vec![format!("repos/{repo}/commits/{}", safe(id))],
-            Self::Pull { repo, number } => vec![
-                format!("repos/{repo}/pulls/{number}"),
-                format!("repos/{repo}/pulls/{number}/files?per_page={FILES}"),
-            ],
-            Self::Person(name) => vec![format!("users/{}", safe(name))],
+            Self::Pull { repo, number } => {
+                let one = a_commit();
+                let what = format!(
+                    "pullRequest(number: {number}) {{ title url state isDraft body createdAt \
+                     additions deletions changedFiles baseRefName headRefName reviewDecision \
+                     mergeable author {{ {WHO} }} labels(first: 6) {{ nodes {{ name }} }} \
+                     commits(last: {PULLED}) {{ totalCount nodes {{ commit {{ {one} }} }} }} \
+                     comments(last: {SAID}) {{ totalCount nodes {{ author {{ {WHO} }} body \
+                     createdAt }} }} reviews(last: {SAID}) {{ nodes {{ author {{ {WHO} }} body \
+                     state submittedAt comments(first: 8) {{ nodes {{ path body }} }} }} }} }}"
+                );
+                vec![about(repo, &what)]
+            }
+            Self::Files { repo, number } => {
+                let at = format!("repos/{repo}/pulls/{number}");
+                vec![Page(at.clone()), Page(format!("{at}/files?per_page={FILES}"))]
+            }
+            Self::Runs(all) => {
+                let many = if all.len() == 1 { RUNS } else { FEW };
+                let one = |r: &String| Page(format!("repos/{r}/actions/runs?per_page={many}"));
+                all.iter().map(one).collect()
+            }
+            Self::Run { repo, id } => {
+                let at = format!("repos/{repo}/actions/runs/{id}");
+                vec![Page(at.clone()), Page(format!("{at}/jobs?per_page={JOBS}"))]
+            }
+            Self::Checks { repo, id } => {
+                let what = format!(
+                    "object(expression: {}) {{ ... on Commit {{ statusCheckRollup {{ \
+                     contexts(first: {JOBS}) {{ nodes {{ __typename ... on CheckRun {{ name \
+                     status conclusion startedAt completedAt url checkSuite {{ app {{ name }} \
+                     workflowRun {{ databaseId workflow {{ name }} }} }} }} \
+                     ... on StatusContext {{ context state description createdAt }} \
+                     }} }} }} }} }}",
+                    Value::from(id.as_str())
+                );
+                vec![about(repo, &what)]
+            }
+            Self::Person(name) => vec![Page(format!("users/{}", safe(name)))],
         }
     }
 
-    /// Reads the pages that came back, in the same order.
+    /// Reads the pages that came back, in the same order. One that didn't is empty.
     pub fn read(&self, pages: &[Vec<u8>]) -> Option<Found> {
         let page = |i: usize| serde_json::from_slice::<Value>(pages.get(i)?).ok();
+        // what's in the answer to a question
+        let said = |v: &Value| v["data"]["repository"].clone();
+        if let Self::Runs(repos) = self {
+            let several = repos.len() > 1;
+            let one = |(i, r): (usize, &String)| {
+                let runs = page(i)?["workflow_runs"].as_array()?.clone();
+                Some(runs.iter().map(|v| a_run(v, r, several)).collect::<Vec<_>>())
+            };
+            let all: Vec<_> = repos.iter().enumerate().filter_map(one).collect();
+            // without any of them GitHub said no
+            let mut runs: Vec<_> = (!all.is_empty()).then(|| all.concat())?;
+            runs.sort_by_key(|r| -r.at);
+            runs.truncate(2 * RUNS);
+            return Some(Found::Runs(runs));
+        }
         let first = page(0)?;
         Some(match self {
-            Self::Branch { .. } => Found::Commits(first.as_array()?.iter().map(commit).collect()),
-            Self::Commits { .. } => {
-                // the newest first, as everywhere else
-                Found::Commits(first.as_array()?.iter().rev().map(commit).collect())
+            Self::Runs(_) => return None,
+            Self::Branch { .. } => {
+                let history = &said(&first)["ref"]["target"]["history"];
+                history["nodes"].as_array()?;
+                Found::Commits(nodes(history).map(listed).collect())
             }
             Self::Commit { .. } => {
                 let c = commit(&first);
+                if c.id.is_empty() {
+                    return None;
+                }
+                let more = page(1).map(|v| said(&v)["object"].clone()).unwrap_or_default();
                 let files = list(&first["files"]);
-                let more = files.len() >= COMMIT_FILES;
                 let n = |name| first["stats"][name].as_u64().unwrap_or(0);
-                let lines = (n("additions"), n("deletions"));
                 let words = word(&first["commit"], "message");
                 let about = words.split_once('\n').map_or("", |(_, rest)| rest);
-                let files = with_words("Message", about, files);
-                let title = c.words;
-                Found::Change(Change { title, by: c.by, at: c.at, lines, commits: 0, files, more })
+                Found::Change(Change {
+                    title: c.words,
+                    by: c.by,
+                    at: c.at,
+                    lines: (n("additions"), n("deletions")),
+                    checks: checks(&more),
+                    pull: came_with(&more),
+                    more: files.len() >= COMMIT_FILES,
+                    files: with_words("Message", about, files),
+                })
             }
-            Self::Pull { .. } => {
+            Self::Files { .. } => {
                 let files = list(&page(1)?);
                 let n = |name: &str| first[name].as_u64();
                 Found::Change(Change {
@@ -157,10 +343,35 @@ impl Goal {
                     by: person(&first["user"]),
                     at: when(&first["updated_at"]),
                     lines: (n("additions").unwrap_or(0), n("deletions").unwrap_or(0)),
-                    commits: n("commits").unwrap_or(0) as usize,
                     more: n("changed_files").is_some_and(|all| all as usize > files.len()),
-                    files: with_words("Description", &word(&first, "body"), files),
+                    files,
+                    ..Change::default()
                 })
+            }
+            Self::Pull { .. } => Found::Pull(talk(&said(&first)["pullRequest"])?),
+            Self::Run { repo, .. } => {
+                let run = a_run(&first, repo, false);
+                if run.address.is_empty() {
+                    return None;
+                }
+                let jobs = page(1).unwrap_or_default();
+                let jobs = jobs["jobs"].as_array().into_iter().flatten().map(|v| {
+                    let steps = v["steps"].as_array().into_iter().flatten();
+                    (a_job(v), steps.map(a_job).collect())
+                });
+                Found::Run(run, jobs.collect())
+            }
+            Self::Checks { repo, .. } => {
+                let all = &said(&first)["object"]["statusCheckRollup"]["contexts"];
+                let mut all: Vec<_> = nodes(all).map(|v| a_check(v, repo)).collect();
+                // what went wrong first, and what's still going on
+                all.sort_by_key(|j| match j.run {
+                    Run::Failed => 0,
+                    Run::Busy => 1,
+                    Run::Passed => 2,
+                    Run::None => 3,
+                });
+                Found::Runs(all)
             }
             Self::Person(_) => {
                 let by = person(&first);
@@ -191,9 +402,23 @@ impl Found {
                 c.files.iter().map(|f| of(f) + f.name.len() + 200).sum()
             }
             Self::Commits(all) => all.len() * 1000,
+            Self::Pull(t) => t.commits.len() * 1000 + t.blocks.len() * 1000,
+            Self::Runs(all) => all.len() * 1000,
+            Self::Run(_, jobs) => jobs.iter().map(|(_, s)| (s.len() + 1) * 500).sum(),
             Self::Person(_) => 1000,
         }
     }
+
+    /// Something in there isn't done yet.
+    pub fn is_busy(&self) -> bool {
+        match self {
+            Self::Change(c) => c.checks.run == Run::Busy,
+            Self::Runs(all) => all.iter().any(|j| j.run == Run::Busy),
+            Self::Run(run, _) => run.run == Run::Busy,
+            _ => false,
+        }
+    }
+
     /// Takes files apart before anyone opens them, until there are enough or
     /// something else is to be done.
     pub fn prepare(&self, goes_on: impl Fn() -> bool) {
@@ -212,6 +437,12 @@ impl Found {
         let people: Vec<&Person> = match self {
             Self::Commits(all) => all.iter().map(|c| &c.by).collect(),
             Self::Change(c) => vec![&c.by],
+            Self::Pull(t) => {
+                let said = t.blocks.iter().filter(|b| b.shape == Shape::Who).map(|b| &b.by);
+                [&t.by].into_iter().chain(t.commits.iter().map(|c| &c.by)).chain(said).collect()
+            }
+            Self::Runs(all) => all.iter().map(|j| &j.by).collect(),
+            Self::Run(run, _) => vec![&run.by],
             Self::Person(p) => vec![&p.by],
         };
         let mut all: Vec<&str> = Vec::new();
@@ -249,9 +480,228 @@ fn commit(v: &Value) -> Commit {
         address: link(v, "html_url"),
         by,
         at: when(&c["committer"]["date"]),
+        ..Commit::default()
     }
 }
 
+/// The same out of the answer to a question.
+fn listed(v: &Value) -> Commit {
+    let mut by = github::person(&v["author"]["user"]);
+    if by.name.is_empty() {
+        by.name = word(&v["author"], "name");
+    }
+    Commit {
+        id: word(v, "oid"),
+        words: title(&word(v, "messageHeadline")),
+        address: link(v, "url"),
+        by,
+        at: when(&v["committedDate"]),
+        checks: checks(v),
+        pull: came_with(v),
+    }
+}
+
+fn came_with(v: &Value) -> Option<u64> {
+    nodes(&v["associatedPullRequests"]).next()?["number"].as_u64()
+}
+
+fn talk(v: &Value) -> Option<Talk> {
+    let (stand, draft) = stand(v);
+    let mut commits: Vec<_> = nodes(&v["commits"]).map(|c| listed(&c["commit"])).collect();
+    // the newest first, as everywhere else
+    commits.reverse();
+    let n = |name: &str| v[name].as_u64().unwrap_or(0);
+    let checks = commits.first().map(|c| c.checks).unwrap_or_default();
+    let (by, at) = (github::person(&v["author"]), when(&v["createdAt"]));
+    // without it that's something else
+    let name = title(v["title"].as_str()?);
+
+    let mut blocks = vec![Block::new(Shape::Title, &name)];
+    let who =
+        |by: &Person, does: &str, at| Block { by: by.clone(), at, ..Block::ours(Shape::Who, does) };
+    blocks.push(who(&by, "opened it", at));
+    let ways = format!("{} → {}", word(v, "headRefName"), word(v, "baseRefName"));
+    blocks.push(Block { mark: "branch".into(), ..Block::new(Shape::Fact(Run::None), &ways) });
+    let labels: Vec<_> = nodes(&v["labels"]).map(|l| word(l, "name")).collect();
+    if !labels.is_empty() {
+        let labels = Block::new(Shape::Fact(Run::None), &labels.join(" · "));
+        blocks.push(Block { mark: "label".into(), ..labels });
+    }
+    let fact = |run, words: &str| Block::ours(Shape::Fact(run), words);
+    if checks.run != Run::None {
+        blocks.push(fact(checks.run, &went(checks)));
+    }
+    match verdict(v) {
+        _ if stand != Stand::Open => {}
+        Verdict::Approved => blocks.push(fact(Run::Passed, "Approved")),
+        Verdict::Changes => blocks.push(fact(Run::Failed, "Changes wanted")),
+        Verdict::Wanted => blocks.push(fact(Run::Busy, "Waits for a review")),
+        Verdict::None => {}
+    }
+    if stand == Stand::Open && v["mergeable"] == "CONFLICTING" {
+        blocks.push(fact(Run::Failed, "Has conflicts"));
+    }
+    blocks.push(Block::new(Shape::Rule, ""));
+    let body = crate::post::read(&word(v, "body"));
+    if body.is_empty() {
+        blocks.push(Block::ours(Shape::Text, "Nobody wrote a description"));
+    }
+    blocks.extend(body);
+
+    let mut posts: Vec<(i64, Vec<Block>)> = Vec::new();
+    for c in nodes(&v["comments"]) {
+        let at = when(&c["createdAt"]);
+        let mut post = vec![who(&github::person(&c["author"]), "wrote", at)];
+        post.extend(crate::post::read(&word(c, "body")));
+        posts.push((at, post));
+    }
+    for r in nodes(&v["reviews"]) {
+        let does = match r["state"].as_str() {
+            Some("APPROVED") => "approved it",
+            Some("CHANGES_REQUESTED") => "wants changes",
+            Some("PENDING") => continue,
+            _ => "looked at it",
+        };
+        let at = when(&r["submittedAt"]);
+        let mut post = vec![who(&github::person(&r["author"]), does, at)];
+        post.extend(crate::post::read(&word(r, "body")));
+        for c in nodes(&r["comments"]) {
+            let file = Block::new(Shape::Fact(Run::None), &word(c, "path"));
+            post.push(Block { mark: "file".into(), ..file });
+            post.extend(crate::post::read(&word(c, "body")));
+        }
+        posts.push((at, post));
+    }
+    posts.sort_by_key(|(at, _)| *at);
+    // those that aren't here count as well
+    let before = v["comments"]["totalCount"].as_u64().unwrap_or(0) as usize;
+    let missing = before.saturating_sub(nodes(&v["comments"]).count());
+    let said = posts.len() + missing;
+    if missing > 0 {
+        blocks.push(Block::new(Shape::Rule, ""));
+        blocks.push(Block::ours(Shape::Text, "What was said before that is on GitHub"));
+    }
+    for (_, post) in posts {
+        blocks.push(Block::new(Shape::Rule, ""));
+        blocks.extend(post);
+    }
+    if blocks.len() > BLOCKS {
+        blocks.truncate(BLOCKS);
+        blocks.push(Block::ours(Shape::Text, "The rest is on GitHub"));
+    }
+    Some(Talk {
+        title: name,
+        stand,
+        draft,
+        by,
+        at,
+        address: link(v, "url"),
+        lines: (n("additions"), n("deletions")),
+        files: n("changedFiles") as usize,
+        checks,
+        many: v["commits"]["totalCount"].as_u64().unwrap_or(0) as usize,
+        commits,
+        said,
+        blocks: Arc::new(blocks),
+    })
+}
+
+/// How the checks went, in a few words.
+pub fn went(c: Checks) -> String {
+    match (c.run, c.all) {
+        (Run::None, _) => String::new(),
+        (Run::Busy, all) => format!("{} of {all} checks done", c.done),
+        (Run::Failed, all) => format!("{} of {all} checks failed", c.failed.max(1)),
+        (Run::Passed, 1) => "1 check passed".into(),
+        (Run::Passed, all) => format!("{all} checks passed"),
+    }
+}
+
+/// How something ended, and why it didn't do anything if it didn't.
+fn ended(status: &str, end: &str) -> (Run, &'static str) {
+    match (status.to_ascii_lowercase().as_str(), end.to_ascii_lowercase().as_str()) {
+        ("completed", "success" | "neutral") => (Run::Passed, ""),
+        ("completed", "skipped") => (Run::None, "Skipped"),
+        ("completed", "cancelled" | "stale") => (Run::None, "Stopped"),
+        ("completed", _) => (Run::Failed, ""),
+        _ => (Run::Busy, ""),
+    }
+}
+
+fn a_job(v: &Value) -> Job {
+    let (run, idle) = ended(&word(v, "status"), &word(v, "conclusion"));
+    let (from, to) = (when(&v["started_at"]), when(&v["completed_at"]));
+    Job {
+        name: title(&word(v, "name")),
+        run,
+        idle,
+        at: from,
+        took: (from > 0 && to >= from).then_some(to - from),
+        address: link(v, "html_url"),
+        ..Job::default()
+    }
+}
+
+fn a_run(v: &Value, repo: &str, several: bool) -> Job {
+    let (run, idle) = ended(&word(v, "status"), &word(v, "conclusion"));
+    let (from, to) = (when(&v["run_started_at"]), when(&v["updated_at"]));
+    let name = Some(word(v, "display_title")).filter(|t| !t.is_empty());
+    let about = [word(v, "name"), word(v, "head_branch")];
+    let short = repo.rsplit('/').next().unwrap_or(repo);
+    let about = several.then(|| short.to_owned()).into_iter().chain(about);
+    let id = v["id"].as_u64().unwrap_or(0);
+    Job {
+        name: title(&name.unwrap_or_else(|| word(v, "name"))),
+        about: about.filter(|a| !a.is_empty()).collect::<Vec<_>>().join(" · "),
+        repo: repo.into(),
+        run,
+        idle,
+        by: person(&v["actor"]),
+        at: from,
+        took: (run != Run::Busy && from > 0 && to >= from).then_some(to - from),
+        number: v["run_number"].as_u64().unwrap_or(0),
+        address: link(v, "html_url"),
+        goal: Some(Goal::Run { repo: repo.into(), id }),
+    }
+}
+
+fn a_check(v: &Value, repo: &str) -> Job {
+    if v["__typename"] == "StatusContext" {
+        let run = match v["state"].as_str() {
+            Some("SUCCESS") => Run::Passed,
+            Some("FAILURE" | "ERROR") => Run::Failed,
+            _ => Run::Busy,
+        };
+        let (name, about) = (title(&word(v, "context")), title(&word(v, "description")));
+        return Job { name, about, run, at: when(&v["createdAt"]), ..Job::default() };
+    }
+    let (run, idle) = ended(&word(v, "status"), &word(v, "conclusion"));
+    let (from, to) = (when(&v["startedAt"]), when(&v["completedAt"]));
+    let suite = &v["checkSuite"];
+    let flow = word(&suite["workflowRun"]["workflow"], "name");
+    let id = suite["workflowRun"]["databaseId"].as_u64();
+    Job {
+        name: title(&word(v, "name")),
+        about: if flow.is_empty() { word(&suite["app"], "name") } else { flow },
+        repo: repo.into(),
+        run,
+        idle,
+        at: from,
+        took: (from > 0 && to >= from).then_some(to - from),
+        address: link(v, "url"),
+        goal: id.map(|id| Goal::Run { repo: repo.into(), id }),
+        ..Job::default()
+    }
+}
+
+/// How long something took, in a few letters.
+pub fn lasted(seconds: i64) -> String {
+    match seconds.max(0) {
+        s @ 0..60 => format!("{s} s"),
+        s @ 60..3600 => format!("{}:{:02} min", s / 60, s % 60),
+        s => format!("{}:{:02} h", s / 3600, s / 60 % 60),
+    }
+}
 fn list(v: &Value) -> Vec<File> {
     v.as_array().into_iter().flatten().map(file).collect()
 }
@@ -307,17 +757,31 @@ mod tests {
     #[test]
     fn asks_only_for_what_it_should() {
         let repo = || "sea/harbour".to_owned();
-        let of = |g: Goal| g.asks().join(" ");
-        assert_eq!(
-            of(Goal::Branch { repo: repo(), name: "a/b&c=#?".into() }),
-            "repos/sea/harbour/commits?per_page=30&sha=a%2Fb%26c%3D%23%3F"
-        );
-        assert_eq!(of(Goal::Person("../x".into())), "users/..%2Fx");
-        assert_eq!(Goal::Pull { repo: repo(), number: 3 }.asks().len(), 2);
+        let of = |g: Goal| g.asks();
+        let page = |at: &str| Asks::Page(at.into());
+        // a name can't be more than a name
+        let branch = Goal::Branch { repo: repo(), name: "a\"b".into() };
+        let [Asks::Question(q)] = &of(branch)[..] else { panic!() };
+        assert!(q.contains(r#"ref(qualifiedName: "refs/heads/a\"b")"#), "{q}");
+        assert!(q.contains(r#"repository(owner: "sea", name: "harbour")"#), "{q}");
+        assert_eq!(of(Goal::Person("../x".into())), [page("users/..%2Fx")]);
+        let all = of(Goal::Runs(vec![repo(), "sea/lamp".into()]));
+        assert_eq!(all[1], page("repos/sea/lamp/actions/runs?per_page=8"));
+        let commit = Goal::Commit { repo: repo(), id: "a/b".into() };
+        assert_eq!(of(commit)[0], page("repos/sea/harbour/commits/a%2Fb"));
         // whoever it is, there's no way on from there
         assert_eq!(Goal::Person("ann".into()).repo(), None);
+        for goal in [
+            Goal::Pull { repo: repo(), number: 3 },
+            Goal::Checks { repo: repo(), id: "abc".into() },
+            Goal::Commit { repo: repo(), id: "abc".into() },
+        ] {
+            for ask in of(goal) {
+                let Asks::Question(q) = ask else { continue };
+                assert_eq!(q.matches('{').count(), q.matches('}').count(), "{q}");
+            }
+        }
     }
-
     #[test]
     fn reads_a_commit() {
         let mut page = a_commit();
@@ -329,37 +793,128 @@ mod tests {
             { "filename": "c.lock", "status": "modified", "additions": 9000, "deletions": 0 },
         ]);
         let goal = Goal::Commit { repo: "sea/harbour".into(), id: "abc".into() };
+        let from = json!({ "data": { "repository": { "object": {
+            "associatedPullRequests": { "nodes": [{ "number": 7 }] },
+            "statusCheckRollup": { "state": "SUCCESS", "contexts": {
+                "checkRunCountsByState": [{ "state": "SUCCESS", "count": 2 }] } } } } } });
+        let Some(Found::Change(c)) = read(&goal, &[page.clone(), from]) else { panic!() };
+        assert_eq!((c.pull, c.checks.run, c.checks.all), (Some(7), Run::Passed, 2));
+        // it's fine without that
         let Some(Found::Change(c)) = read(&goal, &[page]) else { panic!() };
         assert_eq!((c.title.as_str(), c.lines, c.at, c.more), ("Tide", (2, 1), 60, false));
+        assert_eq!(c.pull, None);
         assert_eq!(c.by.picture, "https://avatars.githubusercontent.com/u/1?v=4&s=96");
         let names: Vec<_> = c.files.iter().map(|f| (f.name.as_str(), f.open().len())).collect();
         assert_eq!(names, [("Message", 2), ("a.rs", 2), ("b.png", 0), ("c.lock", 0)]);
         assert!(c.files[0].words && c.files[2].empty != c.files[3].empty);
     }
 
-    #[test]
-    fn reads_a_pull_request_and_its_commits() {
-        let goal = Goal::Pull { repo: "sea/harbour".into(), number: 3 };
-        let page = json!({ "title": "Buoys", "body": null, "commits": 4, "changed_files": 200,
-                           "additions": 5, "deletions": 0, "user": { "login": "ann" },
-                           "updated_at": "1970-01-01T00:00:09Z" });
-        let files = json!([{ "filename": "a", "status": "renamed" }]);
-        let Some(Found::Change(c)) = read(&goal, &[page, files]) else { panic!() };
-        assert_eq!((c.commits, c.more, c.files.len(), c.at), (4, true, 1, 9));
-        assert_eq!(c.files[0].fate, Fate::Renamed);
-        // GitHub said no
-        let no = json!({ "message": "Not Found" });
-        assert_eq!(read(&goal, &[no.clone(), no.clone()]), None);
-        let goal = Goal::Commits { repo: "sea/harbour".into(), number: 3 };
-        assert_eq!(read(&goal, &[no]), None);
-        let mut last = a_commit();
-        (last["sha"], last["author"]) = ("def".into(), Value::Null);
-        let found = read(&goal, &[json!([a_commit(), last])]).unwrap();
-        let Found::Commits(all) = &found else { panic!() };
-        assert_eq!((all[0].id.as_str(), all[0].by.name.as_str()), ("def", "Ann"));
-        assert_eq!((all[1].by.name.as_str(), found.pictures().len()), ("ann", 1));
+    fn listed(id: &str, who: &str) -> Value {
+        json!({ "oid": id, "messageHeadline": id, "url": "https://github.com/sea/harbour/commit/x",
+                "committedDate": "1970-01-01T00:01:00Z",
+                "author": { "name": "Ann", "user": if who.is_empty() { Value::Null } else {
+                    json!({ "login": who, "__typename": "User" }) } },
+                "associatedPullRequests": { "nodes": [{ "number": 3 }] } })
     }
 
+    #[test]
+    fn reads_a_pull_request() {
+        let goal = Goal::Pull { repo: "sea/harbour".into(), number: 3 };
+        let ann = json!({ "login": "ann", "__typename": "User" });
+        let page = json!({ "data": { "repository": { "pullRequest": {
+            "title": "Buoys", "state": "OPEN", "isDraft": true, "body": "## Why\nThey *float*.",
+            "headRefName": "buoys", "baseRefName": "main", "changedFiles": 4, "additions": 5,
+            "createdAt": "1970-01-01T00:00:09Z", "author": ann, "mergeable": "CONFLICTING",
+            "commits": { "totalCount": 80, "nodes": [
+                { "commit": listed("old", "ann") }, { "commit": listed("new", "") }] },
+            "comments": { "totalCount": 1, "nodes": [
+                { "author": null, "body": "Last", "createdAt": "1970-01-01T00:09:00Z" }] },
+            "reviews": { "nodes": [
+                { "author": ann, "body": "", "state": "PENDING" },
+                { "author": ann, "body": "", "state": "APPROVED",
+                  "submittedAt": "1970-01-01T00:05:00Z",
+                  "comments": { "nodes": [{ "path": "a.rs", "body": "Nice" }] } }] } } } } });
+        let Some(Found::Pull(t)) = read(&goal, &[page]) else { panic!() };
+        assert_eq!((t.draft, t.files, t.many, t.said, t.at), (true, 4, 80, 2, 9));
+        assert_eq!(t.commits[0].by.name, "Ann");
+        assert_eq!((t.commits[0].id.as_str(), t.commits[1].by.name.as_str()), ("new", "ann"));
+        let texts: Vec<_> = t.blocks.iter().map(|b| b.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [
+                "Buoys",
+                "opened it",
+                "buoys → main",
+                "Has conflicts",
+                "",
+                "Why",
+                "They float.",
+                "",
+                "approved it",
+                "a.rs",
+                "Nice",
+                "",
+                "wrote",
+                "Last"
+            ]
+        );
+        // GitHub said no
+        for no in [json!({ "message": "Not Found" }), json!({ "data": { "repository": null } })] {
+            assert_eq!(read(&goal, std::slice::from_ref(&no)), None);
+            let goal = Goal::Branch { repo: "sea/harbour".into(), name: "x".into() };
+            assert_eq!(read(&goal, &[no]), None);
+        }
+        let goal = Goal::Files { repo: "sea/harbour".into(), number: 3 };
+        let page = json!({ "title": "Buoys", "changed_files": 200, "additions": 5 });
+        let files = json!([{ "filename": "a", "status": "renamed" }]);
+        let Some(Found::Change(c)) = read(&goal, &[page, files]) else { panic!() };
+        assert_eq!((c.more, c.files.len(), c.files[0].fate), (true, 1, Fate::Renamed));
+    }
+
+    #[test]
+    fn reads_what_actions_did() {
+        let run = |id: u64, status: &str, end: Option<&str>, at: &str| {
+            json!({ "id": id, "name": "Build", "display_title": "Tide", "head_branch": "main",
+                    "status": status, "conclusion": end, "run_number": id,
+                    "html_url": "https://github.com/sea/harbour/actions/runs/1",
+                    "run_started_at": format!("1970-01-01T00:0{at}:00Z"),
+                    "updated_at": "1970-01-01T00:09:30Z", "actor": { "login": "ann" } })
+        };
+        let goal = Goal::Runs(vec!["sea/harbour".into(), "sea/lamp".into(), "sea/gone".into()]);
+        let one = json!({ "workflow_runs": [run(1, "completed", Some("failure"), "1")] });
+        let two = json!({ "workflow_runs": [run(2, "in_progress", None, "5")] });
+        let no = json!({ "message": "Not Found" });
+        let found = read(&goal, &[one, two, no.clone()]).unwrap();
+        let Found::Runs(all) = &found else { panic!() };
+        assert_eq!((all[0].run, all[0].took), (Run::Busy, None));
+        assert_eq!((all[1].run, all[1].took), (Run::Failed, Some(510)));
+        assert_eq!(all[0].about, "lamp · Build · main");
+        assert!(found.is_busy());
+        assert_eq!(read(&goal, &[no.clone(), no.clone(), no]), None);
+
+        let goal = Goal::Run { repo: "sea/harbour".into(), id: 1 };
+        let jobs = json!({ "jobs": [{ "name": "tests", "status": "completed",
+            "conclusion": "skipped", "steps": [{ "name": "Set up", "status": "queued" }] }] });
+        let run = run(1, "completed", Some("success"), "1");
+        let Some(Found::Run(r, jobs)) = read(&goal, &[run, jobs]) else { panic!() };
+        assert_eq!((r.run, jobs[0].0.idle, jobs[0].1[0].run), (Run::Passed, "Skipped", Run::Busy));
+
+        let goal = Goal::Checks { repo: "sea/harbour".into(), id: "abc".into() };
+        let page = json!({ "data": { "repository": { "object": { "statusCheckRollup": {
+            "contexts": { "nodes": [
+                { "__typename": "StatusContext", "context": "Preview", "state": "SUCCESS" },
+                { "__typename": "CheckRun", "name": "tests", "status": "COMPLETED",
+                  "conclusion": "FAILURE", "checkSuite": { "workflowRun": {
+                      "databaseId": 5, "workflow": { "name": "Build" } } } }] } } } } } });
+        let Some(Found::Runs(all)) = read(&goal, &[page]) else { panic!() };
+        assert_eq!((all[0].name.as_str(), all[0].about.as_str()), ("tests", "Build"));
+        assert_eq!(all[0].goal, Some(Goal::Run { repo: "sea/harbour".into(), id: 5 }));
+        assert_eq!((all[1].run, &all[1].goal), (Run::Passed, &None));
+        assert_eq!(
+            (lasted(9), lasted(137), lasted(3700)),
+            ("9 s".into(), "2:17 min".into(), "1:01 h".into())
+        );
+    }
     #[test]
     fn makes_only_so_much_ready() {
         let patch = "+one\n".repeat(3000);

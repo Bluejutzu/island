@@ -10,7 +10,7 @@ use island::lang::say;
 use island::places::Hub as Size;
 
 use super::super::github::{Keeper, Said};
-use super::super::ink::{HubBranch, HubFace, HubRow, HubSide};
+use super::super::ink::{HubBranch, HubFace, HubRow, HubSide, What};
 use super::super::panel::{HubFacts, Watched};
 use super::inside::Level;
 use super::*;
@@ -44,6 +44,8 @@ pub(super) struct Hub {
     pub(super) seeks: Option<Goal>,
     /// The last one that was left, until it's out of sight.
     pub(super) left: Option<Level>,
+    /// The pull request next to its commits is only a strip.
+    pub(super) folded: bool,
     /// Commits that were looked at, and the pictures of people who are only in there.
     pub(super) kept: Vec<(Goal, Arc<Found>)>,
     pub(super) guests: Vec<String>,
@@ -70,6 +72,7 @@ impl Hub {
             levels: Vec::new(),
             seeks: None,
             left: None,
+            folded: false,
             kept: Vec::new(),
             guests: Vec::new(),
             only: None,
@@ -96,6 +99,10 @@ impl Hub {
 
     fn icon(&self, r: &Repo) -> Option<Emblem> {
         self.face(r).map(|(p, _)| Emblem::Picture(p.clone()))
+    }
+
+    pub(super) fn is_one(&self) -> bool {
+        self.only.is_some()
     }
 
     fn is_on(&self) -> bool {
@@ -363,6 +370,7 @@ impl App {
                 self.hub.lines().nth(self.first_of_hub() + i).map(|(i, _)| i.address.clone())
             }
             Button::Site => side.map(|r| r.address.clone()),
+            Button::Actions => side.map(|r| format!("{}/actions", r.address)),
             Button::Version => side.and_then(|r| r.release.as_ref()).map(|(_, at, _)| at.clone()),
             Button::Branch(i) => side.and_then(|r| r.branches.get(i)).map(|b| b.address.clone()),
             _ => return false,
@@ -381,10 +389,15 @@ impl App {
         });
         let over = match self.hover {
             Some(Hit::Button(Button::Repo(i))) => hub.answer.repos.get(i).map(|r| r.name.clone()),
+            Some(Hit::Button(Button::Actions)) if !size.large => Some("Actions".into()),
             _ => None,
         };
         let yours = hub.lines().filter(|(i, _)| i.why.is_yours()).count();
         let row = |(i, r): (&Item, &Repo)| HubRow {
+            what: match i.goal {
+                Goal::Pull { .. } => What::Pull(None, false),
+                _ => What::Commit,
+            },
             by: hub.emblem(&i.by.picture),
             name: i.by.name.clone(),
             title: i.title.clone(),

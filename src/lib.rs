@@ -38,6 +38,7 @@ pub mod notes;
 pub mod outline;
 pub mod panel;
 pub mod places;
+pub mod post;
 pub mod power;
 pub mod privacy;
 pub mod profiles;

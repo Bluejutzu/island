@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
 
-use island::change::{Found, Goal};
+use island::change::{Asks, Found, Goal};
 use island::github::{Answer, Door, Key, Opened, answer, opened, question, rest};
 use island::song::{Colour, Cover};
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
@@ -182,6 +182,31 @@ pub fn page(at: &str, key: &str, kind: &str) -> Result<Vec<u8>> {
     }
 }
 
+/// The same for a question of several parts, with the number GitHub answers with.
+fn put(question: &str, key: &str) -> Result<(u32, Vec<u8>)> {
+    let body = serde_json::json!({ "query": question }).to_string();
+    let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
+    ask(SITE, &headers, Some(&body), MOST, |_| {})
+}
+
+/// All there is about something. What GitHub doesn't say is empty.
+fn pages(goal: &Goal, key: &str) -> Vec<Vec<u8>> {
+    let mut all = Vec::new();
+    for asks in goal.asks() {
+        let page = match asks {
+            Asks::Page(at) => page(&at, key, PLAIN).unwrap_or_default(),
+            Asks::Question(q) => put(&q, key).map(|(_, page)| page).unwrap_or_default(),
+        };
+        // the others only add to the first, unless each is about another repository
+        let is_over = page.is_empty() && !matches!(goal, Goal::Runs(_));
+        all.push(page);
+        if is_over {
+            break;
+        }
+    }
+    all
+}
+
 fn say(tell: &Sender<Said>, window: isize, what: Said) {
     let _ = tell.send(what);
     let to = Some(HWND(window as *mut _));
@@ -338,9 +363,7 @@ impl Desk {
         }
         let key = &self.key.as_ref()?.key;
         let list: Vec<_> = names.iter().map(String::as_str).collect();
-        let body = serde_json::json!({ "query": question(&list) }).to_string();
-        let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
-        match ask(SITE, &headers, Some(&body), MOST, |_| {}) {
+        match put(&question(&list), key) {
             Ok((200, page)) => {
                 let Some(a) = answer(&page) else { return Some(LATER) };
                 let next = Duration::from_secs(rest(&a.repos, a.left));
@@ -419,8 +442,7 @@ fn fetch(asked: &Receiver<Wish>, tell: &Sender<Said>, window: isize) {
     let mut next = None;
     while let Some(first) = next.take().or_else(|| asked.recv().ok()) {
         let Wish { goal, key, known } = asked.try_iter().last().unwrap_or(first);
-        let pages = goal.asks().iter().map(|at| page(at, &key, PLAIN)).collect::<Result<Vec<_>>>();
-        let found = pages.ok().and_then(|p| goal.read(&p)).map(Arc::new);
+        let found = goal.read(&pages(&goal, &key)).map(Arc::new);
         let pictures = found.iter().flat_map(|f| f.pictures()).map(str::to_owned);
         let pictures: Vec<_> = pictures.filter(|p| !known.contains(p)).collect();
         say(tell, window, Said::Shown(goal, found.clone()));
@@ -484,6 +506,9 @@ mod tests {
             Goal::Branch { repo: repo(), name: "main".into() },
             Goal::Commit { repo: repo(), id: "a4b6703".into() },
             Goal::Pull { repo: repo(), number: 53 },
+            Goal::Files { repo: repo(), number: 53 },
+            Goal::Runs(vec![repo()]),
+            Goal::Checks { repo: repo(), id: "a4b6703".into() },
             Goal::Person("octocat".into()),
         ] {
             desk.show(goal);
@@ -499,7 +524,12 @@ mod tests {
                 Said::Picture(at, p, _) => println!("{at}: {} x {}", p.width, p.height),
                 Said::Shown(goal, found) => match found.as_deref() {
                     Some(Found::Commits(all)) => println!("{} commits", all.len()),
-                    Some(Found::Change(c)) => println!("{}, {} files", c.title, c.files.len()),
+                    Some(Found::Change(c)) => {
+                        println!("{}, {} files, {:?}", c.title, c.files.len(), c.checks);
+                    }
+                    Some(Found::Pull(t)) => println!("{} {:?}, {} said", t.title, t.stand, t.said),
+                    Some(Found::Runs(all)) => println!("{} runs", all.len()),
+                    Some(Found::Run(run, jobs)) => println!("{}, {} jobs", run.name, jobs.len()),
                     Some(Found::Person(p)) => println!("{} since {}", p.name, p.since),
                     None => println!("nothing for {goal:?}"),
                 },

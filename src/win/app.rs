@@ -398,6 +398,9 @@ struct Glides {
     page: Glide,
     /// The first line of code in sight.
     code: Glide,
+    /// How far down what was said about a pull request is, and how far that's folded.
+    talk: Glide,
+    fold: Glide,
     /// Where someone looks in the words of the big player, and whether they do.
     look: Glide,
     browse: Glide,
@@ -459,6 +462,8 @@ impl Glides {
             line,
             page,
             code,
+            talk,
+            fold,
             look,
             browse,
             roomy,
@@ -466,8 +471,8 @@ impl Glides {
             centred,
         } = self;
         [
-            tab, strip, step, colours, pulled, turn, act, black, strong, line, page, code, look,
-            browse, roomy, big, centred,
+            tab, strip, step, colours, pulled, turn, act, black, strong, line, page, code, talk,
+            fold, look, browse, roomy, big, centred,
         ]
         .into_iter()
         .chain(switches)
@@ -934,6 +939,8 @@ impl App {
                 act: resting(0.0),
                 page: Glide::resting(0.0),
                 code: Glide::resting(0.0),
+                talk: Glide::resting(0.0),
+                fold: Glide::resting(0.0),
                 look: Glide::resting(0.0),
                 browse: Glide::resting(0.0),
                 roomy: Glide::resting(0.0),
@@ -3814,9 +3821,11 @@ impl App {
             | Button::Version
             | Button::Branch(_)
             | Button::Repos
+            | Button::Actions
             | Button::Person
             | Button::Face(_)
-            | Button::Commits
+            | Button::Checks
+            | Button::Fold
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();

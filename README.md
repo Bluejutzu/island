@@ -472,11 +472,22 @@ to merge. The big island also shows the latest version, the branches and who pus
 one of the icons at the top for only that repository, with the colours of its icon. That icon is the
 favicon or logo it has in its files. Only if there's none, it's GitHub's picture.
 
-Click a commit, a pull request or a branch to look into it: its files as a tree, and what changed in
-each. The big island has both next to each other. The wheel, the arrow keys, Page Up and Page Down go
-through the code, Escape goes back, and the globe opens it on GitHub. Click a picture to see who
-someone is. Very long files stop after at most 4000 lines, and the rest is on GitHub. Choose the colours under
-*Settings › Apps › GitHub*.
+Click a commit, a pull request or a branch to look into it. A label below the title always says what
+that is: *Open pull request #128*, *Commit a1b2c3d in #128* for one that belongs to it, or only
+*Commit a1b2c3d*. A commit has its files as a tree, and what changed in each. The big island shows both
+next to each other. The wheel, the arrow keys, Page Up and Page Down go through the code, Escape goes
+back, and the globe opens it on GitHub. Click a picture to see who someone is. Very long files stop
+after at most 4000 lines, and the rest is on GitHub. Choose the colours under *Settings › Apps › GitHub*.
+
+On the big island, a pull request has its description and what people wrote about it on the right, and
+its commits on the left. Click one, or *All changes*, and the description stays where it is. The arrows
+at its corner fold it into a strip, so the files and the code are next to each other. On the small
+island, the description is the first line of the list.
+
+*Checks* on a commit or a pull request shows how each of them went. *Actions* on the page of GitHub has
+the latest runs of a repository. Click a run for its jobs, and a job for its steps. Those that failed
+are open already. What still runs is looked at again every 12 seconds. For private repositories, the
+island needs to be allowed to read Actions.
 
 *Connect* opens GitHub in your browser with a code that's already copied: paste it there and say
 yes. For private repositories, click *Choose* and pick the ones the island may see. If you'd

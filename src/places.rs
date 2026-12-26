@@ -229,9 +229,12 @@ pub enum Button {
     Repos,
     /// Whoever made a commit in a list.
     Face(usize),
-    /// Whoever made a change, and more commits next to it.
+    /// What Actions did in there.
+    Actions,
+    /// Whoever made a change, how it was checked, and the description next to it.
     Person,
-    Commits,
+    Checks,
+    Fold,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1025,6 +1028,16 @@ impl Hub {
         Area::new(left, top, right, top + Self::ROW - 2.0)
     }
 
+    /// Where the way to Actions is.
+    pub fn actions(self) -> Area {
+        if self.large {
+            let end = Self::SIDE.right - 12.0;
+            Area::new(end - 96.0, 108.0, end, 134.0)
+        } else {
+            Area::new(392.0, 7.0, 424.0, 37.0)
+        }
+    }
+
     pub fn branch(self, i: usize) -> Area {
         let (s, top) = (Self::SIDE, 138.0 + 38.0 * i as f32);
         Area::new(s.left + 6.0, top, s.right - 6.0, top + 36.0)
@@ -1040,6 +1053,7 @@ impl Hub {
         let one = |i| (Button::Repo(i), Area::new(left(i), 7.0, left(i) + 32.0, 37.0));
         let mut list: Vec<_> = (0..self.repos).map(one).collect();
         list.extend((0..self.rows).map(|i| (Button::Row(i), self.row(i))));
+        list.push((Button::Actions, self.actions()));
         if self.large {
             let s = Self::SIDE;
             // the corner is for making it small again
@@ -1062,12 +1076,27 @@ pub enum Inner {
     /// Nothing yet, or GitHub doesn't say.
     #[default]
     Waits,
+    /// Commits, those of a pull request, or what Actions did.
     Commits,
     /// Which files changed, and on the big island one of them beside that.
     Files,
     /// The lines of one of them.
     Code,
+    /// What was said about a pull request, on the small island.
+    Words,
+    /// The jobs of Actions with their steps.
+    Steps,
     Person,
+}
+
+/// The pull request someone is in, on the right of the big island.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Panel {
+    #[default]
+    None,
+    Open,
+    /// Only a strip, so there's more room for the code.
+    Folded,
 }
 
 /// Something on that page looked at more closely.
@@ -1077,13 +1106,14 @@ pub struct Inside {
     pub large: bool,
     /// Commits or files in sight, or lines of code.
     pub rows: usize,
-    /// Which of them are only folders, with a bit for each.
+    /// Which of them are nothing to click on, with a bit for each.
     pub folders: u32,
     /// Which commits have someone to look at, the same way.
     pub faces: u32,
-    /// Whoever made it can be looked at, and more commits can.
+    /// Whoever made it can be looked at, and how it was checked can.
     pub person: bool,
-    pub commits: bool,
+    pub checks: bool,
+    pub panel: Panel,
 }
 
 impl Inside {
@@ -1096,15 +1126,22 @@ impl Inside {
     const SPARE: f32 = 7.0;
     /// The name of a file above its code, on the big island.
     pub const NAME: f32 = 30.0;
+    /// The pull request on the right, and what's left of it when it's folded. Above
+    /// that one is the corner for making the island small again.
+    pub const PANEL: Area =
+        Area { left: 258.0, top: 10.0, right: WIDTH + Hub::OUT - 12.0, bottom: 380.0 };
+    pub const STRIP: Area = Area { left: 556.0, top: Self::TOP, ..Self::PANEL };
+    /// Where what was said is on that.
+    pub const TALK: Area = Area { left: 274.0, top: 50.0, right: 570.0, bottom: 372.0 };
 
     /// The most rows there's room for.
     pub fn most(inner: Inner, large: bool) -> usize {
         match (inner, large) {
             (Inner::Commits, true) => 7,
             (Inner::Commits, false) => 4,
-            (Inner::Files, true) => 12,
-            (Inner::Files, false) => 8,
-            (Inner::Code, _) => 14,
+            (Inner::Files | Inner::Steps, true) => 12,
+            (Inner::Files | Inner::Steps, false) => 8,
+            (Inner::Code | Inner::Words, _) => 14,
             _ => 0,
         }
     }
@@ -1116,21 +1153,50 @@ impl Inside {
             Inner::Person => 176.0,
             _ if self.large => large::HIGH,
             Inner::Waits => 112.0,
-            Inner::Commits | Inner::Files if self.rows == 0 => 112.0,
+            Inner::Commits | Inner::Files | Inner::Steps if self.rows == 0 => 112.0,
             Inner::Commits => Self::TOP + Hub::ROW * rows + 4.0,
-            Inner::Files => Self::TOP + Self::LEAF * rows + 8.0,
-            Inner::Code => Self::TOP + Self::CODE * rows + 2.0 * Self::SPARE + 8.0,
+            Inner::Files | Inner::Steps => Self::TOP + Self::LEAF * rows + 8.0,
+            Inner::Code | Inner::Words => Self::TOP + Self::CODE * rows + 2.0 * Self::SPARE + 8.0,
         }
     }
 
     pub fn sides(self) -> (f32, f32) {
-        if self.large { (12.0 - Hub::OUT, WIDTH + Hub::OUT - 12.0) } else { (12.0, 424.0) }
+        let left = 12.0 - Hub::OUT;
+        match self.panel {
+            _ if !self.large => (12.0, 424.0),
+            Panel::None => (left, Self::PANEL.right),
+            Panel::Open => (left, Self::PANEL.left - 12.0),
+            Panel::Folded => (left, Self::STRIP.left - 8.0),
+        }
+    }
+
+    /// Where the heading ends.
+    fn end(self) -> f32 {
+        // the corner is for making it small again
+        let corner = if self.large { Self::PANEL.right - 40.0 } else { f32::MAX };
+        self.sides().1.min(corner)
+    }
+
+    /// There's room for the code next to its files.
+    pub fn both(self) -> bool {
+        self.large && self.panel != Panel::Open
+    }
+
+    /// Where what was said about a pull request is.
+    pub fn talk(self) -> Option<Area> {
+        match self.inner {
+            Inner::Words => {
+                Some(Area::new(22.0, Self::TOP + 2.0, WIDTH - 24.0, self.height() - 8.0))
+            }
+            _ if self.large && self.panel == Panel::Open => Some(Self::TALK),
+            _ => None,
+        }
     }
 
     pub fn row(self, i: usize) -> Area {
         let (left, right) = self.sides();
         let high = if self.inner == Inner::Commits { Hub::ROW } else { Self::LEAF };
-        let right = if self.large && self.inner == Inner::Files { 72.0 } else { right };
+        let right = if self.both() && self.inner == Inner::Files { 72.0 } else { right };
         let top = Self::TOP + high * i as f32;
         Area::new(left, top, right, top + high - if high == Hub::ROW { 2.0 } else { 0.0 })
     }
@@ -1140,7 +1206,7 @@ impl Inside {
         let (left, right) = self.sides();
         match self.inner {
             Inner::Code => Some(Area::new(left, Self::TOP, right, self.height() - 8.0)),
-            Inner::Files if self.large => Some(Area::new(84.0, Self::TOP, right, 382.0)),
+            Inner::Files if self.both() => Some(Area::new(84.0, Self::TOP, right, 382.0)),
             _ => None,
         }
     }
@@ -1154,9 +1220,7 @@ impl Inside {
     }
 
     fn buttons(self) -> Vec<(Button, Area)> {
-        let (left, right) = self.sides();
-        // the corner is for making it small again
-        let end = if self.large { right - 40.0 } else { right };
+        let (left, end) = (self.sides().0, self.end());
         let mut list = vec![
             (Button::Before, Area::new(left, 10.0, left + 32.0, 42.0)),
             (Button::Site, Area::new(end - 32.0, 10.0, end, 42.0)),
@@ -1164,10 +1228,18 @@ impl Inside {
         if self.person {
             list.push((Button::Person, Area::new(left + 36.0, 10.0, left + 68.0, 42.0)));
         }
-        if self.commits {
-            list.push((Button::Commits, Area::new(end - 122.0, 13.0, end - 38.0, 39.0)));
+        if self.checks {
+            list.push((Button::Checks, Area::new(end - 126.0, 13.0, end - 38.0, 39.0)));
         }
-        if matches!(self.inner, Inner::Commits | Inner::Files) {
+        let p = Self::PANEL;
+        match self.panel {
+            Panel::Open if self.large => {
+                list.push((Button::Fold, Area::new(p.left + 6.0, 15.0, p.left + 36.0, 43.0)));
+            }
+            Panel::Folded if self.large => list.push((Button::Fold, Self::STRIP)),
+            _ => {}
+        }
+        if matches!(self.inner, Inner::Commits | Inner::Files | Inner::Steps) {
             // on top of their rows
             let faces = (0..self.rows).filter(|i| self.faces >> i & 1 == 1);
             list.extend(faces.map(|i| {
@@ -1881,10 +1953,19 @@ mod tests {
             let hub = |rows| Hub { rows, repos, large, branches, version: large };
             list.extend((0..=most).map(|n| View::Open(Page::Hub(hub(n)))));
         }
-        for inner in [Inner::Waits, Inner::Commits, Inner::Files, Inner::Code, Inner::Person] {
-            for large in [false, true] {
-                let large = large && !matches!(inner, Inner::Code | Inner::Person);
-                let all = inner != Inner::Person;
+        use Inner::{Code, Commits, Files, Person, Steps, Waits, Words};
+        for inner in [Waits, Commits, Files, Code, Words, Steps, Person] {
+            for (large, panel) in [
+                (false, Panel::None),
+                (true, Panel::None),
+                (true, Panel::Open),
+                (true, Panel::Folded),
+            ] {
+                let is_small = matches!(inner, Words | Person);
+                if is_small && large || inner == Code && large && panel != Panel::Open {
+                    continue;
+                }
+                let all = inner != Person;
                 let most = Inside::most(inner, large);
                 let page = |rows| Inside {
                     inner,
@@ -1893,7 +1974,8 @@ mod tests {
                     folders: 5,
                     faces: if inner == Inner::Commits { 7 } else { 0 },
                     person: all,
-                    commits: all,
+                    checks: all,
+                    panel,
                 };
                 list.extend((0..=most).map(|n| View::Open(Page::Inside(page(n)))));
             }
@@ -2024,6 +2106,13 @@ mod tests {
         let (code, fits) = big.lines().unwrap();
         assert!(fits >= 16 && big.row(0).right < code.left && code.bottom < large::HIGH);
         assert_eq!(page(Inner::Files, false, 4).lines(), None);
+        // next to the pull request the code is where its files were, until that's folded
+        let open = Inside { panel: Panel::Open, ..big };
+        assert_eq!(open.lines(), None);
+        let (code, _) = Inside { inner: Inner::Code, ..open }.lines().unwrap();
+        assert!(code.right < Inside::PANEL.left && open.talk().unwrap().left > code.right);
+        let folded = Inside { panel: Panel::Folded, ..big };
+        assert!(folded.lines().unwrap().0.right < Inside::STRIP.left && folded.talk().is_none());
         // a folder is nothing to click on
         let view = View::Open(Page::Inside(Inside { folders: 1, ..big }));
         assert!(area(view, Button::Row(0)).is_none() && area(view, Button::Row(1)).is_some());

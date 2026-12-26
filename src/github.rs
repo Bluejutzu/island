@@ -497,7 +497,7 @@ pub(crate) fn word(v: &Value, name: &str) -> String {
     v[name].as_str().unwrap_or_default().to_owned()
 }
 
-fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
+pub(crate) fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
     v["nodes"].as_array().into_iter().flatten().filter(|n| !n.is_null())
 }
 
@@ -512,7 +512,7 @@ pub(crate) fn when(v: &Value) -> i64 {
     all().unwrap_or(0)
 }
 
-fn person(v: &Value) -> Person {
+pub(crate) fn person(v: &Value) -> Person {
     let name = word(v, "login");
     let bot = v["__typename"] == "Bot" || name.ends_with("[bot]");
     Person { bot, picture: picture(&word(v, "avatarUrl")), name }
@@ -531,7 +531,7 @@ pub(crate) fn link(v: &Value, name: &str) -> String {
     if at.starts_with("https://github.com/") { at } else { String::new() }
 }
 
-fn checks(v: &Value) -> Checks {
+pub(crate) fn checks(v: &Value) -> Checks {
     let all = &v["statusCheckRollup"];
     let mut c = Checks::default();
     for list in ["checkRunCountsByState", "statusContextCountsByState"] {
@@ -558,27 +558,38 @@ fn checks(v: &Value) -> Checks {
     c
 }
 
+/// How it stands, and whether it's only a draft.
+pub(crate) fn stand(v: &Value) -> (Stand, bool) {
+    let stand = match v["state"].as_str() {
+        Some("MERGED") => Stand::Merged,
+        Some("CLOSED") => Stand::Closed,
+        _ => Stand::Open,
+    };
+    (stand, v["isDraft"] == true)
+}
+
+pub(crate) fn verdict(v: &Value) -> Verdict {
+    match v["reviewDecision"].as_str() {
+        Some("APPROVED") => Verdict::Approved,
+        Some("CHANGES_REQUESTED") => Verdict::Changes,
+        Some("REVIEW_REQUIRED") => Verdict::Wanted,
+        _ => Verdict::None,
+    }
+}
+
 fn pull(v: &Value, me: &str) -> Pull {
     let by = person(&v["author"]);
+    let (stand, draft) = stand(v);
     let asked = |r: &Value| r["requestedReviewer"]["login"] == me;
     Pull {
         number: v["number"].as_u64().unwrap_or(0),
         title: word(v, "title"),
         address: link(v, "url"),
-        stand: match v["state"].as_str() {
-            Some("MERGED") => Stand::Merged,
-            Some("CLOSED") => Stand::Closed,
-            _ => Stand::Open,
-        },
-        draft: v["isDraft"] == true,
+        stand,
+        draft,
         branch: word(v, "headRefName"),
         checks: nodes(&v["commits"]).next().map(|c| checks(&c["commit"])).unwrap_or_default(),
-        verdict: match v["reviewDecision"].as_str() {
-            Some("APPROVED") => Verdict::Approved,
-            Some("CHANGES_REQUESTED") => Verdict::Changes,
-            Some("REVIEW_REQUIRED") => Verdict::Wanted,
-            _ => Verdict::None,
-        },
+        verdict: verdict(v),
         clean: v["mergeStateStatus"] == "CLEAN",
         clashes: v["mergeable"] == "CONFLICTING",
         mine: !me.is_empty() && by.name == me,
@@ -824,7 +835,7 @@ impl Why {
             Self::Ready => "Ready to merge",
             Self::Runs => "Checks run",
             Self::Mine => "Waits for others",
-            Self::Open => "Open",
+            Self::Open => "Still open",
             Self::Pushed => "Pushed",
         }
     }

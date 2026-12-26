@@ -4393,8 +4393,8 @@ Branches
 Open pulls
 Offene PRs
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit or a pull request, and someone’s profile, it only asks for when you open it on the island, and forgets once you close it. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS bei api.github.com nach den Repositorys, die du ausgesucht hast, mit ihren Pull Requests, Branches, Prüfungen, Versionen und Issues, und von wem sie sind. Beim Start sucht sie auch in den Namen ihrer Dateien nach einem Icon, außer du schaltest das aus. Was sich in einem Commit oder Pull Request geändert hat und das Profil von jemandem fragt sie nur ab, wenn du es auf der Insel öffnest, und vergisst es, sobald du sie schließt. Sie liest dort nur. Bilder kommen von githubusercontent.com, das zu GitHub gehört, und bleiben einen Tag, außer du schaltest das aus. Sonst wird nichts aufgehoben. Du meldest dich in deinem Browser auf github.com an, und die Insel sieht dein Passwort nie. Der Schlüssel, den sie bekommt, ist für dein Windows-Konto verschlüsselt und wird alle paar Stunden bei github.com gegen einen neuen getauscht, und „Trennen“ löscht ihn. Ist es der von GitHubs Befehlszeile, wird er gar nicht gespeichert. GitHub sieht deine IP-Adresse, wie jede Seite.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS bei api.github.com nach den Repositorys, die du ausgesucht hast, mit ihren Pull Requests, Branches, Prüfungen, Versionen und Issues, und von wem sie sind. Beim Start sucht sie auch in den Namen ihrer Dateien nach einem Icon, außer du schaltest das aus. Was sich in einem Commit geändert hat, was zu einem Pull Request geschrieben wurde, was Actions getan hat und das Profil von jemandem fragt sie nur ab, wenn du es auf der Insel öffnest, alle paar Sekunden wieder, solange dort noch Prüfungen laufen, und vergisst es, sobald du sie schließt. Sie liest dort nur. Bilder kommen von githubusercontent.com, das zu GitHub gehört, und bleiben einen Tag, außer du schaltest das aus. Sonst wird nichts aufgehoben. Du meldest dich in deinem Browser auf github.com an, und die Insel sieht dein Passwort nie. Der Schlüssel, den sie bekommt, ist für dein Windows-Konto verschlüsselt und wird alle paar Stunden bei github.com gegen einen neuen getauscht, und „Trennen“ löscht ihn. Ist es der von GitHubs Befehlszeile, wird er gar nicht gespeichert. GitHub sieht deine IP-Adresse, wie jede Seite.
 
 Covers and artists from the internet, so they’re there right away the next time
 Cover und Künstlerbilder aus dem Internet, damit sie beim nächsten Mal gleich da sind
@@ -4518,3 +4518,105 @@ Beschreibung
 
 Since {}
 Seit {}
+
+opened it
+hat ihn geöffnet
+
+wrote
+schrieb
+
+approved it
+hat zugestimmt
+
+wants changes
+möchte Änderungen
+
+looked at it
+hat ihn angesehen
+
+Nobody wrote a description
+Niemand hat eine Beschreibung geschrieben
+
+What was said before that is on GitHub
+Was davor gesagt wurde, ist auf GitHub
+
+Approved
+Zugestimmt
+
+Waits for a review
+Wartet auf ein Review
+
+{} of {} checks done
+{} von {} Prüfungen fertig
+
+{} of {} checks failed
+{} von {} Prüfungen fehlgeschlagen
+
+{} checks passed
+{} Prüfungen bestanden
+
+1 check passed
+1 Prüfung bestanden
+
+What changed
+Was sich geändert hat
+
+All changes
+Alle Änderungen
+
+1 comment
+1 Kommentar
+
+{} comments
+{} Kommentare
+
+Nobody said anything yet
+Noch hat niemand etwas gesagt
+
+Actions
+Actions
+
+Commit {} in #{}
+Commit {} in #{}
+
+Commit {} from #{}
+Commit {} aus #{}
+
+Commit {}
+Commit {}
+
+Branch
+Branch
+
+Pull request #{}
+Pull Request #{}
+
+Open pull request #{}
+Offener Pull Request #{}
+
+Draft pull request #{}
+Pull Request #{}, ein Entwurf
+
+Merged pull request #{}
+Übernommener Pull Request #{}
+
+Closed pull request #{}
+Geschlossener Pull Request #{}
+
+Run #{} of Actions
+Lauf #{} von Actions
+
+All your repositories
+Alle deine Repositorys
+
+Skipped
+Übersprungen
+
+The island may not be allowed to see Actions here
+Vielleicht darf die Insel Actions hier nicht sehen
+
+Actions didn’t run yet
+Actions lief noch nicht
+
+Still open
+Noch offen
