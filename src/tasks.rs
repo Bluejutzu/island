@@ -75,6 +75,8 @@ pub struct Task {
     heard: f64,
     /// When you brought it back.
     back: Option<f64>,
+    /// When you closed it.
+    shut: Option<f64>,
 }
 
 /// What's said of a task.
@@ -257,11 +259,11 @@ impl Tasks {
         }
         self.left.retain(|(l, _)| *l != id);
         self.closed.retain(|t| t.id != id);
-        let (began, since, heard, back) = (now, now, now, None);
+        let (began, since, heard, back, shut) = (now, now, now, None, None);
         let mut doings = Turn::default();
         doings.hear(&about, detail, now);
         #[rustfmt::skip]
-        let t = Task { id, title, about, state, chat, part, count, held, logo, doings, began, since, heard, back };
+        let t = Task { id, title, about, state, chat, part, count, held, logo, doings, began, since, heard, back, shut };
         self.list.insert(0, t);
         self.list.truncate(MOST);
         true
@@ -289,10 +291,10 @@ impl Tasks {
     }
 
     /// For one you've seen enough of. A chat can be brought back.
-    pub fn close(&mut self, id: &str) {
+    pub fn close(&mut self, id: &str, now: f64) {
         let chat = self.get(id).filter(|t| t.chat).cloned();
         self.dismiss(id);
-        self.closed.splice(..0, chat);
+        self.closed.splice(..0, chat.map(|t| Task { shut: Some(now), ..t }));
         self.closed.truncate(MOST);
     }
 
@@ -307,7 +309,7 @@ impl Tasks {
         }
         let t = self.closed.remove(0);
         self.left.retain(|(l, _)| *l != t.id);
-        self.list.insert(0, Task { back: Some(now), ..t });
+        self.list.insert(0, Task { back: Some(now), shut: None, ..t });
         self.list.truncate(MOST);
     }
 
@@ -328,7 +330,7 @@ impl Tasks {
 
     pub fn forget(&mut self, now: f64) {
         let stays = self.stays;
-        self.closed.retain(|t| now < t.heard + CLOSED);
+        self.closed.retain(|t| t.shut.is_some_and(|s| now < s + CLOSED));
         for t in self.list.extract_if(.., |t| now >= t.ends(stays)).collect::<Vec<_>>() {
             if t.chat && t.state.is_over() {
                 self.leave(&t.id, now + LATE);
@@ -512,7 +514,7 @@ mod tests {
     fn one_you_closed_can_come_back() {
         let mut t = Tasks { stays: 120.0, ..Tasks::default() };
         t.hear(News { title: "shop".into(), ..chat(State::Busy, "", false) }, 0.0);
-        t.close("c");
+        t.close("c", 0.0);
         assert!(t.all().is_empty() && t.closed().len() == 1);
         // it's done meanwhile, long before it's wanted again
         assert!(!t.hear(chat(State::Done, "", true), 60.0) && t.all().is_empty());
@@ -532,15 +534,19 @@ mod tests {
         assert!(!t.has("c"));
         // a message of yours does it too, and then there's nothing to bring back
         t.hear(chat(State::Busy, "", false), 5200.0);
-        t.close("c");
+        t.close("c", 5200.0);
         t.hear(chat(State::Busy, "", false), 5210.0);
         assert!(t.has("c") && t.closed().is_empty());
         // nor is there once its window is gone, or half a day went by
-        t.close("c");
+        t.close("c", 5210.0);
         t.lose("c", 5220.0);
         assert!(t.closed().is_empty() && !t.hear(chat(State::Busy, "", true), 5300.0));
         t.hear(chat(State::Busy, "", false), 5400.0);
-        t.close("c");
+        t.close("c", 5400.0);
+        // what it does meanwhile doesn't make that longer
+        t.hear(chat(State::Busy, "", true), 5300.0 + CLOSED);
+        t.forget(5399.0 + CLOSED);
+        assert_eq!(t.closed().len(), 1);
         t.forget(5400.0 + CLOSED);
         assert!(t.closed().is_empty());
         t.reopen(0.0);
