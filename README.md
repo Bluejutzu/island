@@ -123,8 +123,9 @@ around* in the settings does that again.
   Works with [the link of any calendar](#your-calendar).
 - **Calls** in Discord, Teams, Zoom, your browser or any other app: a small island beside your
   song shows its icon, whether your microphone is on and how long you've been talking. Click the
-  microphone to mute it in Windows, or the rest to go to the call. Windows doesn't tell what the
-  mute button inside an app does, so the island goes by whether that app still listens.
+  microphone to mute yourself, or the rest to go to the call. In Discord that's the same as its
+  own mute button. Other apps don't tell what theirs does, so there the island goes by whether
+  the app still listens, and mutes the microphone it uses in Windows.
 - **Your week in music**: the songs and artists you listened to most, if you turn that on.
   Counted on your PC, and it stays there.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a

@@ -5,7 +5,7 @@ use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
     self, BARE, Back, Board, Cards, Chat, HINT, Layout, Page, Panes, Quick, Slider, Small, Stats,
-    Step, TABS, Tab, Weather,
+    Step, TABS, Tab, WIDTH, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -275,7 +275,8 @@ impl Brain {
         self.open.is_some()
     }
 
-    /// `distance` from the pointer at `at` to the shape, 0 when on it. `keeps` is
+    /// `distance` from the pointer at `at` to the shape, 0 when on it. `at` is measured from
+    /// the middle of the top. `keeps` is
     /// whether something else holds it open, such as the keyboard.
     pub fn pointer(&mut self, distance: f32, keeps: bool, at: (f32, f32), now: f64) {
         self.kept = keeps && distance > 0.0;
@@ -284,7 +285,10 @@ impl Brain {
         // further away by itself.
         let moved = (at.0 - self.at.0).hypot(at.1 - self.at.1);
         self.at = at;
-        if self.over && self.open.is_some() && self.shrank.is_none() && distance > moved + 1.0 {
+        // nor is it on the way from one tab to the next
+        let picks = self.picked.is_some_and(|p| at.1 < p.1 + 24.0 && at.0.abs() < WIDTH / 2.0);
+        let jumped = distance > moved + 1.0 || picks && distance > 0.0;
+        if self.over && self.open.is_some() && self.shrank.is_none() && jumped {
             self.shrank = Some(distance);
         }
         let near = |was: &f32| distance > 0.0 && distance < was + 12.0;
@@ -323,9 +327,9 @@ impl Brain {
     pub fn reach_for_tabs(&mut self, y: f32, height: f32) {
         // a little later on the way out than in, so it can't flicker
         let from = height - if self.tabs { 14.0 } else { 8.0 };
-        // a taller page takes them away from the pointer, which may want another
-        let near = |p: &(f32, f32)| (p.0 - self.at.0).hypot(p.1 - self.at.1) < 24.0;
-        self.picked = self.picked.filter(near);
+        // a taller page takes them away from the pointer, which may want another. Only going
+        // up to what's on the page is a sign that it doesn't.
+        self.picked = self.picked.filter(|p| self.at.1 > p.1 - 24.0);
         let there = self.picked.is_some() || y > from && (self.tabs || self.over) && !self.kept;
         self.tabs = self.open.is_some() && (self.hint == Tabs::Always || there);
     }
@@ -752,6 +756,28 @@ mod tests {
             b.reach_for_tabs(500.0, 200.0);
             assert!(!b.tabs() && b.is_open());
         }
+    }
+
+    #[test]
+    fn the_tabs_wait_for_whoever_goes_through_them() {
+        let mut b = Brain { hint: Tabs::Hidden, ..Brain::default() };
+        let at = |b: &mut Brain, x: f32, y: f32, height: f32, now: f64| {
+            b.pointer((y - height - TABS).max(0.0), false, (x, y), now);
+            b.reach_for_tabs(y, height);
+            b.tabs() && b.is_open()
+        };
+        b.open(Tab::Music);
+        assert!(at(&mut b, -100.0, 215.0, 200.0, 0.0));
+        // a taller page: the pointer goes sideways, then down to where they are now
+        b.open(Tab::Shelf);
+        assert!(at(&mut b, -100.0, 215.0, 300.0, 0.1) && at(&mut b, 40.0, 218.0, 300.0, 1.0));
+        assert!(at(&mut b, 60.0, 315.0, 300.0, 2.0));
+        // a shorter one, while the pointer is already on its way to the next
+        b.open(Tab::Clock);
+        assert!(at(&mut b, 100.0, 317.0, 150.0, 2.1) && at(&mut b, 140.0, 315.0, 150.0, 5.0));
+        // and what's on the page is still reached without them
+        assert!(at(&mut b, 140.0, 160.0, 150.0, 5.1));
+        assert!(!at(&mut b, 100.0, 60.0, 150.0, 5.2));
     }
 
     #[test]

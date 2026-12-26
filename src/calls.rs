@@ -13,6 +13,19 @@ pub struct Heard {
     /// It could have it any time, but doesn't take it. That's how some mute themselves.
     pub waits: bool,
     pub sounds: bool,
+    /// Whether it's muted, by its own account.
+    pub says: Option<bool>,
+    /// It says it's in a call.
+    pub joined: bool,
+    /// Every microphone it has is off in Windows.
+    pub silenced: bool,
+}
+
+impl Heard {
+    /// One that doesn't say so only stops listening.
+    fn muted(&self, hears: bool) -> bool {
+        self.says.unwrap_or(!hears) || self.silenced
+    }
 }
 
 /// Seconds until someone's gone for good. Calls let go for a moment when the headset
@@ -66,7 +79,7 @@ const OTHERS: [&str; 34] = [
 pub struct Call {
     pub user: User,
     pub since: f64,
-    /// The app doesn't listen, so nobody hears anything.
+    /// Nobody hears anything.
     pub muted: bool,
     last: f64,
 }
@@ -102,9 +115,12 @@ impl Calls {
             });
             let hears = ours.clone().any(|h| h.hears) || noted.is_some_and(same);
             // a page with a call goes on to play music when it's over
-            let sounds = calls && ours.clone().any(|h| h.sounds);
+            let sounds = calls && ours.clone().any(|h| h.sounds || h.joined);
             if hears || sounds {
                 (c.last, c.muted) = (now, !hears);
+            }
+            if let Some(h) = ours.max_by_key(|h| (h.says.is_some(), h.hears)) {
+                c.muted = h.muted(hears);
             }
             if now - c.last > GONE {
                 self.now = None;
@@ -114,9 +130,10 @@ impl Calls {
             self.maybe.clear();
             return;
         }
-        let surely = heard.iter().filter(|h| h.hears).find_map(known);
-        if let Some(user) = noted.cloned().or(surely) {
-            self.now = Some(Call { user, since: now, muted: false, last: now });
+        let surely = heard.iter().filter(|h| h.hears || h.joined);
+        let surely = surely.filter_map(|h| Some((known(h)?, h.muted(h.hears)))).next();
+        if let Some((user, muted)) = surely.or(noted.map(|u| (u.clone(), false))) {
+            self.now = Some(Call { user, since: now, muted, last: now });
             return;
         }
         let may = |h: &&Heard| match known(h) {
@@ -148,13 +165,35 @@ mod tests {
 
     fn heard(file: &str, [hears, waits, sounds]: [bool; 3]) -> Heard {
         let path = format!(r"C:\Apps\{file}.exe");
-        Heard { path, name: file.into(), hears, waits, sounds }
+        Heard { path, name: file.into(), hears, waits, sounds, ..Heard::default() }
     }
 
     /// Who's in a call after so many seconds of that, and whether muted.
     fn after(c: &mut Calls, from: f64, seconds: usize, all: &[Heard]) -> Option<(String, bool)> {
         (0..=seconds).for_each(|s| c.look(from + s as f64, all, None));
         c.now.as_ref().map(|c| (c.user.name.clone(), c.muted))
+    }
+
+    #[test]
+    fn whoever_says_it_is_muted_is() {
+        let mut c = Calls::default();
+        let says = |[hears, sounds]: [bool; 2], off| Heard {
+            says: Some(off),
+            joined: true,
+            ..heard("Discord", [hears, !hears, sounds])
+        };
+        // joined muted, and nobody says a word
+        assert_eq!(
+            after(&mut c, 0.0, 0, &[says([false; 2], true)]),
+            Some(("Discord".into(), true))
+        );
+        assert!(after(&mut c, 1.0, 60, &[says([false; 2], true)]).unwrap().1);
+        // it can go on listening while it's muted
+        assert!(after(&mut c, 70.0, 1, &[says([true; 2], true)]).unwrap().1);
+        assert!(!after(&mut c, 80.0, 1, &[says([true; 2], false)]).unwrap().1);
+        let silenced = Heard { silenced: true, ..says([true; 2], false) };
+        assert!(after(&mut c, 90.0, 1, &[silenced]).unwrap().1);
+        assert_eq!(after(&mut c, 100.0, 5, &[]), None);
     }
 
     #[test]
