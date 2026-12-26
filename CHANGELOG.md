@@ -5,6 +5,8 @@ its text from here.
 
 ## Next
 
+- **Smileys.** Short notes end with a :) when something worked, and a :( when it didn't. Not your
+  thing? Switch them off under *Settings › General*.
 - **Lyrics off and on with a shortcut.** One for everywhere at once, and one each for the small
   island, the open player and the big one. Choose the keys under *Settings › Shortcuts*. The big
   player can now go without lyrics, too.
