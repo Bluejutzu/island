@@ -98,7 +98,7 @@ use super::over::{self, For, Picker};
 use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
 use super::pipe::{self, News, Whence};
-use super::pipette::Pipette;
+use super::pipette::{Pipette, Wants};
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
 use super::spotify;
@@ -4145,7 +4145,13 @@ impl App {
     fn pick_colour(&mut self) {
         self.stop_typing();
         self.brain.close();
-        self.pipette.open(self.settings.code);
+        self.pipette.open(Wants::Colour(self.settings.code));
+    }
+
+    fn read_screen(&mut self) {
+        self.stop_typing();
+        self.brain.close();
+        self.pipette.open(Wants::Words);
     }
 
     fn stay_awake(&mut self, on: bool) {
@@ -4451,6 +4457,7 @@ impl App {
             }
             Deed::Quick => self.ask_quickly()?,
             Deed::Colour => self.pick_colour(),
+            Deed::Text => self.read_screen(),
             Deed::Brighter | Deed::Darker => {
                 self.brighter(if d == Deed::Brighter { 1.0 } else { -1.0 });
             }
@@ -5829,7 +5836,7 @@ impl App {
             Event::Calendar => self.hear_calendars(),
             Event::Map => self.hear_maps(),
             Event::Hub => self.hear_hub(),
-            Event::Colour => self.hear_colour(),
+            Event::Colour => self.hear_picked(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
                 for (what, file) in self.picker.picked.try_iter().collect::<Vec<_>>() {
@@ -6168,6 +6175,7 @@ impl App {
             Act::StopTimer => self.stop_timer(),
             Act::Awake(on) => self.stay_awake(on),
             Act::Colour => self.pick_colour(),
+            Act::Text => self.read_screen(),
             Act::Tuck(hides) => self.tuck_in(hides),
             Act::Profile(uses) => {
                 let words = match uses {
@@ -6516,6 +6524,7 @@ impl App {
             Part::Shade(i) => self.shade_calendar(i),
             Part::Output(i) => self.leave_out(i),
             Part::Colour => self.pick_colour(),
+            Part::Text => self.read_screen(),
             Part::Week => {
                 self.open_week();
                 self.wait_for_pointer()?;

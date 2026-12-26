@@ -30,8 +30,9 @@ pub enum Act {
     Timer(u32),
     StopTimer,
     Awake(bool),
-    /// Picks a colour from the screen.
+    /// Picks a colour from the screen, or reads text there.
     Colour,
+    Text,
     Hide,
     ShowAgain,
     /// Only show it when the pointer rests at the edge, or always.
@@ -116,6 +117,7 @@ impl Menu {
         let sleep = if awake { "Let the PC sleep again" } else { "Keep the PC awake" };
         rows.push(item(Act::Awake(!awake), sleep));
         rows.push(item(Act::Colour, "Pick a colour"));
+        rows.push(item(Act::Text, "Copy text from the screen"));
         let tuck = if tucks { "Always show it" } else { "Only show it on hover" };
         rows.push(item(Act::Tuck(!tucks), tuck));
         rows.push(if hidden {
@@ -1863,8 +1865,9 @@ pub enum Part {
     Watch(usize),
     Unwatch,
     Branch(usize),
-    /// Picks a colour from the screen.
+    /// Picks a colour from the screen, or reads text there.
     Colour,
+    Text,
     /// Shows what was listened to, and forgets that.
     Week,
     Unweek,
@@ -2048,6 +2051,9 @@ impl Line {
             Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
             Self::Do(Part::GitHub) => ("Connect GitHub", "Your repositories on the island"),
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
+            Self::Do(Part::Text) => {
+                ("Copy text from the screen", "Drag a box around it. Windows reads it on your PC")
+            }
             Self::Do(Part::Week) => ("Your week", "Songs and artists"),
             Self::Do(Part::Unweek) => ("Delete what was counted", ""),
             Self::Do(Part::Wrap) => ("Your wrap", "Weekly or monthly"),
@@ -2146,6 +2152,7 @@ impl Line {
             Self::Pick(Pick::Code, ..) | Self::Do(Part::Colour) => {
                 "color hex rgb hsl eyedropper pipette screen pixel dropper"
             }
+            Self::Do(Part::Text) => "ocr read scan recognise recognize extract picture image words",
             Self::Pick(Pick::Behind, ..) => "download browser hidden invisible close",
             Self::Toggle(Toggle::InCall, ..) => {
                 "discord teams zoom slack whatsapp call mute microphone voice"
@@ -2753,6 +2760,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Colours from the screen"),
             Do(Part::Colour),
             pick(Pick::Code, "Copied as", "The last ones stay under Copied on the shelf"),
+            Head("Text from the screen"),
+            Do(Part::Text),
         ],
         Section::Loads => vec![
             Head("While your browser downloads something"),

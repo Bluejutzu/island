@@ -281,6 +281,7 @@ impl Easel {
 
 mod sign {
     pub const PIPETTE: char = '\u{EF3C}';
+    pub const TEXT: char = '\u{E8E9}';
     pub const CALENDAR: char = '\u{E787}';
     pub const CLOCK: char = '\u{E916}';
     pub const KEYS: char = '\u{E765}';
@@ -523,6 +524,7 @@ impl MenuWindow {
                             Act::StopTimer | Act::Timer(_) => sign::CLOCK,
                             Act::Awake(_) => sign::CUP,
                             Act::Colour => sign::PIPETTE,
+                            Act::Text => sign::TEXT,
                             Act::Hide => sign::CLOCK,
                             Act::Tuck(hides) => {
                                 if *hides {
@@ -3234,6 +3236,11 @@ impl Frame<'_> {
             }
             Part::Calendar => ("Add a calendar", "Copy its link first, then", "Paste"),
             Part::Colour => ("Pick a colour", "From anywhere on the screen, and copy it", "Pick"),
+            Part::Text => (
+                "Copy text from the screen",
+                "Drag a box around it, even in a picture. It’s read on your PC",
+                "Drag a box",
+            ),
             Part::Week => ("Your week", "The songs and artists you listened to most", "Show"),
             Part::Unweek => {
                 ("Delete what was counted", "The list of the week and the wraps", "Delete")

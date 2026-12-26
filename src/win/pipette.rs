@@ -1,4 +1,4 @@
-//! Picks a colour from anywhere on the screen. A still picture of it lies over
+//! Picks a colour or text from anywhere on the screen. A still picture of it lies over
 //! everything meanwhile, so that nothing moves and no click goes where it shouldn't.
 
 use std::cell::RefCell;
@@ -14,15 +14,32 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, Result, w};
 
+use super::reads::{Read, read};
 use super::screens;
 use super::window::COLOUR_MESSAGE;
 
 /// Until the island is out of the picture.
 const CLOSES: Duration = Duration::from_millis(380);
 
+/// A box smaller than this was only a click.
+const LEAST: i32 = 6;
+
+/// What someone wants from the screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wants {
+    Colour(Code),
+    Words,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Found {
+    Colour(Rgb),
+    Words(Read),
+}
+
 pub struct Pipette {
-    tell: Sender<Option<Rgb>>,
-    said: Receiver<Option<Rgb>>,
+    tell: Sender<Option<Found>>,
+    said: Receiver<Option<Found>>,
     /// The island, which gets a `COLOUR_MESSAGE` when it's over.
     window: isize,
     pub open: bool,
@@ -35,21 +52,21 @@ impl Pipette {
     }
 
     /// Shows it. Everything else goes on meanwhile.
-    pub fn open(&mut self, code: Code) {
+    pub fn open(&mut self, wants: Wants) {
         if std::mem::replace(&mut self.open, true) {
             return;
         }
         let (tell, window) = (self.tell.clone(), self.window);
         std::thread::spawn(move || {
             std::thread::sleep(CLOSES);
-            let _ = tell.send(pick(code).ok().flatten());
+            let _ = tell.send(pick(wants).ok().flatten());
             let window = HWND(window as *mut _);
             let _ = unsafe { PostMessageW(Some(window), COLOUR_MESSAGE, WPARAM(0), LPARAM(0)) };
         });
     }
 
     /// What was picked, once it's over.
-    pub fn picked(&mut self) -> Option<Rgb> {
+    pub fn picked(&mut self) -> Option<Found> {
         let said = self.said.try_iter().last()?;
         self.open = false;
         said
@@ -142,6 +159,10 @@ struct Look {
     /// Where the lens was drawn last.
     drawn: RECT,
     code: Code,
+    /// The same picture in the dark, if it's about text, and where the box around that starts.
+    dark: Option<Sheet>,
+    start: Option<(i32, i32)>,
+    framed: Option<RECT>,
     /// It had the keyboard, so losing it means something else came up.
     active: bool,
     over: bool,
@@ -216,6 +237,13 @@ impl Look {
         }
         // all at once, so nothing flickers
         let back = Sheet::new(wide, high)?;
+        if let Some(dark) = &self.dark {
+            back.take(dark.dc, dirty.left, dirty.top, SRCCOPY)?;
+            self.draw_box(back.dc, dirty)?;
+            unsafe { BitBlt(to, dirty.left, dirty.top, wide, high, Some(back.dc), 0, 0, SRCCOPY)? };
+            self.drawn = self.around();
+            return Ok(());
+        }
         back.take(self.shot.dc, dirty.left, dirty.top, SRCCOPY)?;
         let (r, scale) = self.lens();
         let lens = self.draw_lens(r, scale)?;
@@ -228,9 +256,63 @@ impl Look {
         Ok(())
     }
 
+    /// From where the button went down to the pointer.
+    fn frame(&self) -> RECT {
+        let ((a, b), (x, y)) = (self.start.unwrap_or(self.at), self.at);
+        RECT { left: a.min(x), top: b.min(y), right: a.max(x), bottom: b.max(y) }
+    }
+
+    /// With its edge, which is what's drawn again.
+    fn around(&self) -> RECT {
+        let r = self.frame();
+        RECT { left: r.left - 2, top: r.top - 2, right: r.right + 2, bottom: r.bottom + 2 }
+    }
+
+    /// What's in the box is as bright as it was.
+    fn draw_box(&self, to: HDC, dirty: RECT) -> Result<()> {
+        if self.start.is_none() {
+            return Ok(());
+        }
+        let (r, edge) = (self.frame(), self.around());
+        let (x, y) = (dirty.left, dirty.top);
+        unsafe {
+            let white = HBRUSH(GetStockObject(WHITE_BRUSH).0);
+            let edge = RECT {
+                left: edge.left - x,
+                top: edge.top - y,
+                right: edge.right - x,
+                bottom: edge.bottom - y,
+            };
+            FillRect(to, &edge, white);
+            let (wide, high) = (r.right - r.left, r.bottom - r.top);
+            let from = Some(self.shot.dc);
+            BitBlt(to, r.left - x, r.top - y, wide, high, from, r.left, r.top, SRCCOPY)
+        }
+    }
+
+    /// The button went up, or the keys say that's all of it.
+    fn close_box(&mut self, window: HWND) {
+        let r = self.frame();
+        if (r.right - r.left).min(r.bottom - r.top) < LEAST {
+            self.moved(window);
+            self.start = None;
+            return;
+        }
+        (self.framed, self.over) = (Some(r), true);
+    }
+
+    /// What's in the box, row by row, and how wide it is.
+    fn inside(&mut self, r: RECT) -> (Vec<u32>, usize) {
+        let row = self.shot.wide as usize;
+        let (left, right) = (r.left.max(0) as usize, r.right.clamp(0, self.shot.wide) as usize);
+        let (top, bottom) = (r.top.max(0) as usize, r.bottom.clamp(0, self.shot.high) as usize);
+        let rows = self.shot.all().chunks(row).skip(top).take(bottom - top);
+        (rows.flat_map(|line| line[left..right].to_vec()).collect(), right - left)
+    }
+
     /// The pointer or how close it looks changed.
     fn moved(&mut self, window: HWND) {
-        let (now, _) = self.lens();
+        let now = if self.dark.is_some() { self.around() } else { self.lens().0 };
         unsafe {
             let _ = InvalidateRect(Some(window), Some(&self.drawn), false);
             let _ = InvalidateRect(Some(window), Some(&now), false);
@@ -252,12 +334,23 @@ impl Look {
                     self.moved(window);
                 }
             }
+            WM_LBUTTONDOWN if self.dark.is_some() => {
+                (self.at, self.start) = (point, Some(point));
+                self.moved(window);
+            }
+            // the button may be up from a click before this came
+            WM_LBUTTONUP if self.dark.is_some() => {
+                if self.start.is_some() {
+                    self.at = point;
+                    self.close_box(window);
+                }
+            }
             WM_LBUTTONUP => {
                 self.at = point;
                 self.pick();
             }
             WM_RBUTTONUP => self.over = true,
-            WM_MOUSEWHEEL => {
+            WM_MOUSEWHEEL if self.dark.is_none() => {
                 let nearer = (w.0 >> 16) as i16 > 0;
                 let most = CELLS.len() - 1;
                 self.zoom =
@@ -271,6 +364,14 @@ impl Look {
                     VK_RIGHT => (far, 0),
                     VK_UP => (0, -far),
                     VK_DOWN => (0, far),
+                    VK_RETURN | VK_SPACE if self.dark.is_some() => {
+                        if self.start.is_some() {
+                            self.close_box(window);
+                        } else {
+                            self.start = Some(self.at);
+                        }
+                        return true;
+                    }
                     VK_RETURN | VK_SPACE => {
                         self.pick();
                         return true;
@@ -341,14 +442,39 @@ fn shoot() -> Result<(Sheet, (i32, i32))> {
     Ok((shot, (x, y)))
 }
 
+/// A darker copy.
+fn darker(shot: &mut Sheet) -> Result<Sheet> {
+    let mut dark = Sheet::new(shot.wide, shot.high)?;
+    for (to, from) in dark.all().iter_mut().zip(shot.all()) {
+        *to = (*from >> 1) & 0x007F_7F7F;
+    }
+    Ok(dark)
+}
+
 /// Waits until someone picked one, or didn't want to.
-fn pick(code: Code) -> Result<Option<Rgb>> {
-    let (shot, from) = shoot()?;
+fn pick(wants: Wants) -> Result<Option<Found>> {
+    let (mut shot, from) = shoot()?;
+    let (code, dark) = match wants {
+        Wants::Colour(code) => (code, None),
+        Wants::Words => (Code::default(), Some(darker(&mut shot)?)),
+    };
     let (wide, high) = (shot.wide, shot.high);
     let at = screens::pointer().map_or((0, 0), |(x, y)| (x - from.0, y - from.1));
     let drawn = RECT::default();
-    let look =
-        Look { shot, from, at, zoom: 1, drawn, code, active: false, over: false, picked: None };
+    let look = Look {
+        shot,
+        from,
+        at,
+        zoom: 1,
+        drawn,
+        code,
+        dark,
+        start: None,
+        framed: None,
+        active: false,
+        over: false,
+        picked: None,
+    };
     LOOK.set(Some(look));
     unsafe {
         let module = GetModuleHandleW(None)?;
@@ -389,7 +515,12 @@ fn pick(code: Code) -> Result<Option<Rgb>> {
         if ours && !before.is_invalid() {
             let _ = SetForegroundWindow(before);
         }
-        look.map(|l| l.picked).ok_or_else(Error::from_thread)
+        let mut look = look.ok_or_else(Error::from_thread)?;
+        let Some(r) = look.framed else { return Ok(look.picked.map(Found::Colour)) };
+        let (pixels, wide) = look.inside(r);
+        // the pictures of the screen go right away
+        drop(look);
+        Ok(Some(Found::Words(read(&pixels, wide).unwrap_or(Read::Nothing))))
     }
 }
 
@@ -410,6 +541,9 @@ mod tests {
             zoom: 1,
             drawn,
             code: Code::Hsl,
+            dark: None,
+            start: None,
+            framed: None,
             active: false,
             over: false,
             picked: None,
@@ -426,5 +560,72 @@ mod tests {
         let sheet = look.draw_lens(RECT { left: 40, top: 40, right: 208, bottom: 240 }, 1.0);
         assert_eq!(sheet.unwrap().see(84, 84), Some([0, 128, 255]));
         assert_eq!(look.shot.see(400, 0), None);
+    }
+
+    /// Writes something small, puts a box around it, and reads it.
+    #[test]
+    fn a_box_reads_what_is_in_it() {
+        let mut shot = Sheet::new(700, 200).unwrap();
+        shot.all().fill(0x00FF_FFFF);
+        for (i, line) in ["The boat leaves at 15:30", "Bring your tickets"].iter().enumerate() {
+            let mut words: Vec<u16> = line.encode_utf16().collect();
+            let top = 60 + 24 * i as i32;
+            let mut at = RECT { left: 100, top, right: 600, bottom: top + 24 };
+            unsafe {
+                let (weight, set) = (FW_NORMAL.0 as i32, DEFAULT_CHARSET);
+                let (out, clip) = (OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS);
+                let (how, face) = (CLEARTYPE_QUALITY, w!("Segoe UI"));
+                let font = CreateFontW(-18, 0, 0, 0, weight, 0, 0, 0, set, out, clip, how, 0, face);
+                let before = SelectObject(shot.dc, font.into());
+                DrawTextW(shot.dc, &mut words, &mut at, DT_SINGLELINE | DT_NOPREFIX);
+                SelectObject(shot.dc, before);
+                let _ = DeleteObject(font.into());
+                let _ = GdiFlush();
+            }
+        }
+        let dark = Some(darker(&mut shot).unwrap());
+        let mut look = Look {
+            shot,
+            from: (0, 0),
+            at: (0, 0),
+            zoom: 1,
+            drawn: RECT::default(),
+            code: Code::default(),
+            dark,
+            start: None,
+            framed: None,
+            active: false,
+            over: false,
+            picked: None,
+        };
+        let to = |x: isize, y: isize| LPARAM(y << 16 | x);
+        let mut hear = |m, l| {
+            look.hear(HWND::default(), m, WPARAM(0), l);
+            (look.over, look.framed)
+        };
+        // only a click, which starts over
+        hear(WM_LBUTTONDOWN, to(90, 50));
+        assert_eq!(hear(WM_LBUTTONUP, to(92, 51)), (false, None));
+        hear(WM_LBUTTONDOWN, to(400, 120));
+        hear(WM_MOUSEMOVE, to(200, 70));
+        let (over, framed) = hear(WM_LBUTTONUP, to(90, 50));
+        let r = framed.unwrap();
+        assert!(over && (r.left, r.top, r.right, r.bottom) == (90, 50, 400, 120));
+        let back = Sheet::new(700, 200).unwrap();
+        look.paint(back.dc, RECT { left: 0, top: 0, right: 700, bottom: 200 }).unwrap();
+        assert_eq!((back.see(20, 20), back.see(300, 115)), (Some([127; 3]), Some([255; 3])));
+        let (pixels, wide) = look.inside(r);
+        assert_eq!((pixels.len(), wide), (310 * 70, 310));
+        // not every Windows has a language it can read
+        match read(&pixels, wide).unwrap() {
+            Read::NoLanguage => {}
+            other => {
+                assert_eq!(
+                    other,
+                    Read::Words("The boat leaves at 15:30\nBring your tickets".into())
+                )
+            }
+        }
+        assert_ne!(read(&vec![0x00FF_FFFF; 90_000], 300).unwrap(), Read::Words(String::new()));
     }
 }

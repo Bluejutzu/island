@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **Copy text from anywhere on the screen,** even from a picture or a video. Pick *Copy text from the
+  screen* in the menu or the quick bar, or give it a shortcut, and drag a box around it. It's read on
+  your PC.
 - **Switch from your speakers to your headphones** on the page with the controls, or with a shortcut
   you choose under *Settings › Shortcuts*. Leave out the ones you never use under *General*.
 - **The calendar is a calendar now.** See a week with what's on each day, and on the big island a day,

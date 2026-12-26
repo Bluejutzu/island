@@ -2860,6 +2860,7 @@ mod tests {
             ("controls-mixer", mixer),
             ("controls-outputs", outputs(3)),
             ("controls-outputs-two", outputs(2)),
+            ("note-text", note("3 lines are copied", Icon::Text)),
             ("note-output", note("Sound from Headphones", Icon::Output(Out::Headphones))),
             ("volume-own", own),
             ("compact-gliding", gliding(false, 0.0)),
