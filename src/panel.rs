@@ -1855,6 +1855,8 @@ pub enum Part {
     Output(usize),
     /// Takes the clock of a town off.
     Unclock(usize),
+    /// Deletes a saved text.
+    Unsnip(usize),
     /// Connects GitHub or lets go of it, and does so once more.
     GitHub,
     Again,
@@ -1916,6 +1918,7 @@ pub struct Counts {
     pub found: usize,
     pub calendars: usize,
     pub outputs: usize,
+    pub snippets: usize,
     /// GitHub is connected, the repositories, which of them is folded out, and the
     /// branches of that one.
     pub linked: bool,
@@ -1992,6 +1995,8 @@ pub enum Line {
     Output(usize),
     /// A town with a clock.
     City(usize),
+    /// A text that's saved for the quick bar.
+    Snippet(usize),
     /// A repository, and a branch of the one that's folded out.
     Watch(usize),
     Branch(usize),
@@ -2010,7 +2015,7 @@ impl Line {
             Self::Note(_) => 24.0,
             Self::Profile(_) | Self::Watch(_) => ROW,
             Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
-            Self::City(_) | Self::Output(_) => 52.0,
+            Self::City(_) | Self::Output(_) | Self::Snippet(_) => 52.0,
             Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 46.0,
             Self::Find(_) | Self::Found(..) => 46.0,
         }
@@ -2734,35 +2739,44 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Go(Section::Apps, "Connect Claude Code or Codex", "Under Apps, once for each"),
             Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),
         ],
-        Section::Shelf => vec![
-            Head("What’s on the shelf"),
-            toggle(
-                Toggle::Screenshots,
-                "Keep new screenshots on the shelf",
-                "They stay in their folder as well",
-            ),
-            toggle(
-                Toggle::Notebook,
-                "Quick notes",
-                "Type a line, and it stays until you tick it off",
-            ),
-            toggle(
-                Toggle::Clipboard,
-                "Keep what you copied",
-                "The last 12 texts, until the island quits. It skips passwords from password managers",
-            ),
-            Head("When you copy something"),
-            toggle(
-                Toggle::Copied,
-                "Show copied colours and links",
-                "Click a link’s note to open it",
-            ),
-            Head("Colours from the screen"),
-            Do(Part::Colour),
-            pick(Pick::Code, "Copied as", "The last ones stay under Copied on the shelf"),
-            Head("Text from the screen"),
-            Do(Part::Text),
-        ],
+        Section::Shelf => {
+            let mut list = vec![
+                Head("What’s on the shelf"),
+                toggle(
+                    Toggle::Screenshots,
+                    "Keep new screenshots on the shelf",
+                    "They stay in their folder as well",
+                ),
+                toggle(
+                    Toggle::Notebook,
+                    "Quick notes",
+                    "Type a line, and it stays until you tick it off",
+                ),
+                toggle(
+                    Toggle::Clipboard,
+                    "Keep what you copied",
+                    "The last 12 texts, until the island quits. It skips passwords from password managers",
+                ),
+                Head("When you copy something"),
+                toggle(
+                    Toggle::Copied,
+                    "Show copied colours and links",
+                    "Click a link’s note to open it",
+                ),
+                Head("Colours from the screen"),
+                Do(Part::Colour),
+                pick(Pick::Code, "Copied as", "The last ones stay under Copied on the shelf"),
+                Head("Text from the screen"),
+                Do(Part::Text),
+                Head("Snippets"),
+            ];
+            list.extend((0..n.snippets).map(Line::Snippet));
+            list.extend([
+                Note("Type ;mail = and your address in the quick bar to save it, and ;mail to copy it."),
+                Note("With only ;mail, it saves what you copied last, if there’s no snippet yet."),
+            ]);
+            list
+        }
         Section::Loads => vec![
             Head("While your browser downloads something"),
             toggle(
@@ -3584,6 +3598,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 Line::With(i) => put(Part::Without(i), Area { left: a.right - 44.0, ..a }),
                 Line::Runs(i) => put(Part::Stays(i), a),
                 Line::City(i) => put(Part::Unclock(i), Area { left: a.right - 44.0, ..a }),
+                Line::Snippet(i) => put(Part::Unsnip(i), Area { left: a.right - 44.0, ..a }),
                 Line::Calendar(i) => {
                     put(Part::Uncalendar(i), Area { left: a.right - 44.0, ..a });
                     put(Part::Shade(i), Area { right: a.left + 44.0, ..a });
@@ -3888,6 +3903,7 @@ mod tests {
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
                             outputs: timers.min(crate::outputs::MOST),
+                            snippets: timers.min(crate::snippets::MOST),
                             linked: timers > 0,
                             own: mine > 0,
                             watches: timers.min(github::MOST),

@@ -645,6 +645,8 @@ pub struct Facts {
     pub calendars: Vec<(String, String, [f32; 4])>,
     /// What sound can come out of, whose that is, and whether it may be switched to.
     pub outputs: Vec<(outputs::Kind, String, String, bool)>,
+    /// What each saved text is called and how it begins.
+    pub snippets: Vec<(String, String)>,
     pub hub: HubFacts,
     /// What a new repository tells. In the settings here it's what the one tells that's
     /// folded out.
@@ -923,6 +925,7 @@ impl Lists {
             branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
             calendars: f.calendars.len(),
             outputs: f.outputs.len(),
+            snippets: f.snippets.len(),
             clocks: f.settings.clocks.len(),
             words: 0.0,
             scroll,
@@ -2877,6 +2880,14 @@ impl Frame<'_> {
                 self.says(pen, a, a.left + 46.0, a.right - 70.0, name, about);
                 pen.large_switch(now, a.right - 16.0, y);
             }
+            Line::Snippet(i) => {
+                let Some((name, text)) = f.snippets.get(i) else { return };
+                back(false);
+                pen.sign(sign::TEXT, false, GREY, a.left + 23.0, y);
+                let cross = if self.over(Part::Unsnip(i)) { WHITE } else { GREY };
+                pen.sign(sign::CROSS, false, cross, a.right - 24.0, y);
+                self.says(pen, a, a.left + 46.0, a.right - 48.0, name, text);
+            }
             Line::City(i) => {
                 let Some(c) = set.clocks.get(i) else { return };
                 back(false);
@@ -3999,6 +4010,10 @@ mod tests {
                     "No answer. It tries again soon".into(),
                     [1.0, 0.54, 0.4, 1.0],
                 ),
+            ],
+            snippets: vec![
+                (";mail".into(), "sam@example.com".into()),
+                (";sign".into(), "Best wishes, Sam".into()),
             ],
             outputs: vec![
                 (

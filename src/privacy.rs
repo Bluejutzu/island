@@ -123,7 +123,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Notes, calendars and your listening",
                 "Your quick notes and reminders, until you tick them off. The last 8 colours you \
                  picked. The links of your calendars, \
-                 encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself, until you delete it. And only if you \
+                 encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
                  If you switch wraps on, every play for 100 days: when it began, how long it \
                  went on, its title, artist and album, the colours of its cover and the app. \

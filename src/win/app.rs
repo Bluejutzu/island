@@ -6124,6 +6124,7 @@ impl App {
             bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
             profile: self.profile,
             calendars: self.calendar_facts(),
+            snippets: self.snippet_facts(),
             outputs: self.output_facts(),
             hub: self.hub_facts(),
             spotify: self.scout.link,
@@ -6521,6 +6522,7 @@ impl App {
             }
             Part::Calendar => self.add_calendar(),
             Part::Uncalendar(i) => self.remove_calendar(i),
+            Part::Unsnip(i) => self.remove_snippet(i),
             Part::Shade(i) => self.shade_calendar(i),
             Part::Output(i) => self.leave_out(i),
             Part::Colour => self.pick_colour(),

@@ -110,6 +110,8 @@ around* in the settings does that again.
   starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
   shortcut runs. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
   typed as one. If an app of yours needs these keys, pick others under *Settings › Shortcuts*.
+- **Snippets**: type `;mail = sam@example.com` in the quick bar to save a text, and `;mail` to copy it.
+  With only `;` you see them all. They're encrypted, and you delete them in the settings.
 - **Notes** on the shelf: type a line, and it stays until you tick it off.
 - **Reminders** are notes with a time: `call Sam at 6`, `trash every Monday at 9` or
   `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.

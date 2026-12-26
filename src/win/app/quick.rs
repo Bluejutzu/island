@@ -3,11 +3,13 @@
 
 use island::brain::View;
 use island::clip::{self, Clip};
+use island::clips;
 use island::keys::Deed;
 use island::lang::say;
 use island::places::Quick;
 use island::remind::{self, Reminder};
 use island::settings::Code;
+use island::snippets::{self, Asks, Snippet};
 use island::sums;
 use island::timer::Timer;
 use island::weather;
@@ -24,6 +26,10 @@ use super::{App, Icon, Tap, Typing};
 const LONG: usize = 60;
 /// How many of the things keys can do are listed.
 const DEEDS: usize = 3;
+/// And how many snippets.
+const SNIPPETS: usize = 5;
+/// So much of a snippet is beside its name.
+const BESIDE: usize = 34;
 
 #[derive(Default)]
 pub(super) struct Bar {
@@ -44,6 +50,11 @@ enum Found {
     Reminder(Reminder),
     Timer(Timer),
     Deed(Deed),
+    /// One to copy, and whether there are others.
+    Snippet(Snippet, bool),
+    Save(Snippet),
+    /// Saves what was copied under this name.
+    SaveCopied(String),
     Note,
 }
 
@@ -86,7 +97,10 @@ impl App {
         if found.len() != bar.found.len() {
             bar.picked = 0;
         }
-        let large = !matches!(found.first(), None | Some(Found::Deed(_) | Found::Note));
+        let large = !matches!(
+            found.first(),
+            None | Some(Found::Deed(_) | Found::Note | Found::Snippet(_, true))
+        );
         let lines = self.canvas.measure_typed(self.typing.as_ref().map_or("", |t| &t.text));
         bar.size = Quick { lines, large, items: found.len() };
         bar.found = found;
@@ -97,6 +111,9 @@ impl App {
     fn work_out(&self, text: &str, bar: &mut Bar) -> Vec<Found> {
         if text.is_empty() {
             return Vec::new();
+        }
+        if let Some(asks) = snippets::asked(text) {
+            return self.snippets_for(asks);
         }
         let short = text.chars().count() <= LONG;
         if let Some(sum) = sums::answer(text, self.more.comma) {
@@ -119,6 +136,24 @@ impl App {
         }
         let deeds = if short { Deed::find(text, |n| say(n).into_owned()) } else { Vec::new() };
         deeds.into_iter().take(DEEDS).map(Found::Deed).chain([Found::Note]).collect()
+    }
+
+    fn snippets_for(&self, asks: Asks) -> Vec<Found> {
+        let all = &self.more.snippets;
+        let mut found = match asks {
+            Asks::Save(s) => vec![Found::Save(s)],
+            Asks::For(name) => {
+                let like: Vec<_> = all.like(&name).take(SNIPPETS).cloned().collect();
+                let several = like.len() > 1;
+                if like.is_empty() && !name.is_empty() {
+                    vec![Found::SaveCopied(name)]
+                } else {
+                    like.into_iter().map(|s| Found::Snippet(s, several)).collect()
+                }
+            }
+        };
+        found.push(Found::Note);
+        found
     }
 
     fn typed_timer(&self, text: &str) -> Option<Timer> {
@@ -177,6 +212,21 @@ impl App {
             Found::Time(_, time, _) => self.copy_found(&time, Icon::Ended(true)),
             Found::Colour(c, code) => self.copy_found(&code, Icon::Swatch(c)),
             Found::Timer(t) => self.start_timer(t),
+            Found::Snippet(s, _) => {
+                others::copy_words(self.windows.island, &s.text);
+                self.more.own_copy = true;
+                self.say(format!(";{} is copied", s.name), Icon::Ended(true), Tap::Nothing, None);
+            }
+            Found::Save(s) => self.save_snippet(s),
+            Found::SaveCopied(name) => match others::held(self.windows.island, snippets::LONGEST) {
+                Some(text) if !text.trim().is_empty() => {
+                    self.save_snippet(Snippet { name, text });
+                }
+                _ => {
+                    let words = "Copy some text first".into();
+                    self.say(words, Icon::Ended(false), Tap::Nothing, None);
+                }
+            },
             Found::Reminder(r) => {
                 let words = format!("Reminder: {}", super::more::when(r.at, r.every));
                 let kept = self.more.notes.remind(&r.what, r.at, r.every);
@@ -188,6 +238,17 @@ impl App {
             }
             Found::Deed(_) => {}
         }
+    }
+
+    fn save_snippet(&mut self, s: Snippet) {
+        let name = s.name.clone();
+        let (words, saved) = if self.more.snippets.save(s) {
+            self.keep_snippets();
+            (format!("Saved as ;{name}"), true)
+        } else {
+            ("There are too many snippets".into(), false)
+        };
+        self.say(words, Icon::Ended(saved), Tap::Nothing, None);
     }
 
     fn copy_found(&mut self, words: &str, icon: Icon) {
@@ -263,6 +324,33 @@ impl App {
                     does: keys,
                 };
             }
+            Found::Snippet(s, true) => {
+                let (short, _) = clips::says(&s.text);
+                let mut about: String = short.chars().take(BESIDE).collect();
+                if about.len() < short.len() {
+                    about.push('…');
+                }
+                return ItemFace {
+                    icon: ItemIcon::Snippet,
+                    title: format!(";{}", s.name),
+                    about: String::new(),
+                    does: about,
+                };
+            }
+            Found::Snippet(s, false) => {
+                (ItemIcon::Snippet, clips::says(&s.text).0, format!(";{}", s.name), "Copy")
+            }
+            Found::Save(s) => {
+                let new = !self.more.snippets.has(&s.name);
+                let words = if new { "Save it as ;{}" } else { "Change ;{}" };
+                (ItemIcon::Save, words.replace("{}", &s.name), s.text.clone(), "Save")
+            }
+            Found::SaveCopied(name) => (
+                ItemIcon::Save,
+                format!("Save it as ;{name}"),
+                say("What you copied last").into_owned(),
+                "Save",
+            ),
             Found::Note => {
                 let keys = if i == 0 { "Enter" } else { "Ctrl + Enter" };
                 (ItemIcon::Note, "Keep it as a note".into(), String::new(), keys)
