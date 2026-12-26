@@ -27,8 +27,8 @@ pub(super) struct Hub {
     own: bool,
     /// What to type on GitHub's page.
     code: String,
-    /// The names it was asked about, and what came back.
-    asked: Option<Vec<String>>,
+    /// The names it was asked about, or that it shouldn't ask, and what came back.
+    asked: Option<Option<Vec<String>>>,
     answer: Answer,
     items: Vec<Item>,
     faces: HashMap<String, Face>,
@@ -150,7 +150,7 @@ impl App {
                     others::copy_words(self.windows.island, &code);
                     self.hub.code = code;
                 }
-                Said::Answer(new) if self.hub.is_on() => {
+                Said::Answer(new) if self.has_hub() => {
                     self.compare(&new);
                     self.hub.answer = *new;
                 }
@@ -177,10 +177,10 @@ impl App {
 
     /// Asks about those someone chose, whenever that changed.
     pub(super) fn follow_hub(&mut self) {
-        let watches = self.settings.watches.iter().filter(|_| self.has_hub());
-        let names: Vec<_> = watches.map(|w| w.name.clone()).collect();
-        if !self.has_hub() {
-            self.hub.answer.repos.clear();
+        let watches = self.settings.watches.iter().map(|w| w.name.clone());
+        let names = self.has_hub().then(|| watches.collect::<Vec<_>>());
+        if names.is_none() {
+            self.hub.answer = Answer::default();
             self.hub.waits.clear();
         }
         if self.hub.is_on() && self.hub.asked.as_ref() != Some(&names) {

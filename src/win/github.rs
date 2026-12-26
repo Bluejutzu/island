@@ -52,8 +52,8 @@ enum Ask {
     /// Leaves the sign-in in the browser as it was before.
     Back,
     Unlink,
-    /// About these from now on.
-    Look(Vec<String>),
+    /// About these from now on, or nothing at all.
+    Look(Option<Vec<String>>),
 }
 
 pub enum Said {
@@ -80,7 +80,7 @@ impl Keeper {
         let window = window.0 as isize;
         thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            let (names, known) = (Vec::new(), HashSet::new());
+            let (names, known) = (None, HashSet::new());
             let mut desk = Desk { file, key: None, door: None, names, known, tell, window };
             let mut rest = None;
             loop {
@@ -125,7 +125,7 @@ impl Keeper {
         let _ = self.ask.send(Ask::Unlink);
     }
 
-    pub fn look(&self, names: Vec<String>) {
+    pub fn look(&self, names: Option<Vec<String>>) {
         let _ = self.ask.send(Ask::Look(names));
     }
 }
@@ -153,7 +153,8 @@ struct Desk {
     key: Option<Key>,
     /// While someone signs in: until when, and how long between two tries.
     door: Option<(Door, Instant, Duration)>,
-    names: Vec<String>,
+    /// Without any list nothing is asked, as it's switched off.
+    names: Option<Vec<String>>,
     /// Pictures that were asked for.
     known: HashSet<String>,
     tell: Sender<Said>,
@@ -281,12 +282,13 @@ impl Desk {
         if self.key.is_none() {
             self.key = Some(self.open()?);
         }
+        let names = self.names.clone()?;
         if let Err(wait) = self.renew() {
             return wait;
         }
         let key = &self.key.as_ref()?.key;
-        let names: Vec<_> = self.names.iter().map(String::as_str).collect();
-        let body = serde_json::json!({ "query": question(&names) }).to_string();
+        let list: Vec<_> = names.iter().map(String::as_str).collect();
+        let body = serde_json::json!({ "query": question(&list) }).to_string();
         let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
         match ask(SITE, &headers, Some(&body), MOST, |_| {}) {
             Ok((200, page)) => {
@@ -295,7 +297,7 @@ impl Desk {
                 self.say(Said::Answer(Box::new(a.clone())));
                 self.pictures(&a);
                 // only to choose from, and that's enough once
-                (!self.names.is_empty()).then_some(next)
+                (!names.is_empty()).then_some(next)
             }
             Ok((401, _)) => self.lost(),
             Ok((403 | 429, _)) => Some(PATIENCE),
@@ -324,6 +326,16 @@ const FORM: &str = "Content-Type: application/x-www-form-urlencoded\r\nAccept: a
 mod tests {
     use super::*;
 
+    #[test]
+    fn asks_nothing_while_it_is_off() {
+        let (tell, said) = channel();
+        let key = Key::lasting("ghu_0123456789abcdefghij");
+        assert!(key.is_some());
+        let (file, known) = (PathBuf::new(), HashSet::new());
+        let mut desk = Desk { file, key, door: None, names: None, known, tell, window: 0 };
+        assert!(desk.look().is_none() && said.try_recv().is_err());
+    }
+
     /// What GitHub says of a public repository, with the sign-in of the command line:
     /// cargo test --profile checks github_answers -- --ignored --nocapture
     #[test]
@@ -331,7 +343,7 @@ mod tests {
     fn github_answers() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let (tell, said) = channel();
-        let (names, known) = (vec!["Bluejutzu/island".into()], HashSet::new());
+        let (names, known) = (Some(vec!["Bluejutzu/island".into()]), HashSet::new());
         let file = PathBuf::new();
         let Ok(key) = borrow() else { return println!("nobody is signed in to gh here") };
         let key = Some(key);
