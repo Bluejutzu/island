@@ -7,13 +7,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use island::stats::{Goal, Library, Sheet, Source};
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Imaging::*;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::Result;
+use windows::core::{Error, Result};
 
 use super::carry::Picture;
 use super::images;
@@ -157,9 +157,17 @@ pub fn sized(data: &[u8], side: u32) -> Result<Picture> {
             std::ptr::null(),
             WICDecodeMetadataCacheOnDemand,
         )?;
-        let frame = decoder.GetFrame(0)?;
-        let (mut width, mut height) = (0, 0);
-        frame.GetSize(&mut width, &mut height)?;
+        let mut best = None;
+        // an icon has itself in many sizes
+        for i in 0..decoder.GetFrameCount()?.min(32) {
+            let (frame, mut width, mut height) = (decoder.GetFrame(i)?, 0, 0);
+            frame.GetSize(&mut width, &mut height)?;
+            if best.as_ref().is_none_or(|(_, w, _)| width > *w) {
+                best = Some((frame, width, height));
+            }
+        }
+        let nothing = || Error::from_hresult(E_FAIL);
+        let (frame, mut width, mut height) = best.ok_or_else(nothing)?;
         let most = width.max(height).max(1);
         let fit = |v: u32| (v as u64 * side.min(most) as u64 / most as u64).max(1) as u32;
         (width, height) = (fit(width), fit(height));

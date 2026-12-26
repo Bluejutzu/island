@@ -5,7 +5,7 @@ use island::brain::solid;
 use island::large::Verses;
 use island::motion::{Pose, Side};
 use island::outline::{Neck, Outline, Segment, grown, neck, outline};
-use island::settings::Pair;
+use island::settings::{Beside, Pair};
 use island::slime::Splash;
 use island::tasks::TaskFace;
 use island::turn::TurnFace;
@@ -285,6 +285,10 @@ impl Canvas {
 
     pub fn measure_chat(&self, turn: &TurnFace) -> (usize, usize) {
         self.ink.measure_chat(turn)
+    }
+
+    pub fn places(&self, wide: f32, digits: usize, beside: Beside) -> usize {
+        self.ink.places(wide, digits, beside)
     }
 
     pub fn measure_words(&self, words: &str) -> usize {
@@ -573,16 +577,17 @@ mod tests {
     use crate::win::sound::Volume;
     use island::adlibs::Heard;
     use island::brain::{Big, Brain, IDLE, MORE, Main, Notice, SKY, Signals, View, art, side};
+    use island::diff::{self, Fate};
     use island::flow::Flow;
     use island::github::Run;
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::places::{
-        self, Area, Board, Button, Cards, Chat, End, Hit, Knows, Layout, Pane, Panes, Slider,
-        Small, Step, Tab,
+        self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Pane,
+        Panes, Slider, Small, Step, Tab,
     };
     use island::power::Power;
-    use island::settings::{Adlibs, Censor, Extras, Look, Settings, Tabs};
+    use island::settings::{Adlibs, Censor, Dye, Extras, Look, Settings, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
     use island::stats::{Kind as Sort, Sheet as Known};
@@ -744,6 +749,7 @@ mod tests {
             week: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Music),
             wrap: scene.wrap.as_ref().map(|w| w.size),
             hub: scene.hub.as_ref().map(|h| h.size).unwrap_or_default(),
+            inside: scene.inside.as_ref().map(|i| i.size),
             meetings: scene.board.as_ref().map(|b| b.board).unwrap_or_default(),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
@@ -1751,6 +1757,130 @@ mod tests {
             Tab::with(false, false, false);
             s
         };
+        // what someone went into from there
+        let patch = "@@ -118,9 +118,14 @@ impl Harbour {\n     /// When the water is highest.\n     \
+                     pub fn tide(&self, day: Day) -> Hour {\n-        let hour = self.moon.rise();\n\
+                     +        let hour = self.moon.height(day);\n+        // it's later behind the \
+                     pier, and nobody knows by how much until the first ship of the day is in\n\
+                     +        let late = 25;\n         let name = \"high water\";\n-        \
+                     self.say(name, hour)\n+        self.say(name, hour + late)\n     }\n \n\
+                     @@ -204,4 +209,3 @@\n     #[test]\n-    #[ignore]\n     fn rises() {\n         \
+                     assert_eq!(tide(3), 0x1f);\n     }\n";
+        let file = |name: &str, fate, lines, patch: &str| diff::File {
+            name: name.into(),
+            fate,
+            lines,
+            patch: patch.into(),
+            ..diff::File::default()
+        };
+        let files = [
+            file("src/harbour/tide.rs", Fate::Changed, (5, 3), patch),
+            file("src/harbour/pier.rs", Fate::Added, (140, 0), ""),
+            file("src/lamp.rs", Fate::Removed, (0, 1204), ""),
+            file("assets/pictures/lighthouse-at-night-from-the-sea.png", Fate::Added, (0, 0), ""),
+            file("docs/how-to-read-the-tables.md", Fate::Renamed, (2, 2), ""),
+            file("README.md", Fate::Changed, (1, 1), ""),
+        ];
+        let inside = |inner: Inner, large: bool, dye: Dye, beside: Beside, hover| {
+            let places = canvas(1.0);
+            let commits = inner == Inner::Commits;
+            let leaves = diff::tree(&files);
+            let mut size =
+                Inside { inner, large, person: true, commits: false, ..Inside::default() };
+            let (rows, digits) = (files[0].open(), diff::digits(&files[0].open()));
+            let wide = size.sheet().map_or(400.0, |a| a.right - a.left);
+            let cuts = diff::cuts(&rows, places.places(wide, digits, beside));
+            size.rows = match inner {
+                Inner::Commits => Inside::most(inner, large),
+                Inner::Files => leaves.len().min(Inside::most(inner, large)),
+                Inner::Code => cuts.len().min(Inside::most(inner, large)),
+                _ => 0,
+            };
+            size.commits = inner == Inner::Files;
+            let folders = leaves.iter().take(size.rows).enumerate();
+            let folders = folders.filter(|(_, l)| inner == Inner::Files && l.file.is_none());
+            size.folders = folders.fold(0, |all, (i, _)| all | 1 << i);
+            let words = [
+                "Show the tide on the way to the harbour, also when there’s no wind",
+                "better maps",
+                "turn the lamp once",
+            ];
+            let commit = |i: usize| CommitFace {
+                by: Some(people[i % 3].clone()),
+                name: ["sam", "mira", "ola"][i % 3].into(),
+                words: words[i % 3].into(),
+                when: ["now", "12 min", "3 h", "2 d"][i % 4].into(),
+            };
+            let leaf = |l: &diff::Leaf| {
+                let f = l.file.map(|i| &files[i]);
+                LeafFace {
+                    deep: l.deep,
+                    name: l.name.clone(),
+                    fate: f.map(|f| f.fate),
+                    lines: f.map_or((0, 0), |f| f.lines),
+                    on: large && l.file == Some(0),
+                }
+            };
+            let sheet = size.lines().map(|(_, fits)| CodeFace {
+                name: "tide.rs".into(),
+                folders: "src/harbour".into(),
+                lines: (5, 3),
+                rows: cuts.iter().take(fits + 1).map(|c| CodeRow::of(&rows, c, true)).collect(),
+                gone: 0.0,
+                digits,
+                at: (inner == Inner::Code).then_some((0.0, 0.7)),
+                empty: "",
+            });
+            let person = (inner == Inner::Person).then(|| PersonFace {
+                login: "mira".into(),
+                about: "Keeps the lamp of the lighthouse, writes tables of the tides and \
+                        sometimes goes out to sea with whoever is around."
+                    .into(),
+                counts: [42, 1830],
+                since: "2019".into(),
+            });
+            let face = InsideFace {
+                size,
+                by: (inner != Inner::Waits).then(|| people[1].clone()),
+                name: "mira".into(),
+                title: match inner {
+                    Inner::Person => "Mira of the Lamp",
+                    Inner::Commits => "winter-hours",
+                    _ => words[0],
+                }
+                .into(),
+                about: match inner {
+                    Inner::Code => "tide.rs",
+                    Inner::Commits => "harbour · Latest commits",
+                    _ => "mira · harbour #128 · 12 min · 6 files",
+                }
+                .into(),
+                lines: if matches!(inner, Inner::Files | Inner::Code) {
+                    (148, 1210)
+                } else {
+                    (0, 0)
+                },
+                commits: "4 commits".into(),
+                rows: (0..size.rows).filter(|_| commits).map(commit).collect(),
+                leaves: match inner {
+                    Inner::Files => leaves.iter().take(size.rows).map(leaf).collect(),
+                    _ => Vec::new(),
+                },
+                at: commits.then_some((0.2, 0.5)),
+                sheet,
+                person,
+                dye,
+                beside,
+                empty: ["Nothing came back", "It may be too large, or there’s no internet"],
+            };
+            Tab::with(false, false, true);
+            let s = Scene { inside: Some(face), hover: over(hover), ..empty(LIP) };
+            let s = settle(edge, Some(Tab::Hub), None, s);
+            let s = if large { enlarged(s) } else { s };
+            Tab::with(false, false, false);
+            s
+        };
+        let changes = |inner, large, hover| inside(inner, large, Dye::Pierre, Beside::Bars, hover);
         let violet = [[0.62, 0.38, 0.9], [0.35, 0.2, 0.62], [0.85, 0.45, 0.8], [0.22, 0.3, 0.7]];
         let shared = |count: usize| {
             let mut s = shelf(count, false);
@@ -1896,6 +2026,29 @@ mod tests {
             ("hub-one", coloured(hub(false, Some(0), 3, 2, Button::Repo(1)), violet)),
             ("hub-quiet", hub(false, None, 1, 0, Button::Repo(0))),
             ("hub-none", hub(false, None, 0, 0, Button::Repos)),
+            ("inside-waits", changes(Inner::Waits, false, Button::Before)),
+            ("inside-commits", changes(Inner::Commits, false, Button::Row(1))),
+            ("inside-files", changes(Inner::Files, false, Button::Row(1))),
+            ("inside-code", changes(Inner::Code, false, Button::Person)),
+            ("inside-code-tones", coloured(changes(Inner::Code, false, Button::Site), violet)),
+            (
+                "inside-code-signs",
+                inside(Inner::Code, false, Dye::Blue, Beside::Signs, Button::Site),
+            ),
+            (
+                "inside-code-island",
+                inside(Inner::Code, false, Dye::Island, Beside::Nothing, Button::Site),
+            ),
+            (
+                "inside-code-quiet",
+                inside(Inner::Code, false, Dye::Quiet, Beside::Signs, Button::Site),
+            ),
+            ("inside-person", changes(Inner::Person, false, Button::Site)),
+            ("big-inside-person", enlarged(changes(Inner::Person, false, Button::Site))),
+            ("big-inside-waits", changes(Inner::Waits, true, Button::Site)),
+            ("big-inside-commits", changes(Inner::Commits, true, Button::Row(2))),
+            ("big-inside-files", changes(Inner::Files, true, Button::Row(4))),
+            ("big-inside-tones", coloured(changes(Inner::Files, true, Button::Commits), violet)),
             ("big-hub", hub(true, None, 3, 7, Button::Branch(1))),
             ("big-hub-tones", coloured(hub(true, Some(0), 3, 4, Button::Version), violet)),
             ("big-hub-none", hub(true, None, 0, 0, Button::Repos)),

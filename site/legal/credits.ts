@@ -100,6 +100,13 @@ const ICONS_AND_DATA: Credit[] = [
   { name: "Vivaldi", url: "https://vivaldi.com/press", mark: "vivaldi", what: "Its mark, by Vivaldi Technologies.", licence: cc("by/4.0") },
   { name: "Yarn", url: "https://github.com/yarnpkg/assets", mark: "yarn", what: "Its mark, by the Yarn contributors.", licence: cc("by/4.0") },
   { name: "Deno", url: "https://github.com/denoland/docs", mark: "deno", what: "Its mark, by the Deno authors.", licence: mit("2018-2024 the Deno authors") },
+  {
+    name: "Pierre’s theme",
+    url: "https://github.com/pierrecomputer/theme",
+    mark: "pipette",
+    what: "The colours of changes on GitHub, which also look much like in Pierre’s Diffs.",
+    licence: mit("2026 The Pierre Computer Company"),
+  },
   { name: "GeoNames", url: "https://www.geonames.org", mark: "place", what: "The towns for the weather, those with 5000 people or more.", licence: cc("by/4.0") },
   {
     name: "Unicode CLDR",

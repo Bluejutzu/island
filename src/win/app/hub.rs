@@ -2,6 +2,7 @@
 //! happens there, and checks that run.
 
 use island::apps::GITHUB;
+use island::change::{Found, Goal};
 use island::github::{
     Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
 };
@@ -11,6 +12,7 @@ use island::places::Hub as Size;
 use super::super::github::{Keeper, Said};
 use super::super::ink::{HubBranch, HubFace, HubRow, HubSide};
 use super::super::panel::{HubFacts, Watched};
+use super::inside::Level;
 use super::*;
 
 /// Checks that run are tasks of the island itself.
@@ -21,20 +23,30 @@ const WAITS: usize = 3;
 type Face = (Arc<Picture>, Option<[Colour; 4]>);
 
 pub(super) struct Hub {
-    keeper: Keeper,
+    pub(super) keeper: Keeper,
     pub(super) link: next::Link,
     /// Whether that's with the island's own app, not with the command line.
     own: bool,
     /// What to type on GitHub's page.
     code: String,
     /// The names it was asked about, or that it shouldn't ask, and what came back.
-    asked: Option<Option<Vec<String>>>,
-    answer: Answer,
+    asked: Option<(Option<Vec<String>>, bool)>,
+    pub(super) answer: Answer,
     items: Vec<Item>,
-    faces: HashMap<String, Face>,
+    pub(super) faces: HashMap<String, Face>,
+    /// Whether repositories have their own icon.
+    badges: bool,
     /// The only repository someone wants to see right now, and the first line.
     only: Option<String>,
     from: usize,
+    /// What someone went into, one after the other, and what's asked for now.
+    pub(super) levels: Vec<Level>,
+    pub(super) seeks: Option<Goal>,
+    /// The last one that was left, until it's out of sight.
+    pub(super) left: Option<Level>,
+    /// Commits that were looked at, and the pictures of people who are only in there.
+    pub(super) kept: Vec<(Goal, Arc<Found>)>,
+    pub(super) guests: Vec<String>,
     /// What's still to be said.
     waits: VecDeque<Happened>,
     /// Checks on the small island, and those someone took off it.
@@ -54,6 +66,12 @@ impl Hub {
             answer: Answer::default(),
             items: Vec::new(),
             faces: HashMap::new(),
+            badges: true,
+            levels: Vec::new(),
+            seeks: None,
+            left: None,
+            kept: Vec::new(),
+            guests: Vec::new(),
             only: None,
             from: 0,
             waits: VecDeque::new(),
@@ -62,7 +80,7 @@ impl Hub {
         }
     }
 
-    fn emblem(&self, address: &str) -> Option<Emblem> {
+    pub(super) fn emblem(&self, address: &str) -> Option<Emblem> {
         self.picture(address).map(Emblem::Picture)
     }
 
@@ -70,18 +88,28 @@ impl Hub {
         self.faces.get(address).map(|(p, _)| p.clone())
     }
 
+    /// Its own icon, or the one GitHub has as long as there's no other.
+    fn face(&self, r: &Repo) -> Option<&Face> {
+        let own = self.faces.get(&r.address).filter(|_| self.badges);
+        own.or_else(|| self.faces.get(&r.icon))
+    }
+
+    fn icon(&self, r: &Repo) -> Option<Emblem> {
+        self.face(r).map(|(p, _)| Emblem::Picture(p.clone()))
+    }
+
     fn is_on(&self) -> bool {
         self.link == next::Link::On
     }
 
     /// The lines of the page, with the repository of each.
-    fn lines(&self) -> impl Iterator<Item = (&Item, &Repo)> {
+    pub(super) fn lines(&self) -> impl Iterator<Item = (&Item, &Repo)> {
         let all = self.items.iter().filter_map(|i| Some((i, self.answer.repos.get(i.repo)?)));
         all.filter(|(_, r)| self.only.as_ref().is_none_or(|o| *o == r.name))
     }
 
     /// The one that's looked at more closely, which gives the page its colours.
-    fn side(&self) -> Option<&Repo> {
+    pub(super) fn side(&self) -> Option<&Repo> {
         match &self.only {
             Some(o) => self.answer.repos.iter().find(|r| r.name == *o),
             None => self.lines().next().map(|(_, r)| r).or(self.answer.repos.first()),
@@ -152,12 +180,15 @@ impl App {
                 }
                 Said::Answer(new) if self.has_hub() => {
                     self.compare(&new);
+                    let known = new.pictures();
+                    self.hub.guests.retain(|g| !known.contains(&g.as_str()));
                     self.hub.answer = *new;
                 }
                 Said::Answer(_) => {}
                 Said::Picture(address, picture, colours) => {
                     self.hub.faces.insert(address, (picture, colours));
                 }
+                Said::Shown(goal, found) => self.hear_found(goal, found),
             }
         }
         self.see_hub();
@@ -182,10 +213,16 @@ impl App {
         if names.is_none() {
             self.hub.answer = Answer::default();
             self.hub.waits.clear();
+            self.hub.levels.clear();
         }
-        if self.hub.is_on() && self.hub.asked.as_ref() != Some(&names) {
-            self.hub.asked = Some(names.clone());
-            self.hub.keeper.look(names);
+        self.hub.badges = self.settings.badges;
+        if !self.settings.inside {
+            self.leave_inside();
+        }
+        let asks = (names, self.settings.badges);
+        if self.hub.is_on() && self.hub.asked.as_ref() != Some(&asks) {
+            self.hub.asked = Some(asks.clone());
+            self.hub.keeper.look(asks.0, asks.1);
         }
         self.see_hub();
     }
@@ -288,20 +325,28 @@ impl App {
 
     /// The colours of the repository its page is about, once its picture is there.
     pub(super) fn hub_colours(&self) -> Option<[Colour; 4]> {
-        self.hub.faces.get(&self.hub.side()?.icon)?.1
+        let home = self.hub.home();
+        let home = self.hub.answer.repos.iter().find(|r| Some(r.name.as_str()) == home);
+        self.hub.face(home.or(self.hub.side())?)?.1
     }
 
-    fn first_of_hub(&self) -> usize {
+    pub(super) fn first_of_hub(&self) -> usize {
         self.hub.from.min(self.hub.lines().count() - self.hub_size().rows)
     }
 
     pub(super) fn scroll_hub(&mut self, by: isize) {
+        if self.inside().is_some() {
+            return self.scroll_inside(by);
+        }
         self.hub.from = self.first_of_hub().saturating_add_signed(by);
         self.hub.from = self.first_of_hub();
     }
 
     pub(super) fn click_hub(&mut self, b: Button) -> bool {
-        let View::Open(places::Page::Hub(_)) = self.view() else { return false };
+        let View::Open(places::Page::Hub(_)) = self.view() else { return self.click_inside(b) };
+        if self.opens_inside(b) {
+            return true;
+        }
         let side = self.hub.side();
         let link = match b {
             Button::Repo(i) => {
@@ -332,8 +377,12 @@ impl App {
         let (hub, size, now) = (&self.hub, self.hub_size(), unix() as i64);
         let repos = hub.answer.repos.iter().take(size.repos).map(|r| {
             let on = hub.only.as_ref().map(|o| *o == r.name);
-            (hub.emblem(&r.icon), r.short().to_owned(), on)
+            (hub.icon(r), r.short().to_owned(), on)
         });
+        let over = match self.hover {
+            Some(Hit::Button(Button::Repo(i))) => hub.answer.repos.get(i).map(|r| r.name.clone()),
+            _ => None,
+        };
         let yours = hub.lines().filter(|(i, _)| i.why.is_yours()).count();
         let row = |(i, r): (&Item, &Repo)| HubRow {
             by: hub.emblem(&i.by.picture),
@@ -356,7 +405,7 @@ impl App {
             when: ago(now - b.at),
         };
         let side = hub.side().filter(|_| size.large).map(|r| HubSide {
-            icon: hub.emblem(&r.icon),
+            icon: hub.icon(r),
             name: r.short().to_owned(),
             whose: r.name.split('/').next().unwrap_or_default().to_owned(),
             version: r.release.as_ref().map(|(tag, ..)| tag.clone()),
@@ -367,6 +416,8 @@ impl App {
             size,
             repos: repos.collect(),
             head: match yours {
+                // which one the pointer is on
+                _ if over.is_some() => over.unwrap_or_default(),
                 0 => "Nothing waits for you".into(),
                 1 => "1 needs you".into(),
                 n => format!("{n} need you"),
@@ -391,7 +442,7 @@ impl App {
                     Some(b) => format!("{} pushed to {}", b.by.name, b.name),
                     None => "Nothing in there yet".into(),
                 },
-                icon: self.hub.emblem(&r.icon),
+                icon: self.hub.icon(r),
                 branches: r.branches.iter().map(|b| b.name.clone()).collect(),
             },
             None => Watched {
@@ -418,6 +469,7 @@ impl App {
         self.hub.keeper.unlink();
         (self.hub.link, self.hub.answer) = (next::Link::Off, Answer::default());
         self.hub.waits.clear();
+        self.hub.levels.clear();
         self.see_hub();
     }
 }

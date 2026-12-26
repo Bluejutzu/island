@@ -6,6 +6,7 @@ use std::fmt::Write;
 use serde_json::Value;
 
 use crate::calendar::days;
+use crate::change::Goal;
 
 /// The most repositories to look after.
 pub const MOST: usize = 12;
@@ -492,7 +493,7 @@ pub fn question(names: &[&str]) -> String {
     all + " }"
 }
 
-fn word(v: &Value, name: &str) -> String {
+pub(crate) fn word(v: &Value, name: &str) -> String {
     v[name].as_str().unwrap_or_default().to_owned()
 }
 
@@ -501,7 +502,7 @@ fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Seconds since 1970 out of `2026-12-26T09:29:44Z`.
-fn when(v: &Value) -> i64 {
+pub(crate) fn when(v: &Value) -> i64 {
     let text = v.as_str().unwrap_or_default();
     let n = |r: std::ops::Range<usize>| text.get(r)?.parse::<i64>().ok();
     let all = || {
@@ -518,14 +519,14 @@ fn person(v: &Value) -> Person {
 }
 
 /// Pictures come only from GitHub itself.
-fn picture(address: &str) -> String {
+pub(crate) fn picture(address: &str) -> String {
     let host = address.strip_prefix("https://").and_then(|a| a.split('/').next());
     let theirs = host.is_some_and(|h| h.ends_with(".githubusercontent.com"));
     if theirs { address.to_owned() } else { String::new() }
 }
 
 /// Links lead only to GitHub.
-fn link(v: &Value, name: &str) -> String {
+pub(crate) fn link(v: &Value, name: &str) -> String {
     let at = word(v, name);
     if at.starts_with("https://github.com/") { at } else { String::new() }
 }
@@ -839,6 +840,8 @@ pub struct Item {
     /// The number of a pull request, or the name of a branch.
     pub mark: String,
     pub address: String,
+    /// What to look at more closely.
+    pub goal: Goal,
     pub by: Person,
     pub people: Vec<Person>,
     pub checks: Checks,
@@ -872,6 +875,7 @@ pub fn items(repos: &[Repo], watches: &[Watch], whose: Whose) -> Vec<Item> {
                 title: p.title.clone(),
                 mark: format!("#{}", p.number),
                 address: p.address.clone(),
+                goal: Goal::Pull { repo: r.name.clone(), number: p.number },
                 by: p.by.clone(),
                 people: p.people.clone(),
                 checks: p.checks,
@@ -892,6 +896,7 @@ pub fn items(repos: &[Repo], watches: &[Watch], whose: Whose) -> Vec<Item> {
                 title: b.words.clone(),
                 mark: b.name.clone(),
                 address: b.address.clone(),
+                goal: Goal::Commit { repo: r.name.clone(), id: b.commit.clone() },
                 by: b.by.clone(),
                 people: Vec::new(),
                 checks: b.checks,

@@ -210,15 +210,19 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Globe,
                 "GitHub",
-                "Only if you connect it: about once a minute the island asks api.github.com over \
-                 HTTPS for the repositories you chose, with their pull requests, branches, checks, \
-                 versions and issues, and who they’re from. It only reads there. Pictures come \
-                 from githubusercontent.com, which is GitHub’s, and stay for a day, unless you \
-                 switch that off. Nothing else is kept. You sign in on github.com in your \
-                 browser, and the island never sees your password. The key it gets is encrypted \
-                 for your Windows account and swapped for a new one at github.com every few \
-                 hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it \
-                 isn’t saved at all. GitHub sees your IP address, as any site does.",
+                "Only if you connect it: about once a minute the island asks api.github.com \
+                 over HTTPS for the repositories you chose, with their pull requests, branches, \
+                 checks, versions and issues, and who they’re from. When it starts it also \
+                 looks through the names of their files for an icon, unless you switch that \
+                 off. What changed in a commit or a pull request, and someone’s profile, it \
+                 only asks for when you open it on the island, and forgets once you close it. \
+                 It only reads there. Pictures come from githubusercontent.com, which is \
+                 GitHub’s, and stay for a day, unless you switch that off. Nothing else is \
+                 kept. You sign in on github.com in your browser, and the island never sees \
+                 your password. The key it gets is encrypted for your Windows account and \
+                 swapped for a new one at github.com every few hours, and Disconnect deletes \
+                 it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub \
+                 sees your IP address, as any site does.",
             ),
             item(
                 Sign::Globe,

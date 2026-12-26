@@ -1,4 +1,5 @@
 pub mod app;
+mod badge;
 mod calendars;
 mod calls;
 mod canvas;

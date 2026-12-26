@@ -227,6 +227,9 @@ pub enum Button {
     Version,
     Branch(usize),
     Repos,
+    /// Whoever made a change, and more commits next to it.
+    Person,
+    Commits,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1051,6 +1054,123 @@ impl Hub {
     }
 }
 
+/// What there is to see of something on the page about GitHub.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Inner {
+    /// Nothing yet, or GitHub doesn't say.
+    #[default]
+    Waits,
+    Commits,
+    /// Which files changed, and on the big island one of them beside that.
+    Files,
+    /// The lines of one of them.
+    Code,
+    Person,
+}
+
+/// Something on that page looked at more closely.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Inside {
+    pub inner: Inner,
+    pub large: bool,
+    /// Commits or files in sight, or lines of code.
+    pub rows: usize,
+    /// Which of them are only folders, with a bit for each.
+    pub folders: u32,
+    /// Whoever made it can be looked at, and more commits can.
+    pub person: bool,
+    pub commits: bool,
+}
+
+impl Inside {
+    /// Where everything below the heading starts.
+    pub const TOP: f32 = 52.0;
+    /// How high a file in the list and a line of code are.
+    pub const LEAF: f32 = 26.0;
+    pub const CODE: f32 = 16.0;
+    /// What's above the first line of code and below the last.
+    const SPARE: f32 = 7.0;
+    /// The name of a file above its code, on the big island.
+    pub const NAME: f32 = 30.0;
+
+    /// The most rows there's room for.
+    pub fn most(inner: Inner, large: bool) -> usize {
+        match (inner, large) {
+            (Inner::Commits, true) => 7,
+            (Inner::Commits, false) => 4,
+            (Inner::Files, true) => 12,
+            (Inner::Files, false) => 8,
+            (Inner::Code, _) => 14,
+            _ => 0,
+        }
+    }
+
+    fn height(self) -> f32 {
+        let rows = self.rows as f32;
+        match self.inner {
+            // that one is only made larger
+            Inner::Person => 176.0,
+            _ if self.large => large::HIGH,
+            Inner::Waits => 112.0,
+            Inner::Commits | Inner::Files if self.rows == 0 => 112.0,
+            Inner::Commits => Self::TOP + Hub::ROW * rows + 4.0,
+            Inner::Files => Self::TOP + Self::LEAF * rows + 8.0,
+            Inner::Code => Self::TOP + Self::CODE * rows + 2.0 * Self::SPARE + 8.0,
+        }
+    }
+
+    pub fn sides(self) -> (f32, f32) {
+        if self.large { (12.0 - Hub::OUT, WIDTH + Hub::OUT - 12.0) } else { (12.0, 424.0) }
+    }
+
+    pub fn row(self, i: usize) -> Area {
+        let (left, right) = self.sides();
+        let high = if self.inner == Inner::Commits { Hub::ROW } else { Self::LEAF };
+        let right = if self.large && self.inner == Inner::Files { 72.0 } else { right };
+        let top = Self::TOP + high * i as f32;
+        Area::new(left, top, right, top + high - if high == Hub::ROW { 2.0 } else { 0.0 })
+    }
+
+    /// What the code is on, with the name of its file.
+    pub fn sheet(self) -> Option<Area> {
+        let (left, right) = self.sides();
+        match self.inner {
+            Inner::Code => Some(Area::new(left, Self::TOP, right, self.height() - 8.0)),
+            Inner::Files if self.large => Some(Area::new(84.0, Self::TOP, right, 382.0)),
+            _ => None,
+        }
+    }
+
+    /// Where the lines of code are, and how many of them fit.
+    pub fn lines(self) -> Option<(Area, usize)> {
+        let a = self.sheet()?;
+        let name = if self.large { Self::NAME } else { Self::SPARE };
+        let a = Area { top: a.top + name, bottom: a.bottom - Self::SPARE, ..a };
+        Some((a, ((a.bottom - a.top) / Self::CODE) as usize))
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        let (left, right) = self.sides();
+        // the corner is for making it small again
+        let end = if self.large { right - 40.0 } else { right };
+        let mut list = vec![
+            (Button::Before, Area::new(left, 10.0, left + 32.0, 42.0)),
+            (Button::Site, Area::new(end - 32.0, 10.0, end, 42.0)),
+        ];
+        if self.person {
+            list.push((Button::Person, Area::new(left + 36.0, 10.0, left + 68.0, 42.0)));
+        }
+        if self.commits {
+            list.push((Button::Commits, Area::new(end - 122.0, 13.0, end - 38.0, 39.0)));
+        }
+        if matches!(self.inner, Inner::Commits | Inner::Files) {
+            let there = (0..self.rows).filter(|i| self.folders >> i & 1 == 0);
+            list.extend(there.map(|i| (Button::Row(i), self.row(i))));
+        }
+        list
+    }
+}
+
 /// What the open island can show, above its tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
@@ -1089,6 +1209,7 @@ pub enum Page {
     },
     Weather(Weather),
     Hub(Hub),
+    Inside(Inside),
 }
 
 /// The cards of the overview that have something to show, from the first on.
@@ -1181,7 +1302,7 @@ impl Page {
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
             Self::Weather(_) => Tab::Weather,
-            Self::Hub(_) => Tab::Hub,
+            Self::Hub(_) | Self::Inside(_) => Tab::Hub,
         }
     }
 
@@ -1212,6 +1333,7 @@ impl Page {
             Self::Weather(Weather { knows: Knows::Nowhere, .. }) => 132.0,
             Self::Weather(_) => 262.0,
             Self::Hub(h) => h.height(),
+            Self::Inside(i) => i.height(),
             Self::Controls { gadgets, .. } => {
                 self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
             }
@@ -1438,6 +1560,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         }
         Page::Board(b) => list.extend(b.buttons()),
         Page::Hub(h) => list.extend(h.buttons()),
+        Page::Inside(i) => list.extend(i.buttons()),
         Page::Shelf(count, panes) => {
             let heads = panes.heads(Tab::Shelf);
             let all = heads.first().map_or(Area::new(12.0, 11.0, 200.0, 35.0), |(_, a)| *a);
@@ -1748,6 +1871,16 @@ mod tests {
             let hub = |rows| Hub { rows, repos, large, branches, version: large };
             list.extend((0..=most).map(|n| View::Open(Page::Hub(hub(n)))));
         }
+        for inner in [Inner::Waits, Inner::Commits, Inner::Files, Inner::Code, Inner::Person] {
+            for large in [false, true] {
+                let large = large && !matches!(inner, Inner::Code | Inner::Person);
+                let all = inner != Inner::Person;
+                let most = Inside::most(inner, large);
+                let page =
+                    |rows| Inside { inner, large, rows, folders: 5, person: all, commits: all };
+                list.extend((0..=most).map(|n| View::Open(Page::Inside(page(n)))));
+            }
+        }
         list.extend([true, false].map(|joins| View::Call(210.0, joins)));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
         for knows in [Knows::Looks, Knows::Weather, Knows::Nowhere, Knows::Nothing] {
@@ -1833,7 +1966,12 @@ mod tests {
                 _ => (350.0, 92.0),
             };
             let list = buttons(view);
-            let big = matches!(view, View::Open(Page::Hub(Hub { large: true, .. })));
+            let big = matches!(
+                view,
+                View::Open(
+                    Page::Hub(Hub { large: true, .. }) | Page::Inside(Inside { large: true, .. })
+                )
+            );
             let out = if big { Hub::OUT } else { 0.0 };
             for (b, a) in &list {
                 let inside =
@@ -1852,6 +1990,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn code_has_room() {
+        let page = |inner, large, rows| Inside { inner, large, rows, ..Inside::default() };
+        for rows in 1..=Inside::most(Inner::Code, false) {
+            let (a, fits) = page(Inner::Code, false, rows).lines().unwrap();
+            assert!(
+                fits == rows && a.bottom < Page::Inside(page(Inner::Code, false, rows)).height()
+            );
+        }
+        let big = page(Inner::Files, true, 12);
+        let (code, fits) = big.lines().unwrap();
+        assert!(fits >= 16 && big.row(0).right < code.left && code.bottom < large::HIGH);
+        assert_eq!(page(Inner::Files, false, 4).lines(), None);
+        // a folder is nothing to click on
+        let view = View::Open(Page::Inside(Inside { folders: 1, ..big }));
+        assert!(area(view, Button::Row(0)).is_none() && area(view, Button::Row(1)).is_some());
     }
 
     #[test]
