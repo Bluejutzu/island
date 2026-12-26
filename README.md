@@ -100,7 +100,8 @@ around* in the settings does that again.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
   never moves or deletes them. Right-click one for more, including converting
-  pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed.
+  pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed, and nearly
+  anything else with [Press](https://press.bluejutzu.dev), in your browser.
 - **The big island**: give it a shortcut, and any page opens as large as the big player. While a
   song is on the small island, that is the big player. Both stay until you close them, until you
   click elsewhere, or for as many seconds as you like: pick that for each of them.

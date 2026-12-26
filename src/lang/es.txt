@@ -43,6 +43,12 @@ Copiar
 Convert with bmux
 Convertir con bmux
 
+Convert in Press
+Convertir en Press
+
+Copied, now paste it there with Ctrl + V
+Copiado, ahora pégalo allí con Ctrl + V
+
 Take off the shelf
 Quitar del estante
 

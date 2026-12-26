@@ -5,6 +5,9 @@ its text from here.
 
 ## Next
 
+- **Convert what's on the shelf.** Right-click a file: *Convert in Press* copies it and opens
+  [Press](https://press.bluejutzu.dev), where <kbd>Ctrl</kbd> + <kbd>V</kbd> does the rest. That's
+  for documents, sound and video, too. With bmux installed, pictures now also become JPEG or PNG.
 - **Smileys.** Short notes end with a :) when something worked, and a :( when it didn't. Not your
   thing? Switch them off under *Settings › General*.
 - **Lyrics off and on with a shortcut.** One for everywhere at once, and one each for the small
