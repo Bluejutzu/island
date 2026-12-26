@@ -539,11 +539,13 @@ pub enum Toggle {
     /// The calendar shows without a link, and where something is.
     Agenda,
     Maps,
+    /// What sound comes out of can be switched.
+    Outputs,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 52;
+    const EXTRAS: usize = 53;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -601,6 +603,7 @@ impl Toggle {
             Self::Syntax => s.syntax,
             Self::Agenda => s.agenda,
             Self::Maps => s.maps,
+            Self::Outputs => s.outputs,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -652,6 +655,7 @@ impl Toggle {
             Self::Syntax => &mut s.syntax,
             Self::Agenda => &mut s.agenda,
             Self::Maps => &mut s.maps,
+            Self::Outputs => &mut s.outputs,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -718,6 +722,7 @@ impl Toggle {
             Self::Syntax,
             Self::Agenda,
             Self::Maps,
+            Self::Outputs,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -776,6 +781,7 @@ impl Toggle {
             Self::Syntax => 49,
             Self::Agenda => 50,
             Self::Maps => 51,
+            Self::Outputs => 52,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1843,6 +1849,8 @@ pub enum Part {
     Calendar,
     Uncalendar(usize),
     Shade(usize),
+    /// Sound may be switched to this one, or not any more.
+    Output(usize),
     /// Takes the clock of a town off.
     Unclock(usize),
     /// Connects GitHub or lets go of it, and does so once more.
@@ -1904,6 +1912,7 @@ pub struct Counts {
     pub here: bool,
     pub found: usize,
     pub calendars: usize,
+    pub outputs: usize,
     /// GitHub is connected, the repositories, which of them is folded out, and the
     /// branches of that one.
     pub linked: bool,
@@ -1976,6 +1985,8 @@ pub enum Line {
     RunsFor(usize),
     /// One to have the meetings of.
     Calendar(usize),
+    /// Something to play sound on.
+    Output(usize),
     /// A town with a clock.
     City(usize),
     /// A repository, and a branch of the one that's folded out.
@@ -1995,9 +2006,8 @@ impl Line {
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
             Self::Profile(_) | Self::Watch(_) => ROW,
-            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) | Self::City(_) => {
-                52.0
-            }
+            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
+            Self::City(_) | Self::Output(_) => 52.0,
             Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 46.0,
             Self::Find(_) | Self::Found(..) => 46.0,
         }
@@ -2111,6 +2121,7 @@ impl Line {
             Self::Toggle(Toggle::Start, ..) => "startup boot autostart sign in login",
             Self::Count(Dial::Notes, ..) => "notification popup duration usb battery",
             Self::Toggle(Toggle::Mixer, ..) => "sound apps mixer",
+            Self::Toggle(Toggle::Outputs, ..) => "speakers headphones headset audio device",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
             Self::Pick(Pick::Own, ..) => "wheel scroll sound mouse",
@@ -2923,11 +2934,24 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ]);
             list
         }
-        Section::General => vec![
-            Head("Windows"),
-            pick(Pick::Tongue, "Language", "Of the island and these settings"),
-            toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
-            toggle(Toggle::Mixer, "A volume for each app", "On the page with the controls"),
+        Section::General => {
+            let mut list = vec![
+                Head("Windows"),
+                pick(Pick::Tongue, "Language", "Of the island and these settings"),
+                toggle(
+                    Toggle::Start,
+                    "Start with Windows",
+                    "So it’s there right after you sign in",
+                ),
+                toggle(Toggle::Mixer, "A volume for each app", "On the page with the controls"),
+                toggle(
+                    Toggle::Outputs,
+                    "Choose where sound plays",
+                    "There as well, if there’s more than one",
+                ),
+            ];
+            list.extend((0..n.outputs).map(Line::Output));
+            list.extend([
             Head("Easier to see"),
             pick(Pick::Motion, "Animations", "Without them, everything is just there"),
             toggle(
@@ -2974,7 +2998,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Do(Part::Guide),
             Do(Part::File),
             Do(Part::Reset),
-        ],
+            ]);
+            list
+        }
         Section::Mouse => vec![
             Head("Mouse, on a song"),
             pick(Pick::Wheel, "Scrolling changes", ""),
@@ -3102,7 +3128,9 @@ impl Sample {
             | (_, _, Some(Part::Toggle(Toggle::Syntax))) => Self::Change,
             (Section::GitHub, ..) => Page(Tab::Hub),
             (Section::Weather, ..) => Page(Tab::Weather),
-            (Section::General, _, Some(Part::Toggle(Toggle::Mixer))) => Page(Tab::Controls),
+            (Section::General, _, Some(Part::Toggle(Toggle::Mixer | Toggle::Outputs))) => {
+                Page(Tab::Controls)
+            }
             (_, _, Some(Part::Toggle(Toggle::Slider))) => Page(Tab::Music),
             _ => return None,
         })
@@ -3551,6 +3579,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     put(Part::Uncalendar(i), Area { left: a.right - 44.0, ..a });
                     put(Part::Shade(i), Area { right: a.left + 44.0, ..a });
                 }
+                Line::Output(i) => put(Part::Output(i), a),
                 Line::Over(i) => put(Part::Leaves(i), Area { left: a.right - 44.0, ..a }),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}
             }
@@ -3849,6 +3878,7 @@ mod tests {
                             here: timers > 4,
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
+                            outputs: timers.min(crate::outputs::MOST),
                             linked: timers > 0,
                             own: mine > 0,
                             watches: timers.min(github::MOST),

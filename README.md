@@ -159,7 +159,7 @@ around* in the settings does that again.
   they do right now. They can also [ask on the island](#claude-code-and-codex).
 - **Tasks and questions** from your own scripts: see [the command](#the-island-command).
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
-  name to mute it), muting the microphone for every app, keeping
+  name to mute it), what sound comes out of, muting the microphone for every app, keeping
   the PC awake, and the batteries of Bluetooth devices.
 - **Short notes** when you plug in or out, the battery runs low, a Bluetooth device
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
@@ -309,6 +309,8 @@ with a password in it is too.
 | `volume`      | What scrolling changes: `pc`, or `player` for the app that plays | pc   |
 | `slider`      | The volume of Spotify is that of its own slider, `spotify`, or the one `windows` has for it | spotify |
 | `mixer`       | `show` the volume of each app with the controls, or `hide` | show       |
+| `outputs`     | `show` what sound can come out of there, to switch, or `hide` | show    |
+| `no sound on` | Outputs to leave out, such as `Speakers (USB Audio); LG TV` |           |
 | `caps`        | `show` when Caps Lock goes on or off, or `hide`          | show         |
 | `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
@@ -541,7 +543,7 @@ In the settings file they're `keys` and one of these words:
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
-- Your PC: `join`, `microphone`, `awake`, `brighter`, `darker`, `colour`, `quick`
+- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `quick`
 
 ## Where the numbers come from
 

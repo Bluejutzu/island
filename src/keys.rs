@@ -259,6 +259,7 @@ deeds! {
     }
     "Your PC" {
         Microphone = "microphone", "Microphone off or on", "For every app at once";
+        Output = "output", "Switch the sound output", "To the next one, such as your headphones";
         Join = "join", "Join the meeting", "The one that’s about to start";
         Awake = "awake", "Keep the PC awake", "And again to let it sleep";
         Colour = "colour", "Pick a colour", "From anywhere on the screen, and copy it";
@@ -555,8 +556,8 @@ mod tests {
     #[test]
     fn arrows_reach_everything() {
         let player = |e| Page::Player(Layout::new(Some(200.0), true, e));
-        let controls =
-            Page::Controls { volume: true, light: true, apps: 4, microphone: true, gadgets: true };
+        let (volume, light, microphone, gadgets) = (true, true, true, true);
+        let controls = Page::Controls { volume, light, outputs: 3, apps: 4, microphone, gadgets };
         let pages = [player(Extras::default()), player(Extras::NONE), controls, Page::Clock(4)];
         let stats =
             crate::places::Stats { found: true, by: true, lists: [2, 1, 0], ..Default::default() };

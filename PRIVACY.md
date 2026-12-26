@@ -12,7 +12,7 @@ The same is in the settings, under *Privacy*.
 - **New screenshots**: The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour, a picture of the screen, which is gone once you’ve picked it.
 - **Claude Code, Codex and your terminal**: Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
 - **Downloads**: The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
-- **Your PC**: The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
+- **Your PC**: The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 
 ## What it saves, only on this PC
 

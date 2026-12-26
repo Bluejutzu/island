@@ -592,6 +592,7 @@ mod tests {
     use island::lang::say;
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
+    use island::outputs::Kind as Out;
     use island::places::{
         self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Pane,
         Panel, Panes, Slider, Small, Step, Tab,
@@ -770,6 +771,7 @@ mod tests {
             home: false,
             light: scene.light.is_some(),
             volume,
+            outputs: scene.controls.as_ref().map_or(0, |c| c.outputs.len()),
             apps: scene.controls.as_ref().map_or(0, |c| c.apps.len()),
             microphone: scene.controls.as_ref().is_some_and(|c| c.microphone.is_some()),
             gadgets: scene.controls.as_ref().is_some_and(|c| !c.batteries.is_empty()),
@@ -1363,7 +1365,8 @@ mod tests {
         };
         let controls = |microphone, awake, light, batteries: &[(&str, u8)]| {
             let batteries = batteries.iter().map(|(n, p)| (n.to_string(), *p)).collect();
-            let controls = Some(Controls { microphone, awake, apps: Vec::new(), batteries });
+            let (outputs, apps) = (Vec::new(), Vec::new());
+            let controls = Some(Controls { microphone, awake, outputs, apps, batteries });
             let s = Scene { controls, light, volume: volume(40, false), ..empty(LIP) };
             settle(edge, Some(Tab::Controls), None, s)
         };
@@ -1402,6 +1405,19 @@ mod tests {
                 app("Discord", 60, true),
                 app(long, 100, false),
             ];
+            settle(edge, Some(Tab::Controls), None, Scene { controls: Some(c), ..some })
+        };
+        let outputs = |many: usize| {
+            let some = controls(Some((false, None)), false, Some(70), &[("WH-1000XM5", 80)]);
+            let mut c = some.controls.clone().unwrap();
+            c.outputs = [
+                ("Headphones", Out::Headphones, true),
+                ("Speakers", Out::Speakers, false),
+                ("LG ULTRAGEAR+", Out::Screen, false),
+            ]
+            .map(|(name, kind, on)| (name.to_string(), kind, on))[..many]
+                .to_vec();
+            c.apps = vec![app("Spotify", 80, false)];
             settle(edge, Some(Tab::Controls), None, Scene { controls: Some(c), ..some })
         };
         let own = Scene {
@@ -2842,6 +2858,9 @@ mod tests {
                 ),
             ),
             ("controls-mixer", mixer),
+            ("controls-outputs", outputs(3)),
+            ("controls-outputs-two", outputs(2)),
+            ("note-output", note("Sound from Headphones", Icon::Output(Out::Headphones))),
             ("volume-own", own),
             ("compact-gliding", gliding(false, 0.0)),
             ("compact-gliding-on", gliding(false, 90.0)),

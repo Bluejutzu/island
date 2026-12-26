@@ -184,6 +184,8 @@ pub struct Signals {
     pub presets: usize,
     pub light: bool,
     pub volume: bool,
+    /// To play sound on, if there's a choice.
+    pub outputs: usize,
     /// With a volume of their own.
     pub apps: usize,
     pub microphone: bool,
@@ -221,6 +223,7 @@ impl Signals {
             Tab::Controls => Page::Controls {
                 volume: self.volume,
                 light: self.light,
+                outputs: self.outputs,
                 apps: self.apps,
                 microphone: self.microphone,
                 gadgets: self.gadgets,
@@ -860,8 +863,8 @@ mod tests {
     #[test]
     fn every_view_has_its_own_number() {
         let l = Layout::default();
-        let controls =
-            Page::Controls { volume: true, light: true, apps: 2, microphone: true, gadgets: true };
+        let (volume, light, microphone, gadgets) = (true, true, true, true);
+        let controls = Page::Controls { volume, light, outputs: 2, apps: 2, microphone, gadgets };
         let pages = [
             Page::Player(l),
             Page::Nothing,

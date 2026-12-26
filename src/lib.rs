@@ -38,6 +38,7 @@ pub mod motion;
 pub mod next;
 pub mod notes;
 pub mod outline;
+pub mod outputs;
 pub mod panel;
 pub mod places;
 pub mod post;

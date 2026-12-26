@@ -20,6 +20,7 @@ use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
+use island::outputs::Kind as Plays;
 use island::places::{
     self, ABOVE, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL, End,
     Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panel,
@@ -139,6 +140,14 @@ fn aside(world: Matrix3x2, by: f32) -> Matrix3x2 {
 /// Room for how far a task is, at its right end. Some of them need more.
 const COUNTER: f32 = 48.0;
 
+pub fn plays(k: Plays) -> char {
+    match k {
+        Plays::Speakers => sign::SPEAKERS,
+        Plays::Headphones => sign::HEADPHONES,
+        Plays::Screen => sign::SCREEN,
+    }
+}
+
 /// Signs from Windows' own icon font.
 mod sign {
     pub const MUSIC: char = '\u{E8D6}';
@@ -150,6 +159,8 @@ mod sign {
     pub const REPEAT_ONE: char = '\u{E8ED}';
     pub const LINK: char = '\u{E71B}';
     pub const HEADPHONES: char = '\u{E7F6}';
+    pub const SPEAKERS: char = '\u{E7F5}';
+    pub const SCREEN: char = '\u{E7F4}';
     pub const CAMERA: char = '\u{E722}';
     pub const MICROPHONE: char = '\u{E720}';
     pub const SUN: char = '\u{E706}';
@@ -1129,6 +1140,8 @@ pub enum Icon {
     Microphone,
     Camera,
     Headphones(u8),
+    /// Sound comes out of something else.
+    Output(Plays),
     Swatch([u8; 3]),
     Link,
     /// A new screenshot, as soon as there's a picture of it.
@@ -1155,6 +1168,7 @@ impl PartialEq for Icon {
             (Self::Photo(a), Self::Photo(b)) => a.is_some() == b.is_some(),
             (Self::Battery(a), Self::Battery(b)) => a == b,
             (Self::Headphones(a), Self::Headphones(b)) => a == b,
+            (Self::Output(a), Self::Output(b)) => a == b,
             (Self::Swatch(a), Self::Swatch(b)) => a == b,
             (Self::Caps(a), Self::Caps(b)) | (Self::Ended(a), Self::Ended(b)) => a == b,
             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
@@ -1265,6 +1279,8 @@ pub struct Controls {
     /// Muted, and who listens.
     pub microphone: Option<(bool, Option<String>)>,
     pub awake: bool,
+    /// What sound can come out of, and whether it does.
+    pub outputs: Vec<(String, Plays, bool)>,
     pub apps: Vec<AppFace>,
     pub batteries: Vec<(String, u8)>,
 }
@@ -2946,6 +2962,7 @@ impl<'a> Pen<'a> {
                 left = 54.0;
             }
             Icon::Headphones(_) => self.sign(sign::HEADPHONES, true, WHITE, 28.0, 20.0),
+            Icon::Output(k) => self.sign(plays(*k), true, WHITE, 28.0, 20.0),
             Icon::Microphone => self.sign(sign::MICROPHONE, true, AMBER, 28.0, 20.0),
             Icon::Camera => self.sign(sign::CAMERA, true, GREEN, 28.0, 20.0),
             Icon::Link => self.sign(sign::LINK, true, WHITE, 28.0, 20.0),
@@ -5746,6 +5763,7 @@ impl<'a> Pen<'a> {
         let page = Page::Controls {
             volume: scene.volume.is_some(),
             light: scene.light.is_some(),
+            outputs: c.outputs.len(),
             apps: c.apps.len(),
             microphone: c.microphone.is_some(),
             gadgets: !c.batteries.is_empty(),
@@ -5761,6 +5779,19 @@ impl<'a> Pen<'a> {
             self.speaker(22.0, t.y, v, c)?;
             self.bar(view, Slider::Volume, v.part(), WHITE, scene);
             self.text(&v.words(), &texts.number, WHITE, number(t));
+        }
+        if !c.outputs.is_empty() {
+            self.arrive(row);
+            row += 1;
+        }
+        for (i, (name, kind, on)) in c.outputs.iter().enumerate() {
+            let Some(a) = area(view, Button::Output(i)) else { continue };
+            let (tint, over) = (self.tint(), scene.over(Button::Output(i)));
+            self.back(Button::Output(i), a, if *on { thin(tint, 0.26) } else { TILE }, scene);
+            let c = if *on { tint } else { GREY };
+            self.sign(plays(*kind), false, c, a.left + 18.0, a.middle().1);
+            let r = rect(a.left + 34.0, a.top + 5.0, a.right - 8.0, a.bottom - 5.0);
+            self.own(name, &texts.time, if *on || over { WHITE } else { GREY }, r);
         }
         if let (Some(p), Some(t)) = (scene.light, track(view, Slider::Light)) {
             self.arrive(row);
