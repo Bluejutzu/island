@@ -28,6 +28,39 @@ impl Heard {
     }
 }
 
+/// A microphone of Windows that a program has.
+pub struct Mic {
+    pub id: String,
+    pub off: bool,
+    /// It's listening to it right now.
+    pub used: bool,
+}
+
+/// Those the island switched off, and for which program. What was off before isn't its own.
+#[derive(Debug, Default)]
+pub struct Switched(pub Vec<(String, String)>);
+
+impl Switched {
+    /// The microphones to switch when a program is muted, or not any more. `freed` means its
+    /// own mute was in the way and is gone.
+    pub fn turn(&mut self, path: &str, mics: &[Mic], on: bool, freed: bool) -> Vec<String> {
+        if on {
+            let new: Vec<_> = mics.iter().filter(|m| !m.off).map(|m| m.id.clone()).collect();
+            self.0.extend(new.iter().map(|id| (path.into(), id.clone())));
+            return new;
+        }
+        let ours = self.0.extract_if(.., |(p, _)| p.eq_ignore_ascii_case(path));
+        let back: Vec<_> = ours.map(|(_, id)| id).collect();
+        if !back.is_empty() || freed {
+            return back;
+        }
+        // nothing else was in the way, so these are what you want on
+        let used = mics.iter().any(|m| m.used);
+        let mics = mics.iter().filter(|m| m.used || !used);
+        if mics.clone().all(|m| m.off) { mics.map(|m| m.id.clone()).collect() } else { back }
+    }
+}
+
 /// Seconds until someone's gone for good. Calls let go for a moment when the headset
 /// changes.
 const GONE: f64 = 3.0;
@@ -194,6 +227,27 @@ mod tests {
         let silenced = Heard { silenced: true, ..says([true; 2], false) };
         assert!(after(&mut c, 90.0, 1, &[silenced]).unwrap().1);
         assert_eq!(after(&mut c, 100.0, 5, &[]), None);
+    }
+
+    #[test]
+    fn a_microphone_you_switched_off_stays_off() {
+        let mic = |id: &str, off, used| Mic { id: id.into(), off, used };
+        let mut s = Switched::default();
+        // one of two was off already
+        let two = [mic("a", false, true), mic("b", true, false)];
+        assert_eq!(s.turn("Zoom", &two, true, false), ["a"]);
+        let two = [mic("a", true, true), mic("b", true, false)];
+        assert_eq!(s.turn("zoom", &two, false, false), ["a"]);
+        assert!(s.0.is_empty());
+        // Discord's own mute was in the way, and that's all you took back
+        let off = [mic("a", true, true)];
+        assert!(s.turn("Discord", &off, false, true).is_empty());
+        // then it's this one you mean
+        assert_eq!(s.turn("Discord", &off, false, false), ["a"]);
+        // it has another headset meanwhile
+        s.turn("Zoom", &[mic("a", false, true)], true, false);
+        assert_eq!(s.turn("Zoom", &[mic("c", false, true)], false, false), ["a"]);
+        assert!(s.turn("Zoom", &[mic("c", false, true)], false, false).is_empty());
     }
 
     #[test]

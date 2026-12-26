@@ -3778,7 +3778,7 @@ impl App {
             }
             Button::Forget => {
                 if let Some(id) = self.chat.take() {
-                    self.tasks.close(&id);
+                    self.tasks.close(&id, now);
                     self.see_tasks();
                 }
                 if self.all().is_empty() {
@@ -3790,7 +3790,7 @@ impl App {
                 Some(Going::Timer) => self.end_timer(),
                 Some(Going::Task(id)) => {
                     self.take_off(&id);
-                    self.tasks.close(&id);
+                    self.tasks.close(&id, now);
                     self.see_tasks();
                 }
                 None => {}
