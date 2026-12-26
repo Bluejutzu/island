@@ -6,6 +6,8 @@ shows all of it with pictures.
 
 ## Next
 
+## 0.4.0, 26 December 2026
+
 A real calendar with your trips on a map, your commits and pull requests in full, and a page that
 shows how busy your PC is.
 
