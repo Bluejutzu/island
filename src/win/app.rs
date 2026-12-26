@@ -25,6 +25,7 @@ use island::keys::{Deed, Shortcut, Way, towards};
 use island::lang::{Speech, say};
 use island::large::{self, Verses};
 use island::live::User;
+use island::load::LOOKS;
 use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
@@ -34,7 +35,8 @@ use island::panel::{
     stepped_round,
 };
 use island::places::{
-    self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, PRESETS, Slider, Small, Step, Tab,
+    self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, Monitor, PRESETS, Slider, Small,
+    Step, Tab,
 };
 use island::power::Power;
 use island::profiles::{self, Profile, Steps, Uses, code, decode};
@@ -84,9 +86,10 @@ use super::carry::{self, Picture, Pictures};
 use super::crash;
 use super::hear::{Hearing, Whom};
 use super::ink::{
-    AppFace, Asked, Badge, ChatFace, ClockFace, Controls, Emblem, File, Going as GoingFace, Guide,
-    HomeFace, Icon, LargeFace, LinkFace, NAME, NAMED, Note, Pinned, Playing, QuickFace, Scene,
-    Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace, Turn, Voices, WeatherFace, WrapFace,
+    AppFace, Asked, Badge, BusyFace, ChatFace, ClockFace, Controls, Emblem, File,
+    Going as GoingFace, Guide, HomeFace, Icon, LargeFace, LinkFace, MOMENTS, NAME, NAMED, Note,
+    Pinned, Playing, QuickFace, Scene, Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace,
+    Turn, Voices, WeatherFace, WrapFace,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -629,6 +632,8 @@ struct App {
     picker: Picker,
     pipette: Pipette,
     meter: Meter,
+    /// A page that's in the row although it's left out.
+    also: Option<Tab>,
     /// What runs and what it's called, as of when, while the settings show it.
     running: (Vec<String>, Option<Instant>),
     called: HashMap<String, String>,
@@ -1010,6 +1015,7 @@ impl App {
             picker: Picker::new(window),
             pipette: Pipette::new(window),
             meter: Meter::new(),
+            also: None,
             running: (Vec::new(), None),
             called: HashMap::new(),
             place: 0,
@@ -1211,6 +1217,7 @@ impl App {
             week: self.week_board(),
             wrap: self.wrap_size(),
             agenda: self.agenda_size(),
+            monitor: self.monitor(),
             event: self.event_size(),
             dropping: self.dropping,
             presets: self.settings.timers.len().min(PRESETS),
@@ -1625,10 +1632,27 @@ impl App {
         wants.filter_map(due).min_by(f64::total_cmp)
     }
 
+    /// Which pages are in the row at the bottom.
+    fn line_up(&mut self) {
+        let left_out = |t: &Tab| self.settings.left_out.contains(t);
+        match self.brain.page_open() {
+            // one that's opened another way has a place there until the island closes
+            Some(t) if left_out(&t) => self.also = Some(t),
+            None => self.also = None,
+            _ => {}
+        }
+        let (calendar, hub) = (self.has_calendars(), self.has_hub());
+        Tab::with(|t| match t {
+            Tab::Weather => self.settings.weather,
+            Tab::Calendar => calendar,
+            Tab::Hub => hub,
+            t => self.also == Some(t) || !left_out(&t),
+        });
+    }
+
     /// Asks for what's missing or old.
     fn see_weather(&mut self) {
-        let set = &self.settings;
-        Tab::with(set.weather, self.has_calendars(), self.has_hub());
+        self.line_up();
         let gone = match self.brain.page_open() {
             Some(Tab::Calendar) => !self.has_calendars(),
             Some(Tab::Hub) => !self.has_hub(),
@@ -2380,21 +2404,30 @@ impl App {
                 (None, Some(g)) => Pinned::Battery(g.percent, false),
                 (None, None) => return None,
             },
-            Lip::Processor => Pinned::Processor(self.meter.now.cpu),
+            Lip::Processor => {
+                let past = self.meter.past.cpu();
+                let last = std::array::from_fn(|i| past[LOOKS - MOMENTS + i]);
+                Pinned::Processor(self.meter.now.cpu, last)
+            }
             Lip::Memory => Pinned::Memory(self.meter.now.memory),
-            Lip::Network => Pinned::Network(self.meter.now.net.map(|n| n.0)),
+            Lip::Network => Pinned::Network(self.meter.now.net),
         }))
     }
 
     /// Only asks Windows while someone sees it.
     fn see_load(&mut self) {
         let beside = [Lip::Processor, Lip::Memory, Lip::Network].iter().any(|l| self.pins(*l));
-        let home = self.brain.page_open() == Some(Tab::Home);
-        if beside || home && self.settings.cards.contains(&Card::Busy) {
-            self.meter.look();
+        let page = self.brain.page_open();
+        let home = page == Some(Tab::Home) && self.settings.cards.contains(&Card::Busy);
+        if beside || home || page == Some(Tab::Busy) {
+            self.meter.look(page == Some(Tab::Busy));
         } else {
             self.meter.rest();
         }
+    }
+
+    fn monitor(&self) -> Monitor {
+        Monitor { style: self.settings.gauges, large: self.wide }
     }
 
     fn pins(&self, l: Lip) -> bool {
@@ -2920,6 +2953,7 @@ impl App {
             inside,
             agenda,
             event,
+            busy,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -2989,6 +3023,12 @@ impl App {
             second,
             left,
             home: home.then(|| self.home_face()),
+            busy: busy.then(|| BusyFace {
+                size: self.monitor(),
+                load: self.meter.now,
+                past: self.meter.past.clone(),
+                close: self.meter.close.clone(),
+            }),
             board: board.then(|| self.board_face()),
             hub: hub.then(|| self.hub_face()),
             inside: if inside { self.inside_face() } else { None },
@@ -3480,8 +3520,8 @@ impl App {
 
     /// One of the tabs below the big island.
     fn find_tab(&self, on: impl Fn(Button, places::Area) -> Option<Hit>) -> Option<Hit> {
-        let mut all = Tab::all().iter().filter(|_| self.brain.big == Big::Island);
-        all.find_map(|t| on(Button::Tab(*t), places::big_tab(*t)))
+        let open = self.view().tab().filter(|_| self.brain.big == Big::Island)?;
+        Tab::all().find_map(|t| on(Button::Tab(t), places::big_tab(t, open)?))
     }
 
     /// Whether the player lets that be used.
@@ -3581,6 +3621,7 @@ impl App {
             self.widen(self.settings.big);
         }
         self.brain.open(tab);
+        self.line_up();
     }
 
     /// Looks up how loud each app is.
@@ -3694,9 +3735,7 @@ impl App {
                         Pinned::Time(_) | Pinned::Day(_) => Tab::Clock,
                         Pinned::Weather(_) => Tab::Weather,
                         Pinned::Battery(..) => Tab::Controls,
-                        Pinned::Processor(_) | Pinned::Memory(_) | Pinned::Network(_) => {
-                            return others::open("taskmgr.exe");
-                        }
+                        Pinned::Processor(..) | Pinned::Memory(_) | Pinned::Network(_) => Tab::Busy,
                     };
                     if tab == Tab::Weather {
                         self.place = 0; // the one it shows
@@ -3896,6 +3935,10 @@ impl App {
             Button::Microphone => self.mute_everywhere(),
             Button::Awake => self.stay_awake(!self.awake),
             Button::Colour => self.pick_colour(),
+            Button::Tasks => {
+                self.brain.close();
+                others::open("taskmgr.exe");
+            }
             Button::Found(i) => self.take_found(i),
             // its page is one of the player's
             Button::Tab(Tab::Music) if self.looked.last().is_some() => {
@@ -3933,10 +3976,7 @@ impl App {
                     Some(Card::Week) => return self.open_week(),
                     Some(Card::Meeting) => Tab::Calendar,
                     Some(Card::Batteries) => Tab::Controls,
-                    Some(Card::Busy) => {
-                        self.brain.close();
-                        return others::open("taskmgr.exe");
-                    }
+                    Some(Card::Busy) => Tab::Busy,
                     Some(Card::Clocks) if self.settings.clocks.is_empty() => {
                         if let Err(e) = self.show_settings(Section::Overview) {
                             super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
@@ -4339,6 +4379,7 @@ impl App {
             Deed::Shelf => Some(Tab::Shelf),
             Deed::Clock => Some(Tab::Clock),
             Deed::Controls => Some(Tab::Controls),
+            Deed::Busy => Some(Tab::Busy),
             Deed::Weather if self.settings.weather => Some(Tab::Weather),
             // that's where to turn it on
             Deed::Weather => return self.show_settings(Section::Weather),
@@ -4505,7 +4546,7 @@ impl App {
             }
             Deed::Join => _ = self.click_more(Button::Join),
             Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Hub | Deed::Notes => {}
-            Deed::Copied | Deed::Loads => {}
+            Deed::Copied | Deed::Loads | Deed::Busy => {}
         }
         Ok(())
     }
@@ -4648,10 +4689,12 @@ impl App {
             }
             VK_TAB => {
                 if let Some(tab) = view.tab() {
-                    let count = Tab::all().len();
+                    let count = Tab::count();
                     let by = if shift { count - 1 } else { 1 };
                     self.look_at(None);
-                    self.open(Tab::all()[(tab.at() + by) % count]);
+                    if let Some(next) = Tab::all().nth((tab.at() + by) % count) {
+                        self.open(next);
+                    }
                     None
                 } else {
                     let all = self.stops();

@@ -590,17 +590,17 @@ mod tests {
     use island::flow::Flow;
     use island::github::{Person, Run, Stand};
     use island::lang::say;
-    use island::load::Load;
+    use island::load::{App, Close, LOOKS, Load, Past};
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::outputs::Kind as Out;
     use island::places::{
-        self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Pane,
-        Panel, Panes, Slider, Small, Step, Tab,
+        self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Monitor,
+        Pane, Panel, Panes, Slider, Small, Step, Tab,
     };
     use island::post;
     use island::power::Power;
-    use island::settings::{Adlibs, Censor, Dye, Extras, Look, Settings, Tabs};
+    use island::settings::{Adlibs, Censor, Dye, Extras, Gauges, Look, Settings, Tabs};
     use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
     use island::spectrum::spread;
     use island::stats::{Kind as Sort, Sheet as Known};
@@ -764,6 +764,7 @@ mod tests {
             hub: scene.hub.as_ref().map(|h| h.size).unwrap_or_default(),
             inside: scene.inside.as_ref().map(|i| i.size),
             agenda: scene.agenda.as_ref().map(|a| a.size).unwrap_or_default(),
+            monitor: scene.busy.as_ref().map(|b| b.size).unwrap_or_default(),
             event: scene.event.as_ref().map(|e| e.size),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
@@ -916,9 +917,9 @@ mod tests {
         };
 
         let show = |s: Scene| {
-            Tab::with(false, true, false);
+            Tab::with(|t| t.is_usual() || t == Tab::Calendar);
             let s = settle(edge, Some(Tab::Calendar), None, s);
-            Tab::with(false, false, false);
+            Tab::with(Tab::is_usual);
             s
         };
         let page = |large: bool, sight_: Sight, on: i64, typed: Option<&str>, hover| {
@@ -1730,12 +1731,76 @@ mod tests {
                 forecast: (knows == Knows::Weather).then_some(forecast),
                 fahrenheit: false,
             };
-            Tab::with(true, false, false);
+            Tab::with(|t| t.is_usual() || t == Tab::Weather);
             let hover = over(Button::Turn(true));
             let scene = Scene { weather: Some(face), hover, ..empty(LIP) };
             let scene = settle(edge, Some(Tab::Weather), None, scene);
-            Tab::with(false, false, false);
+            Tab::with(Tab::is_usual);
             scene
+        };
+        let some = |i: usize| {
+            let t = i as f32 / 5.0;
+            Some((0.3 + 0.16 * t.sin() + 0.12 * (t * 3.1).sin() + 0.05 * (t * 7.7).cos()).max(0.02))
+        };
+        let moments = |f: fn(usize) -> Option<f32>| std::array::from_fn(f);
+        let monitor = |style, large, cores: usize, hover: Option<Button>| {
+            let mut past = Past::default();
+            for i in 0..LOOKS {
+                // nobody looked for a while
+                if (8..13).contains(&i) {
+                    continue;
+                }
+                let v = some(i).unwrap_or_default();
+                let load = Load {
+                    cpu: Some((v * 100.0) as u8),
+                    memory: Some(58 + (v * 10.0) as u8),
+                    net: Some(((v * v * 9e6) as u64, (v * 4e5) as u64)),
+                    ram: None,
+                };
+                past.add(10.0 + 2.0 * i as f64, load);
+            }
+            let app = |name: &str, cpu, memory: u64| App {
+                name: name.into(),
+                cpu: Some(cpu),
+                memory: memory << 20,
+            };
+            let close = Close {
+                cores: (0..cores)
+                    .map(|i| (some(i * 3).unwrap_or_default() * 160.0) as u8)
+                    .collect(),
+                apps: vec![
+                    app("chrome", 12.4, 2210),
+                    app("Code", 6.1, 1480),
+                    app("Spotify", 1.8, 390),
+                    app("dwm", 1.2, 160),
+                    app("explorer", 0.6, 210),
+                    app("a program with a very long name", 0.4, 95),
+                    app("Memory Compression", 0.1, 820),
+                    app("SearchIndexer", 0.0, 64),
+                    app("svchost", 0.0, 1130),
+                    app("island", 0.0, 48),
+                ],
+                disk: Some((612 << 30, 931 << 30)),
+                on: 4560,
+            };
+            let load = Load {
+                cpu: Some(23),
+                memory: Some(61),
+                net: Some((1_240_000, 81_000)),
+                ram: Some((9800 << 20, 16_200 << 20)),
+            };
+            let size = Monitor { style, large };
+            let busy = Some(BusyFace { size, load, past, close });
+            let hover = hover.map(Hit::Button);
+            let s = settle(edge, Some(Tab::Busy), None, Scene { busy, hover, ..empty(LIP) });
+            if large { enlarged(s) } else { s }
+        };
+        let many = |tab, strip| {
+            Tab::with(|_| true);
+            let s = Scene { playing: Some(song.clone()), strip, ..empty(LIP) };
+            let s = settle(edge, Some(tab), None, s);
+            Tab::with(Tab::is_usual);
+            s
         };
         let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
             let sky = weather(Knows::Weather, None).weather;
@@ -1762,7 +1827,12 @@ mod tests {
                 })[..if cards.contains(&Card::Shelf) { 1 } else { 3 }]
                     .to_vec(),
                 timer,
-                load: Load { cpu: Some(23), memory: Some(92), net: Some((1_240_000, 81_000)) },
+                load: Load {
+                    cpu: Some(23),
+                    memory: Some(92),
+                    net: Some((1_240_000, 81_000)),
+                    ..Load::default()
+                },
                 more: [
                     ("Standup".into(), "in 12 min".into()),
                     ("Water the plants".into(), "3 notes".into()),
@@ -1972,14 +2042,14 @@ mod tests {
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
             };
-            Tab::with(true, false, false);
+            Tab::with(|t| t.is_usual() || t == Tab::Weather);
             let s = settle(
                 edge,
                 Some(pane.tab()),
                 None,
                 Scene { board: Some(face), hover, ..empty(LIP) },
             );
-            Tab::with(false, false, false);
+            Tab::with(Tab::is_usual);
             s
         };
         // the icon of a repository, or someone's picture
@@ -2068,12 +2138,12 @@ mod tests {
                     _ => ["All quiet", "Pull requests and pushes show up here"],
                 },
             };
-            Tab::with(false, false, true);
+            Tab::with(|t| t.is_usual() || t == Tab::Hub);
             let hover = over(hover);
             let s = Scene { hub: Some(face), hover, ..empty(LIP) };
             let s = settle(edge, Some(Tab::Hub), None, s);
             let s = if large { enlarged(s) } else { s };
-            Tab::with(false, false, false);
+            Tab::with(Tab::is_usual);
             s
         };
         // what people wrote about it
@@ -2260,11 +2330,11 @@ mod tests {
                 empty: ["Nothing came back", "It may be too large, or there’s no internet"],
                 ..InsideFace::default()
             };
-            Tab::with(false, false, true);
+            Tab::with(|t| t.is_usual() || t == Tab::Hub);
             let s = Scene { inside: Some(face), hover: over(hover), ..empty(LIP) };
             let s = settle(edge, Some(Tab::Hub), None, s);
             let s = if large { enlarged(s) } else { s };
-            Tab::with(false, false, false);
+            Tab::with(Tab::is_usual);
             s
         };
         let inside = |inner, large, dye, beside, hover| {
@@ -2753,12 +2823,22 @@ mod tests {
             ),
             ("home-off", home([Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
             ("home-busy", home([Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
+            ("busy-windows", monitor(Gauges::Windows, false, 12, None)),
+            ("busy-windows-big", monitor(Gauges::Windows, true, 16, None)),
+            ("busy-terminal", monitor(Gauges::Terminal, false, 12, None)),
+            ("busy-terminal-big", monitor(Gauges::Terminal, true, 16, None)),
+            ("busy-terminal-many", monitor(Gauges::Terminal, true, 48, Some(Button::Tasks))),
+            ("busy-windows-over", monitor(Gauges::Windows, false, 48, Some(Button::Tasks))),
+            ("tabs-many-first", many(Tab::Home, 1.0)),
+            ("tabs-many-middle", many(Tab::Clock, 1.0)),
+            ("tabs-many-last", many(Tab::Hub, 1.0)),
+            ("tabs-many-dots", many(Tab::Clock, 0.0)),
             (
                 "pinned-busy",
                 pinned(
                     edge,
                     Some(song.clone()),
-                    Pinned::Processor(Some(23)),
+                    Pinned::Processor(Some(23), moments(some)),
                     Pinned::Memory(Some(92)),
                 ),
             ),
@@ -2767,8 +2847,8 @@ mod tests {
                 pinned(
                     float,
                     Some(song.clone()),
-                    Pinned::Processor(None),
-                    Pinned::Network(Some(1_240_000)),
+                    Pinned::Processor(None, moments(|_| None)),
+                    Pinned::Network(Some((1_240_000, 81_000))),
                 ),
             ),
             ("pinned", pinned(edge, Some(song.clone()), hour(), Pinned::Weather(warm()))),
@@ -3025,6 +3105,7 @@ mod tests {
         for (name, scene) in
             views.into_iter().chain(calendar(edge)).filter(|(n, _)| n.contains(&only))
         {
+            Tab::with(|t| t.is_usual() || name.starts_with("tabs-many"));
             let mut c = canvas(2.0);
             c.draw_both(&scene).unwrap();
             // over a light wallpaper, shadow first, as the screen would show it

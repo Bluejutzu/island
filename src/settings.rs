@@ -9,7 +9,7 @@ use crate::lang::Speech;
 use crate::maps::Maps;
 use crate::motion::Feel;
 use crate::next::is_client;
-use crate::places::Sight;
+use crate::places::{Sight, Tab};
 use crate::profiles::{PROFILES, Profile, Uses};
 use crate::song::{Colour, PEACH};
 use crate::title::{Titles, When};
@@ -113,6 +113,13 @@ choice! {
         Hidden = "hidden", "Hidden";
         /// They're out all the time.
         Always = "always", "Always there";
+    }
+}
+choice! {
+    /// How the page about the PC looks.
+    Gauges {
+        Windows = "windows", "Windows";
+        Terminal = "terminal", "Terminal";
     }
 }
 choice! {
@@ -508,6 +515,9 @@ pub struct Settings {
     pub screenshots: bool,
     /// The tabs of the open island.
     pub tabs: Tabs,
+    /// Those someone doesn't need.
+    pub left_out: Vec<Tab>,
+    pub gauges: Gauges,
     /// Say so when a colour or link is copied.
     pub copied: bool,
     /// A page to write lines down on.
@@ -754,6 +764,8 @@ impl Default for Settings {
             maps: false,
             opens: Maps::default(),
             tabs: Tabs::default(),
+            left_out: Vec::new(),
+            gauges: Gauges::default(),
             updates: Updates::default(),
             commands: true,
             chats: true,
@@ -986,6 +998,12 @@ impl Settings {
                 "screenshots" if value == "keep" => s.screenshots = true,
                 "screenshots" if value == "ignore" => s.screenshots = false,
                 "tabs" => s.tabs = Tabs::read(value).unwrap_or(s.tabs),
+                "left out" => {
+                    let list = words(value);
+                    let gone = |t: &Tab| list.iter().any(|w| w == t.word());
+                    s.left_out = Tab::EXTRA.into_iter().filter(gone).collect();
+                }
+                "pc" => s.gauges = Gauges::read(value).unwrap_or(s.gauges),
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
                 "notebook" => s.notebook = value != "hide",
@@ -1199,6 +1217,8 @@ impl Settings {
         let (loud, rings, roomy) = (self.loud, self.rings.word(), self.roomy);
         let screenshots = if self.screenshots { "keep" } else { "ignore" };
         let tabs = self.tabs.word();
+        let left_out = self.left_out.iter().map(|t| t.word()).collect::<Vec<_>>().join(", ");
+        let gauges = self.gauges.word();
         let copied = shows(self.copied);
         let (notebook, loads) = (shows(self.notebook), shows(self.loads));
         let clipboard = if self.clipboard { "keep" } else { "off" };
@@ -1316,6 +1336,9 @@ impl Settings {
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
              # tabs: hover for dots that turn into them at the bottom edge, hidden for\n\
              # nothing until then, or always\ntabs = {tabs}\n\n\
+             # left out: pages that aren't there: music, going, shelf, clock, controls, pc\n\
+             left out = {left_out}\n\n\
+             # pc: the page about it looks like windows, or like a terminal\npc = {gauges}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # notebook: show a page for quick notes on the shelf, or hide\nnotebook = {notebook}\n\n\
              # clipboard: keep the last few copied things there while it runs, or off\nclipboard = {clipboard}\n\n\
@@ -1653,6 +1676,8 @@ mod tests {
             maps: true,
             opens: Maps::Bing,
             tabs: Tabs::Hidden,
+            left_out: vec![Tab::Clock, Tab::Busy],
+            gauges: Gauges::Terminal,
             guided: true,
             extras: Extras([true, false, true, false, false, true, false, false]),
             follows: false,

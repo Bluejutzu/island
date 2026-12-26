@@ -12,9 +12,9 @@ use crate::places::{Area, Sight, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
-    Dye, EARLY, EVERY, Extra, From, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle, Motion,
-    NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES, SOON,
-    STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
+    Dye, EARLY, EVERY, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle,
+    Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES,
+    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -544,11 +544,14 @@ pub enum Toggle {
     /// What sound comes out of can be switched.
     Outputs,
     Extra(Extra),
+    /// It has its place in the row at the bottom of the island.
+    Page(Tab),
 }
 
 impl Toggle {
     const EXTRAS: usize = 53;
-    pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
+    const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
+    pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
     pub fn of(self, s: &Settings) -> bool {
@@ -607,6 +610,7 @@ impl Toggle {
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
             Self::Extra(e) => s.extras.has(e),
+            Self::Page(t) => !s.left_out.contains(&t),
         }
     }
 
@@ -666,6 +670,14 @@ impl Toggle {
             Self::Along => return along(s),
             Self::Within => return within(s),
             Self::Extra(e) => return s.extras.flip(e),
+            Self::Page(t) => {
+                match s.left_out.iter().position(|w| *w == t) {
+                    Some(i) => _ = s.left_out.remove(i),
+                    None => s.left_out.push(t),
+                }
+                // in the order they have there, as in the file
+                return s.left_out.sort_by_key(|t| *t as usize);
+            }
         };
         *on = !*on;
     }
@@ -726,7 +738,7 @@ impl Toggle {
             Self::Maps,
             Self::Outputs,
         ];
-        rest.into_iter().chain(Extra::ALL.map(Self::Extra))
+        rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
 
     pub fn slot(self) -> usize {
@@ -785,6 +797,7 @@ impl Toggle {
             Self::Maps => 51,
             Self::Outputs => 52,
             Self::Extra(e) => Self::EXTRAS + e as usize,
+            Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
     }
 }
@@ -1031,6 +1044,8 @@ pub enum Pick {
     /// What the calendar starts with, and who opens its places.
     Sight,
     Opens,
+    /// The style of the page about the PC.
+    Gauges,
     /// What a repository on GitHub tells, in the order of `Matter::ALL`.
     Pulls,
     Reviews,
@@ -1310,6 +1325,11 @@ macro_rules! picked {
                 let $at = $s.apps.who;
                 $do
             }
+            Pick::Gauges => {
+                type $kind = Gauges;
+                let $at = $s.gauges;
+                $do
+            }
             Pick::Sight => {
                 type $kind = Sight;
                 let $at = $s.sight;
@@ -1336,7 +1356,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 63] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1392,6 +1412,7 @@ impl Pick {
         Self::Beside,
         Self::Sight,
         Self::Opens,
+        Self::Gauges,
         Self::Pulls,
         Self::Reviews,
         Self::Checks,
@@ -1502,6 +1523,7 @@ impl Pick {
             Self::Beside => s.beside = Beside::ALL[i],
             Self::Sight => s.sight = Sight::ALL[i],
             Self::Opens => s.opens = Maps::ALL[i],
+            Self::Gauges => s.gauges = Gauges::ALL[i],
             Self::Pulls
             | Self::Reviews
             | Self::Checks
@@ -2102,6 +2124,10 @@ impl Line {
             Self::Dial(Dial::Letters, ..) => "font text",
             Self::Pick(Pick::Screen, ..) => "monitor display second",
             Self::Pick(Pick::Tabs, ..) => "tabs dots navigation bottom",
+            Self::Pick(Pick::Gauges, ..) => {
+                "computer cpu ram processor memory disk network task manager btop htop style"
+            }
+            Self::Toggle(Toggle::Page(_), ..) => "tabs navigation bottom bar remove hide",
             Self::Toggle(Toggle::Clock, ..) => "clock hour",
             Self::Pick(Pick::Hides, ..) => "hide hidden always visible hover auto",
             Self::Count(Dial::After, ..) => "delay hover hide",
@@ -2448,6 +2474,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
         ],
         Section::Overview => {
+            let page = |t, name, about| toggle(Toggle::Page(t), name, about);
             let mut list = vec![
                 Head("Cards on the overview"),
                 pick(Pick::Card1, "Top left card", "A click on a card opens its page"),
@@ -2469,6 +2496,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Otherwise only while nothing is going on",
                 ),
                 pick(Pick::Tabs, "Page buttons", "Before you move the pointer down to them"),
+                Head("Pages at the bottom"),
+                page(Tab::Music, "Page for music", "Without it, a shortcut still opens it"),
+                page(Tab::Going, "Page for what’s going on", ""),
+                page(Tab::Shelf, "Page for the shelf", ""),
+                page(Tab::Clock, "Page for timers", ""),
+                page(Tab::Controls, "Page for the controls", ""),
+                page(Tab::Busy, "Page for the PC", "Processor, memory, network and busy apps"),
+                pick(Pick::Gauges, "Style of the PC page", "The big island shows more of it"),
                 Head("Big island, for any page"),
                 Go(
                     Section::Keys,
@@ -3133,6 +3168,9 @@ impl Sample {
             (_, _, Some(Part::Pick(Pick::Left | Pick::Right | Pick::Next, _))) => Small,
             (_, _, Some(Part::UsualPick(Pick::Left | Pick::Right))) => Small,
             (Section::Profiles, ..) => return None,
+            (_, _, Some(Part::Pick(Pick::Gauges, _) | Part::UsualPick(Pick::Gauges))) => {
+                Page(Tab::Busy)
+            }
             (Section::Overview, ..) => Page(Tab::Home),
             (Section::Look, ..)
             | (Section::Player, ..)
