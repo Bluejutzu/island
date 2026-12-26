@@ -2542,6 +2542,63 @@ Empezar
 Continue
 Seguir
 
+Try it out
+Probarlo
+
+Stop the tour
+Terminar la visita
+
+This is the shelf
+Este es el estante
+
+Just like that
+Así de fácil
+
+This is your island
+Esta es tu isla
+
+Click it, and it opens.
+Haz clic y se abre.
+
+Its pages are down here
+Sus páginas están aquí abajo
+
+Click one, or hold Shift and turn the wheel.
+Haz clic en una, o mantén Mayús y gira la rueda.
+
+Files wait here until you drag them out again. New screenshots can come here too.
+Los archivos esperan aquí hasta que los saques. Las capturas nuevas también pueden llegar.
+
+Turn the wheel on it
+Gira la rueda encima
+
+That’s the volume, whatever you’re in the middle of.
+Es el volumen, estés haciendo lo que estés haciendo.
+
+Open it from anywhere
+Ábrela desde cualquier sitio
+
+Press {}. Once more closes it.
+Pulsa {}. Otra vez la cierra.
+
+Ask it something
+Pregúntale algo
+
+Press {} and type 12*8, tea 5 min or the name of an app.
+Pulsa {} y escribe 12*8, té 5 min o el nombre de una app.
+
+Right-click it
+Haz clic derecho
+
+Timers, hiding and all of the settings are there.
+Ahí están los temporizadores, ocultarla y todos los ajustes.
+
+That was the tour
+Esa fue la visita
+
+You can start it again from the settings, any time.
+Puedes empezarla de nuevo en los ajustes cuando quieras.
+
 Connect your apps
 Conecta tus apps
 
