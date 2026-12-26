@@ -802,6 +802,39 @@ Donde normalmente está el título
 Lyrics in the open player
 Letras en el reproductor abierto
 
+Lyrics in the big player
+Letra en el reproductor grande
+
+The bars are there without them
+Sin ella, ahí están las barras
+
+Needs lyrics in the big player
+Necesita la letra en el reproductor grande
+
+Lyrics everywhere
+Letra en todas partes
+
+All of them off, and again to get them back
+Todas fuera, y otra vez para recuperarlas
+
+Lyrics, small island
+Letra, isla pequeña
+
+Lyrics, open player
+Letra, reproductor abierto
+
+Lyrics, big player
+Letra, reproductor grande
+
+Off or on
+Quitar o poner
+
+Lyrics are on
+La letra está activada
+
+Lyrics are off
+La letra está desactivada
+
 Below its buttons
 Debajo de sus botones
 

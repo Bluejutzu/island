@@ -229,6 +229,10 @@ deeds! {
         Genius = "genius", "Look the song up", "On Genius, in your browser";
         Stats = "stats", "Song page", "Streams, release, album and artist";
         Large = "big", "Big player", "With all of the lyrics, and again to close it";
+        Lyrics = "lyrics", "Lyrics everywhere", "All of them off, and again to get them back";
+        LyricsSmall = "lyrics small", "Lyrics, small island", "Off or on";
+        LyricsOpen = "lyrics open", "Lyrics, open player", "Off or on";
+        LyricsBig = "lyrics big", "Lyrics, big player", "Off or on";
     }
     "Straight to a page" {
         Home = "page overview", "Overview", "";
