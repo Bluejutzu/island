@@ -22,6 +22,8 @@ type Face = (Arc<Picture>, Option<[Colour; 4]>);
 pub(super) struct Hub {
     keeper: Keeper,
     pub(super) link: next::Link,
+    /// Whether that's with the island's own app, not with the command line.
+    own: bool,
     /// What to type on GitHub's page.
     code: String,
     /// The names it was asked about, and what came back.
@@ -45,6 +47,7 @@ impl Hub {
         Self {
             link: if file.exists() { next::Link::On } else { next::Link::Off },
             keeper: Keeper::new(window, file),
+            own: false,
             code: String::new(),
             asked: None,
             answer: Answer::default(),
@@ -96,15 +99,20 @@ impl App {
 
     /// Connects GitHub, or lets go of it.
     pub(super) fn link_hub(&mut self) {
-        if matches!(self.hub.link, next::Link::On | next::Link::Waits) {
-            self.hub.keeper.unlink();
-        } else {
-            self.hub.keeper.link();
+        match self.hub.link {
+            next::Link::On => self.hub.keeper.unlink(),
+            next::Link::Waits => self.hub.keeper.back(),
+            _ => self.hub.keeper.link(),
         }
     }
 
     pub(super) fn link_hub_again(&mut self) {
-        self.hub.keeper.link();
+        if self.hub.own { self.hub.keeper.link() } else { self.hub.keeper.borrow() }
+    }
+
+    /// Uses the sign-in of the command line instead.
+    pub(super) fn borrow_hub(&mut self) {
+        self.hub.keeper.borrow();
     }
 
     pub(super) fn hear_hub(&mut self) {
@@ -124,6 +132,7 @@ impl App {
                     self.see_weather(); // there's a page more or less
                     self.follow_hub();
                 }
+                Said::Own(own) => self.hub.own = own,
                 Said::Code(code) => {
                     // it's typed right away
                     self.more.own_copy = true;
@@ -380,6 +389,7 @@ impl App {
         });
         HubFacts {
             link: self.hub.link,
+            own: self.hub.own,
             code: self.hub.code.clone(),
             me: self.hub.answer.me.name.clone(),
             watched: watched.collect(),

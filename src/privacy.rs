@@ -214,8 +214,10 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  HTTPS for the repositories you chose, with their pull requests, branches, checks, \
                  versions and issues, and who they’re from. It only reads there. Pictures come \
                  from githubusercontent.com, which is GitHub’s, and stay for a day, unless you \
-                 switch that off. Nothing else is kept. The key is encrypted for your Windows \
-                 account, and Disconnect deletes it. If it’s the one of GitHub’s command line, it \
+                 switch that off. Nothing else is kept. You sign in on github.com in your \
+                 browser, and the island never sees your password. The key it gets is encrypted \
+                 for your Windows account and swapped for a new one at github.com every few \
+                 hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it \
                  isn’t saved at all. GitHub sees your IP address, as any site does.",
             ),
             item(

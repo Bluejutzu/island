@@ -466,8 +466,12 @@ Its page has what needs you first: reviews someone waits for, checks that failed
 to merge. The big island also shows the latest version, the branches and who pushed to them. Click
 one of the icons at the top for only that repository, with the colours of its icon.
 
-For now it uses the sign-in of GitHub's command line: install [gh](https://cli.github.com), run
-`gh auth login`, then click *Connect*. The island only reads, and doesn't save that key.
+*Connect* opens GitHub in your browser with a code that's already copied: paste it there and say
+yes. For private repositories, click *Choose* and pick the ones the island may see. If you'd
+rather use the sign-in of GitHub's command line, run `gh auth login` once with
+[gh](https://cli.github.com) and click *Use it*. Either way, the island only reads. *Disconnect*
+deletes the key on your PC. To take the island off your account as well, go to
+[your authorized apps](https://github.com/settings/apps/authorizations).
 
 ### Shortcuts
 

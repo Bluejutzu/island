@@ -4150,8 +4150,26 @@ Dein Code ist {}
 It’s copied. Paste it on the page in your browser
 Er ist kopiert. Füg ihn auf der Seite in deinem Browser ein
 
-With the sign-in of its command line, gh
-Mit der Anmeldung seiner Befehlszeile, gh
+You sign in on its own page
+Du meldest dich auf seiner eigenen Seite an
+
+Use GitHub’s command line
+GitHubs Befehlszeile benutzen
+
+If you’re signed in with gh on this PC
+Wenn du auf diesem PC mit gh angemeldet bist
+
+Use it
+Benutzen
+
+Choose what it may see
+Aussuchen, was sie sehen darf
+
+Private repositories show once you’ve picked them on GitHub
+Private Repositorys zeigen sich, sobald du sie auf GitHub ausgesucht hast
+
+Choose
+Aussuchen
 
 Sign in again
 Neu anmelden
@@ -4369,8 +4387,8 @@ Branches
 Open pulls
 Offene PRs
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. The key is encrypted for your Windows account, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS bei api.github.com nach den Repositorys, die du ausgesucht hast, mit ihren Pull Requests, Branches, Prüfungen, Versionen und Issues, und von wem sie sind. Sie liest dort nur. Bilder kommen von githubusercontent.com, das zu GitHub gehört, und bleiben einen Tag, außer du schaltest das aus. Sonst wird nichts aufgehoben. Der Schlüssel ist für dein Windows-Konto verschlüsselt, und „Trennen“ löscht ihn. Ist es der von GitHubs Befehlszeile, wird er gar nicht gespeichert. GitHub sieht deine IP-Adresse, wie jede Seite.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS bei api.github.com nach den Repositorys, die du ausgesucht hast, mit ihren Pull Requests, Branches, Prüfungen, Versionen und Issues, und von wem sie sind. Sie liest dort nur. Bilder kommen von githubusercontent.com, das zu GitHub gehört, und bleiben einen Tag, außer du schaltest das aus. Sonst wird nichts aufgehoben. Du meldest dich in deinem Browser auf github.com an, und die Insel sieht dein Passwort nie. Der Schlüssel, den sie bekommt, ist für dein Windows-Konto verschlüsselt und wird alle paar Stunden bei github.com gegen einen neuen getauscht, und „Trennen“ löscht ihn. Ist es der von GitHubs Befehlszeile, wird er gar nicht gespeichert. GitHub sieht deine IP-Adresse, wie jede Seite.
 
 Covers and artists from the internet, so they’re there right away the next time
 Cover und Künstlerbilder aus dem Internet, damit sie beim nächsten Mal gleich da sind

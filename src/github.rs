@@ -380,21 +380,69 @@ impl Door {
     }
 }
 
+/// What GitHub knows someone by. The one from the browser lasts for hours, and comes with
+/// something to get the next one with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key {
+    pub key: String,
+    next: Option<String>,
+    /// When it's over, in seconds since 1970.
+    until: i64,
+}
+
+impl Key {
+    /// One that lasts, as that of the command line.
+    pub fn lasting(key: &str) -> Option<Self> {
+        is_key(key).then(|| Self { key: key.into(), next: None, until: 0 })
+    }
+
+    fn read(v: &Value, now: i64) -> Option<Self> {
+        let next = Some(word(v, "refresh_token")).filter(|n| is_key(n));
+        let until = now + v["expires_in"].as_i64().unwrap_or(0);
+        Self::lasting(&word(v, "access_token")).map(|k| Self { next, until, ..k })
+    }
+
+    /// As it's in the file, and out of there again.
+    pub fn kept(&self) -> String {
+        match &self.next {
+            Some(n) => format!("{} {n} {}", self.key, self.until),
+            None => self.key.clone(),
+        }
+    }
+
+    pub fn open(kept: &str) -> Option<Self> {
+        let mut words = kept.split(' ');
+        let key = Self::lasting(words.next()?)?;
+        let Some(next) = words.next() else { return Some(key) };
+        let until = words.next()?.parse().ok()?;
+        is_key(next).then(|| Self { next: Some(next.into()), until, ..key })
+    }
+
+    /// Asks for the next one, once this one is nearly over.
+    pub fn renews(&self, client: &str, now: i64) -> Option<String> {
+        let next = self.next.as_ref().filter(|_| now > self.until - 5 * 60)?;
+        Some(format!("client_id={client}&grant_type=refresh_token&refresh_token={next}"))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Opened {
-    Key(String),
+    Key(Key),
     Waits,
     /// It asks too often.
     Slower,
     No,
 }
 
-pub fn opened(page: &[u8]) -> Opened {
+pub fn opened(page: &[u8], now: i64) -> Opened {
     let v: Value = serde_json::from_slice(page).unwrap_or_default();
-    let key = word(&v, "access_token");
+    if let Some(key) = Key::read(&v, now) {
+        return Opened::Key(key);
+    }
     match v["error"].as_str() {
-        _ if is_key(&key) => Opened::Key(key),
         Some("access_denied" | "expired_token") => Opened::No,
+        // these are about the next key
+        Some("bad_refresh_token" | "incorrect_client_credentials") => Opened::No,
         Some("slow_down") => Opened::Slower,
         _ => Opened::Waits,
     }
@@ -957,11 +1005,28 @@ mod tests {
         assert_eq!((door.code.as_str(), door.every, door.lasts), ("WDJB-MJHT", 5, 900));
         assert!(door.form("me").contains(&format!("&device_code={secret}&")));
         assert_eq!(Door::read(b"{\"error\":\"not_found\"}"), None);
-        assert_eq!(opened(b"{\"error\":\"authorization_pending\"}"), Opened::Waits);
-        assert_eq!(opened(b"{\"error\":\"access_denied\"}"), Opened::No);
+        assert_eq!(opened(b"{\"error\":\"authorization_pending\"}", 0), Opened::Waits);
+        assert_eq!(opened(b"{\"error\":\"access_denied\"}", 0), Opened::No);
         let page = format!("{{\"access_token\":\"{secret}\"}}");
-        assert_eq!(opened(page.as_bytes()), Opened::Key(secret.into()));
+        let lasts = Key::lasting(secret).unwrap();
+        assert_eq!(opened(page.as_bytes(), 0), Opened::Key(lasts.clone()));
+        assert_eq!((lasts.renews("me", i64::MAX), Key::open(secret)), (None, Some(lasts)));
         assert!(!is_key("short") && !is_key("something\r\nelse: as a header"));
+    }
+
+    #[test]
+    fn gets_the_next_key_in_time() {
+        let (one, two) = ("ghu_0123456789abcdefghij", "ghr_0123456789abcdefghij");
+        let page = json!({ "access_token": one, "expires_in": 28800, "refresh_token": two });
+        let Opened::Key(key) = opened(page.to_string().as_bytes(), 1000) else { panic!() };
+        assert_eq!(Key::open(&key.kept()), Some(key.clone()));
+        assert_eq!(key.renews("me", 1000 + 28800 - 600), None);
+        let form = key.renews("me", 1000 + 28800 - 60).unwrap();
+        assert!(form.ends_with(&format!("grant_type=refresh_token&refresh_token={two}")));
+        // no answer is no reason to sign in again, but a key it doesn't take is
+        assert_eq!(opened(b"<html>", 0), Opened::Waits);
+        assert_eq!(opened(b"{\"error\":\"bad_refresh_token\"}", 0), Opened::No);
+        assert_eq!(Key::open(&format!("{one} {two}")), None);
     }
 
     #[test]

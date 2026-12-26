@@ -6489,6 +6489,8 @@ impl App {
             | Part::NewProfile => {}
             Part::GitHub => self.link_hub(),
             Part::Again => self.link_hub_again(),
+            Part::Gh => self.borrow_hub(),
+            Part::Repos => others::open(super::github::CHOOSE),
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {

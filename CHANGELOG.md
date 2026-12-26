@@ -14,7 +14,7 @@ its text from here.
   ones you want to hear of. A page of its own shows what needs you: reviews, failed checks and
   what's ready to merge, with pictures of who it's from and the colours of the repository. The big
   island adds branches, the latest version and more. For each one, you choose what it tells you and
-  about which branches. It needs GitHub's command line, `gh`, for the sign-in.
+  about which branches. Sign in with your browser, or with GitHub's command line, `gh`.
 - **Everything in the middle.** With a second island beside it, all of them together can stay
   centred: *Keep all of them centred*, under *Side islands* in the settings.
 - **A tour of the real thing.** After the introduction, a blue cursor shows you around on your own

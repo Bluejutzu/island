@@ -570,6 +570,8 @@ impl Drop for MenuWindow {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HubFacts {
     pub link: next::Link,
+    /// With the island's own app, not with the command line.
+    pub own: bool,
     /// What to type on GitHub's page, while someone signs in there.
     pub code: String,
     /// Who's signed in.
@@ -892,6 +894,7 @@ impl Lists {
                 _ => self.found.len(),
             },
             linked: f.hub.link == next::Link::On,
+            own: f.hub.own,
             watches: f.settings.watches.len(),
             watch: self.watch,
             branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
@@ -3094,10 +3097,16 @@ impl Frame<'_> {
                     return (name, "It’s copied. Paste it on the page in your browser", "Cancel");
                 }
                 next::Link::No(why) => ("GitHub", why, "Connect"),
-                next::Link::Off => {
-                    ("GitHub", "With the sign-in of its command line, gh", "Connect")
-                }
+                next::Link::Off => ("GitHub", "You sign in on its own page", "Connect"),
             },
+            Part::Gh => {
+                ("Use GitHub’s command line", "If you’re signed in with gh on this PC", "Use it")
+            }
+            Part::Repos => (
+                "Choose what it may see",
+                "Private repositories show once you’ve picked them on GitHub",
+                "Choose",
+            ),
             Part::Again => (
                 "Sign in again",
                 "If it’s another account now, or something is missing",
@@ -3955,6 +3964,7 @@ mod tests {
         };
         HubFacts {
             link: next::Link::On,
+            own: true,
             code: String::new(),
             me: "sam".into(),
             watched: vec![
@@ -4146,8 +4156,9 @@ mod tests {
         s.lists = Lists::default();
         // repositories on GitHub: signing in, looking for one, and what one tells
         let mut hub = facts();
-        (hub.hub.link, hub.hub.code) = (next::Link::Waits, "WXYZ-1234".into());
         s.section = Section::GitHub;
+        show(&mut s, &hub, "github-off");
+        (hub.hub.link, hub.hub.code) = (next::Link::Waits, "WXYZ-1234".into());
         show(&mut s, &hub, "github-code");
         hub.hub = connected();
         s.frame(&hub).unwrap();

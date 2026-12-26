@@ -1784,6 +1784,9 @@ pub enum Part {
     /// Connects GitHub or lets go of it, and does so once more.
     GitHub,
     Again,
+    /// The same with its command line, and which repositories the island may see.
+    Gh,
+    Repos,
     /// One of the repositories folds out, or goes, and one of its branches counts.
     Watch(usize),
     Unwatch,
@@ -1840,6 +1843,8 @@ pub struct Counts {
     /// GitHub is connected, the repositories, which of them is folded out, and the
     /// branches of that one.
     pub linked: bool,
+    /// With the island's own app there.
+    pub own: bool,
     pub watches: usize,
     pub watch: Option<usize>,
     pub branches: usize,
@@ -2097,7 +2102,7 @@ impl Line {
                 "stats statistics wrapped top songs artists week listening"
             }
             Self::Do(Part::Calendar) => "meeting ics ical google outlook apple events link",
-            Self::Do(Part::GitHub) => "sign in login account authorize token disconnect",
+            Self::Do(Part::GitHub) => "sign in login account authorize token disconnect browser gh",
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
@@ -2715,6 +2720,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             let mut list = vec![Do(Part::GitHub)];
             if n.linked {
                 list.push(Do(Part::Again));
+                list.extend(n.own.then_some(Do(Part::Repos)));
+            } else {
+                list.push(Do(Part::Gh));
             }
             list.push(Head("Your repositories"));
             let tells = |list: &mut Vec<Line>, branches: usize| {
@@ -3704,6 +3712,7 @@ mod tests {
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
                             linked: timers > 0,
+                            own: mine > 0,
                             watches: timers.min(github::MOST),
                             watch: (timers > 4).then_some(1),
                             branches: screens,
