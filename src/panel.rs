@@ -42,6 +42,8 @@ pub enum Act {
     ShowInFolder,
     Copy,
     Convert(&'static str),
+    /// In the browser, with what bmux can't do.
+    Press,
     Remove,
 }
 
@@ -134,21 +136,25 @@ impl Menu {
         Self::stack(rows)
     }
 
-    /// For a file on the shelf.
-    pub fn file(convert: bool) -> Self {
+    /// For a file on the shelf, with what bmux can make of it.
+    pub fn file(becomes: &[(&'static str, &'static str)], press: bool) -> Self {
         let item = |a, words| vec![Row::Item(a, words)];
         let mut rows = vec![
             item(Act::Open, "Open"),
             item(Act::ShowInFolder, "Show in folder"),
             item(Act::Copy, "Copy"),
         ];
-        if convert {
+        if !becomes.is_empty() || press {
             rows.push(vec![Row::Line]);
+        }
+        if !becomes.is_empty() {
             rows.push(vec![Row::Title("Convert with bmux")]);
-            rows.push(vec![
-                Row::Chip(Act::Convert("webp"), "WebP".into()),
-                Row::Chip(Act::Convert("avif"), "AVIF".into()),
-            ]);
+            let chip =
+                |(to, name): &(&'static str, &str)| Row::Chip(Act::Convert(to), (*name).into());
+            rows.push(becomes.iter().map(chip).collect());
+        }
+        if press {
+            rows.push(item(Act::Press, "Convert in Press"));
         }
         rows.push(vec![Row::Line]);
         rows.push(item(Act::Remove, "Take off the shelf"));
@@ -3437,7 +3443,13 @@ mod tests {
     use super::*;
 
     fn menus() -> Vec<Menu> {
-        let mut list = vec![Menu::file(false), Menu::file(true)];
+        let becomes = crate::shelf::becomes(std::path::Path::new("a.png"));
+        let mut list = vec![
+            Menu::file(&[], false),
+            Menu::file(&[], true),
+            Menu::file(&becomes, false),
+            Menu::file(&becomes, true),
+        ];
         let some = ["None", "Gaming", "Work", "Music"].map(|n| (Uses::ByApp, n.to_string()));
         for on in [false, true] {
             list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on, on, on, on, &some));

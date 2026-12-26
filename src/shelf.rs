@@ -87,10 +87,33 @@ pub fn name(path: &Path) -> String {
     path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into())
 }
 
+fn kind(path: &Path) -> String {
+    path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
 /// Whether bmux can convert it.
 pub fn is_picture(path: &Path) -> bool {
-    let kind = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    ["png", "jpg", "jpeg", "webp", "avif"].contains(&kind.as_str())
+    ["png", "jpg", "jpeg", "webp", "avif"].contains(&kind(path).as_str())
+}
+
+/// What bmux can make of it, without what it is already.
+pub fn becomes(path: &Path) -> Vec<(&'static str, &'static str)> {
+    if !is_picture(path) {
+        return Vec::new();
+    }
+    let is = kind(path).replace("jpg", "jpeg");
+    let all = [("jpeg", "JPEG"), ("png", "PNG"), ("webp", "WebP"), ("avif", "AVIF")];
+    all.into_iter().filter(|(to, _)| *to != is).collect()
+}
+
+/// Whether Press knows what to do with it: pictures, documents, sound and video.
+pub fn is_for_press(path: &Path) -> bool {
+    const KNOWS: [&str; 31] = [
+        "png", "jpg", "jpeg", "webp", "avif", "gif", "ico", "tiff", "bmp", "svg", "heic", "pdf",
+        "html", "json", "docx", "epub", "md", "xlsx", "csv", "mp3", "wav", "flac", "m4a", "aac",
+        "ogg", "opus", "mp4", "webm", "mov", "mkv", "avi",
+    ];
+    KNOWS.contains(&kind(path).as_str())
 }
 
 #[cfg(test)]
@@ -130,5 +153,10 @@ mod tests {
     #[test]
     fn knows_pictures() {
         assert!(is_picture(Path::new("a/b.JPG")) && !is_picture(Path::new("png")));
+        let to = |f: &str| becomes(Path::new(f)).iter().map(|(to, _)| *to).collect::<Vec<_>>();
+        assert_eq!(to("a/b.JPG"), ["png", "webp", "avif"]);
+        assert_eq!(to("b.webp"), ["jpeg", "png", "avif"]);
+        assert!(to("b.gif").is_empty() && is_for_press(Path::new("b.gif")));
+        assert!(is_for_press(Path::new("film.MKV")) && !is_for_press(Path::new("setup.exe")));
     }
 }
