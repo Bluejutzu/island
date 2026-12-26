@@ -509,11 +509,12 @@ pub enum Toggle {
     KeepsPictures,
     Details,
     Reads,
+    Smileys,
     Extra(Extra),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 41;
+    const EXTRAS: usize = 42;
     pub const COUNT: usize = Self::EXTRAS + Extra::ALL.len();
 
     /// Whether it's on, except for `Start`, which only Windows knows.
@@ -560,6 +561,7 @@ impl Toggle {
             Self::KeepsPictures => s.keeps_pictures,
             Self::Details => s.details,
             Self::Reads => s.reads,
+            Self::Smileys => s.smileys,
             Self::Extra(e) => s.extras.has(e),
         }
     }
@@ -600,6 +602,7 @@ impl Toggle {
             Self::KeepsPictures => &mut s.keeps_pictures,
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
+            Self::Smileys => &mut s.smileys,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -655,6 +658,7 @@ impl Toggle {
             Self::KeepsPictures,
             Self::Details,
             Self::Reads,
+            Self::Smileys,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra))
     }
@@ -702,6 +706,7 @@ impl Toggle {
             Self::KeepsPictures => 38,
             Self::Details => 39,
             Self::Reads => 40,
+            Self::Smileys => 41,
             Self::Extra(e) => Self::EXTRAS + e as usize,
         }
     }
@@ -1984,6 +1989,7 @@ impl Line {
                 "cache images covers photos offline internet"
             }
             Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
+            Self::Toggle(Toggle::Smileys, ..) => "emoji emoticons faces happy sad",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
             Self::Toggle(Toggle::Faces, ..) => "wrapped covers photos images deezer artists",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
@@ -2649,6 +2655,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Short notes"),
             toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
             Count(Dial::Notes, "How long notes stay", "For what you plug in, copy, or get done"),
+            toggle(
+                Toggle::Smileys,
+                "Smileys in short notes",
+                "A :) when something worked, and a :( when it didn’t",
+            ),
             Head("Sounds of the island"),
             dial(Dial::Loud, "Island volume", "Only of the island’s own sounds"),
             pick(Pick::Rings, "When a timer ends", "The island shows it either way"),

@@ -2081,7 +2081,10 @@ mod tests {
             ("note-colour", note("#FF8A5C", Icon::Swatch([255, 138, 92]))),
             ("note-link", note("Open github.com", Icon::Link)),
             ("note-photo", note("Screenshot on the shelf", Icon::Photo(picture(128, 72)))),
-            ("note-new", note("Updated to 0.4.0, click for what’s new", Icon::New)),
+            ("note-new", {
+                let words = island::lang::say("Updated to 0.4.0, click for what’s new");
+                note(&format!("{words} :)"), Icon::New)
+            }),
             ("note-microphone", note("Discord is listening", Icon::Microphone)),
             ("note-camera", note("Zoom uses the camera", Icon::Camera)),
             ("note-headphones", note("WH-1000XM5, 80%", Icon::Headphones(80))),

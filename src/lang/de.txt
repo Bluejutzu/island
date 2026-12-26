@@ -1180,6 +1180,18 @@ Wenn sie an- oder ausgeht
 How long notes stay
 Wie lange Hinweise bleiben
 
+Smileys in short notes
+Smileys in kurzen Hinweisen
+
+A :) when something worked, and a :( when it didn’t
+Ein :), wenn etwas geklappt hat, und ein :(, wenn nicht
+
+Smileys are on
+Smileys sind an
+
+Smileys are off
+Smileys sind aus
+
 For what you plug in, copy, or get done
 Für alles, was du einsteckst, kopierst oder fertig hast
 

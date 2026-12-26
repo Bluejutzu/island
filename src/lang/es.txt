@@ -1180,6 +1180,18 @@ Cuando se activa o se desactiva
 How long notes stay
 Cuánto duran los avisos
 
+Smileys in short notes
+Caritas en los avisos cortos
+
+A :) when something worked, and a :( when it didn’t
+Un :) si algo salió bien, y un :( si no
+
+Smileys are on
+Las caritas están activadas
+
+Smileys are off
+Las caritas están desactivadas
+
 For what you plug in, copy, or get done
 Para lo que conectas, copias o terminas
 

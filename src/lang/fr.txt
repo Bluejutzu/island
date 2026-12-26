@@ -1180,6 +1180,18 @@ Quand elle s’active ou se désactive
 How long notes stay
 Combien de temps les messages restent
 
+Smileys in short notes
+Smileys dans les petites notes
+
+A :) when something worked, and a :( when it didn’t
+Un :) quand ça a marché, et un :( sinon
+
+Smileys are on
+Les smileys sont activés
+
+Smileys are off
+Les smileys sont désactivés
+
 For what you plug in, copy, or get done
 Pour ce que tu branches, copies ou termines
 

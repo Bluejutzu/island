@@ -344,6 +344,7 @@ with a password in it is too.
 | `wheel`       | Scrolling changes the volume, goes to other songs, or does nothing | volume |
 | `middle`      | A middle click pauses, goes to the next song, mutes or does nothing | pause |
 | `notes`       | Seconds a few words show, from 1.5 to 10                 | 3.5          |
+| `smileys`     | Whether they may end with a :) or a :(, `on` or `off`    | on           |
 | `focus`       | Minutes of work and of a break                           | 25, 5        |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `notebook`    | `show` notes on the shelf, or `hide`                     | show         |

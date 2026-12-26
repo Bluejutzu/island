@@ -462,6 +462,8 @@ pub struct Settings {
     pub mixer: bool,
     /// Say so when Caps Lock goes on or off.
     pub caps: bool,
+    /// Short notes and the like end with one, such as :) or :(.
+    pub smileys: bool,
     /// Minutes to choose from in the menu.
     pub timers: Vec<u32>,
     pub colours: Colours,
@@ -665,6 +667,7 @@ impl Default for Settings {
             own_volume: false,
             mixer: true,
             caps: true,
+            smileys: true,
             timers: vec![1, 5, 10, 25],
             colours: Colours::Flow,
             strength: 0.85,
@@ -944,6 +947,7 @@ impl Settings {
                 "drawn" => s.bars.drawn = Drawn::read(value).unwrap_or(s.bars.drawn),
                 "paint" => s.bars.paint = Paint::read(value).unwrap_or(s.bars.paint),
                 "notes" => s.notes = number(NOTES.0, NOTES.1).unwrap_or(s.notes),
+                "smileys" => s.smileys = value != "off",
                 "focus" => {
                     let both = value.split_once(',').and_then(|(work, rest)| {
                         Some([work.trim().parse().ok()?, rest.trim().parse().ok()?])
@@ -1093,7 +1097,7 @@ impl Settings {
         let intro = shows(self.intro);
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
-        let reads = shows(self.reads);
+        let (reads, smileys) = (shows(self.reads), on(self.smileys));
         let letters = self.letters;
         let cards = self.cards.map(Card::word).join(", ");
         let clocks = City::write(&self.clocks);
@@ -1165,6 +1169,7 @@ impl Settings {
              # volume: what scrolling changes, pc or player\nvolume = {volume}\n\n\
              # mixer: show the volume of each app with the controls, or hide\nmixer = {mixer}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
+             # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
              # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
              # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
@@ -1442,6 +1447,7 @@ mod tests {
             throws: false,
             hears: Hears::Everything,
             caps: false,
+            smileys: false,
             timers: vec![3, 45],
             colours: Colours::Still,
             strength: 0.3,

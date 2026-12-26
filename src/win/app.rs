@@ -1747,7 +1747,13 @@ impl App {
         };
         let tap = Tap::Task(id.clone());
         self.calls_until = self.now() + self.settings.notes as f64;
-        self.say_for(news.logo.clone(), news.words.clone(), icon, tap);
+        let face = match news.state {
+            State::Done => ":)",
+            State::Failed => ":(",
+            State::Waiting => ":o",
+            State::Busy => "",
+        };
+        self.say_for(news.logo.clone(), self.smile(&news.words, face), icon, tap);
     }
 
     fn layout(&self, song: &Song) -> Layout {
@@ -4262,14 +4268,18 @@ impl App {
             Deed::Microphone => {
                 self.mute_everywhere();
                 if let Some(muted) = self.sound.as_ref().and_then(|s| s.microphone_muted()) {
-                    let words = if muted { "Microphone off" } else { "Microphone on" };
-                    note(self, words, Icon::Microphone);
+                    let (words, face) =
+                        if muted { ("Microphone off", ":x") } else { ("Microphone on", ":)") };
+                    let words = self.smile(words, face);
+                    note(self, &words, Icon::Microphone);
                 }
             }
             Deed::Awake => {
                 self.click(Button::Awake);
-                let words = if self.awake { "Stays awake" } else { "May sleep again" };
-                note(self, words, Icon::Words);
+                let (words, face) =
+                    if self.awake { ("Stays awake", "o_o") } else { ("May sleep again", "zZz") };
+                let words = self.smile(words, face);
+                note(self, &words, Icon::Words);
             }
             Deed::Quick => self.ask_quickly()?,
             Deed::Colour => self.pick_colour(),
@@ -4653,7 +4663,8 @@ impl App {
         self.old_timer = self.timer.take();
         if self.listening.song(self.now()).is_some_and(|s| s.playing) {
             self.toggle();
-            self.say("Paused, sleep well".into(), Icon::Ended(true), Tap::Nothing, None);
+            let words = self.smile("Paused, sleep well", "zZz");
+            self.say(words, Icon::Ended(true), Tap::Nothing, None);
         }
     }
 
@@ -4944,6 +4955,7 @@ impl App {
                 let logo = logo.or(self.tasks.end(&id));
                 self.see_tasks();
                 self.calls_until = now + self.settings.notes as f64;
+                let words = self.smile(&words, if well { ":)" } else { ":(" });
                 self.say_for(logo, words, Icon::Ended(well), Tap::Nothing);
             }
             Said::Drop(id) => {
@@ -5015,7 +5027,7 @@ impl App {
         let seen = self.shown && !self.away && self.guide.is_none() && self.can_call();
         let Some(left) = self.fell.take_if(|_| seen) else { return };
         let question = Question {
-            title: "The island had to start again".into(),
+            title: self.smile("The island had to start again", ":("),
             // what programs ask is never translated, but this is its own
             detail: island::lang::say(&island::fell::why(&left)).into_owned(),
             answers: FELL.map(Into::into).into(),
@@ -5086,7 +5098,8 @@ impl App {
             self.updated = false;
             let v = Version::this();
             let tap = Tap::Link(Newest::page(v));
-            self.say(format!("Updated to {v}, click for what’s new"), Icon::New, tap, None);
+            let words = self.smile(&format!("Updated to {v}, click for what’s new"), ":)");
+            self.say(words, Icon::New, tap, None);
         }
         if let Status::Ready(_) = self.updater.status
             && self.settings.updates == Updates::Alone
@@ -5342,7 +5355,13 @@ impl App {
         if let (Some(new), Some(old)) = (power, self.power)
             && new.is_news(&old)
         {
-            self.say(new.words(), Icon::Battery(new), Tap::Open(Tab::Controls), None);
+            let face = match (new.plugged, new.low()) {
+                (true, _) => ":)",
+                (_, true) => ":(",
+                _ => "",
+            };
+            let words = self.smile(&new.words(), face);
+            self.say(words, Icon::Battery(new), Tap::Open(Tab::Controls), None);
         }
         self.power = power;
         if let Some(before) = self.privacy.look() {
@@ -5589,11 +5608,12 @@ impl App {
                 for files in self.bmux.done.try_iter().collect::<Vec<_>>() {
                     let Some(first) = files.first().cloned() else {
                         let (icon, tap) = (Icon::Shelf, Tap::Open(Tab::Shelf));
-                        self.say("bmux couldn’t convert that".into(), icon, tap, None);
+                        let words = self.smile("bmux couldn’t convert that", ":(");
+                        self.say(words, icon, tap, None);
                         continue;
                     };
                     self.put_on_shelf(files);
-                    let words = format!("{} is ready", shelf::name(&first));
+                    let words = self.smile(&format!("{} is ready", shelf::name(&first)), ":)");
                     self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
                 }
             }
@@ -5604,7 +5624,8 @@ impl App {
                 {
                     // whoever wants them installed gets that as soon as they're idle
                     if self.settings.updates != Updates::Alone {
-                        let words = format!("Island {v} is here, click to restart");
+                        let words =
+                            self.smile(&format!("Island {v} is here, click to restart"), ":)");
                         self.say(words, Icon::Restart, Tap::Update, None);
                     }
                     self.see_update();
@@ -6026,6 +6047,10 @@ impl App {
         };
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
+        }
+        if part == Some(Part::Toggle(Toggle::Smileys)) {
+            let words = if self.settings.smileys { "Smileys are on" } else { "Smileys are off" };
+            self.say(self.smile(words, ":)"), Icon::Look, Tap::Nothing, None);
         }
         Ok(())
     }
