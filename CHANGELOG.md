@@ -6,8 +6,8 @@ shows all of it with pictures.
 
 ## Next
 
-Questions from Claude Code and Codex come up where you see them, more songs have all of their lyrics,
-and typing works like everywhere else.
+Notifications of your apps and voice notes on the island, Claude's questions answered with a click, and
+likes and playlists for Spotify.
 
 ### New
 
@@ -19,9 +19,15 @@ and typing works like everywhere else.
 - **Answer Claude's app from the island.** The question below Claude's last answer comes with its
   buttons, and a click presses the one you chose in the app. If the chat isn't the one that's open
   there, a button brings you to it.
+
+  ![The answer of a chat, with its question and two buttons below](docs/answers.webp)
+
 - **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
   one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
   *Connect* once more under *Settings › Music › Songs*.
+
+  ![A heart and a plus beside the song in the big player](docs/likes.webp)
+
 - **Buttons say what they do.** Rest the pointer on one that's only an icon, on the island or in the
   settings, and its name comes up. *Settings › General* turns that off.
 - **Set the lyrics of one song right.** If only that one is too early or too late, change it with *Timing
@@ -31,23 +37,40 @@ and typing works like everywhere else.
   *Settings › Apps*. It still asks you in the terminal.
 - **See the notifications of your apps on the island.** Turn it on under *Settings › General ›
   Notifications* and choose which apps may. A click opens the app, and you can hide what they say.
+
+  ![The settings for notifications, with a switch for each app](docs/notifications.webp)
+
 - **Count days and turn money in the quick bar.** Type `days until 1 March`, `today + 6 weeks` or
   `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
+
+  ![20 dollars in euros in the quick bar](docs/sums.webp)
+
 - **Daylight, UV and air quality with the weather.** See when the sun rises and sets, how strong it
   gets today, and how good the air is. You can switch that off under *Settings › Weather*.
+
+  ![The weather by the hour and for the next days, with daylight, UV and air quality below](docs/weather.webp)
+
 - **See what's in a file on the shelf.** Press Space on it, or right-click it and choose *Preview*, for a
   large picture or the first lines of a text. The arrows go on to the next one.
+
+  ![A picture from the shelf, large on the island](docs/preview.webp)
+
 - **Zip files on the shelf.** Right-click one to zip only that, or everything there. The zip lands on the
   shelf, and your files stay as they are.
 - **Voice notes.** Click the microphone on the page with your notes, or give it a shortcut under
   *Settings › Shortcuts*, and say what you don't want to forget. It's kept with your notes, encrypted,
   until you tick it off.
 
+  ![Notes, with voice notes to play among them](docs/voice-notes.webp)
+
 ### Improved
 
 - **The page of a chat makes use of the big island.** Next to what you asked and the answer are Claude's
   or Codex's plan, every file with its changed lines, and more of the steps. A click on the pull request
   opens it.
+
+  ![The steps of a chat on the left, its plan and changed files on the right](docs/chat.webp)
+
 - **Chats in Claude's app have their own name.** It's on their page and under *Going on*, in place of
   the folder.
 - **Claude and Codex are easier to notice.** When one asks you something that you can only answer in

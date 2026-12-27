@@ -4446,8 +4446,10 @@ mod tests {
             s.scroll_by(-1e6);
         }
         let mut told = facts();
-        (told.settings.toasts, told.refused) = (true, true);
+        told.settings.toasts = true;
         (s.section, s.hover) = (Section::Notifications, None);
+        show(&mut s, &told, "notifications-on");
+        told.refused = true;
         show(&mut s, &told, "notifications-refused");
         // the song after this one, and where that's from
         let mut then = facts();
