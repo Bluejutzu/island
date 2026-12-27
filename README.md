@@ -116,6 +116,8 @@ around* in the settings does that again.
 - **Snippets**: type `;mail = sam@example.com` in the quick bar to save a text, and `;mail` to copy it.
   With only `;` you see them all. They're encrypted, and you delete them in the settings.
 - **Notes** on the shelf: type a line, and it stays until you tick it off.
+- **Voice notes**: click the microphone next to that line, or give it a [shortcut](#shortcuts), and talk
+  for up to five minutes. The same again ends it. It's kept encrypted with your notes until you tick it off.
 - **Reminders** are notes with a time: `call Sam at 6`, `trash every Monday at 9` or
   `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.
 - **Pick a colour** from anywhere on the screen with a magnifier. Click to copy it as hex, RGB or
@@ -156,7 +158,7 @@ around* in the settings does that again.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
   from button to button and <kbd>Enter</kbd> presses one. <kbd>Space</kbd> on a file on the
-  shelf shows it up close, and the arrows go on to the next. 46 more things can have keys of
+  shelf shows it up close, and the arrows go on to the next. 47 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
   under *Settings › General*.
@@ -563,7 +565,7 @@ In the settings file they're `keys` and one of these words:
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
-- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `quick`
+- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `voice`, `quick`
 
 ## Where the numbers come from
 

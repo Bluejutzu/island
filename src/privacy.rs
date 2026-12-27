@@ -50,8 +50,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Microphone and camera",
                 "Which app is using them, from the list Windows keeps, and which apps have a \
                  microphone or a speaker open, to tell when you’re in a call. In Discord’s \
-                 window it looks at the mute button, and nothing else there. The island never \
-                 listens or watches itself.",
+                 window it looks at the mute button, and nothing else there. The island only \
+                 listens itself while you record a voice note, and never watches.",
             ),
             item(
                 Sign::Copy,
@@ -103,7 +103,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Lock,
                 "Encrypted for you",
                 "What’s about you is encrypted for your Windows account before it’s saved: the \
-                 history, your notes, your own events, what you listened to, the shelf, lyrics, \
+                 history, your notes and voice notes, your own events, what you listened to, the shelf, lyrics, \
                  covers and maps, and the places, repositories, apps and profiles in the \
                  settings. Another account, or someone with a copy of the files, can’t read it. \
                  A program you run yourself still could. Everything else you choose is plain \
@@ -127,7 +127,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shelf,
                 "Notes, calendars and your listening",
-                "Your quick notes and reminders, until you tick them off. The last 8 colours you \
+                "Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you \
                  picked. The links of your calendars, \
                  encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \

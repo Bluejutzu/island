@@ -2065,6 +2065,7 @@ mod tests {
                 .into(),
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
+                records: false,
             };
             Tab::with(|t| t.is_usual() || t == Tab::Weather);
             let s = settle(
@@ -2443,6 +2444,37 @@ mod tests {
             face.panes = all;
             settle(edge, Some(Tab::Shelf), None, Scene { shelf: Some(face), ..empty(LIP) })
         };
+        let records = |hover| {
+            let task = TaskFace {
+                title: "Voice note".into(),
+                words: "Voice note".into(),
+                about: String::new(),
+                state: State::Busy,
+                text: "0:42".into(),
+                part: 0.7,
+                logo: None,
+            };
+            let call = Some(CallFace { task, by: None, muted: None, stops: true });
+            settle(edge, None, None, Scene { call, hover, ..empty(LIP) })
+        };
+        let voices = |records: bool| {
+            let mut s = board(Pane::Notes, None, over(Button::Record));
+            let b = s.board.as_mut().expect("the notes");
+            let row = |text: &str, end, title: &str, done| RowFace {
+                title: format!("{}, {title}", say("Voice note")),
+                icon: RowIcon::Tick(done),
+                text: text.into(),
+                end,
+                done,
+                ..RowFace::default()
+            };
+            b.rows[0] = row("14:32", "Stop", "0:42", false);
+            b.rows[2] = row("Mon 28", "Play", "3:05", true);
+            (b.board.ends[0], b.board.ends[2]) = (End::Word, End::Word);
+            b.records = records;
+            b.head = if records { "0:42".into() } else { String::new() };
+            s
+        };
         let call = |look, muted: Option<bool>, hover| {
             let task = TaskFace {
                 title: if muted.is_some() { "Discord" } else { "Standup" }.into(),
@@ -2453,7 +2485,7 @@ mod tests {
                 part: if muted.is_none() { 0.5 } else { 0.0 },
                 logo: None,
             };
-            let call = Some(CallFace { task, by: None, muted });
+            let call = Some(CallFace { task, by: None, muted, stops: false });
             settle(look, None, None, Scene { call, hover, ..empty(LIP) })
         };
         let lip = |muted: bool, time: &str| {
@@ -2619,6 +2651,9 @@ mod tests {
             ("big-hub-tones", coloured(hub(true, Some(0), 3, 4, Button::Version), violet)),
             ("big-hub-none", hub(true, None, 0, 0, Button::Repos)),
             ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
+            ("voice-notes", voices(false)),
+            ("voice-notes-recording", voices(true)),
+            ("voice-small", records(None)),
             ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
             (
                 "board-notes-reminder",

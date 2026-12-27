@@ -237,9 +237,11 @@ pub enum Button {
     /// Keeps a line for good.
     Pin(usize),
     Write,
+    /// Starts a voice note, or ends it.
+    Record,
     /// The folder with all downloads.
     Folder,
-    /// Goes to the meeting that's about to start.
+    /// Goes to the meeting that's about to start, or ends a voice note.
     Join,
     /// One of the things going on, counted from the first in sight, and the
     /// small button at its end.
@@ -954,7 +956,10 @@ impl Board {
         let corner = Area::new(362.0, 11.0, 424.0, 35.0);
         let write = Area::new(16.0, FIRST, 424.0, FIRST + WRITE);
         match self.pane {
-            Pane::Notes => list.push((Button::Write, write)),
+            Pane::Notes => {
+                list.push((Button::Write, Area { right: 382.0, ..write }));
+                list.push((Button::Record, Area { left: 388.0, ..write }));
+            }
             Pane::Copied => {
                 list.push((Button::Write, write));
                 if self.rows > 0 {

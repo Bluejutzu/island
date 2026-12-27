@@ -24,6 +24,8 @@ const SHELF: &str = "shelf.locked";
 const HISTORY: &str = "history.locked";
 /// The folder with copied pictures that were pinned, which are locked as well.
 const PINNED: &str = "pinned";
+/// The same for voice notes.
+const VOICES: &str = "voices";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
@@ -167,9 +169,11 @@ fn move_in(from: &Path, own: &Path) {
             }
         }
     }
-    let _ = fs::create_dir_all(own.join(PINNED));
-    for file in fs::read_dir(from.join(PINNED)).into_iter().flatten().flatten() {
-        copy(&Path::new(PINNED).join(file.file_name()));
+    for folder in [PINNED, VOICES] {
+        let _ = fs::create_dir_all(own.join(folder));
+        for file in fs::read_dir(from.join(folder)).into_iter().flatten().flatten() {
+            copy(&Path::new(folder).join(file.file_name()));
+        }
     }
     let settings = Path::new("settings.txt");
     if copy(settings) {
@@ -306,8 +310,14 @@ impl Store {
                 let _ = fs::remove_file(path.with_extension(end));
             }
         }
-        let _ = fs::remove_dir_all(self.path.with_file_name(PINNED));
+        for folder in [PINNED, VOICES] {
+            let _ = fs::remove_dir_all(self.path.with_file_name(folder));
+        }
         (self.seen, self.personal, self.typed) = (None, None, false);
+    }
+
+    pub fn voices(&self) -> PathBuf {
+        self.path.with_file_name(VOICES)
     }
 
     pub fn pinned(&self, id: u64) -> PathBuf {

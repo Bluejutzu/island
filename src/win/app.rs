@@ -126,6 +126,7 @@ mod outputs;
 mod peek;
 mod quick;
 mod tour;
+mod voice;
 
 use hub::Hub;
 use more::More;
@@ -2340,9 +2341,10 @@ impl App {
                 view,
                 View::Rest | View::Song | View::Timer | View::Task(_) | View::Call(..)
             );
+        let recording = self.records();
         let live = self.privacy.live();
         let [listening, watching, shelf] = &mut self.fades.dots;
-        listening.show(small && live.microphone.is_some());
+        listening.show(small && (live.microphone.is_some() || recording));
         watching.show(small && live.camera.is_some());
         let busy = matches!(view, View::Song | View::Task(_) | View::Call(..));
         shelf.show(small && !busy && !self.shelf.is_empty());
@@ -4000,6 +4002,7 @@ impl App {
             | Button::Chart
             | Button::Delete
             | Button::Peeked
+            | Button::Record
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -4625,6 +4628,8 @@ impl App {
             Deed::Quick => self.ask_quickly()?,
             Deed::Colour => self.pick_colour(),
             Deed::Text => self.read_screen(),
+            Deed::Voice if !self.settings.notebook => self.show_settings(Section::Shelf)?,
+            Deed::Voice => self.record(),
             Deed::Brighter | Deed::Darker => {
                 self.brighter(if d == Deed::Brighter { 1.0 } else { -1.0 });
             }

@@ -511,6 +511,8 @@ pub struct BoardFace {
     pub head: String,
     /// What it says without any rows.
     pub empty: [&'static str; 2],
+    /// A voice note is being recorded.
+    pub records: bool,
 }
 
 /// The bar to type into, and what came of that.
@@ -587,13 +589,15 @@ impl PartialEq for RowIcon {
     }
 }
 
-/// A call, or a meeting that can be joined.
+/// A call, a meeting that can be joined, or a voice note that's being recorded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CallFace {
     pub task: TaskFace,
     pub by: Option<Emblem>,
     /// Whether the microphone is off, for a call.
     pub muted: Option<bool>,
+    /// Its button ends it.
+    pub stops: bool,
 }
 
 /// What a small island always shows.
@@ -2548,7 +2552,7 @@ impl<'a> Pen<'a> {
                         let words = rect(before(&c.task), 0.0, end, 40.0);
                         self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
-                        self.call_button(c.muted, View::Call(all, joins), scene);
+                        self.call_button(c, View::Call(all, joins), scene);
                     }
                 }
                 24 => {
@@ -3484,8 +3488,11 @@ impl<'a> Pen<'a> {
     }
 
     /// The microphone of a call, or the way into one.
-    fn call_button(&self, muted: Option<bool>, view: View, scene: &Scene) {
-        let Some(muted) = muted else {
+    fn call_button(&self, call: &CallFace, view: View, scene: &Scene) {
+        if call.stops {
+            return self.button(Button::Join, "Stop", thin(RED, 0.25), RED, view, scene);
+        }
+        let Some(muted) = call.muted else {
             return self.button(Button::Join, "Join", GREEN, full(BLACK), view, scene);
         };
         let Some(a) = area(view, Button::Microphone) else { return };
@@ -4145,6 +4152,17 @@ impl<'a> Pen<'a> {
                 if board.pane == Pane::Notes { "A note, or call Sam at 6" } else { "Search" },
                 rect(r.left, r.top, end, r.bottom),
             );
+        }
+        if let Some(a) = area(view, Button::Record) {
+            let back = if b.records { thin(RED, 0.25) } else { TILE };
+            self.back(Button::Record, a, back, scene);
+            let (x, y) = a.middle();
+            if b.records {
+                self.rounded(RED, rect(x - 5.5, y - 5.5, x + 5.5, y + 5.5), 3.0);
+            } else {
+                let c = if scene.over(Button::Record) { WHITE } else { GREY };
+                self.sign(sign::MICROPHONE, false, c, x, y);
+            }
         }
         if b.rows.is_empty() {
             let top = board.height() - 54.0;

@@ -2237,7 +2237,9 @@ impl Line {
             }
             Self::Pick(Pick::Motion, ..) => "animation reduce accessibility",
             Self::Toggle(Toggle::Texts, ..) => "accessibility font bigger letters zoom",
-            Self::Toggle(Toggle::Notebook, ..) => "todo to-do reminder list remember write",
+            Self::Toggle(Toggle::Notebook, ..) => {
+                "todo to-do reminder list remember write voice record dictate"
+            }
             Self::Toggle(Toggle::Clipboard, ..) => "clipboard history paste copied",
             Self::Toggle(Toggle::Loads | Toggle::KeepsLoads, ..) => "download browser progress",
             Self::Pick(Pick::Code, ..) | Self::Do(Part::Colour) => {

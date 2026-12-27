@@ -66,6 +66,7 @@ fn watch(tell: &Sender<Vec<Heard>>, orders: &Receiver<(String, bool)>, wanted: &
     let made = unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) };
     let Ok(devices): Result<IMMDeviceEnumerator> = made else { return };
     let mut before = Vec::new();
+    let own = std::env::current_exe().unwrap_or_default().to_string_lossy().into_owned();
     // asked once for each program, as that reads its file
     let mut names: Vec<(String, String)> = Vec::new();
     let mut discord = Discord::new();
@@ -94,6 +95,8 @@ fn watch(tell: &Sender<Vec<Heard>>, orders: &Receiver<(String, bool)>, wanted: &
         } else {
             Vec::new()
         };
+        // recording a voice note is no call
+        now.retain(|h| !own.eq_ignore_ascii_case(&h.path));
         for h in now.iter_mut().filter(|h| is_discord(&h.path) && (h.hears || h.waits)) {
             h.says = discord.is_muted();
             h.joined = h.hears || discord.is_in_call();

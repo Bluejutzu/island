@@ -3532,8 +3532,8 @@ Lo que suena
 Microphone and camera
 Micrófono y cámara
 
-Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island never listens or watches itself.
-Qué app los usa, según la lista que lleva Windows, y qué apps tienen abierto un micrófono o un altavoz, para saber si estás en una llamada. En la ventana de Discord mira el botón de silenciar, y nada más. La isla nunca escucha ni mira por sí misma.
+Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island only listens itself while you record a voice note, and never watches.
+Qué app los usa, según la lista que lleva Windows, y qué apps tienen abierto un micrófono o un altavoz, para saber si estás en una llamada. En la ventana de Discord mira el botón de silenciar, y nada más. La isla solo escucha por sí misma mientras grabas una nota de voz, y nunca mira.
 
 What you copy
 Lo que copias
@@ -3754,14 +3754,14 @@ Lo que hay en uno, pero solo cuando lo miras de cerca o lo comprimes. La isla no
 The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory, drive and network are and which programs keep them busy, if you want to see that, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 El ratón, si algo llena la pantalla, qué programa es o está delante si usas perfiles, el volumen, por dónde puede salir el sonido, el brillo, las baterías, lo ocupados que están el procesador, la memoria, el disco y la red y qué programas los ocupan, si quieres verlo, Bloq Mayús y, mientras la isla está oculta, si hay un botón del ratón pulsado. Windows le avisa cuando pulsas las teclas que la abren. No conoce otras teclas, salvo lo que escribes mientras está abierta así, o lo que escribes en ella.
 
-What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
-Lo que trata de ti se cifra para tu cuenta de Windows antes de guardarse: el historial, tus notas, tus propios eventos, lo que escuchaste, el estante, letras, portadas y mapas, y los lugares, repositorios, apps y perfiles de los ajustes. Otra cuenta, o alguien con una copia de los archivos, no puede leerlo. Un programa que abras tú mismo aún podría. Lo demás que eliges es texto normal, y el registro también.
+What’s about you is encrypted for your Windows account before it’s saved: the history, your notes and voice notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
+Lo que trata de ti se cifra para tu cuenta de Windows antes de guardarse: el historial, tus notas y notas de voz, tus propios eventos, lo que escuchaste, el estante, letras, portadas y mapas, y los lugares, repositorios, apps y perfiles de los ajustes. Otra cuenta, o alguien con una copia de los archivos, no puede leerlo. Un programa que abras tú mismo aún podría. Lo demás que eliges es texto normal, y el registro también.
 
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Las últimas 2000 veces que una app usó la isla, o hasta donde elijas: cuál, qué quería, en qué carpeta, y qué resultó. A veces también una canción, y quién usó el micrófono o la cámara. Los comandos aparecen tal como se pidieron, con las contraseñas que lleven. Puedes vaciarlo, o desactivarlo en General.
 
-Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
-Tus notas rápidas y recordatorios, hasta que los marques. Los últimos 8 colores que elegiste. Los enlaces de tus calendarios, cifrados para tu cuenta de Windows, pero no lo que hay en ellos. Lo que añades tú al calendario y tus fragmentos, hasta que los borras. Y solo si lo activas, qué canciones sonaron cada día y cuánto tiempo, durante un mes. Si activas los resúmenes, cada reproducción durante 100 días: cuándo empezó, cuánto duró, su título, artista y álbum, los colores de su portada y la app. Lo que copiaste, también imágenes, solo se conserva mientras la isla está abierta, y solo si lo activas. Lo que fijas ahí se queda hasta que lo sueltas. Se salta lo que un gestor de contraseñas marca como secreto.
+Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
+Tus notas rápidas y recordatorios, hasta que los marques, con el sonido de tus notas de voz. Los últimos 8 colores que elegiste. Los enlaces de tus calendarios, cifrados para tu cuenta de Windows, pero no lo que hay en ellos. Lo que añades tú al calendario y tus fragmentos, hasta que los borras. Y solo si lo activas, qué canciones sonaron cada día y cuánto tiempo, durante un mes. Si activas los resúmenes, cada reproducción durante 100 días: cuándo empezó, cuánto duró, su título, artista y álbum, los colores de su portada y la app. Lo que copiaste, también imágenes, solo se conserva mientras la isla está abierta, y solo si lo activas. Lo que fijas ahí se queda hasta que lo sueltas. Se salta lo que un gestor de contraseñas marca como secreto.
 
 The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
 Las letras de las canciones que escuchaste con sus tiempos, durante 30 días, y portadas y artistas de internet, durante un día, a menos que lo desactives. Las imágenes que conviertes con bmux, los zips que haces y una actualización en camino, en tus datos de aplicación locales. Los zips se quedan ahí mientras estén en el estante, y al menos una semana. Una entrada para iniciarse con Windows. Si la isla tiene que pararse, la razón y la hora están en island.log, que se queda ahí. Si activas el registro detallado, también lo que hace y por qué, cómo la configuraste y cuáles de los sitios de esta página respondieron. Nunca lo que escribiste, escuchaste o te dijeron. Y si conectas Claude Code o Codex, sus hooks en sus propios ajustes, junto a una copia de los de antes.
@@ -3930,6 +3930,45 @@ Dibuja un recuadro, incluso en una imagen. Se lee en tu PC
 
 Drag a box around it, even in a picture
 Dibuja un recuadro, incluso en una imagen
+
+Record a voice note
+Grabar una nota de voz
+
+And again to end it. It’s kept with your notes
+Y otra vez para terminarla. Se guarda con tus notas
+
+Voice note
+Nota de voz
+
+Recording
+Grabando
+
+A voice note of {} is kept
+Se ha guardado una nota de voz de {}
+
+That was too short
+Ha sido demasiado corto
+
+The microphone heard nothing
+El micrófono no ha oído nada
+
+The microphone is off
+El micrófono está apagado
+
+There’s no microphone
+No hay ningún micrófono
+
+The microphone can’t be used right now
+Ahora no se puede usar el micrófono
+
+Windows keeps the microphone from the island
+Windows no deja que la isla use el micrófono
+
+The voice note couldn’t be saved
+No se ha podido guardar la nota de voz
+
+The recording is gone
+La grabación ya no está
 
 Drag a box
 Recuadro

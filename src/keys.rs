@@ -265,6 +265,7 @@ deeds! {
         Awake = "awake", "Keep the PC awake", "And again to let it sleep";
         Colour = "colour", "Pick a colour", "From anywhere on the screen, and copy it";
         Text = "text", "Copy text from the screen", "Drag a box around it, even in a picture";
+        Voice = "voice", "Record a voice note", "And again to end it. It’s kept with your notes";
         Brighter = "brighter", "Brighter", "Hold them to go on";
         Darker = "darker", "Darker", "Hold them to go on";
     }

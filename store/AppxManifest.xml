@@ -48,5 +48,6 @@
     <uap7:Capability Name="globalMediaControl" />
     <rescap:Capability Name="runFullTrust" />
     <DeviceCapability Name="location" />
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

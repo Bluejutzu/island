@@ -37,6 +37,7 @@ mod stats;
 mod store;
 mod tray;
 mod update;
+mod voice;
 mod watch;
 mod weather;
 mod window;

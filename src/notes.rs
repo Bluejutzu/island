@@ -1,6 +1,6 @@
 //! Lines someone doesn't want to forget, until they're ticked off. Some come back by
 //! themselves, at a time that's written behind them: `call Sam @ 2026-12-25 18:00`, or with `daily`,
-//! `weekdays` or `weekly` after it.
+//! `weekdays` or `weekly` after it. Voice notes are among them, with their sound in a file.
 
 use crate::calendar::{date, days};
 use crate::remind::Every;
@@ -9,9 +9,28 @@ use crate::remind::Every;
 pub const MOST: usize = 40;
 pub const LONGEST: usize = 600;
 
+/// Something that was said instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Voice {
+    /// When that was, in milliseconds since 1970. Its file is called the same.
+    pub id: u64,
+    pub seconds: u32,
+}
+
+impl Voice {
+    /// `voice:19b5f2e7a40 42`
+    fn parse(line: &str) -> Option<Self> {
+        let (id, seconds) = line.trim().strip_prefix("voice:")?.split_once(' ')?;
+        let id = u64::from_str_radix(id, 16).ok().filter(|_| id.len() > 9)?;
+        Some(Self { id, seconds: seconds.parse().ok()? })
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Line {
+    /// Empty if it's a voice note.
     pub text: String,
+    pub voice: Option<Voice>,
     /// Ticked off, but still there, in case that was a slip.
     pub done: bool,
     /// When to say it again, as the clock on the wall shows it, in seconds since 1970.
@@ -25,7 +44,7 @@ pub struct Line {
 
 impl PartialEq for Line {
     fn eq(&self, o: &Self) -> bool {
-        let all = |l: &Self| (l.done, l.at, l.rang, l.every);
+        let all = |l: &Self| (l.done, l.at, l.rang, l.every, l.voice);
         self.text == o.text && all(self) == all(o)
     }
 }
@@ -36,6 +55,7 @@ impl Line {
         let text: String = words.join(" ").chars().take(LONGEST).collect();
         (!text.is_empty()).then_some(Self {
             text,
+            voice: None,
             done: false,
             at,
             rang: false,
@@ -44,7 +64,15 @@ impl Line {
         })
     }
 
+    fn speak(voice: Voice) -> Self {
+        let (text, voice) = (String::new(), Some(voice));
+        Self { text, voice, done: false, at: None, rang: false, every: None, id: 0 }
+    }
+
     fn parse(line: &str) -> Option<Self> {
+        if let Some(voice) = Voice::parse(line) {
+            return Some(Self::speak(voice));
+        }
         let timed = line.rsplit_once(" @ ").and_then(|(text, when)| {
             let (when, rang) = match when.trim().strip_suffix('!') {
                 Some(w) => (w.trim(), true),
@@ -58,6 +86,9 @@ impl Line {
     }
 
     fn write(&self) -> String {
+        if let Some(v) = self.voice {
+            return format!("voice:{:x} {}\n", v.id, v.seconds);
+        }
         let Some(at) = self.at else { return format!("{}\n", self.text) };
         let ((y, m, d), t) = (date(at.div_euclid(86_400)), at.rem_euclid(86_400));
         let (hour, minute, second) = (t / 3600, t / 60 % 60, t % 60);
@@ -115,8 +146,15 @@ impl Notes {
         self.put(Line::new(text, Some(at)).map(|l| Line { every, ..l }))
     }
 
+    /// What was said already isn't turned down.
+    pub fn speak(&mut self, voice: Voice) {
+        self.put(Some(Line::speak(voice)));
+    }
+
     fn put(&mut self, line: Option<Line>) -> bool {
-        let Some(mut line) = line.filter(|_| self.0.len() < MOST) else { return false };
+        let Some(mut line) = line.filter(|l| l.voice.is_some() || self.0.len() < MOST) else {
+            return false;
+        };
         line.id = self.0.iter().map(|l| l.id).max().unwrap_or(0) + 1;
         self.0.insert(0, line);
         true
@@ -152,8 +190,8 @@ impl Notes {
         &self.0
     }
 
-    pub fn open(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().filter(|l| !l.done).map(|l| l.text.as_str())
+    pub fn open(&self) -> impl Iterator<Item = &Line> {
+        self.0.iter().filter(|l| !l.done)
     }
 
     pub fn tick(&mut self, i: usize) {
@@ -187,7 +225,7 @@ mod tests {
     fn stay_until_they_are_ticked_off() {
         let mut n = Notes::default();
         assert!(n.add("  buy   milk\n") && n.add("call Sam") && !n.add(" \t "));
-        assert_eq!(n.open().collect::<Vec<_>>(), ["call Sam", "buy milk"]);
+        assert_eq!(n.open().map(|l| l.text.as_str()).collect::<Vec<_>>(), ["call Sam", "buy milk"]);
         assert_eq!(Notes::parse(&n.write()), n);
         n.tick(1);
         assert_eq!((n.all().len(), n.write().as_str()), (2, "call Sam\n"));
@@ -228,6 +266,26 @@ mod tests {
         assert_eq!(n.ring(at + 9 * 86_400)[0].at, Some(at));
         assert!(n.ring(at + 9 * 86_400).is_empty());
         assert_eq!(n.write(), "trash @ 2027-01-08 18:00 weekly\n");
+    }
+
+    #[test]
+    fn some_were_spoken() {
+        let voice = Voice { id: 1_766_840_400_000, seconds: 42 };
+        let mut n = Notes::default();
+        n.add("buy milk");
+        n.speak(voice);
+        assert_eq!(n.write(), "voice:19b5fe4f880 42\nbuy milk\n");
+        assert_eq!(Notes::parse(&n.write()), n);
+        assert_eq!(n.all()[0].voice, Some(voice));
+        for text in ["voice: a deep one", "voice:12 3", "voice:19b5fe4f880", "voice:19b5fe4f880 x"]
+        {
+            assert_eq!(Notes::parse(text).all()[0].text, text);
+        }
+        // one that's said while the list fills up still has its place
+        let mut n = Notes::parse(&"x\n".repeat(MOST));
+        n.speak(voice);
+        assert_eq!((n.all().len(), n.all()[0].voice), (MOST + 1, Some(voice)));
+        assert_eq!(Notes::parse(&n.write()), n);
     }
 
     #[test]
