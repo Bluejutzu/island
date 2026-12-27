@@ -25,6 +25,7 @@ use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::super::pipette::Found;
 use super::super::reads::Read;
 use super::copied::Copied;
+use super::toasts::Told;
 use super::*;
 
 /// Tasks of the island itself.
@@ -127,6 +128,7 @@ pub(super) struct More {
     listeners: Listeners,
     calls: Calls,
     call: Option<(User, f64)>,
+    pub(super) told_by: Told,
     /// What someone took off the island, though it goes on.
     away: Vec<String>,
     /// What was last on the small island with a button.
@@ -184,6 +186,7 @@ impl More {
             listeners: Listeners::new(),
             calls: Calls::default(),
             call: None,
+            told_by: Told::default(),
             away: Vec::new(),
             face: None,
         }
@@ -1297,6 +1300,7 @@ impl App {
         self.see_call();
         self.see_meetings();
         self.tell_of_hub();
+        self.tell_of_toasts();
         self.look_again_inside();
         images::tidy();
         if self.more.behind.as_mut().is_some_and(Behind::is_back) {
@@ -1362,6 +1366,7 @@ impl App {
         self.see_call();
         self.see_days();
         self.follow_hub();
+        self.follow_toasts();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
             self.more.see_week();
         }

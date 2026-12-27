@@ -5181,3 +5181,54 @@ Hizo un plan
 
 Used {}
 Usó {}
+
+Notifications
+Notificaciones
+
+What your other apps tell you, and which of them may
+Lo que te dicen tus otras apps, y cuáles pueden
+
+Notifications from Windows
+Notificaciones de Windows
+
+Show notifications
+Mostrar notificaciones
+
+What your apps send is here for a moment. A click opens the app
+Lo que envían tus apps está aquí un momento. Un clic abre la app
+
+Show what they say
+Mostrar lo que dicen
+
+Without it you only see which app it’s from
+Si no, solo ves de qué app es
+
+Notifications in Windows
+Notificaciones en Windows
+
+It shows its own as well. You can turn its banners off there
+También muestra las suyas. Allí puedes quitar los avisos emergentes
+
+Windows doesn’t let the island see them. Allow it there
+Windows no deja que la isla las vea. Permítelo allí
+
+Which apps may
+Qué apps pueden
+
+An app is on this list once it has sent you something.
+Una app está en esta lista cuando ya te ha enviado algo.
+
+Nothing they say is saved, and none of it shows in Do Not Disturb.
+Nada de lo que dicen se guarda, y con No molestar no se muestra nada.
+
+Needs notifications to show
+Hay que mostrar las notificaciones
+
+Something new from {}
+Algo nuevo de {}
+
+This is what a notification looks like
+Así se ve una notificación
+
+Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
+Solo si lo activas: lo que tus otras apps te envían a través de Windows, con quién lo envía y qué dice, para mostrarlo un momento en la isla. Nada de eso se guarda, se escribe en el registro ni se envía a ninguna parte. Solo se guardan, cifrados, los nombres de las apps que has desactivado.

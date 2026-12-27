@@ -29,6 +29,8 @@ and typing works like everywhere else.
 - **See whose turn it is in Copilot.** Copilot CLI has a page like Claude Code and Codex, with what you
   asked, the answer, its steps and the files it changed. *Connect* it on its page under
   *Settings › Apps*. It still asks you in the terminal.
+- **See the notifications of your apps on the island.** Turn it on under *Settings › General ›
+  Notifications* and choose which apps may. A click opens the app, and you can hide what they say.
 
 ### Improved
 

@@ -60,6 +60,14 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  what password managers mark as secret isn’t read.",
             ),
             item(
+                Sign::Words,
+                "Notifications",
+                "Only if you switch it on: what your other apps send you through Windows, with \
+                 who it’s from and what it says, to show it on the island for a moment. None of \
+                 that is saved, written to the log or sent anywhere. Only the names of apps you \
+                 turned off are kept, encrypted.",
+            ),
+            item(
                 Sign::Photo,
                 "New screenshots",
                 "The files in your screenshots folder, so new ones can go on the shelf, if that’s \

@@ -21,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{Error, Result};
 use windows_numerics::{Matrix3x2, Vector2};
 
-use super::ink::{Ink, Scene, Shapes};
+use super::ink::{Ink, Note, Scene, Shapes};
 use super::screens::Screen;
 use super::window::Windows;
 
@@ -230,9 +230,9 @@ impl Canvas {
         self.island.size.cx as f32 / 2.0 / self.screen.scale
     }
 
-    /// How wide a note's words are, in units.
-    pub fn measure(&self, words: &str) -> f32 {
-        self.ink.measure(words)
+    /// How wide a note is, in units.
+    pub fn measure_note(&self, n: &Note) -> f32 {
+        self.ink.measure_note(n)
     }
 
     pub fn verses(&self, s: &Shown, size: f32) -> Verses {
@@ -1342,9 +1342,9 @@ mod tests {
         };
         let ink = Canvas::new(canvas(1.0).screen).unwrap();
         let note = |words: &str, icon| {
-            let wide = ink.measure(words).min(300.0) + 64.0;
-            let note = Some(Note { words: words.into(), icon, by: None });
-            settle(edge, None, Some(Notice::Note(wide)), Scene { note, ..empty(LIP) })
+            let note = Note { words: words.into(), icon, by: None, ours: true };
+            let wide = ink.measure_note(&note);
+            settle(edge, None, Some(Notice::Note(wide)), Scene { note: Some(note), ..empty(LIP) })
         };
         let by = |s: Scene, name: &str| {
             let by = Mark::named(name).map(Emblem::Mark);
@@ -3213,6 +3213,13 @@ mod tests {
             ("note-github", by(note("Open github.com", Icon::Link), "github")),
             ("note-npm-done", by(note("npm build is done", Icon::Ended(true)), "npm")),
             ("note-discord", by(note("Discord is listening", Icon::Microphone), "discord")),
+            ("note-toast", by(note("Sam: Lunch at one?", Icon::Words), "discord")),
+            ("note-toast-long", {
+                let long =
+                    "Sam: The train is late, so I’ll be there at half past one. Start without me";
+                by(note(long, Icon::Words), "discord")
+            }),
+            ("note-toast-who", by(note("Something new from Discord", Icon::Words), "discord")),
             ("note-done", note("Backup is done", Icon::Ended(true))),
             ("note-failed", note("cargo build failed", Icon::Ended(false))),
             ("note-words", note("Dinner is ready", Icon::Words)),

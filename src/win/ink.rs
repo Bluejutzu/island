@@ -1181,6 +1181,8 @@ pub struct Note {
     pub icon: Icon,
     /// Takes the place of the icon, which leaves a dot at its corner.
     pub by: Option<Emblem>,
+    /// The island says this itself, so it's in its language.
+    pub ours: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1746,6 +1748,12 @@ impl Ink {
     /// How wide a note's words are, in units.
     pub fn measure(&self, words: &str) -> f32 {
         self.wide(&say(words))
+    }
+
+    /// How wide a note is, with its icon.
+    pub fn measure_note(&self, n: &Note) -> f32 {
+        let words = if n.ours { self.measure(&n.words) } else { self.wide(&n.words) };
+        words.min(300.0) + 64.0
     }
 
     /// The same for what somebody else wrote.
@@ -2431,7 +2439,7 @@ impl<'a> Pen<'a> {
                 }
                 4 => {
                     if let Some(n) = &scene.note {
-                        let wide = self.ink.measure(&n.words).min(300.0) + 64.0;
+                        let wide = self.ink.measure_note(n);
                         at(self, wide, 40.0);
                         self.note(n, wide)?;
                     }
@@ -3080,7 +3088,12 @@ impl<'a> Pen<'a> {
             Icon::Photo(None) => self.sign(sign::PHOTO, true, WHITE, 28.0, 20.0),
         }
         let r = rect(left, 0.0, wide - 6.0, 40.0);
-        self.text(&n.words, &self.ink.texts.small_title, WHITE, r);
+        let format = &self.ink.texts.small_title;
+        if n.ours {
+            self.text(&n.words, format, WHITE, r);
+        } else {
+            self.own(&n.words, format, WHITE, r);
+        }
         Ok(())
     }
 
