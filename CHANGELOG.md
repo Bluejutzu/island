@@ -16,6 +16,19 @@ and typing works like everywhere else.
 - **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
   mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
   settings.
+- **Answer Claude's app from the island.** The question below Claude's last answer comes with its
+  buttons, and a click presses the one you chose in the app. If the chat isn't the one that's open
+  there, a button brings you to it.
+- **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
+  one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
+  *Connect* once more under *Settings › Music › Songs*.
+- **Buttons say what they do.** Rest the pointer on one that's only an icon, on the island or in the
+  settings, and its name comes up. *Settings › General* turns that off.
+- **Set the lyrics of one song right.** If only that one is too early or too late, change it with *Timing
+  for this song* under *Settings › Music › Lyrics* while it plays. The island remembers it for each song.
+- **See whose turn it is in Copilot.** Copilot CLI has a page like Claude Code and Codex, with what you
+  asked, the answer, its steps and the files it changed. *Connect* it on its page under
+  *Settings › Apps*. It still asks you in the terminal.
 - **Count days and turn money in the quick bar.** Type `days until 1 March`, `today + 6 weeks` or
   `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
 - **Daylight, UV and air quality with the weather.** See when the sun rises and sets, how strong it
@@ -30,6 +43,11 @@ and typing works like everywhere else.
 
 ### Improved
 
+- **The page of a chat makes use of the big island.** Next to what you asked and the answer are Claude's
+  or Codex's plan, every file with its changed lines, and more of the steps. A click on the pull request
+  opens it.
+- **Chats in Claude's app have their own name.** It's on their page and under *Going on*, in place of
+  the folder.
 - **Claude and Codex are easier to notice.** When one asks you something that you can only answer in
   its own window, such as a plan or a question with several answers, the island says so at the top.
   Click *Claude can do more now* once, or *Connect* under *Settings › Apps*, to get all of it.
@@ -37,6 +55,9 @@ and typing works like everywhere else.
   the one with more of the song.
 - **Settings are easier to find your way around.** The pages of the island, wraps and sound have pages
   of their own, and what's about lyrics is all under *Lyrics*.
+- **Your week and your wraps are about music.** Videos no longer count, unless it's clear that they're
+  songs. Those already in your wraps are left out as well. *Only count music* under
+  *Settings › Music › Wraps* turns that off.
 - **A detailed log that helps.** It says what the island did and why, and *Open the log* under
   *Settings › Updates* shows it. What you write, hear or are told is never in it.
 
@@ -44,6 +65,10 @@ and typing works like everywhere else.
 
 - **Questions from Claude no longer go unnoticed.** They did when one of its helpers was still at work,
   or a window of Claude was open.
+- **The page of a chat only shows what you wrote.** Notes that Claude's app adds to your message, such
+  as `<system-reminder>`, are left out, and tables in an answer can be read.
+- **Downloads that are done no longer say they're waiting.** They did when the browser left its
+  unfinished copy in the folder.
 
 ## 0.4.0, 26 December 2026
 

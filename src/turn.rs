@@ -1,9 +1,10 @@
-//! What Claude Code or Codex did since you wrote to it, for the page of its chat.
+//! What a coding agent did since you wrote to it, for the page of its chat.
 //! It's only kept while the chat is on the island, and never written down.
 
 use std::borrow::Cow;
 
 use crate::lang::say;
+use crate::offer::Offer;
 use crate::song::clock;
 use crate::talk::clean;
 
@@ -42,6 +43,54 @@ impl Kind {
     }
 }
 
+/// How far one thing on its plan is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stand {
+    #[default]
+    Open,
+    Busy,
+    Done,
+}
+
+impl Stand {
+    const ALL: [(Self, &str); 3] =
+        [(Self::Open, "pending"), (Self::Busy, "in_progress"), (Self::Done, "completed")];
+
+    fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(s, _)| *s == self).map_or("", |(_, n)| n)
+    }
+
+    /// As Claude and Codex call it.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(_, n)| *n == name).map(|(s, _)| *s)
+    }
+}
+
+/// What changed about its plan, counted from 1. With nothing in it, it's on to the next one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Moves {
+    pub done: Vec<usize>,
+    pub start: Option<usize>,
+}
+
+/// A file it changed, with how many lines came and went.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Change {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
+impl Change {
+    /// Its name with the folder it's in.
+    pub fn name(&self) -> String {
+        let mut parts: Vec<_> = self.path.rsplit(['/', '\\']).take(2).collect();
+        parts.retain(|p| !p.is_empty() && !p.ends_with(':'));
+        parts.reverse();
+        parts.join("/")
+    }
+}
+
 /// What one hook adds to what's known of a turn. Whatever is empty stays as it was.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Detail {
@@ -52,10 +101,14 @@ pub struct Detail {
     pub step: Option<Kind>,
     /// The step didn't work.
     pub failed: bool,
-    /// The files it changes, with how many lines come and go.
-    pub files: Vec<String>,
-    pub added: u32,
-    pub removed: u32,
+    /// It's over already, and wasn't told of before.
+    pub past: bool,
+    pub files: Vec<Change>,
+    /// Its whole plan, or only what changed about it.
+    pub plan: Vec<(Stand, String)>,
+    pub moves: Option<Moves>,
+    /// What it's busy with on the plan is done when the turn is.
+    pub ends: bool,
     pub model: String,
     /// How much it may do by itself, in a word or two.
     pub manner: String,
@@ -67,23 +120,34 @@ pub struct Detail {
 const ASKED: usize = 300;
 const ANSWER: usize = 1500;
 const WORD: usize = 40;
-const FILES: usize = 8;
+const FILES: usize = 24;
+const PLANNED: usize = 24;
+const POINT: usize = 120;
 
 impl Detail {
     pub fn lines(&self) -> Vec<(&'static str, String)> {
-        let Self { asked, answer, step, failed, files, added, removed, model, manner, runs } = self;
+        #[rustfmt::skip]
+        let Self { asked, answer, step, failed, past, files, plan, moves, ends, model, manner, runs } = self;
+        let yes = |on: bool| if on { "yes".into() } else { String::new() };
         let mut list = vec![
             ("asked", asked.clone()),
             ("answer", answer.clone()),
             ("model", model.clone()),
             ("manner", manner.clone()),
             ("step", step.map_or("", Kind::name).into()),
-            ("failed", if *failed { "yes".into() } else { String::new() }),
+            ("failed", yes(*failed)),
+            ("past", yes(*past)),
+            ("ends", yes(*ends)),
+            ("runs", if *runs > 0 { runs.to_string() } else { String::new() }),
         ];
-        for (name, n) in [("added", added), ("removed", removed), ("runs", runs)] {
-            list.push((name, if *n > 0 { n.to_string() } else { String::new() }));
+        let change = |f: &Change| format!("{} {} {}", f.added, f.removed, f.path);
+        list.extend(files.iter().map(|f| ("changes", change(f))));
+        list.extend(plan.iter().map(|(s, words)| ("plan", format!("{} {words}", s.name()))));
+        if let Some(m) = moves {
+            list.push(("moves", yes(true)));
+            list.extend(m.done.iter().map(|i| ("done", i.to_string())));
+            list.extend(m.start.map(|i| ("start", i.to_string())));
         }
-        list.extend(files.iter().map(|f| ("changes", f.clone())));
         list.retain(|(_, v)| !v.is_empty());
         list
     }
@@ -92,17 +156,31 @@ impl Detail {
     pub fn read(all: impl Fn(&str) -> Vec<String>) -> Self {
         let one = |name: &str| all(name).into_iter().next().unwrap_or_default();
         let number = |name: &str| one(name).parse().unwrap_or(0).min(99_999);
-        let mut files = all("changes");
-        files.truncate(FILES);
-        files.iter_mut().for_each(|f| *f = clean(f, 200));
+        let change = |line: String| {
+            let mut parts = line.splitn(3, ' ');
+            let mut count = || Some(parts.next()?.parse().unwrap_or(0).min(99_999));
+            let (added, removed) = (count()?, count()?);
+            Some(Change { path: clean(parts.next()?, 200), added, removed })
+        };
+        let point = |line: String| {
+            let (stand, words) = line.split_once(' ')?;
+            Some((Stand::named(stand)?, clean(words, POINT)))
+        };
+        let place = |i: String| i.parse().ok();
+        let moves = Moves {
+            done: all("done").into_iter().filter_map(place).take(PLANNED).collect(),
+            start: place(one("start")),
+        };
         Self {
             asked: clean(&one("asked"), ASKED),
             answer: clean(&one("answer"), ANSWER),
             step: Kind::named(&one("step")),
             failed: one("failed") == "yes",
-            files,
-            added: number("added"),
-            removed: number("removed"),
+            past: one("past") == "yes",
+            files: all("changes").into_iter().filter_map(change).take(FILES).collect(),
+            plan: all("plan").into_iter().filter_map(point).take(PLANNED).collect(),
+            moves: (one("moves") == "yes").then_some(moves),
+            ends: one("ends") == "yes",
             model: clean(&one("model"), WORD),
             manner: clean(&one("manner"), WORD),
             runs: number("runs"),
@@ -116,6 +194,7 @@ struct Step {
     words: String,
     at: f64,
     failed: bool,
+    past: bool,
 }
 
 /// How many of the last steps are remembered, and how many show.
@@ -129,12 +208,13 @@ pub struct Turn {
     steps: Vec<Step>,
     count: u32,
     failed: u32,
-    files: Vec<String>,
-    added: u32,
-    removed: u32,
+    files: Vec<Change>,
+    plan: Vec<(Stand, String)>,
+    ends: bool,
     model: String,
     manner: String,
     runs: u32,
+    pub offer: Option<Offer>,
 }
 
 impl Turn {
@@ -151,26 +231,39 @@ impl Turn {
                 *old = new;
             }
         };
-        if d.failed {
-            self.failed += 1;
+        self.failed += d.failed as u32;
+        if d.failed && !d.past {
             if let Some(s) = self.steps.iter_mut().rev().find(|s| s.words == words) {
                 s.failed = true;
             }
         } else if let Some(kind) = d.step {
             // it goes on, so what it wanted to know is settled
             self.answer.clear();
+            self.offer = None;
             self.count += 1;
-            self.steps.push(Step { kind, words: words.into(), at: now, failed: false });
+            let (failed, past) = (d.failed, d.past);
+            self.steps.push(Step { kind, words: words.into(), at: now, failed, past });
             if self.steps.len() > KEPT {
                 self.steps.remove(0);
             }
             for f in d.files {
-                if !self.files.contains(&f) {
-                    self.files.push(f);
+                match self.files.iter_mut().find(|have| have.path == f.path) {
+                    Some(have) => {
+                        have.added += f.added;
+                        have.removed += f.removed;
+                    }
+                    None => self.files.push(f),
                 }
             }
-            self.added += d.added;
-            self.removed += d.removed;
+            if !d.plan.is_empty() {
+                (self.plan, self.ends) = (d.plan, d.ends);
+            }
+            if let Some(m) = d.moves {
+                self.go_on(m);
+            }
+        }
+        if !d.answer.is_empty() {
+            self.offer = None;
         }
         set(&mut self.asked, d.asked);
         set(&mut self.answer, d.answer);
@@ -179,28 +272,60 @@ impl Turn {
         self.runs = d.runs;
     }
 
+    fn go_on(&mut self, m: Moves) {
+        let find = |plan: &[(Stand, String)], s| plan.iter().position(|(o, _)| *o == s);
+        let (done, start) = if m == Moves::default() {
+            let done = find(&self.plan, Stand::Busy);
+            (done.into_iter().collect(), find(&self.plan, Stand::Open))
+        } else {
+            let from_0 = |i: usize| i.checked_sub(1);
+            (m.done.into_iter().filter_map(from_0).collect::<Vec<_>>(), m.start.and_then(from_0))
+        };
+        let done = done.into_iter().map(|i| (i, Stand::Done));
+        for (i, stand) in done.chain(start.map(|i| (i, Stand::Busy))) {
+            if let Some(p) = self.plan.get_mut(i) {
+                p.0 = stand;
+            }
+        }
+    }
+
     /// The same for what goes on beside it, which doesn't settle anything.
     pub fn hear_aside(&mut self, words: &str, d: Detail, now: f64) {
         let (answer, runs) = (std::mem::take(&mut self.answer), self.runs);
+        let offer = self.offer.take();
         self.hear(words, d, now);
-        (self.answer, self.runs) = (answer, runs);
+        (self.answer, self.runs, self.offer) = (answer, runs, offer);
     }
 
-    /// `took` is how long the turn has been going, or was.
-    pub fn face(&self, took: f64, now: f64, over: bool, said: bool) -> TurnFace {
-        let last = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();
-        let mut names: Vec<_> = self.files.iter().rev().take(3).map(|f| last(f)).collect();
+    /// It went well, so what it was still busy with is done as well.
+    pub fn finish(&mut self) {
+        if self.ends {
+            let busy = self.plan.iter_mut().filter(|(s, _)| *s == Stand::Busy);
+            busy.for_each(|(s, _)| *s = Stand::Done);
+        }
+    }
+
+    /// `took` is how long the turn has been going, or was. There's only room for all of it
+    /// if it's `large`.
+    pub fn face(&self, took: f64, now: f64, over: bool, said: bool, large: bool) -> TurnFace {
+        let last = |f: &Change| f.path.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();
+        let mut names: Vec<_> = self.files.iter().rev().take(3).map(last).collect();
         if self.files.len() > 3 {
             names.truncate(2);
             names.push(format!("{} more", self.files.len() - 2));
         }
         let answer = if said { self.answer.clone() } else { String::new() };
-        let steps = self.steps.iter().rev().take(if answer.is_empty() { STEPS } else { 0 });
+        let shown = match large {
+            true => KEPT,
+            false if answer.is_empty() => STEPS,
+            false => 0,
+        };
+        let steps = self.steps.iter().rev().take(shown);
         let steps = steps.enumerate().map(|(i, s)| StepFace {
             kind: s.kind,
             words: s.words.clone(),
             // how long the one that's going on has taken
-            text: if i == 0 && !over {
+            text: if i == 0 && !over && !s.past {
                 clock((now - s.at).max(0.0).floor() as f32)
             } else {
                 String::new()
@@ -222,8 +347,11 @@ impl Turn {
             count: self.count,
             failed: self.failed,
             changed: self.files.len() as u32,
-            added: self.added,
-            removed: self.removed,
+            added: self.files.iter().map(|f| f.added).sum(),
+            removed: self.files.iter().map(|f| f.removed).sum(),
+            changes: self.files.iter().rev().filter(|_| large).cloned().collect(),
+            plan: if large && said { self.plan.clone() } else { Vec::new() },
+            offer: self.offer.clone().filter(|_| said && over),
         }
     }
 }
@@ -252,6 +380,62 @@ pub struct TurnFace {
     pub changed: u32,
     pub added: u32,
     pub removed: u32,
+    /// Each file, the last one first.
+    pub changes: Vec<Change>,
+    pub plan: Vec<(Stand, String)>,
+    pub offer: Option<Offer>,
+}
+
+/// What you typed of a prompt. The apps put blocks of their own in it, such as
+/// `<system-reminder>`, or write all of it when a check failed.
+pub fn typed(prompt: &str) -> String {
+    if prompt.trim_start().starts_with("[SYSTEM NOTIFICATION") {
+        return String::new();
+    }
+    let yours = without(prompt, |name| name.contains('-'));
+    // your own words say more than what you pasted beside them
+    let typed = without(&yours, |name| name == PASTED);
+    if !typed.trim().is_empty() {
+        return typed;
+    }
+    let tag = |l: &str| l.trim().trim_start_matches(['<', '/']).starts_with(PASTED);
+    yours.lines().filter(|l| !tag(l)).collect::<Vec<_>>().join("\n")
+}
+
+const PASTED: &str = "pasted_content";
+
+/// The text without the blocks that are called so. They begin on a line of their own, or
+/// right after another one.
+fn without(text: &str, called: impl Fn(&str) -> bool) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while !rest.is_empty() {
+        if let Some(after) = past_block(rest, &called) {
+            rest = after;
+            continue;
+        }
+        let line = rest.find('\n').map_or(rest.len(), |i| i + 1);
+        out += &rest[..line];
+        rest = &rest[line..];
+    }
+    out
+}
+
+/// What comes after the block that this begins with.
+fn past_block(text: &str, called: impl Fn(&str) -> bool) -> Option<&str> {
+    let inner = text.trim_start().strip_prefix('<')?;
+    let letter = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    let name = &inner[..inner.find(|c| !letter(c))?];
+    if !called(name) {
+        return None;
+    }
+    let end = format!("</{name}");
+    let ends = inner.match_indices(&end).find_map(|(i, _)| {
+        let rest = &inner[i + end.len()..];
+        rest.starts_with(['>', ' ']).then(|| rest.split_once('>').map_or("", |(_, r)| r))
+    });
+    // those of the apps can be cut off, but anything else that isn't closed is yours
+    let theirs = ["-event", "-notification", "-reminder"].iter().any(|e| name.ends_with(e));
+    ends.or(theirs.then_some(""))
 }
 
 /// Text with the marks of Markdown taken out, on one line.
@@ -260,10 +444,13 @@ pub fn plain(text: &str) -> String {
     // more than what's shown needn't be looked at
     for line in text.lines().take(80) {
         let line = line.trim();
-        let ruled = line.starts_with("```") || line.starts_with("|--") || line.starts_with("|:-");
-        if line.is_empty() || ruled || line.chars().all(|c| matches!(c, '-' | '*' | '_')) {
+        let ruled = line.starts_with("```") || line.chars().all(|c| "-*_|: ".contains(c));
+        if line.is_empty() || ruled {
             continue;
         }
+        let row = line.strip_prefix('|').and_then(|l| l.strip_suffix('|'));
+        let row = row.map(|r| r.split('|').map(str::trim).collect::<Vec<_>>().join(" · "));
+        let line = row.as_deref().unwrap_or(line);
         let rest = line.trim_start_matches('#').trim_start_matches("> ").trim_start();
         let point = ["- ", "* ", "+ "].iter().find_map(|p| rest.strip_prefix(p));
         let rest = point.map_or_else(|| rest.to_owned(), |r| format!("• {r}"));
@@ -297,7 +484,7 @@ fn unlinked(text: &str) -> String {
 }
 
 /// How everything begins that the island says of a chat by itself.
-const OURS: [&str; 13] = [
+const OURS: [&str; 22] = [
     "Running",
     "Reading ",
     "Looking for ",
@@ -307,6 +494,15 @@ const OURS: [&str; 13] = [
     "Sending out a helper",
     "Making a plan",
     "Using ",
+    "Ran ",
+    "Read ",
+    "Looked for ",
+    "Edited ",
+    "Opened ",
+    "Searched for ",
+    "Sent out a helper",
+    "Made a plan",
+    "Used ",
     "Working",
     "Needs you",
     "It’s your turn",
@@ -367,23 +563,29 @@ mod tests {
         t.hear("Runs npm test", step(Kind::Run), 1.0);
         t.hear("Runs npm test", Detail { failed: true, ..step(Kind::Run) }, 4.0);
         for f in ["a/cart.ts", "a/cart.ts", "b/api.ts"] {
-            let d = Detail { files: vec![f.into()], added: 3, removed: 1, ..step(Kind::Change) };
+            let files = vec![Change { path: f.into(), added: 3, removed: 1 }];
+            let d = Detail { files, ..step(Kind::Change) };
             t.hear("Changes it", d, 5.0);
         }
-        let f = t.face(9.0, 9.0, false, true);
+        let big = t.face(9.0, 9.0, false, true, true);
+        let each: Vec<_> = big.changes.iter().map(|c| (c.name(), c.added, c.removed)).collect();
+        assert_eq!(each, [("b/api.ts".into(), 3, 1), ("a/cart.ts".into(), 6, 2)]);
+        assert_eq!(big.steps.len(), 4);
+        let f = t.face(9.0, 9.0, false, true, false);
         assert_eq!((f.count, f.failed, f.changed, f.added, f.removed), (4, 1, 2, 9, 3));
         assert_eq!((f.took.as_str(), f.files.as_str()), ("0:09", "api.ts, cart.ts"));
         assert_eq!((f.steps.len(), f.steps[0].text.as_str()), (STEPS, "0:04"));
         assert_eq!((f.asked.as_str(), f.about.as_str()), ("Fix it", "Opus 4.8"));
         // the answer takes the place of the steps, if anyone may see it
         t.hear("", Detail { answer: "Done.".into(), runs: 1, ..Detail::default() }, 10.0);
-        let (f, quiet) = (t.face(9.0, 9.0, true, true), t.face(9.0, 9.0, true, false));
+        let face = |said| t.face(9.0, 9.0, true, said, false);
+        let (f, quiet) = (face(true), face(false));
         assert_eq!((f.answer.as_str(), f.steps.len()), ("Done.", 0));
         assert!(f.about.starts_with("1 still running"));
         assert_eq!((quiet.asked, quiet.answer, quiet.steps.len()), ("".into(), "".into(), STEPS));
         // and the next turn starts from nothing, with the same model
         t.begin();
-        let f = t.face(0.0, 11.0, false, true);
+        let f = t.face(0.0, 11.0, false, true, false);
         assert_eq!((f.count, f.asked.as_str(), f.about.as_str()), (0, "", "Opus 4.8"));
     }
 
@@ -393,16 +595,65 @@ mod tests {
         t.hear("Runs a", step(Kind::Run), 0.0);
         t.hear("Runs b", step(Kind::Run), 0.0);
         t.hear("Runs a", Detail { failed: true, ..step(Kind::Run) }, 1.0);
-        let marks: Vec<_> = t.face(1., 1., false, true).steps.iter().map(|s| s.failed).collect();
+        let f = t.face(1.0, 1.0, false, true, false);
+        let marks: Vec<_> = f.steps.iter().map(|s| s.failed).collect();
         assert_eq!(marks, [false, true]);
+    }
+
+    #[test]
+    fn what_is_over_has_no_clock() {
+        let mut t = Turn::default();
+        let past = |failed| Detail { past: true, failed, ..step(Kind::Run) };
+        t.hear("Ran a", past(true), 0.0);
+        t.hear("Ran b", past(false), 1.0);
+        let face = t.face(5.0, 5.0, false, true, false);
+        let steps: Vec<_> = face.steps.iter().map(|s| (&*s.words, &*s.text, s.failed)).collect();
+        assert_eq!(steps, [("Ran b", "", false), ("Ran a", "", true)]);
+        assert_eq!((face.count, face.failed), (2, 1));
     }
 
     #[test]
     fn many_files_are_summed_up() {
         let mut t = Turn::default();
-        let files = ["a", "b", "c", "d", "e"].map(String::from).to_vec();
+        let files = ["a", "b", "c", "d", "e"];
+        let files = files.map(|f| Change { path: f.into(), ..Change::default() }).to_vec();
         t.hear("x", Detail { files, ..step(Kind::Change) }, 0.0);
-        assert_eq!(t.face(0.0, 0.0, true, true).files, "e, d, 3 more");
+        assert_eq!(t.face(0.0, 0.0, true, true, false).files, "e, d, 3 more");
+    }
+
+    #[test]
+    fn a_plan_goes_on() {
+        use Stand::*;
+        let mut t = Turn::default();
+        let plan = ["a", "b", "c", "d"].map(|p| (if p == "a" { Busy } else { Open }, p.into()));
+        t.hear("", Detail { plan: plan.to_vec(), ends: true, ..step(Kind::Plan) }, 0.0);
+        let stands = |t: &Turn, large| {
+            let plan = t.face(0.0, 0.0, false, true, large).plan;
+            plan.iter().map(|(s, _)| *s).collect::<Vec<_>>()
+        };
+        let moves = |done: &[usize], start| {
+            let moves = Some(Moves { done: done.to_vec(), start });
+            Detail { moves, ..step(Kind::Plan) }
+        };
+        t.hear("", moves(&[], None), 1.0);
+        assert_eq!(stands(&t, true), [Done, Busy, Open, Open]);
+        assert!(stands(&t, false).is_empty());
+        t.hear("", moves(&[2, 0, 9], Some(4)), 2.0);
+        assert_eq!(stands(&t, true), [Done, Done, Open, Busy]);
+        t.finish();
+        assert_eq!(stands(&t, true), [Done, Done, Open, Done]);
+        assert!(t.face(0.0, 0.0, false, false, true).plan.is_empty());
+        t.begin();
+        assert!(stands(&t, true).is_empty());
+    }
+
+    #[test]
+    fn a_file_has_its_folder() {
+        for (path, is) in
+            [("C:\\shop\\src\\cart.ts", "src/cart.ts"), ("C:\\a.ts", "a.ts"), ("/a.ts", "a.ts")]
+        {
+            assert_eq!(Change { path: path.into(), ..Change::default() }.name(), is);
+        }
     }
 
     #[test]
@@ -412,14 +663,20 @@ mod tests {
             answer: "I did".into(),
             step: Some(Kind::Web),
             failed: true,
-            files: vec!["a.rs".into(), "b.rs".into()],
-            added: 4,
-            removed: 2,
+            past: true,
+            files: vec![
+                Change { path: "my shop/a.rs".into(), added: 4, removed: 2 },
+                Change { path: "b.rs".into(), ..Change::default() },
+            ],
+            plan: vec![(Stand::Done, "Find it".into()), (Stand::Busy, "Fix = it".into())],
+            moves: Some(Moves { done: vec![1, 2], start: Some(3) }),
+            ends: true,
             model: "Opus 4.8".into(),
             manner: "Asks first".into(),
             runs: 1,
         };
-        for d in [d, Detail::default()] {
+        let onward = Detail { moves: Some(Moves::default()), ..Detail::default() };
+        for d in [d, onward, Detail::default()] {
             let lines = d.lines();
             let all = |name: &str| {
                 lines.iter().filter(|(n, _)| *n == name).map(|(_, v)| v.clone()).collect()
@@ -438,11 +695,37 @@ mod tests {
             ),
             ("See [the docs](https://a.b/c) [x] and a[1]", "See the docs [x] and a[1]"),
             ("```rust\nlet a = 1;\n```\n---\nok", "let a = 1; ok"),
+            ("| File | Lines |\n| --- | :-: |\n| `a.rs` | 4 |", "File · Lines a.rs · 4"),
             ("", ""),
         ] {
             assert_eq!(plain(text), is);
         }
         assert!(plain(&"word ".repeat(2000)).chars().count() <= ANSWER);
+    }
+
+    #[test]
+    fn only_what_you_typed_counts() {
+        let reminds = "<system-reminder>\n# Rules\n\n<b>Be brief</b>\n</system-reminder>";
+        for (prompt, is) in [
+            ("Fix it\n\nand test it".into(), "Fix it\n\nand test it"),
+            (format!("{reminds}\nFix it"), "Fix it"),
+            (format!("{reminds}{reminds}Fix it"), "Fix it"),
+            (format!("Fix it\n{reminds}"), "Fix it"),
+            (format!("{reminds}\n<ci-monitor-event>\nIt failed\n</ci-monitor-event>"), ""),
+            ("<task-notification>\n<status>done</status>\n</task-notification>".into(), ""),
+            ("<ci-monitor-event>A check failed".into(), ""),
+            ("[SYSTEM NOTIFICATION - NOT USER INPUT]\nIt is done".into(), ""),
+            ("<command-name>/compact</command-name>\n  <command-args></command-args>".into(), ""),
+            ("<pasted_content id=\"3a\">\nA log\n</pasted_content id=\"3a\">\nWhy?".into(), "Why?"),
+            ("<pasted_content id=\"3a\">\nA log\n</pasted_content id=\"3a\">".into(), "A log"),
+            // whatever else looks like that is yours
+            ("<div> isn't closed".into(), "<div> isn't closed"),
+            ("<my-button> isn't closed".into(), "<my-button> isn't closed"),
+            ("What is <system-reminder>?".into(), "What is <system-reminder>?"),
+            ("Is a < b-c?".into(), "Is a < b-c?"),
+        ] {
+            assert_eq!(typed(&prompt).trim(), is, "{prompt}");
+        }
     }
 
     #[test]

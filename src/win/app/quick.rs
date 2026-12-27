@@ -8,6 +8,7 @@ use island::dates;
 use island::keys::Deed;
 use island::lang::{self, say};
 use island::money;
+use island::next::{self, Playlist};
 use island::places::Quick;
 use island::remind::{self, Reminder};
 use island::settings::Code;
@@ -22,6 +23,7 @@ use windows::core::Result;
 
 use super::super::calendars::stamp;
 use super::super::ink::{ItemFace, ItemIcon, QuickFace};
+use super::super::next::NOT;
 use super::super::{now, others};
 use super::{App, Icon, Tap, Typing};
 
@@ -31,6 +33,8 @@ const LONG: usize = 60;
 const DEEDS: usize = 3;
 /// And how many snippets.
 const SNIPPETS: usize = 5;
+/// And how many playlists, until more of the name is typed.
+const LISTS: usize = 7;
 /// So much of a snippet is beside its name.
 const BESIDE: usize = 34;
 
@@ -41,6 +45,16 @@ pub(super) struct Bar {
     pub size: Quick,
     /// The town that was looked up last, and its zone.
     asked: (String, Option<(String, String)>),
+    /// It's only there to choose one of these.
+    lists: Option<Lists>,
+}
+
+/// The playlists a song can go to.
+enum Lists {
+    Asked,
+    No(&'static str),
+    /// What Spotify calls the song, and where it can go.
+    Are(String, Vec<Playlist>),
 }
 
 /// What typed words can become.
@@ -63,6 +77,8 @@ enum Found {
     Save(Snippet),
     /// Saves what was copied under this name.
     SaveCopied(String),
+    /// Where this song goes.
+    Into(String, Playlist),
     Note,
 }
 
@@ -89,6 +105,42 @@ impl App {
         Ok(())
     }
 
+    /// The same bar, to add the song that plays to a playlist.
+    pub(super) fn ask_playlist(&mut self) -> Result<()> {
+        let Some(song) = self.listening.last().cloned() else { return Ok(()) };
+        if !next::is_spotify(&song.app) {
+            self.say(NOT.into(), Icon::Ended(false), Tap::Nothing, None);
+            return Ok(());
+        }
+        let had = self.bar.as_ref().is_some_and(|b| b.lists.is_some());
+        if self.bar.is_some() {
+            self.end_bar();
+        }
+        if had {
+            return Ok(());
+        }
+        self.ask_quickly()?;
+        if let Some(bar) = &mut self.bar {
+            bar.lists = Some(Lists::Asked);
+            self.scout.lists(&song);
+            self.see_bar();
+        }
+        Ok(())
+    }
+
+    pub(super) fn hear_lists(
+        &mut self,
+        said: std::result::Result<(String, Vec<Playlist>), &'static str>,
+    ) {
+        if let Some(lists) = self.bar.as_mut().and_then(|b| b.lists.as_mut()) {
+            *lists = match said {
+                Ok((uri, all)) => Lists::Are(uri, all),
+                Err(why) => Lists::No(why),
+            };
+            self.see_bar();
+        }
+    }
+
     /// Whoever had the keyboard gets it back.
     fn end_bar(&mut self) {
         self.stop_typing();
@@ -107,7 +159,7 @@ impl App {
         }
         let large = !matches!(
             found.first(),
-            None | Some(Found::Deed(_) | Found::Note | Found::Snippet(_, true))
+            None | Some(Found::Deed(_) | Found::Note | Found::Snippet(_, true) | Found::Into(..))
         );
         let lines = self.canvas.measure_typed(self.typing.as_ref().map_or("", |t| &t.text));
         bar.size = Quick { lines, large, items: found.len() };
@@ -117,6 +169,14 @@ impl App {
 
     /// The best of it first, and always the note last.
     fn work_out(&mut self, text: &str, bar: &mut Bar) -> Vec<Found> {
+        match &bar.lists {
+            Some(Lists::Are(uri, all)) => {
+                let like = next::named(all, text).take(LISTS);
+                return like.map(|p| Found::Into(uri.clone(), p.clone())).collect();
+            }
+            Some(_) => return Vec::new(),
+            None => {}
+        }
         if text.is_empty() {
             return Vec::new();
         }
@@ -220,6 +280,9 @@ impl App {
 
     /// Ctrl and Enter: a note, whatever it is.
     pub(super) fn keep_typed(&mut self) {
+        if self.bar.as_ref().is_some_and(|b| b.lists.is_some()) {
+            return self.pick_found();
+        }
         if let Some(i) = self.bar.as_ref().and_then(|b| b.found.len().checked_sub(1)) {
             self.take_found(i);
         }
@@ -252,6 +315,7 @@ impl App {
                 self.say(format!(";{} is copied", s.name), Icon::Ended(true), Tap::Nothing, None);
             }
             Found::Save(s) => self.save_snippet(s),
+            Found::Into(uri, list) => self.scout.add(uri, list),
             Found::SaveCopied(name) => match others::held(self.windows.island, snippets::LONGEST) {
                 Some(text) if !text.trim().is_empty() => {
                     self.save_snippet(Snippet { name, text });
@@ -330,7 +394,20 @@ impl App {
         let bar = self.bar.as_ref()?;
         let typed = self.typing.as_ref().map(|t| t.text.face()).unwrap_or_default();
         let items = bar.found.iter().enumerate().map(|(i, f)| self.item_face(f, i, &typed));
-        Some(QuickFace { size: bar.size, items: items.collect(), typed, picked: bar.picked })
+        let hints = match &bar.lists {
+            None => QuickFace::HINTS,
+            Some(l) => [
+                "Which playlist?",
+                match l {
+                    Lists::Asked => "Looking for your playlists",
+                    Lists::No(why) => why,
+                    Lists::Are(_, all) if all.is_empty() => "There’s no playlist of yours yet",
+                    Lists::Are(..) => "No playlist with that name",
+                },
+            ],
+        };
+        let items = items.collect();
+        Some(QuickFace { size: bar.size, items, typed: typed.clone(), picked: bar.picked, hints })
     }
 
     fn item_face(&self, f: &Found, i: usize, typed: &str) -> ItemFace {
@@ -388,6 +465,7 @@ impl App {
                 say("What you copied last").into_owned(),
                 "Save",
             ),
+            Found::Into(_, p) => (ItemIcon::List, p.name.clone(), String::new(), "Add"),
             Found::Note => {
                 let keys = if i == 0 { "Enter" } else { "Ctrl + Enter" };
                 (ItemIcon::Note, "Keep it as a note".into(), String::new(), keys)

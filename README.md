@@ -82,7 +82,8 @@ around* in the settings does that again.
   whichever has more of the song.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
-  rude words can turn into stars.
+  rude words can turn into stars. If they come too early or too late, set all of them right, or
+  only the song that plays, which the island remembers.
 - **The big player**, for when you want to lean back: a large cover on the left, and all of the
   lyrics on the right, which move along with the song. Adlibs have a small line of their own.
   Click a line to start from there, scroll to read ahead, and it stays open while you do
@@ -91,6 +92,9 @@ around* in the settings does that again.
   or shortly before the end. Joined to the first, the colours of both songs run into each
   other. Click it to go there. It needs [Spotify connected](#the-next-song), or an album you
   play in order.
+- **Like songs and fill playlists** without opening Spotify: the heart in the player likes the song, and
+  the plus in the big one lists your playlists, where you type a few letters to find one. Both can have
+  [shortcuts](#shortcuts), and need [Spotify connected](#the-next-song).
 - **Weather**, once you turn it on under *Settings › Weather*: now, by the hour and for the
   next days, with daylight, UV and air quality. Add places by typing a town, name them and drag
   them into order. *Where you are* comes from Windows. The island finds the town on your PC and tells
@@ -171,6 +175,8 @@ around* in the settings does that again.
   stopped by an error. Then a page opens with what you asked, the answer, the time it
   took, the steps, and how many files and lines changed. While they work it shows what
   they do right now. They can also [ask on the island](#claude-code-and-codex).
+- **Copilot CLI** has the same page once you connect it. It keeps asking [in the terminal](#copilot-cli),
+  and the island tells you when it does.
 - **Tasks and questions** from your own scripts: see [the command](#the-island-command).
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
   name to mute it), what sound comes out of, muting the microphone for every app, keeping
@@ -279,11 +285,11 @@ cover=record #1a2b`, so you see that nothing about you is in it. It also works a
 
 **Apps** is a directory of what works with the island. Type to search it, and add or
 take off an app with the button on its card. A click on the card shows what that app
-may do and what it did lately. Claude Code and Codex are connected there too, or while
+may do and what it did lately. Claude Code, Codex and Copilot CLI are connected there too, or while
 it shows you around.
 
 **Privacy** says what the island looks at, what it saves and what goes over the internet,
-always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code and Codex and removes everything
+always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code, Codex and Copilot CLI and removes everything
 the island ever saved, except for your own files. Whatever it saves about you is encrypted for
 your Windows account, so another account, or someone with a copy of the files, can't read it.
 
@@ -332,7 +338,7 @@ with a password in it is too.
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
 | `waves`       | How much their edge moves, from 0 to 1                   | 0.60         |
 | `black`       | Where they fade into black: `top` or `bottom`            | top          |
-| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, and `big` or `no big` | all |
+| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, `big` or `no big`, and `like` or `no like` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |
 | `roomy`       | How much wider it gets while someone sings, up to 200    | 0            |
@@ -346,7 +352,7 @@ with a password in it is too.
 | `gives`       | Songs with adlibs have no bars beside their lyrics: `on` or `off` | on  |
 | `censor`      | Stars for rude words: `off`, `full`, `partial` (f\*\*\*) or `lean` (f\*\*k) | off |
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
-| `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
+| `early`       | Seconds all of them come earlier, or later below 0, from -2 to 2 | 0.0         |
 | `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |
 | `big`         | The big player opens with its `button`, or `always` instead of the small one | button |
 | `big closes`  | What closes the big player, and any other page that's big: the `pointer` leaving, a `click` elsewhere, a `timer` or `never` | never, click |
@@ -387,6 +393,7 @@ with a password in it is too.
 | `listening`   | `count` what you listen to, or `off`                     | off          |
 | `wraps`       | `on` for a look back at each week and month, or `off`    | off          |
 | `wrap pictures` | `on` for covers and artists in it, which come from Deezer, or `off` | on    |
+| `only music`  | `on` so that videos in a browser only count there and in your week if they're surely songs, or `off` | on |
 | `pictures kept` | `on` keeps covers and artists from the internet for a day, or `off` | on |
 | `lyrics kept` | keep lyrics on this PC for 30 days, `on` or `off`        | on           |
 | `log`         | `detailed` writes down what the island does, to find out what goes wrong | short |
@@ -394,9 +401,10 @@ with a password in it is too.
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
 | `over`        | Programs it stays over in full screen, such as `vlc.exe; chrome.exe` | none |
-| `chats`       | `show` whose turn it is in Claude Code and Codex, or `hide` | show      |
+| `chats`       | `show` whose turn it is in Claude Code, Codex and Copilot CLI, or `hide` | show      |
 | `turns`       | When one is done or needs you: `open` its page, `note` or `quiet` | open |
 | `said`        | `show` what you ask and what they answer on that page, or `hide` | show  |
+| `replies`     | `show` the buttons below the last answer in Claude's app on that page, or `hide` | show |
 | `stays`       | Minutes a chat stays when it's done, from 0 to 30        | 5            |
 | `second`      | `show` a second island when more is going on, or `hide`  | show         |
 | `pair`        | That second one is `apart`, or `joined` to the first     | apart        |
@@ -421,6 +429,7 @@ with a password in it is too.
 | `kept`        | Days that list goes back: `7`, `30`, `90` or `all`       | all          |
 | `motion`      | Animations like in `windows`, `full` or `less`           | windows      |
 | `texts`       | As large as `windows` makes text for you, or `usual`     | windows      |
+| `tips`        | Say what a button does when the pointer rests on it, `on` or `off` | on |
 | `profile`     | `none`, `by app`, or the name of one                     | none         |
 | `profile …`   | One of them: its apps, a `\|`, and what's different with it, as in `profile Work = Code.exe \| clock=show` | three to start with |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |
@@ -466,6 +475,8 @@ or were told.
 
 Windows doesn't tell apps what plays next, but Spotify does if you connect it: turn on *Show
 the next song* under *Settings › Music › Songs*, click *Connect* and say yes in your browser.
+With that you can like songs and add them to playlists too. If you connected it before that was
+possible, click *Connect* there once more.
 
 Until Spotify has allowed the island for everyone, that only works for a few people who were
 added by hand. If it doesn't let you in, make an app of your own there. That takes Spotify
@@ -476,8 +487,9 @@ Premium and about two minutes:
    `http://127.0.0.1:8898/island`.
 2. Copy the *Client ID* of that app and click *Connect* in the settings again.
 
-The island may only see what plays and what's next. The key to that stays on your PC,
-encrypted for your account, and *Disconnect* deletes it.
+The island may see what plays and what's next, like songs, and add them to playlists. If you switch
+off *Like button* under *Settings › Music › Player* before you connect, it may only see what plays. The
+key to that stays on your PC, encrypted for your account, and *Disconnect* deletes it.
 
 For every other player, and without all this, it finds the next song only while you play an
 album in order: it asks Deezer for the songs on that album.
@@ -562,7 +574,7 @@ with a shortcut, so nobody allows something by accident.
 In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
-- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
+- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `like`, `playlist`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `voice`, `quick`
@@ -590,7 +602,8 @@ Exchange rates are the [reference rates of the European Central Bank](https://ww
 which it writes down once each working day. They're for a rough idea: your bank has others.
 
 The next song is from [Spotify's Web API](https://developer.spotify.com/documentation/web-api),
-if you [connect it](#the-next-song), or from the list of songs on the album at Deezer.
+if you [connect it](#the-next-song), or from the list of songs on the album at Deezer. Likes and
+playlists are only from Spotify.
 
 Lyrics come from [lrclib.net](https://lrclib.net) and
 [Lastwave Lyrics](https://clashgram.org). The island isn't affiliated with any of them, nor with
@@ -631,9 +644,18 @@ to files. The island tells you that something waits there, and the history lists
 When Claude Code asks you something with up to four answers to choose from, those are buttons on
 the island too, and a click there is your answer. Several questions come one after the other. Ones
 with long answers, pictures, or more than one answer to pick are asked in the terminal or the app,
-and the page of the chat opens to tell you. So is a question that's only written at the end of an
-answer: no program may agree to that for you. It comes first on the page of the chat, and the
-arrow brings you there.
+and the page of the chat opens to tell you. A question that's only written at the end of an
+answer comes first on the page of the chat, and the arrow brings you there.
+
+Claude's app often puts buttons below its last answer. Those are on the page of the chat too, and
+a click on one presses it in the app. That only works while the chat is open there and its window
+isn't minimised. Otherwise there's one button that brings you to it. You can switch this off
+under *Settings › Chats and calls*.
+
+On the big island, the page of a chat also has its plan, each file with how many lines changed, more of
+its steps, the branch, and the pull request, which a click opens. A chat in Claude's app has the
+name it has there. The name, the branch, the pull request and the plan only show together with what you
+ask and what they answer.
 
 A click on a chat opens its page, and the arrow there brings its window to the front. What
 you and they write is only on that page, never saved, and forgotten when the chat leaves
@@ -648,6 +670,18 @@ next to it.
 To do it by hand, call `island claude` or `island codex` from the hooks
 `PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
 `Stop` and `SessionEnd`.
+
+### Copilot CLI
+
+Click *Connect* on the page of Copilot under *Apps* in the settings, and start Copilot again. That puts a
+file called `island.json` into `~/.copilot/hooks`, and *Disconnect* deletes it. The island then shows when
+Copilot works, waits for you or is done, with what you asked, the answer, the steps and the files.
+
+- It asks in the terminal only. Copilot would ask the island about everything it does, also what you
+  allowed long ago.
+- A step shows once it's over, as Copilot would wait for the island before each one otherwise.
+- It doesn't say when you interrupt it. Click the cross next to the chat then.
+- This is for Copilot in the terminal, not for the one in VS Code.
 
 ## Building
 

@@ -6,8 +6,10 @@ use std::cell::Cell;
 
 use crate::brain::{Asking, View};
 use crate::large;
+use crate::offer::Offer;
 use crate::settings::{self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, Thing, WIDE};
 use crate::stats::Kind;
+use crate::turn::TurnFace;
 
 /// Every open page is this wide, so the tabs stay where they are.
 pub const WIDTH: f32 = 440.0;
@@ -166,6 +168,9 @@ pub enum Button {
     Next,
     Shuffle,
     Repeat,
+    /// The heart, and the playlists the song can go to.
+    Like,
+    Playlists,
     /// The song's page on Genius.
     Genius,
     /// What's known about the song.
@@ -255,6 +260,10 @@ pub enum Button {
     List,
     Window,
     Forget,
+    /// One of the answers to what it asks, or goes there for that.
+    Reply(usize),
+    /// Its pull request.
+    Request,
     /// The weather of the place before or after this one, whoever knows it, and
     /// what to do about not knowing where that is.
     Turn(bool),
@@ -551,6 +560,8 @@ pub struct Layout {
     pub extras: Extras,
     /// Its words are known.
     pub words: bool,
+    /// It can be liked.
+    pub heart: bool,
     /// What should be there, if there is any.
     pub corner: Spot,
     pub foot: Spot,
@@ -565,6 +576,7 @@ impl Default for Layout {
             volume: false,
             extras: Extras::default(),
             words: false,
+            heart: false,
             corner,
             foot,
             hand,
@@ -649,11 +661,28 @@ pub struct Chat {
     pub files: bool,
     /// Its window is known.
     pub window: bool,
+    /// The lines of what it asks at the end, how many buttons are below that, and how
+    /// many of them beside each other.
+    pub asks: usize,
+    pub replies: usize,
+    pub across: usize,
+    /// On the big island there's its plan, each file, and the steps next to what was said.
+    pub large: bool,
+    pub plan: usize,
+    pub changes: usize,
+    pub beside: usize,
+    pub pull: bool,
 }
 
 /// The most lines of what was asked and answered.
 pub const ASKED: usize = 2;
 pub const ANSWERED: usize = 5;
+/// The same for the answer if it asks something below.
+pub const BRIEF: usize = 3;
+pub const ASKS: usize = 2;
+/// How high a line of the lists on the big one is, and the words above them.
+pub const LISTED: f32 = 20.0;
+pub const HEAD: f32 = 23.0;
 /// How high a line of the smaller text and a step are.
 pub const SMALL: f32 = 16.0;
 pub const STEP: f32 = 25.0;
@@ -661,8 +690,64 @@ pub const STEP: f32 = 25.0;
 pub const NUMBERS: (f32, f32) = (62.0, 108.0);
 
 impl Chat {
+    /// Where the lists on the big one are.
+    pub const LISTS: (f32, f32) = (272.0, 580.0);
+    const TOP: f32 = 124.0;
+    const END: f32 = 382.0;
+    const APART: f32 = 11.0;
+
+    /// What fits of it. `lines` are those of what was asked, of the answer, and of what it
+    /// asks below that.
+    pub fn of(turn: &TurnFace, lines: [usize; 3], window: bool, large: bool, pull: bool) -> Self {
+        let ([asked, answer, asks], steps) = (lines, turn.steps.len());
+        let (replies, across) = turn.offer.as_ref().map_or((0, 0), Offer::buttons);
+        let c = Self { asked, window, asks, replies, across, large, ..Self::default() };
+        if !large {
+            let most = if replies > 0 { BRIEF } else { ANSWERED };
+            return Self { answer: answer.min(most), steps, files: !turn.files.is_empty(), ..c };
+        }
+        let room = |line: f32| ((Self::END - c.end() - 7.0) / line).max(0.0) as usize;
+        let list = |n: usize| if n > 0 { HEAD + LISTED * n as f32 + Self::APART } else { 0.0 };
+        let fits = |used: f32| ((Self::END - Self::TOP - used - HEAD) / LISTED).max(0.0) as usize;
+        let changed = turn.changes.len();
+        // a few files have their place, however long the plan is
+        let plan = turn.plan.len().min(fits(list(changed.min(3))));
+        let changes = changed.min(fits(list(plan)));
+        let answer = answer.min(room(LINE));
+        let (steps, beside) = match answer {
+            0 => (steps.min(room(STEP)), 0),
+            _ => (0, steps.min(fits(list(plan) + list(changes)))),
+        };
+        Self { answer, steps, plan, changes, beside, pull, ..c }
+    }
+
+    /// Where what was said starts and ends.
+    pub fn sides(self) -> (f32, f32) {
+        if self.large { (20.0 - Hub::OUT, 250.0) } else { (20.0, WIDTH - 20.0) }
+    }
+
+    /// One of its numbers.
+    pub fn number(self, i: usize) -> Area {
+        let a = number(i);
+        if !self.large {
+            return a;
+        }
+        let left = Self::LISTS.0 + 104.5 * i as f32;
+        Area { left, right: left + 99.0, ..a }
+    }
+
+    /// Where the plan, the files and the steps beside that start.
+    pub fn lists(self) -> [f32; 3] {
+        let below = |top: f32, n: usize| match n {
+            0 => top,
+            n => top + HEAD + LISTED * n as f32 + Self::APART,
+        };
+        let files = below(Self::TOP, self.plan);
+        [Self::TOP, files, below(files, self.changes)]
+    }
+
     pub fn asked_at(self) -> f32 {
-        NUMBERS.1 + 11.0
+        if self.large { NUMBERS.0 + 2.0 } else { NUMBERS.1 + 11.0 }
     }
 
     pub fn answer_at(self) -> f32 {
@@ -679,8 +764,30 @@ impl Chat {
         self.steps_at() + STEP * self.steps as f32 + if self.steps > 0 { 4.0 } else { 0.0 }
     }
 
+    pub fn asks_at(self) -> f32 {
+        self.files_at() + if self.files { 23.0 } else { 0.0 } + 5.0
+    }
+
+    /// The last row is as wide as the others, however many are in it.
+    fn reply(self, i: usize) -> Area {
+        let row = i / self.across.max(1);
+        let n = (self.replies - row * self.across).min(self.across).max(1) as f32;
+        let (left, right) = self.sides();
+        let wide = (right - left - 10.0 * (n - 1.0)) / n;
+        let left = left + (wide + 10.0) * (i % self.across.max(1)) as f32;
+        let top = self.asks_at() + LINE * self.asks as f32 + 9.0 + BELOW * row as f32;
+        Area::new(left, top, left + wide, top + 36.0)
+    }
+
     fn height(self) -> f32 {
-        self.files_at() + if self.files { 23.0 } else { 0.0 }
+        if self.large { large::HIGH } else { self.end() }
+    }
+
+    fn end(self) -> f32 {
+        match self.replies {
+            0 => self.files_at() + if self.files { 23.0 } else { 0.0 },
+            n => self.reply(n - 1).bottom + 10.0,
+        }
     }
 }
 
@@ -2081,6 +2188,10 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Shuffle, Area::around(40.0, y, 17.0)));
                 list.push((Button::Repeat, Area::around(224.0, y, 17.0)));
             }
+            if l.heart && l.extras.has(Extra::Like) {
+                list.push((Button::Like, large::HEART));
+                list.push((Button::Playlists, large::LISTS));
+            }
             let mut x = 684.0;
             for (extra, button) in [(Extra::Genius, Button::Genius), (Extra::Stats, Button::Stats)]
             {
@@ -2110,6 +2221,9 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
             if l.extras.has(Extra::Large) {
                 list.push((Button::Larger, Area::around(29.0, y, 18.0)));
+            }
+            if l.heart && l.extras.has(Extra::Like) {
+                list.push((Button::Like, Area::around(66.0, y, 18.0)));
             }
             if l.extras.has(Extra::Stats) {
                 // where the other one would be without it
@@ -2164,11 +2278,18 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
         }
         Page::Chat(c) => {
-            list.push((Button::List, Area::new(10.0, 13.0, 40.0, 49.0)));
-            list.push((Button::Forget, Area::new(388.0, 13.0, 424.0, 49.0)));
+            // the big one has what makes it smaller in its corner
+            let (left, right) = if c.large { (Hub::OUT, Hub::OUT - 24.0) } else { (0.0, 0.0) };
+            let at = |a: f32, b: f32| Area::new(a + right, 13.0, b + right, 49.0);
+            list.push((Button::List, Area::new(10.0 - left, 13.0, 40.0 - left, 49.0)));
+            list.push((Button::Forget, at(388.0, 424.0)));
             if c.window {
-                list.push((Button::Window, Area::new(350.0, 13.0, 386.0, 49.0)));
+                list.push((Button::Window, at(350.0, 386.0)));
             }
+            if c.pull {
+                list.push((Button::Request, Area::new(Chat::LISTS.0, 19.0, 388.0, 43.0)));
+            }
+            list.extend((0..c.replies).map(|i| (Button::Reply(i), c.reply(i))));
         }
         Page::Board(b) => list.extend(b.buttons()),
         Page::Hub(h) => list.extend(h.buttons()),
@@ -2372,8 +2493,11 @@ mod tests {
         let all = Layout::new(Some(200.0), true, Extras::default());
         let none = Layout::new(Some(200.0), true, Extras::NONE);
         assert_eq!((none.length, none.volume), (None, false));
+        // nothing to like either
+        assert_eq!(area(View::Open(Page::Player(all)), Button::Like), None);
+        let (all, none) = (Layout { heart: true, ..all }, Layout { heart: true, ..none });
         let (all, none) = (View::Open(Page::Player(all)), View::Open(Page::Player(none)));
-        for b in [Button::Genius, Button::Shuffle, Button::Repeat, Button::Mute] {
+        for b in [Button::Genius, Button::Shuffle, Button::Repeat, Button::Mute, Button::Like] {
             assert!(area(all, b).is_some() && area(none, b).is_none(), "{b:?}");
         }
         assert!(area(none, Button::Toggle).is_some() && tracks(none).is_empty());
@@ -2452,7 +2576,8 @@ mod tests {
                         (Spot::Words, Spot::Bars, Hand::Right),
                     ] {
                         let volume = on;
-                        let l = Layout { length, volume, extras, words: on, corner, foot, hand };
+                        let (words, heart) = (on, on);
+                        let l = Layout { length, volume, extras, words, heart, corner, foot, hand };
                         list.push(View::Open(Page::Player(l)));
                         list.push(View::Open(Page::Large(l)));
                     }
@@ -2486,7 +2611,15 @@ mod tests {
         list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0))));
         for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
             let (files, window) = (asked > 0, answer == 0);
-            list.push(View::Open(Page::Chat(Chat { asked, answer, steps, files, window })));
+            let chat = Chat { asked, answer, steps, files, window, ..Chat::default() };
+            list.push(View::Open(Page::Chat(chat)));
+            for (replies, across) in [(1, 1), (2, 2), (3, 2), (4, 4), (4, 1)] {
+                let answer = answer.min(BRIEF);
+                let chat = Chat { asks: ASKS, answer, replies, across, ..chat };
+                list.push(View::Open(Page::Chat(chat)));
+                let chat = Chat { files: false, large: true, pull: true, ..chat };
+                list.push(View::Open(Page::Chat(chat)));
+            }
         }
         let all = Pane::SHELF.iter().fold(Panes::default(), |all, p| all.with(*p, true));
         for panes in [Panes::default(), all] {
@@ -2652,6 +2785,34 @@ mod tests {
     }
 
     #[test]
+    fn a_long_chat_fits_on_the_big_island() {
+        let offer = |n: usize| Offer {
+            answers: vec!["Yes, and then push all of it".into(); n],
+            there: true,
+            ..Offer::default()
+        };
+        for (plan, changes, steps) in [(0, 0, 0), (3, 1, 2), (24, 24, 24), (0, 9, 24), (24, 0, 0)] {
+            for (answer, answers) in [(0, 0), (0, 4), (40, 0), (40, 1), (40, 4)] {
+                let turn = TurnFace {
+                    plan: vec![Default::default(); plan],
+                    changes: vec![Default::default(); changes],
+                    steps: vec![Default::default(); steps],
+                    offer: (answers > 0).then(|| offer(answers)),
+                    ..TurnFace::default()
+                };
+                let asks = if answers > 0 { ASKS } else { 0 };
+                let c = Chat::of(&turn, [3, answer, asks], true, true, true);
+                assert!(c.end() <= Chat::END, "{c:?}");
+                let last = c.lists()[2] + if c.beside > 0 { HEAD } else { -Chat::APART };
+                assert!(last + LISTED * c.beside as f32 <= Chat::END, "{c:?}");
+                assert!(c.changes >= changes.min(3) && c.plan >= plan.min(6), "{c:?}");
+                assert_eq!((c.answer > 0, c.steps > 0), (answer > 0, answer == 0 && steps > 0));
+                assert_eq!(c.height(), large::HIGH);
+            }
+        }
+    }
+
+    #[test]
     fn more_tabs_than_fit_move_along() {
         Tab::with(|_| true);
         let list = |open| {
@@ -2698,6 +2859,7 @@ mod tests {
                         | Page::Agenda(Agenda { large: true, .. })
                         | Page::Event(Event { large: true, .. })
                         | Page::Busy(Monitor { large: true, .. })
+                        | Page::Chat(Chat { large: true, .. })
                 )
             );
             let out = if big { Hub::OUT } else { 0.0 };

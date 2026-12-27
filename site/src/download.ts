@@ -99,7 +99,7 @@ function news(v: Release) {
   document.title = `Get the latest version of Island, ${v.tag}`;
   const version = v.tag.replace(/^v/, "");
   if (setup.got === "no" && v.size) small.textContent = `Windows 10 and 11, ${mega(v.size)} MB`;
-  q(".tag").innerHTML = `<b>${html(v.tag)}</b> from ${v.day}`;
+  q(".newest").innerHTML = `<b>${html(v.tag)}</b> from ${v.day}`;
   if (!v.changes.length) return;
   q(".news h2").textContent = `New in ${version}`;
   const list = q(".news ul");

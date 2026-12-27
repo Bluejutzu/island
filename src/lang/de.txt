@@ -394,8 +394,8 @@ Stay visible over a full-screen app
 Connect Spotify
 Spotify verbinden
 
-Tells what’s next
-Sagt, was als Nächstes kommt
+Tells what’s next, and likes songs
+Sagt, was kommt, und liked Songs
 
 Your own Spotify app
 Deine eigene Spotify-App
@@ -880,11 +880,11 @@ Deine Songs zählen
 For a list of the week. It never leaves this PC
 Für eine Liste der Woche. Sie verlässt diesen PC nie
 
-Connect Spotify to know what’s next
-Verbinde Spotify, um zu wissen, was kommt
+Connect Spotify for the next song, likes and playlists
+Verbinde Spotify für den nächsten Song, Likes und Playlists
 
-Without that it’s only there while you play an album in order, thanks to Deezer.
-Ohne das ist er nur da, wenn du ein Album der Reihe nach hörst, dank Deezer.
+Without that, the next song is only there while you play an album in order, thanks to Deezer.
+Ohne das ist der nächste Song nur da, während du ein Album der Reihe nach hörst, dank Deezer.
 
 Where you see them
 Wo du sie siehst
@@ -946,11 +946,11 @@ Zeile für Zeile, wenn ein Song keine Zeit für jedes Wort hat
 Stars for rude words
 Sternchen für Schimpfwörter
 
-Timing of the lyrics
-Zeitpunkt der Texte
+Timing of all lyrics
+Zeitpunkt aller Texte
 
-If they don’t fit the sound, as with some headphones
-Wenn sie nicht zum Ton passen, etwa bei manchen Kopfhörern
+If they never fit the sound, as with some headphones
+Wenn sie nie zum Ton passen, wie bei manchen Kopfhörern
 
 Show the title beside them first
 Zuerst den Titel daneben zeigen
@@ -1051,8 +1051,8 @@ Balken hören auf
 Only the player leaves out calls and games
 Nur der Player lässt Anrufe und Spiele weg
 
-Claude Code and Codex
-Claude Code und Codex
+Coding agents
+Coding-Agenten
 
 Show your chats
 Deine Chats zeigen
@@ -1093,8 +1093,8 @@ In Discord, Teams, Zoom, deinem Browser oder jeder anderen App für Gespräche.
 More about chats
 Mehr zu Chats
 
-Connect Claude Code or Codex
-Claude Code oder Codex verbinden
+Connect Claude Code, Codex or Copilot
+Claude Code, Codex oder Copilot verbinden
 
 Under Apps, once for each
 Unter Apps, einmal für jeden
@@ -1381,8 +1381,8 @@ Nur für Titel, die immer wieder durchlaufen
 Only if the next song shows near the end
 Nur wenn der nächste Song kurz vor Schluss erscheint
 
-Only if the next song shows
-Nur wenn der nächste Song gezeigt wird
+Only if the next song or the like button shows
+Nur, wenn der nächste Song oder der Like-Knopf zu sehen ist
 
 Needs downloads to show
 Downloads müssen gezeigt werden
@@ -3544,8 +3544,8 @@ Nur um Links und Farben zu erkennen, wenn das eingeschaltet ist. Nichts davon wi
 The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour or copy text from it, a picture of the screen, which is gone right after. Windows reads the text on this PC.
 Die Dateien in deinem Ordner für Screenshots, damit neue auf die Ablage kommen, wenn das eingeschaltet ist. Und wenn du eine Farbe aufnimmst oder Text davon kopierst, ein Bild des Bildschirms, das gleich danach wieder weg ist. Windows liest den Text auf diesem PC.
 
-Claude Code, Codex and your terminal
-Claude Code, Codex und dein Terminal
+Claude Code, Codex, Copilot and your terminal
+Claude Code, Codex, Copilot und dein Terminal
 
 What it saves, only on this PC
 Was sie speichert, nur auf diesem PC
@@ -3739,8 +3739,8 @@ gestern
 Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
 Titel, Künstler, Cover und App, aus der Mediensteuerung von Windows. Solange sich die Balken bewegen, hört sie auch diese App, oder alles, was dieser PC abspielt, wenn du das wählst oder Windows zu alt ist, um beides zu trennen. Nie dein Mikrofon, und sie behält nichts davon. Im Fenster von Spotify benutzt sie den Lautstärkeregler, und sonst nichts dort.
 
-Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
-Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie tun oder tun möchten, was du fragst und was sie antworten. Das ist für die Seite eines Chats, und vergessen, sobald er die Insel verlässt.
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. Copilot doesn’t say what it answers, so that comes from the file where it keeps the chat. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
+Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie tun oder tun möchten, ihr Plan, was du fragst und was sie antworten. Das ist für die Seite eines Chats, und vergessen, sobald er die Insel verlässt. Copilot sagt nicht, was er antwortet, darum kommt das aus der Datei, in der er den Chat hat. Wird dort gezeigt, was sie antworten, auch der Branch, auf dem der Ordner ist, und wie die App von Claude den Chat und seinen Pull Request nennt, aus der Datei, in der sie diesen Chat hat. Außer du schaltest es aus, auch, was die App unter ihrer letzten Antwort fragt, aus derselben Datei, und ob die Knöpfe dafür in ihrem Fenster sind. Ein Klick auf einen hier drückt ihn dort.
 
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Die Namen und Größen der Dateien in deinem Download-Ordner, um die laufenden und die letzten zu zeigen, mit der Seite, die Windows zu jeder vermerkt hat. Sie sieht nie in die Dateien, und auch nicht in deinen Browser. Unter Ablage und Timer kannst du das ausschalten.
@@ -3763,8 +3763,8 @@ Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück,
 Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Deine Notizen und Erinnerungen, bis du sie abhakst, mit dem Ton deiner Sprachnotizen. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Was du selbst in den Kalender einträgst und deine Textbausteine, bis du sie löschst. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, auch Bilder, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was du dort anheftest, bleibt, bis du es wieder löst. Was ein Passwortmanager als geheim markiert, wird übersprungen.
 
-The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
-Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, Zips, die du packst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Zips bleiben dort, solange sie auf der Ablage sind, und mindestens eine Woche. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
+The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
+Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, Songs, deren Texte du früher oder später gestellt hast, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, Zips, die du packst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Zips bleiben dort, solange sie auf der Ablage sind, und mindestens eine Woche. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code, Codex oder Copilot verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Einmal am Tag fragt die Insel über HTTPS bei github.com nach der neuesten Version, und holt sie von dort. GitHub sieht deine IP-Adresse, wie jede Seite, und nichts über dich oder deinen PC. Vor dem Installieren wird die Signatur geprüft. Mit „Nie suchen“ unter Updates fragt sie nur, wenn du klickst. Die Version aus dem Microsoft Store fragt gar nicht, denn der Store aktualisiert sie.
@@ -3775,8 +3775,8 @@ Nur wenn du sie auf die Insel holst, oder solange der große Player offen ist: T
 Only when you open one: the title and who sings it go to api.deezer.com over HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to en.wikipedia.org for a description. From kworb.net the island gets lists of streams on Spotify, which shows it whose songs you look at. All three see your IP address, as any site does. Only the pictures are kept, for a day, and each page links to where it’s from.
 Nur wenn du eine öffnest: Titel und Künstler gehen über HTTPS an api.deezer.com, und Bilder kommen von dzcdn.net, das zu Deezer gehört. Für eine Beschreibung gehen Namen an en.wikipedia.org. Von kworb.net holt die Insel Listen mit Streams auf Spotify, und dort ist zu sehen, wessen Songs du ansiehst. Alle drei sehen deine IP-Adresse, wie jede Seite. Nur die Bilder bleiben, für einen Tag, und jede Seite verlinkt, woher sie ihre Daten hat.
 
-Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It only lets the island see what plays. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
-Nur wenn du es einschaltest, und höchstens ein paarmal für jeden Song. Sobald du Spotify verbindest, fragt die Insel api.spotify.com, was als Nächstes kommt, und das Cover kommt von scdn.co, das zu Spotify gehört. Das erlaubst du in deinem Browser, bei accounts.spotify.com, für die App der Insel dort oder eine eigene. Die Insel sieht damit nur, was läuft. Der Schlüssel dafür bleibt auf diesem PC, verschlüsselt für dein Windows-Konto, und „Trennen“ löscht ihn. Ohne Spotify gehen, während ein Album der Reihe nach läuft, der Name des Albums und seines Künstlers an api.deezer.com, aber nicht, welcher Song läuft. All das nutzt HTTPS, und sie sehen deine IP-Adresse, wie jede Seite.
+Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It lets the island see what plays, and with the like button on also your liked songs and playlists, and change them. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
+Nur wenn du es einschaltest, und höchstens ein paarmal für jeden Song. Sobald du Spotify verbindest, fragt die Insel api.spotify.com, was als Nächstes kommt, und das Cover kommt von scdn.co, das zu Spotify gehört. Das erlaubst du in deinem Browser, bei accounts.spotify.com, für die App der Insel dort oder eine eigene. Die Insel sieht damit, was läuft, und mit dem Like-Knopf auch deine Lieblingssongs und Playlists, und kann sie ändern. Der Schlüssel dafür bleibt auf diesem PC, verschlüsselt für dein Windows-Konto, und „Trennen“ löscht ihn. Ohne Spotify gehen, während ein Album der Reihe nach läuft, der Name des Albums und seines Künstlers an api.deezer.com, aber nicht, welcher Song läuft. All das nutzt HTTPS, und sie sehen deine IP-Adresse, wie jede Seite.
 
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names, and the same to air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Nur wenn du es einschaltest: Die Orte, die du gewählt hast, gehen über HTTPS an api.open-meteo.com, als zwei Zahlen ohne ihre Namen, und genauso an air-quality-api.open-meteo.com, außer du schaltest die Luftqualität aus. Wo du bist, kommt von Windows, wenn du es erlaubst. Dein PC schlägt die Stadt selbst nach, und nur die Mitte dieser Stadt wird gesendet. Mit „Genau“ ist es dein Standort auf etwa einen Kilometer. Die Insel speichert nie, wo das war. Open-Meteo sieht deine IP-Adresse, wie jede Seite. Städte, nach denen du suchst, werden in einer Liste auf deinem PC gefunden.
@@ -4993,6 +4993,261 @@ Karten
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Nur wenn du sie einschaltest: Sobald du dir einen Termin mit einem Ort ansiehst, kommen Bilder dieser Gegend über HTTPS von tile.openstreetmap.org. OpenStreetMap sieht deine IP-Adresse und welche Gegend es ist, aber nicht die Adresse oder worum es geht. Steht im Kalender nur eine Adresse, sucht dein PC die Stadt selbst heraus. Die Bilder bleiben eine Woche auf diesem PC. Der Knopf zum Öffnen eines Ortes gibt seine Adresse an die Seite, die du dafür gewählt hast, in deinem Browser.
 
+Answer in Claude
+In Claude antworten
+
+Answer Claude’s app from the island
+Der App von Claude von der Insel aus antworten
+
+Shows the buttons below its last answer, and presses the one you choose there
+Zeigt die Knöpfe unter ihrer letzten Antwort und drückt dort den, den du wählst
+
+Only if what they answer shows
+Nur wenn gezeigt wird, was sie antworten
+
+Plan
+Plan
+
+Like button
+Like-Knopf
+
+For songs from Spotify, once it’s connected
+Für Songs von Spotify, sobald es verbunden ist
+
+Like this song
+Diesen Song liken
+
+On Spotify, and again to take it back
+Auf Spotify, und noch einmal, um es zurückzunehmen
+
+Add to a playlist
+Zu einer Playlist hinzufügen
+
+One of yours on Spotify
+Eine von deinen auf Spotify
+
+Which playlist?
+Welche Playlist?
+
+Looking for your playlists
+Sucht deine Playlists
+
+No playlist with that name
+Keine Playlist mit diesem Namen
+
+There’s no playlist of yours yet
+Du hast noch keine eigene Playlist
+
+On your liked songs
+Bei deinen Lieblingssongs
+
+Not on your liked songs any more
+Nicht mehr bei deinen Lieblingssongs
+
+Added to {}
+Zu {} hinzugefügt
+
+That only works with songs on Spotify
+Das geht nur mit Songs auf Spotify
+
+Connect Spotify in the settings first
+Verbinde zuerst Spotify in den Einstellungen
+
+Connect Spotify again in the settings first
+Verbinde Spotify zuerst neu in den Einstellungen
+
+Spotify turned that down
+Spotify hat das abgelehnt
+
+Connected. It tells what’s next, and likes songs
+Verbunden. Es sagt, was kommt, und liked Songs
+
+Connect it again to like songs too
+Verbinde es neu, um auch Songs zu liken
+
+Likes and playlists
+Likes und Playlists
+
+Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
+Nur wenn Spotify verbunden und der Like-Knopf an ist: Sobald du den Player öffnest, fragt die Insel api.spotify.com, ob dir der laufende Song gefällt. Wenn du ihn dort likest, das zurücknimmst oder ihn zu einer Playlist hinzufügst, geht auch das an Spotify. Die Namen deiner Playlists kommen nur, wenn du einen Song zu einer hinzufügen willst, und nichts davon bleibt auf diesem PC. All das nutzt HTTPS, und Spotify sieht deine IP-Adresse, wie jede Seite.
+
+Say what buttons do
+Sagen, was Knöpfe tun
+
+Once the pointer rests on one that has no words
+Sobald der Zeiger auf einem ohne Text ruht
+
+This is what it looks like
+So sieht das aus
+
+Play it now
+Jetzt abspielen
+
+Open on Genius
+Auf Genius öffnen
+
+About this song
+Über diesen Song
+
+Go to the app that plays
+Zur App, die spielt
+
+Bigger player
+Größerer Player
+
+Make it small again
+Wieder klein machen
+
+Unmute
+Ton an
+
+Mute the microphone
+Mikrofon stummschalten
+
+Unmute the microphone
+Mikrofon wieder einschalten
+
+Close
+Schließen
+
+Pick a colour from the screen
+Farbe vom Bildschirm aufnehmen
+
+Drag this to take all files
+Ziehen, um alle Dateien zu nehmen
+
+Take it off the shelf
+Von der Ablage nehmen
+
+Take it off the list
+Von der Liste nehmen
+
+Keep it for good
+Für immer behalten
+
+Don’t keep it for good
+Nicht mehr für immer behalten
+
+Put it on the shelf
+Auf die Ablage legen
+
+It’s on the shelf
+Liegt auf der Ablage
+
+Forget it
+Vergessen
+
+Previous place
+Voriger Ort
+
+Next place
+Nächster Ort
+
+Previous page
+Vorige Seite
+
+Next page
+Nächste Seite
+
+Earlier
+Früher
+
+Later
+Später
+
+Add an event
+Termin eintragen
+
+Open in the browser
+Im Browser öffnen
+
+Who made it
+Wer das war
+
+Show the description
+Beschreibung zeigen
+
+Hide the description
+Beschreibung verbergen
+
+Show or hide the names
+Namen zeigen oder verbergen
+
+Back to how it came
+Zurück zum Anfang
+
+Remove these keys
+Diese Tasten entfernen
+
+Drag it to another line
+In eine andere Zeile ziehen
+
+Another colour
+Andere Farbe
+
+Play the song
+Song abspielen
+
+Take the like back
+Like zurücknehmen
+
+Only count music
+Nur Musik zählen
+
+Videos in a browser count once it’s clear that they’re songs
+Videos im Browser zählen, sobald klar ist, dass es Songs sind
+
+Timing
+Zeitpunkt
+
+Timing for this song
+Zeitpunkt für diesen Song
+
+On top of that, and it’s remembered for each song
+Zusätzlich dazu, und für jeden Song gemerkt
+
+Only while a song with lyrics plays
+Nur während ein Song mit Text läuft
+
+Shows whose turn it is, from the next time you start it
+Zeigt, wer dran ist, ab dem nächsten Start
+
+Adds a file with hooks to its folder. It still asks in the terminal
+Legt eine Datei mit Hooks in seinen Ordner. Er fragt weiter im Terminal
+
+Copilot CLI shows whose turn it is
+Copilot CLI zeigt, wer dran ist
+
+Ran {}
+Hat {} ausgeführt
+
+Ran a command
+Hat einen Befehl ausgeführt
+
+Read {}
+Hat {} gelesen
+
+Looked for {}
+Hat nach {} gesucht
+
+Edited {}
+Hat {} geändert
+
+Opened {}
+Hat {} geöffnet
+
+Searched for {}
+Hat im Web nach {} gesucht
+
+Sent out a helper
+Hat einen Helfer losgeschickt
+
+Made a plan
+Hat einen Plan gemacht
+
+Used {}
+Hat {} benutzt
+
 {} days
 {} Tage
 
@@ -5088,3 +5343,12 @@ Tageslicht, UV und Luftqualität
 
 Below the days, on the page with the weather
 Unter den Tagen, auf der Seite mit dem Wetter
+
+Stop the recording
+Die Aufnahme beenden
+
+Previous file
+Vorige Datei
+
+Next file
+Nächste Datei

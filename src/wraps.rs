@@ -1,6 +1,7 @@
 //! A look back at the music of a week or a month. For those who want it, every song
 //! that played is written down, on this PC only.
 
+use crate::apps;
 use crate::calendar::{date, days};
 use crate::song::{Colour, PEACH, shades};
 use crate::stats::Likeness;
@@ -35,6 +36,8 @@ pub struct Play {
     pub title: String,
     pub artist: String,
     pub album: String,
+    /// Something else showed that it's a song, such as its lyrics.
+    pub song: bool,
 }
 
 /// Red, green and blue from `c8285a`.
@@ -60,14 +63,20 @@ impl Play {
         let mut word = || next().map(String::from);
         let (app, title, artist, album) = (word()?, word()?, word()?, word()?);
         let fine = seconds.is_finite() && seconds >= 0.0 && !title.is_empty();
-        fine.then_some(Self { at, seconds, colour, flow, app, title, artist, album })
+        let song = next() == Some("song");
+        fine.then_some(Self { at, seconds, colour, flow, app, title, artist, album, song })
     }
 
     pub fn write(&self) -> String {
         let all = std::iter::once(self.colour).chain(self.flow.into_iter().flatten());
         let c: String = all.flatten().map(|v| format!("{v:02x}")).collect();
         let words = [&self.app, &self.title, &self.artist, &self.album].map(|w| clean(w));
-        format!("{}\t{:.0}\t{c}\t{}\n", self.at, self.seconds, words.join("\t"))
+        let song = if self.song { "\tsong" } else { "" };
+        format!("{}\t{:.0}\t{c}\t{}{song}\n", self.at, self.seconds, words.join("\t"))
+    }
+
+    fn is_song(&self) -> bool {
+        self.song || apps::is_song(&self.app, &self.title, &self.artist, &self.album)
     }
 
     fn day(&self) -> Day {
@@ -128,6 +137,8 @@ pub struct Plays {
     now: Option<Play>,
     /// The first days of the last week and month someone was told about.
     told: [Day; 2],
+    /// Videos that were written down don't count.
+    pub only_songs: bool,
 }
 
 impl Plays {
@@ -137,7 +148,8 @@ impl Plays {
         for (t, word) in told.iter_mut().zip(first.unwrap_or_default().split('\t')) {
             *t = word.parse().unwrap_or(0);
         }
-        Self { all: text.lines().filter_map(Play::read).collect(), now: None, told }
+        let all = text.lines().filter_map(Play::read).collect();
+        Self { all, told, ..Self::default() }
     }
 
     pub fn write(&self) -> String {
@@ -163,6 +175,7 @@ impl Plays {
         }
         // covers and albums come a little later than names
         (now.colour, now.flow, now.album) = (song.colour, song.flow, song.album);
+        now.song |= song.song;
         before
     }
 
@@ -180,8 +193,12 @@ impl Plays {
         before != self.all.len()
     }
 
+    fn counted(&self) -> impl Iterator<Item = &Play> {
+        self.all.iter().filter(|p| !self.only_songs || p.is_song())
+    }
+
     fn between(&self, from: Day, to: Day) -> Vec<&Play> {
-        let mut all: Vec<_> = self.all.iter().filter(|p| (from..to).contains(&p.day())).collect();
+        let mut all: Vec<_> = self.counted().filter(|p| (from..to).contains(&p.day())).collect();
         all.sort_by_key(|p| p.at);
         all
     }
@@ -226,13 +243,13 @@ impl Plays {
             hours[(p.at.rem_euclid(DAY) / 3600) as usize] += p.seconds;
             each[(p.day() - from) as usize] += p.seconds;
         }
-        let known = self.all.iter().map(Play::day).min().is_some_and(|d| d + 6 < from);
+        let known = self.counted().map(Play::day).min().is_some_and(|d| d + 6 < from);
         let older = |p: &&Play| p.day() < from && !p.skipped();
-        let new = |t: &&(Top, Colour)| !self.all.iter().filter(older).any(|p| p.artist == t.0.name);
+        let new = |t: &&(Top, Colour)| !self.counted().filter(older).any(|p| p.artist == t.0.name);
         let new = known.then(|| artists.iter().filter(new).count());
         // only what's just as long is worth comparing, and was counted from about its start
         let (start, _) = span.last(from);
-        let fair = whole && self.all.iter().any(|p| p.day() <= start + (from - start) / 3);
+        let fair = whole && self.counted().any(|p| p.day() <= start + (from - start) / 3);
         let before = if fair { self.between(start, from) } else { Vec::new() };
         let earlier: f32 = before.iter().filter(|p| !p.skipped()).map(|p| p.seconds).sum();
         let more = (earlier > 600.0).then(|| ((total / earlier - 1.0) * 100.0).round() as i32);
@@ -658,6 +675,7 @@ mod tests {
             title: title.into(),
             artist: artist.into(),
             album: format!("{artist} LP"),
+            song: false,
         }
     }
 
@@ -701,6 +719,25 @@ mod tests {
         assert!(p.tidy(MONDAY + KEEPS));
         assert!(p.is_empty());
         assert_eq!(Plays::default().write(), "");
+    }
+
+    #[test]
+    fn videos_stay_out_of_it() {
+        let video = |i: i64, song| Play {
+            app: "Chrome".into(),
+            album: String::new(),
+            song,
+            ..play(MONDAY, 8 + i, &format!("Video {i}"), "Somebody", 900.0)
+        };
+        let songs = (0..5).map(|i| play(MONDAY, 14 + i, &format!("{i}"), "A", 200.0));
+        let mut p = some(songs.chain([video(0, false), video(1, true)]).collect());
+        assert_eq!(p.wrap(Span::Week, MONDAY).unwrap().plays, 7);
+        p.only_songs = true;
+        let w = p.wrap(Span::Week, MONDAY).unwrap();
+        assert_eq!((w.plays, &*w.songs[0].0.name), (6, "Video 1"));
+        // what showed that it's one is written down as well
+        let again = Plays { only_songs: true, ..Plays::parse(&p.write()) };
+        assert_eq!(again, p);
     }
 
     #[test]

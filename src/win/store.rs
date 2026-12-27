@@ -29,7 +29,7 @@ const VOICES: &str = "voices";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
-const LOCKED: [&str; 10] = [
+const LOCKED: [&str; 11] = [
     SHELF,
     HISTORY,
     PERSONAL,
@@ -40,6 +40,7 @@ const LOCKED: [&str; 10] = [
     "colours.locked",
     "snippets.locked",
     "clips.locked",
+    "timings.locked",
 ];
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);
@@ -325,7 +326,7 @@ impl Store {
     }
 }
 
-/// Whether Claude Code or Codex asks on the island.
+/// Whether a coding agent asks on the island, or tells it whose turn it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Link {
     /// It isn't on this PC.
@@ -338,22 +339,33 @@ pub enum Link {
     On,
 }
 
-fn hooks_file(agent: Agent) -> PathBuf {
-    let (own, folder, file) = match agent {
-        Agent::Claude => ("CLAUDE_CONFIG_DIR", ".claude", "settings.json"),
-        Agent::Codex => ("CODEX_HOME", ".codex", "hooks.json"),
+/// Where it keeps its settings.
+fn folder(agent: Agent) -> PathBuf {
+    let (own, folder) = match agent {
+        Agent::Claude => ("CLAUDE_CONFIG_DIR", ".claude"),
+        Agent::Codex => ("CODEX_HOME", ".codex"),
+        Agent::Copilot => ("COPILOT_HOME", ".copilot"),
     };
     let own = env::var_os(own).filter(|f| !f.is_empty()).map(PathBuf::from);
     let home = || PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(folder);
-    own.unwrap_or_else(home).join(file)
+    own.unwrap_or_else(home)
 }
 
-/// The file's text, which is empty if there is none yet.
+fn hooks_file(agent: Agent) -> PathBuf {
+    folder(agent).join(match agent {
+        Agent::Claude => "settings.json",
+        Agent::Codex => "hooks.json",
+        // it reads every file in there, so the island has one of its own
+        Agent::Copilot => r"hooks\island.json",
+    })
+}
+
 /// How it was before the island was in there.
 fn copy_of(agent: Agent) -> PathBuf {
     hooks_file(agent).with_file_name(match agent {
         Agent::Claude => "settings.before-island.json",
         Agent::Codex => "hooks.before-island.json",
+        Agent::Copilot => "island.before",
     })
 }
 
@@ -371,13 +383,17 @@ pub fn let_go(agent: Agent) -> Link {
     link
 }
 
+/// The file's text, which is empty if there is none yet.
 fn read_hooks(agent: Agent) -> std::result::Result<String, Link> {
     let file = hooks_file(agent);
     match fs::read_to_string(&file) {
         Ok(text) => Ok(text),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let there = file.parent().is_some_and(|f| f.is_dir());
-            if there { Ok(String::new()) } else { Err(Link::Missing) }
+            if folder(agent).is_dir() {
+                Ok(String::new())
+            } else {
+                Err(Link::Missing)
+            }
         }
         Err(_) => Err(Link::Broken),
     }
@@ -409,7 +425,12 @@ pub fn connect(agent: Agent, on: bool) -> Link {
         // to it, so the copy stays the older one
         let first = hooks::connected(&before, agent, false) == Some(Connected::No);
         if !on || !first || before.is_empty() || fs::write(copy, &before).is_ok() {
-            let _ = fs::write(file, after);
+            if agent == Agent::Copilot && after.trim() == "{}" {
+                let _ = fs::remove_file(file);
+            } else {
+                let _ = file.parent().map(fs::create_dir_all);
+                let _ = fs::write(file, after);
+            }
         }
     }
     link(agent)
@@ -418,7 +439,7 @@ pub fn connect(agent: Agent, on: bool) -> Link {
 /// Whether every copy of it on this PC knows the hook for being interrupted. If
 /// there's none in the usual places, it isn't given one.
 fn knows_stops(agent: Agent) -> bool {
-    if agent == Agent::Codex {
+    if agent != Agent::Claude {
         return true;
     }
     let of = |name: &str| PathBuf::from(env::var_os(name).unwrap_or_default());
@@ -523,6 +544,25 @@ mod tests {
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    #[test]
+    fn copilot_gets_a_file_of_its_own() {
+        let home = folder("copilot");
+        // nothing else in here looks at that
+        unsafe { env::set_var("COPILOT_HOME", &home) };
+        assert_eq!(link(Agent::Copilot), Link::Off);
+        assert_eq!(connect(Agent::Copilot, true), Link::On);
+        let file = home.join(r"hooks\island.json");
+        assert!(fs::read_to_string(&file).unwrap().contains("\"copilot\""));
+        assert_eq!(let_go(Agent::Copilot), Link::Off);
+        assert!(!file.exists());
+        fs::remove_dir_all(&home).unwrap();
+        assert_eq!(
+            (link(Agent::Copilot), connect(Agent::Copilot, true)),
+            (Link::Missing, Link::Missing)
+        );
+        unsafe { env::remove_var("COPILOT_HOME") };
     }
 
     fn older(path: &Path, seconds: u64) {

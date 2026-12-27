@@ -1,4 +1,5 @@
-//! Finds out which song comes next, and connects Spotify, which knows.
+//! Finds out which song comes next, and connects Spotify, which knows. Also likes songs
+//! there, and adds them to playlists.
 
 use std::collections::VecDeque;
 use std::fs;
@@ -17,12 +18,13 @@ use island::song::{Colour, Cover, Song, shades};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{PCWSTR, w};
 
 use super::images;
 use super::lock::{lock, random};
 use super::others;
 use super::stats::read;
-use super::update::{ask, get, sha256};
+use super::update::{ask, ask_to, get, sha256};
 use super::window::NEXT_MESSAGE;
 
 /// More than any answer or cover needs.
@@ -34,6 +36,16 @@ const AGAIN: Duration = Duration::from_millis(1300);
 const TRIES: u32 = 4;
 /// How long someone has to say yes in the browser.
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
+/// Nobody looks through more pages of playlists than this.
+const PAGES: usize = 10;
+
+/// Why something about liking didn't work.
+pub const NOT: &str = "That only works with songs on Spotify";
+const UNLINKED: &str = "Connect Spotify in the settings first";
+const TOO_OLD: &str = "Connect Spotify again in the settings first";
+const AWAY: &str = "There’s no way to Spotify right now";
+const BUSY: &str = "Spotify is busy";
+const REFUSED: &str = "Spotify turned that down";
 
 /// Whether Spotify tells what's next.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -59,6 +71,13 @@ pub struct Coming {
 enum Ask {
     /// What comes after this one, and whether its album may be a guess.
     After(Box<Song>, bool),
+    /// Whether this one is liked.
+    Look(Box<Song>),
+    /// Likes it or takes that back, or whichever it isn't yet.
+    Like(Box<Song>, Option<bool>),
+    /// The playlists this one could go to, and to add it to one of them.
+    Lists(Box<Song>),
+    Add(String, Playlist),
     /// Someone said yes.
     Code {
         client: String,
@@ -72,6 +91,16 @@ pub enum News {
     /// After the song with this title and artist.
     Next(String, String, Option<Coming>),
     Link(Link),
+    /// Whether the key to Spotify is also good for liking songs.
+    Likes(bool),
+    /// Whether the song with this title and artist is liked. `None` if it can't be.
+    Heart(String, String, Option<bool>),
+    /// How that is after someone changed it, or why it couldn't be changed.
+    Liked(String, String, Result<bool, &'static str>),
+    /// What Spotify calls the song, and where it can go.
+    Lists(Result<(String, Vec<Playlist>), &'static str>),
+    /// The name of the playlist it's on now.
+    Added(Result<String, &'static str>),
 }
 
 pub struct Scout {
@@ -79,6 +108,10 @@ pub struct Scout {
     tell: Sender<News>,
     pub news: Receiver<News>,
     pub link: Link,
+    /// Whether that's also good for liking songs, once Spotify said so.
+    pub likes: Option<bool>,
+    /// It was connected before, and still is if nobody says yes this time.
+    again: bool,
     /// Stops waiting for the browser.
     stop: Arc<AtomicBool>,
     window: isize,
@@ -87,6 +120,18 @@ pub struct Scout {
 fn wake(window: isize) {
     let window = HWND(window as *mut _);
     let _ = unsafe { PostMessageW(Some(window), NEXT_MESSAGE, WPARAM(0), LPARAM(0)) };
+}
+
+/// Waits a moment, and says if something newer of that sort was asked meanwhile.
+fn newer(asked: &Receiver<Ask>, waiting: &mut VecDeque<Ask>, of: fn(&Ask) -> bool) -> bool {
+    let until = Instant::now() + AGAIN;
+    while !waiting.iter().any(of) {
+        match asked.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(a) => waiting.push_back(a),
+            Err(_) => return false,
+        }
+    }
+    true
 }
 
 impl Scout {
@@ -99,56 +144,106 @@ impl Scout {
         let to = tell.clone();
         thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            let mut desk = Desk { file, access: None, rests: None, last: None };
+            let mut desk = Desk { file, ..Desk::default() };
+            let mut told = None;
             let mut waiting = VecDeque::new();
             while let Some(what) = waiting.pop_front().or_else(|| asked.recv().ok()) {
                 waiting.extend(asked.try_iter());
                 // whoever skips through songs only needs the last one
-                let newer = waiting.iter().any(|a| matches!(a, Ask::After(..)));
+                let after = |a: &Ask| matches!(a, Ask::After(..) | Ask::Unlink);
+                let look = |a: &Ask| matches!(a, Ask::Look(_) | Ask::Unlink);
                 let news = match what {
-                    Ask::After(..) if newer => continue,
+                    Ask::After(..) if waiting.iter().any(after) => continue,
+                    Ask::Look(_) if waiting.iter().any(look) => continue,
                     Ask::After(song, album) => {
-                        let mut skipped = || {
-                            waiting.extend(asked.recv_timeout(AGAIN));
-                            !waiting.is_empty()
-                        };
+                        let mut skipped = || newer(&asked, &mut waiting, after);
                         let (next, link) = desk.after(&song, album, &mut skipped);
                         if let Some(link) = link {
                             let _ = to.send(News::Link(link));
                         }
                         News::Next(song.title, song.artist, next)
                     }
+                    Ask::Look(song) => {
+                        let mut skipped = || newer(&asked, &mut waiting, look);
+                        let on = desk.look(&song, &mut skipped).unwrap_or(None);
+                        News::Heart(song.title, song.artist, on)
+                    }
+                    Ask::Like(song, on) => {
+                        let mut wait = || newer(&asked, &mut waiting, |_| false);
+                        let how = desk.like(&song, on, &mut wait);
+                        News::Liked(song.title, song.artist, how)
+                    }
+                    Ask::Lists(song) => {
+                        let mut wait = || newer(&asked, &mut waiting, |_| false);
+                        News::Lists(desk.lists(&song, &mut wait))
+                    }
+                    Ask::Add(uri, list) => {
+                        let (address, body) = adds(&list, &uri);
+                        let done = desk.call(w!("POST"), &address, Some(&body));
+                        News::Added(done.map(|_| list.name))
+                    }
                     Ask::Code { client, code, secret } => {
+                        (desk.likes, desk.me) = (None, None);
                         News::Link(desk.exchange(&client, &with_code(&client, &code, &secret)))
                     }
                     Ask::Unlink => {
-                        desk.access = None;
                         let _ = fs::remove_file(&desk.file);
+                        desk = Desk { file: desk.file, ..Desk::default() };
                         News::Link(Link::Off)
                     }
                 };
+                if let Some(likes) = desk.likes.filter(|l| told != Some(*l)) {
+                    let _ = to.send(News::Likes(likes));
+                }
+                told = desk.likes;
+                if let Some(why) = desk.lost.take() {
+                    let _ = to.send(News::Link(Link::No(why)));
+                }
                 if to.send(news).is_err() {
                     return;
                 }
                 wake(window);
             }
         });
-        Self { ask, tell, news, link, stop: Arc::default(), window }
+        let (likes, again) = (None, false);
+        Self { ask, tell, news, link, likes, again, stop: Arc::default(), window }
     }
 
     pub fn after(&self, song: &Song, album: bool) {
         let _ = self.ask.send(Ask::After(Box::new(song.clone()), album));
     }
 
+    pub fn look(&self, song: &Song) {
+        let _ = self.ask.send(Ask::Look(Box::new(song.clone())));
+    }
+
+    pub fn like(&self, song: &Song, on: Option<bool>) {
+        let _ = self.ask.send(Ask::Like(Box::new(song.clone()), on));
+    }
+
+    pub fn lists(&self, song: &Song) {
+        let _ = self.ask.send(Ask::Lists(Box::new(song.clone())));
+    }
+
+    pub fn add(&self, uri: String, list: Playlist) {
+        let _ = self.ask.send(Ask::Add(uri, list));
+    }
+
     pub fn unlink(&mut self) {
         self.stop.store(true, Relaxed);
-        self.link = Link::Off;
+        if self.link == Link::Waits && self.again {
+            self.link = Link::On;
+            return;
+        }
+        (self.link, self.likes) = (Link::Off, None);
         let _ = self.ask.send(Ask::Unlink);
     }
 
-    /// Asks in the browser whether the island may see what's next.
-    pub fn link(&mut self, client: &str) {
+    /// Asks in the browser whether the island may see what's next, and with `likes` also
+    /// like songs.
+    pub fn link(&mut self, client: &str, likes: bool) {
         self.stop.store(true, Relaxed);
+        self.again = self.link == Link::On;
         let (Some(secret), Some(state)) = (random::<48>(), random::<16>()) else { return };
         let (secret, state) = (base64(&secret), base64(&state));
         let Some(hash) = sha256(secret.as_bytes()) else { return };
@@ -165,8 +260,10 @@ impl Scout {
         self.stop = stop.clone();
         self.link = Link::Waits;
         let client = client.to_owned();
-        others::open(&asks(&client, &base64(&hash), &state));
+        others::open(&asks(&client, &base64(&hash), &state, likes));
         let (ask, tell, window) = (self.ask.clone(), self.tell.clone(), self.window);
+        let again = self.again;
+        let no = move |why| News::Link(if again { Link::On } else { Link::No(why) });
         thread::spawn(move || {
             let until = Instant::now() + PATIENCE;
             while Instant::now() < until && !stop.load(Relaxed) {
@@ -179,14 +276,14 @@ impl Scout {
                         let _ = ask.send(Ask::Code { client, code, secret });
                     }
                     Err(()) => {
-                        let _ = tell.send(News::Link(Link::No("You said no in the browser")));
+                        let _ = tell.send(no("You said no in the browser"));
                         wake(window);
                     }
                 }
                 return;
             }
             if !stop.load(Relaxed) {
-                let _ = tell.send(News::Link(Link::No("Nobody said yes in the browser")));
+                let _ = tell.send(no("Nobody said yes in the browser"));
                 wake(window);
             }
         });
@@ -226,6 +323,7 @@ fn answer(mut s: TcpStream, state: &str) -> Option<Result<String, ()>> {
     brought
 }
 
+#[derive(Default)]
 struct Desk {
     file: PathBuf,
     /// What opens Spotify, and until when.
@@ -234,6 +332,14 @@ struct Desk {
     rests: Option<Instant>,
     /// The last cover and where it was.
     last: Option<(String, Arc<Cover>)>,
+    /// What Spotify plays, and where on its album that is.
+    now: Option<(Spot, Now)>,
+    /// Whether the key is good for liking songs, if Spotify said so.
+    likes: Option<bool>,
+    /// Who is signed in.
+    me: Option<String>,
+    /// Why there's no way to Spotify any more.
+    lost: Option<&'static str>,
 }
 
 impl Desk {
@@ -263,6 +369,7 @@ impl Desk {
         };
         // a minute early, so it's never too late
         let until = Instant::now() + Duration::from_secs(k.seconds.saturating_sub(60));
+        self.likes = k.likes.or(self.likes);
         self.access = Some((k.access, until));
         if let Some(refresh) = k.refresh {
             let _ = self.file.parent().map(fs::create_dir_all);
@@ -296,9 +403,8 @@ impl Desk {
         skipped: &mut dyn FnMut() -> bool,
     ) -> (Option<Coming>, Option<Link>) {
         let mut link = None;
-        let rests = self.rests.is_some_and(|since| since.elapsed() < REST);
-        if song.app.to_lowercase().contains("spotify") && self.file.exists() && !rests {
-            match self.queue(song, skipped) {
+        if is_spotify(&song.app) && self.file.exists() && !self.rests() {
+            match self.playing(song, skipped) {
                 Ok(next) => return (next.map(|t| self.coming(t, song)), None),
                 Err(l) => link = l,
             }
@@ -307,7 +413,141 @@ impl Desk {
         (next.map(|t| self.coming(t, song)), link)
     }
 
-    fn queue(
+    fn rests(&self) -> bool {
+        self.rests.is_some_and(|since| since.elapsed() < REST)
+    }
+
+    /// Asks Spotify for something of whoever is signed in, or changes it there.
+    fn call(
+        &mut self,
+        how: PCWSTR,
+        address: &str,
+        body: Option<&str>,
+    ) -> Result<Vec<u8>, &'static str> {
+        if !self.file.exists() {
+            return Err(UNLINKED);
+        }
+        if self.rests() {
+            return Err(BUSY);
+        }
+        for _ in 0..2 {
+            let key = self.open().map_err(|link| self.lose(link))?;
+            if self.likes == Some(false) {
+                return Err(TOO_OLD);
+            }
+            let kind = if body.is_some() { "\r\nContent-Type: application/json" } else { "" };
+            let header = format!("Authorization: Bearer {key}{kind}");
+            let (said, page) =
+                ask_to(how, address, &header, body, MOST, |_| {}).map_err(|_| AWAY)?;
+            match said {
+                200..=299 => return Ok(page),
+                401 => self.access = None,
+                403 if self.likes.is_none() => {
+                    self.likes = Some(false);
+                    return Err(TOO_OLD);
+                }
+                429 => {
+                    self.rests = Some(Instant::now());
+                    return Err(BUSY);
+                }
+                500.. => return Err(BUSY),
+                _ => return Err(REFUSED),
+            }
+        }
+        Err(REFUSED)
+    }
+
+    fn lose(&mut self, link: Option<Link>) -> &'static str {
+        match link {
+            Some(Link::No(why)) => {
+                self.lost = Some(why);
+                why
+            }
+            _ => AWAY,
+        }
+    }
+
+    /// What Spotify calls a song that plays there, if it can be liked.
+    fn uri(
+        &mut self,
+        song: &Song,
+        skipped: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<String>, &'static str> {
+        if !is_spotify(&song.app) {
+            return Ok(None);
+        }
+        if !self.file.exists() {
+            return Err(UNLINKED);
+        }
+        let here = |now: &Option<(Spot, Now)>| match now.as_ref().filter(|(at, _)| *at == song.spot)
+        {
+            Some((_, n)) if n.is(song) => Some(n.uri.clone()),
+            _ => None,
+        };
+        if let Some(uri) = here(&self.now) {
+            return Ok(uri);
+        }
+        if self.rests() {
+            return Err(BUSY);
+        }
+        self.playing(song, skipped).map_err(|link| self.lose(link))?;
+        Ok(here(&self.now).flatten())
+    }
+
+    fn liked(&mut self, uri: &str) -> Result<bool, &'static str> {
+        liked(&self.call(w!("GET"), &asks_liked(uri), None)?).ok_or(REFUSED)
+    }
+
+    fn look(
+        &mut self,
+        song: &Song,
+        skipped: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<bool>, &'static str> {
+        self.uri(song, skipped)?.map(|uri| self.liked(&uri)).transpose()
+    }
+
+    /// Whether it's liked from now on.
+    fn like(
+        &mut self,
+        song: &Song,
+        on: Option<bool>,
+        wait: &mut dyn FnMut() -> bool,
+    ) -> Result<bool, &'static str> {
+        let uri = self.uri(song, wait)?.ok_or(NOT)?;
+        let on = match on {
+            Some(on) => on,
+            None => !self.liked(&uri)?,
+        };
+        self.call(if on { w!("PUT") } else { w!("DELETE") }, &likes(&uri), None)?;
+        Ok(on)
+    }
+
+    fn lists(
+        &mut self,
+        song: &Song,
+        wait: &mut dyn FnMut() -> bool,
+    ) -> Result<(String, Vec<Playlist>), &'static str> {
+        let uri = self.uri(song, wait)?.ok_or(NOT)?;
+        let mine = match self.me.clone() {
+            Some(m) => m,
+            None => me(&self.call(w!("GET"), ME, None)?).ok_or(REFUSED)?,
+        };
+        self.me = Some(mine.clone());
+        let mut all = Vec::new();
+        for page in 0..PAGES {
+            let address = format!("{PLAYLISTS}?limit={LISTED}&offset={}", page * LISTED);
+            let said = self.call(w!("GET"), &address, None)?;
+            let (some, more) = playlists(&said, &mine).ok_or(REFUSED)?;
+            all.extend(some);
+            if !more {
+                break;
+            }
+        }
+        Ok((uri, all))
+    }
+
+    /// What comes after a song, once Spotify noticed that it plays.
+    fn playing(
         &mut self,
         song: &Song,
         skipped: &mut dyn FnMut() -> bool,
@@ -336,7 +576,10 @@ impl Desk {
                 _ => return Err(None),
             }
             match queue(&page) {
-                Some((now, next)) if same(&now, &song.title) => return Ok(next),
+                Some((now, next)) if same(&now.title, &song.title) => {
+                    self.now = Some((song.spot.clone(), now));
+                    return Ok(next);
+                }
                 _ => {}
             }
         }
@@ -392,5 +635,37 @@ mod tests {
         assert!(pages[0].starts_with("HTTP/1.1 404") && pages[1].starts_with("HTTP/1.1 404"));
         assert!(pages[2].starts_with("HTTP/1.1 200") && pages[2].contains("close this page"));
         assert!(!pages[2].contains("abc"));
+    }
+
+    /// Spotify wants to know how long nothing is, too.
+    #[test]
+    fn puts_and_deletes() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = door.local_addr().unwrap();
+        let site = thread::spawn(move || {
+            (0..3)
+                .map(|_| {
+                    let (mut s, _) = door.accept().unwrap();
+                    let (mut said, mut part) = (String::new(), [0; 2048]);
+                    while !said.contains("\r\n\r\n") {
+                        let n = s.read(&mut part).unwrap();
+                        said.push_str(&String::from_utf8_lossy(&part[..n]));
+                    }
+                    let page = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    s.write_all(page.as_bytes()).unwrap();
+                    said
+                })
+                .collect::<Vec<_>>()
+        });
+        let address = format!("http://{at}/me/library?uris=a%3Ab");
+        for how in [w!("PUT"), w!("DELETE"), w!("GET")] {
+            let said = ask_to(how, &address, "Authorization: Bearer key", None, MOST, |_| {});
+            assert_eq!(said.unwrap(), (200, Vec::new()));
+        }
+        let heard = site.join().unwrap();
+        assert!(heard[0].starts_with("PUT /me/library?uris=a%3Ab HTTP/1.1"), "{}", heard[0]);
+        assert!(heard[0].contains("Content-Length: 0"), "{}", heard[0]);
+        assert!(heard[1].starts_with("DELETE /me/library") && heard[2].starts_with("GET "));
+        assert!(heard.iter().all(|h| h.contains("Authorization: Bearer key")));
     }
 }

@@ -502,6 +502,8 @@ pub struct Settings {
     pub caps: bool,
     /// Short notes and the like end with one, such as :) or :(.
     pub smileys: bool,
+    /// Say what a button without words does once the pointer rests on it.
+    pub tips: bool,
     /// Minutes to choose from in the menu.
     pub timers: Vec<u32>,
     pub colours: Colours,
@@ -538,6 +540,8 @@ pub struct Settings {
     pub details: bool,
     /// Every song that plays is written down, for a look back at the week and the month.
     pub wraps: bool,
+    /// Videos that aren't surely songs don't count, in both.
+    pub only_songs: bool,
     /// Whether those have pictures, which come from Deezer.
     pub wrap_pictures: bool,
     pub behind: After,
@@ -563,6 +567,8 @@ pub struct Settings {
     pub turns: Turns,
     /// What you and they wrote may show on their page.
     pub said: bool,
+    /// What Claude's app asks below an answer can be answered on that page.
+    pub replies: bool,
     /// Minutes a chat stays when it's done.
     pub stays: f32,
     /// A second thing going on gets an island of its own beside the first.
@@ -652,6 +658,9 @@ pub struct Settings {
     pub lines: Lines,
     /// Seconds they come earlier than the player says, or later below 0.
     pub early: f32,
+    /// The same on top of that for the song that plays, if it's sung. Only the settings
+    /// window needs it here, as it's kept with the song.
+    pub song_early: Option<f32>,
     /// The song after this one, how many seconds before the end, and the number of
     /// someone's own app at Spotify, which knows it.
     pub next: Next,
@@ -741,6 +750,7 @@ impl Default for Settings {
             silent: Vec::new(),
             caps: true,
             smileys: true,
+            tips: true,
             timers: vec![1, 5, 10, 25],
             colours: Colours::Flow,
             strength: 0.85,
@@ -758,6 +768,7 @@ impl Default for Settings {
             keeps_pictures: true,
             details: false,
             wraps: false,
+            only_songs: true,
             wrap_pictures: true,
             behind: After::default(),
             code: Code::default(),
@@ -776,6 +787,7 @@ impl Default for Settings {
             chats: true,
             turns: Turns::Open,
             said: true,
+            replies: true,
             stays: 5.0,
             second: true,
             swipe: true,
@@ -828,6 +840,7 @@ impl Default for Settings {
             censor: Censor::default(),
             lines: Lines::default(),
             early: 0.0,
+            song_early: None,
             next: Next::default(),
             soon: 20.0,
             client: String::new(),
@@ -957,6 +970,8 @@ impl Settings {
                 "turns" if value == "quiet" => s.turns = Turns::Quiet,
                 "said" if value == "show" => s.said = true,
                 "said" if value == "hide" => s.said = false,
+                "replies" if value == "show" => s.replies = true,
+                "replies" if value == "hide" => s.replies = false,
                 "stays" => s.stays = number(0.0, STAYS).unwrap_or(s.stays),
                 "second" if value == "show" => s.second = true,
                 "second" if value == "hide" => s.second = false,
@@ -1040,6 +1055,7 @@ impl Settings {
                 "pictures kept" => s.keeps_pictures = value != "off",
                 "log" => s.details = value == "detailed",
                 "wraps" => s.wraps = value == "on",
+                "only music" => s.only_songs = value != "off",
                 "wrap pictures" => s.wrap_pictures = value != "off",
                 "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
                 "calendar" => s.agenda = value == "show",
@@ -1109,6 +1125,7 @@ impl Settings {
                 "paint" => s.bars.paint = Paint::read(value).unwrap_or(s.bars.paint),
                 "notes" => s.notes = number(NOTES.0, NOTES.1).unwrap_or(s.notes),
                 "smileys" => s.smileys = value != "off",
+                "tips" => s.tips = value != "off",
                 "focus" => {
                     let both = value.split_once(',').and_then(|(work, rest)| {
                         Some([work.trim().parse().ok()?, rest.trim().parse().ok()?])
@@ -1198,6 +1215,7 @@ impl Settings {
         };
         let commands = if self.commands { "on" } else { "off" };
         let (chats, second, said) = (shows(self.chats), shows(self.second), shows(self.said));
+        let replies = shows(self.replies);
         let turns = match self.turns {
             Turns::Open => "open",
             Turns::Note => "note",
@@ -1248,6 +1266,7 @@ impl Settings {
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
+        let only_songs = on(self.only_songs);
         let (agenda, sight) = (if self.agenda { "show" } else { "linked" }, self.sight.word());
         let (maps, whose) = (on(self.maps), self.opens.word());
         let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
@@ -1267,7 +1286,7 @@ impl Settings {
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
         let (reads, smileys) = (shows(self.reads), on(self.smileys));
-        let centred = on(self.centred);
+        let (centred, tips) = (on(self.centred), on(self.tips));
         let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let [badges, syntax] = [self.badges, self.syntax].map(on);
@@ -1352,13 +1371,14 @@ impl Settings {
              no sound on = {silent}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
+             # tips: say what a button does when the pointer rests on it, on or off\ntips = {tips}\n\n\
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
              # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
              # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
              # waves: how much the edge of the colours moves, 0 to 1\nwaves = {:.2}\n\n\
              # black: where the colours fade into it, top or bottom\nblack = {}\n\n\
              # player: what to show around a song, out of\n\
-             # bars, volume, progress, shuffle, genius, icon\nplayer = {player}\n\n\
+             # bars, volume, progress, shuffle, genius, icon, stats, big, like\nplayer = {player}\n\n\
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
              # tabs: hover for dots that turn into them at the bottom edge, hidden for\n\
              # nothing until then, or always\ntabs = {tabs}\n\n\
@@ -1376,6 +1396,8 @@ impl Settings {
              # in call: show how long a call takes, or hide\nin call = {in_call}\n\n\
              # listening: count which songs play, only on this PC, or off\nlistening = {listening}\n\n\
              # wraps: write down every song for a wrap of the week and the month, on or off\nwraps = {wraps}\n\n\
+             # only music: videos in a browser only count if they're surely songs, on or off\n\
+             only music = {only_songs}\n\n\
              # wrap pictures: covers and artists in it, which come from Deezer, on or off\nwrap pictures = {pictures}\n\n\
              # lyrics kept: keep the lyrics of songs on this PC for 30 days, on or off\nlyrics kept = {words}\n\n\
              # pictures kept: keep covers and artists from the internet for a day, on or off\npictures kept = {images}\n\n\
@@ -1392,6 +1414,8 @@ impl Settings {
              # turns: when one is done or needs you, open its page for a while, note, or quiet\n\
              turns = {turns}\n\n\
              # said: show what you and they wrote on that page, or hide\nsaid = {said}\n\n\
+             # replies: show the buttons of Claude's app below its answer there, or hide\n\
+             replies = {replies}\n\n\
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
@@ -1529,10 +1553,12 @@ pub enum Extra {
     Stats,
     /// The way to the big player.
     Large,
+    /// The heart, and the way to someone's playlists.
+    Like,
 }
 
 impl Extra {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Bars,
         Self::Volume,
         Self::Progress,
@@ -1541,6 +1567,7 @@ impl Extra {
         Self::Icon,
         Self::Stats,
         Self::Large,
+        Self::Like,
     ];
 
     fn word(self) -> &'static str {
@@ -1553,24 +1580,26 @@ impl Extra {
             Self::Icon => "icon",
             Self::Stats => "stats",
             Self::Large => "big",
+            Self::Like => "like",
         }
     }
 }
 
 /// Which of them show, by their place in `Extra::ALL`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Extras([bool; 8]);
+pub struct Extras([bool; 9]);
 
 impl Default for Extras {
     fn default() -> Self {
-        Self([true; 8])
+        Self([true; 9])
     }
 }
 
 impl Extras {
     /// Those that came later, and the word for being without one.
-    const LATER: [(Extra, &str); 2] = [(Extra::Stats, "no stats"), (Extra::Large, "no big")];
-    pub const NONE: Self = Self([false; 8]);
+    const LATER: [(Extra, &str); 3] =
+        [(Extra::Stats, "no stats"), (Extra::Large, "no big"), (Extra::Like, "no like")];
+    pub const NONE: Self = Self([false; 9]);
 
     pub fn has(self, e: Extra) -> bool {
         self.0[e as usize]
@@ -1610,6 +1639,8 @@ mod tests {
         assert_eq!(Extras::parse(&Extras::NONE.write()), Extras::NONE);
         let has = |text| Extras::parse(text).has(Extra::Large);
         assert!(has("bars, no stats") && !has("bars, no big"));
+        let has = |text| Extras::parse(text).has(Extra::Like);
+        assert!(has("bars, no big") && !has("bars, no like"));
     }
 
     #[test]
@@ -1670,6 +1701,7 @@ mod tests {
             chats: false,
             turns: Turns::Quiet,
             said: false,
+            replies: false,
             stays: 12.0,
             second: false,
             swipe: false,
@@ -1680,6 +1712,7 @@ mod tests {
             hears: Hears::Everything,
             caps: false,
             smileys: false,
+            tips: false,
             timers: vec![3, 45],
             colours: Colours::Still,
             strength: 0.3,
@@ -1697,6 +1730,7 @@ mod tests {
             keeps_pictures: false,
             details: true,
             wraps: true,
+            only_songs: false,
             wrap_pictures: false,
             behind: After::Show,
             code: Code::Hsl,
@@ -1711,7 +1745,7 @@ mod tests {
             left_out: vec![Tab::Clock, Tab::Busy],
             gauges: Gauges::Terminal,
             guided: true,
-            extras: Extras([true, false, true, false, false, true, false, false]),
+            extras: Extras([true, false, true, false, false, true, false, false, true]),
             follows: false,
             size: 1.25,
             place: 0.0,
@@ -1760,6 +1794,7 @@ mod tests {
             censor: Censor::Lean,
             lines: Lines::Lastwave,
             early: -0.4,
+            song_early: None,
             next: Next::Always,
             soon: 33.0,
             client: "0123456789abcdef0123456789abcdef".into(),
@@ -1831,7 +1866,7 @@ mod tests {
         assert_eq!(Settings::parse("timers = 0, 4, x, 9999, 7").timers, [4, 7]);
         assert_eq!(Settings::parse("player =").extras, Extras::NONE);
         let some = Settings::parse("player = volume,icon, sparkles").extras;
-        assert_eq!(some.write(), "volume, icon, stats, big");
+        assert_eq!(some.write(), "volume, icon, stats, big, like");
         assert_eq!(Settings::parse("timers = none").timers, [1, 5, 10, 25]);
     }
 }

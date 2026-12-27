@@ -68,10 +68,16 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             ),
             item(
                 Sign::Chat,
-                "Claude Code, Codex and your terminal",
+                "Claude Code, Codex, Copilot and your terminal",
                 "Only once you connect them or use the island command: the folder, what they’re \
-                 doing or want to do, what you ask and what they answer. That’s for the page of a \
-                 chat, and forgotten when it leaves the island.",
+                 doing or want to do, their plan, what you ask and what they answer. That’s for \
+                 the page of a chat, and forgotten when it leaves the island. Copilot doesn’t say \
+                 what it answers, so that comes from the file where it keeps the chat. If what they answer \
+                 shows there, also the branch its folder is on, and what Claude’s app calls the \
+                 chat and its pull request, from the file where it keeps that chat. Unless you \
+                 switch that off, also what the app asks below its last answer, from the same \
+                 file, and whether the buttons for it are in its window. A click on one here \
+                 presses it there.",
             ),
             item(
                 Sign::Folder,
@@ -138,9 +144,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Folder,
                 "Elsewhere",
-                "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. \
+                "The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
-                 the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its \
+                 the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its \
                  hooks in their settings, next to a copy of how those were.",
             ),
         ],
@@ -199,11 +205,22 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  Spotify, the island asks api.spotify.com what’s next, and its cover comes from \
                  scdn.co, which is Spotify’s. You allow that in your browser, at \
                  accounts.spotify.com, for the island’s app there or one of your own. It \
-                 only lets the island see what plays. The key for it stays on this PC, encrypted \
+                 lets the island see what plays, and with the like button on also your liked \
+                 songs and playlists, and change them. The key for it stays on this PC, encrypted \
                  for your Windows account, and Disconnect deletes it. Without Spotify, while an \
                  album plays in order, the name of that album and of its artist go to \
                  api.deezer.com, but not which song plays. All of that uses HTTPS, and they see \
                  your IP address, as any site does.",
+            ),
+            item(
+                Sign::Words,
+                "Likes and playlists",
+                "Only with Spotify connected and the like button on: once you open the player, the \
+                 island asks api.spotify.com whether you like the song that plays. If you like it \
+                 or take that back there, or add it to a playlist, that goes to Spotify too. The \
+                 names of your playlists only come when you want to add a song to one, and none of \
+                 it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, \
+                 as any site does.",
             ),
             item(
                 Sign::Globe,

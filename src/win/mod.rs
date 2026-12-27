@@ -21,6 +21,7 @@ mod media;
 mod meter;
 mod next;
 mod now;
+mod offers;
 mod others;
 mod over;
 mod package;

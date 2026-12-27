@@ -89,7 +89,7 @@ mod tests {
     use super::*;
     use crate::talk::Question;
     use crate::tasks::News;
-    use crate::turn::{Detail, Kind};
+    use crate::turn::{Change, Detail, Kind, Stand};
 
     #[test]
     fn says_nothing_of_yours() {
@@ -98,7 +98,8 @@ mod tests {
         let detail = Detail {
             asked: own.into(),
             answer: own.into(),
-            files: vec![own.into()],
+            files: vec![Change { path: own.into(), ..Change::default() }],
+            plan: vec![(Stand::Busy, own.into())],
             step: Some(Kind::Run),
             runs: 2,
             ..Detail::default()
