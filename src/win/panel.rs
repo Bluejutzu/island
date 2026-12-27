@@ -1,4 +1,4 @@
-//! The menu and the settings window, drawn with the island's own ink.
+//! The menu, the settings window and what buttons do, drawn with the island's own ink.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -58,6 +58,9 @@ use super::store::Link;
 /// What the window is called.
 const TITLE: &str = "Island settings";
 const AROUND: f32 = 26.0;
+/// Room for the shadow of what a button does, and how high that is.
+const EDGE: f32 = 12.0;
+const TIP: f32 = 28.0;
 const OPENS: f32 = 0.22;
 const CLOSES: f32 = 0.11;
 /// Seconds in which one page becomes another.
@@ -566,6 +569,102 @@ impl MenuWindow {
 }
 
 impl Drop for MenuWindow {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyWindow(self.window) };
+    }
+}
+
+/// What a button does, below the pointer that rests on it. It takes a while to make,
+/// so there's one for all of them.
+pub struct TipWindow {
+    window: HWND,
+    easel: Easel,
+    words: &'static str,
+    at: POINT,
+    opened: Instant,
+    motion: bool,
+    /// How much of it is there already.
+    part: f32,
+}
+
+impl TipWindow {
+    pub fn new() -> Result<Self> {
+        let easel = Easel::new(1.0, 1.0, 1.0)?;
+        let extra =
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
+        let window = make("Island tip", WS_POPUP, extra, NO_AREA)?;
+        let (at, opened) = (POINT::default(), Instant::now());
+        Ok(Self { window, easel, words: "", at, opened, motion: false, part: 0.0 })
+    }
+
+    /// Says this from now on, or nothing. Returns whether it still comes in.
+    pub fn say(&mut self, words: Option<&'static str>, motion: bool) -> Result<bool> {
+        let words = words.unwrap_or_default();
+        if words != self.words {
+            let _ = unsafe { ShowWindow(self.window, SW_HIDE) };
+            self.words = words;
+            if !words.is_empty() {
+                (self.opened, self.motion, self.part) = (Instant::now(), motion, 0.0);
+                self.place()?;
+                self.draw()?;
+                self.frame()?;
+                // above the island, which is on top of everything too
+                let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+                unsafe { SetWindowPos(self.window, Some(HWND_TOPMOST), 0, 0, 0, 0, keep)? };
+            }
+        }
+        if words.is_empty() {
+            return Ok(false);
+        }
+        self.frame()
+    }
+
+    /// Below the pointer, or above it where there's no room.
+    fn place(&mut self) -> Result<()> {
+        let (x, y) = screens::pointer().unwrap_or_default();
+        let screen = screens::at(x, y);
+        let (area, scale) = screen.map_or(([0, 0, 1 << 20, 1 << 20], 1.0), |s| (s.area, s.scale));
+        let wide = (self.easel.ink.measure(self.words) + 24.0).ceil();
+        self.easel.scale = scale;
+        self.easel.sheet = Sheet::new(Easel::pixels(wide + 2.0 * EDGE, TIP + 2.0 * EDGE, scale))?;
+        let px = |v: f32| (v * scale).round() as i32;
+        let below = y + px(24.0);
+        let top = if below + px(TIP) > area[3] { y - px(TIP + 8.0) } else { below };
+        let left = (x - px(wide) / 2).min(area[2] - px(wide + 4.0)).max(area[0] + px(4.0));
+        self.at = POINT { x: left - px(EDGE), y: top - px(EDGE) };
+        Ok(())
+    }
+
+    fn frame(&mut self) -> Result<bool> {
+        if self.part < 1.0 {
+            let age = self.opened.elapsed().as_secs_f32();
+            self.part = if self.motion { (age / CLOSES).min(1.0) } else { 1.0 };
+            let seen = ease(DECEL, self.part);
+            self.easel.sheet.give_to(self.window, self.at, None, (seen * 255.0) as u8)?;
+        }
+        Ok(self.part < 1.0)
+    }
+
+    fn draw(&mut self) -> Result<()> {
+        let words = self.words;
+        let wide = self.easel.sheet.size.cx as f32 / self.easel.scale - 2.0 * EDGE;
+        self.easel.draw(|ink, t, scale| {
+            let world = then(stretch(1.0, EDGE, EDGE), stretch(scale, 0.0, 0.0));
+            let pen = Pen::new(ink, t, world, 9.0)?;
+            for i in 1..=4 {
+                let by = i as f32 * 2.0;
+                let r = rect(-by, 2.0 - by, wide + by, TIP + 2.0 + by);
+                pen.rounded([0.0, 0.0, 0.0, 0.06], r, 9.0 + by);
+            }
+            let r = rect(0.0, 0.0, wide, TIP);
+            pen.rounded([0.2, 0.2, 0.22, 1.0], r, 9.0);
+            pen.text(words, &pen.ink.texts.label, WHITE, r);
+            Ok(())
+        })
+    }
+}
+
+impl Drop for TipWindow {
     fn drop(&mut self) {
         let _ = unsafe { DestroyWindow(self.window) };
     }
@@ -1116,6 +1215,15 @@ impl SettingsWindow {
 
     pub fn section(&self) -> Section {
         self.section
+    }
+
+    /// What the pointer is on, and whether it holds something.
+    pub fn over(&self) -> (Option<Part>, bool) {
+        let part = match self.hover {
+            Some(Touch::Part(p)) => Some(p),
+            _ => None,
+        };
+        (part, self.held.is_some() || self.grab.is_some())
     }
 
     /// Which profile is folded out.
@@ -4228,6 +4336,12 @@ mod tests {
             m.hover = m.menu.after(None, false);
             m.draw(9.0).unwrap();
             save(name, &mut m.easel.sheet);
+        }
+        let mut tip = TipWindow::new().unwrap();
+        for (name, words) in [("tip", "Add an event"), ("tip-long", "Drag this to take all files")]
+        {
+            tip.say(Some(words), false).unwrap();
+            save(name, &mut tip.easel.sheet);
         }
         let f = facts();
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();

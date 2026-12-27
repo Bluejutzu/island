@@ -22,6 +22,8 @@ and typing works like everywhere else.
 - **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
   one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
   *Connect* once more under *Settings › Music › Songs*.
+- **Buttons say what they do.** Rest the pointer on one that's only an icon, on the island or in the
+  settings, and its name comes up. *Settings › General* turns that off.
 
 ### Improved
 
@@ -37,8 +39,8 @@ and typing works like everywhere else.
   the one with more of the song.
 - **Settings are easier to find your way around.** The pages of the island, wraps and sound have pages
   of their own, and what's about lyrics is all under *Lyrics*.
-- **Your week and your wraps are about music.** Videos in a browser no longer count, unless it's clear
-  that they're songs. Those already in your wraps are left out as well. *Only count music* under
+- **Your week and your wraps are about music.** Videos no longer count, unless it's clear that they're
+  songs. Those already in your wraps are left out as well. *Only count music* under
   *Settings › Music › Wraps* turns that off.
 - **A detailed log that helps.** It says what the island did and why, and *Open the log* under
   *Settings › Updates* shows it. What you write, hear or are told is never in it.
@@ -49,6 +51,8 @@ and typing works like everywhere else.
   or a window of Claude was open.
 - **The page of a chat only shows what you wrote.** Notes that Claude's app adds to your message, such
   as `<system-reminder>`, are left out, and tables in an answer can be read.
+- **Downloads that are done no longer say they're waiting.** They did when the browser left its
+  unfinished copy in the folder.
 
 ## 0.4.0, 26 December 2026
 
