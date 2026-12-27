@@ -260,8 +260,10 @@ mod tests {
     #[ignore]
     fn claude_says() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let chat = std::env::var("CHAT").unwrap();
-        let window: isize = std::env::var("WINDOW").unwrap().parse().unwrap();
+        let (Ok(chat), Ok(window)) = (std::env::var("CHAT"), std::env::var("WINDOW")) else {
+            return println!("no chat to look at");
+        };
+        let window: isize = window.parse().unwrap();
         let file = file_of(&folder().unwrap(), &chat).expect("no file of that chat");
         let until = Instant::now() + Duration::from_secs(900);
         let old = read(&file).map(|o| o.after);
