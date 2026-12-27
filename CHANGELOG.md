@@ -31,8 +31,8 @@ and typing works like everywhere else.
 
 ### Fixed
 
-- A question from Claude no longer goes unnoticed because a helper of it was still at work, or because
-  a window of Claude was open.
+- **Questions from Claude no longer go unnoticed.** They did when one of its helpers was still at work,
+  or a window of Claude was open.
 
 ## 0.4.0, 26 December 2026
 
