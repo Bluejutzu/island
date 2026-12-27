@@ -528,6 +528,8 @@ pub struct Settings {
     pub copied: bool,
     /// A page to write lines down on.
     pub notebook: bool,
+    /// Rates for money typed in the quick bar come from the internet.
+    pub rates: bool,
     /// The last few things that were copied are on the shelf.
     pub clipboard: bool,
     /// What browsers download shows, lands on the shelf, and what happens to one
@@ -643,6 +645,8 @@ pub struct Settings {
     pub sky: bool,
     /// Say so before it rains.
     pub rain: bool,
+    /// Sun, UV and air are on the page as well.
+    pub outside: bool,
     /// The keys that open it, and those that do other things.
     pub keys: Shortcuts,
     pub accent: Accent,
@@ -763,6 +767,7 @@ impl Default for Settings {
             screenshots: true,
             copied: true,
             notebook: true,
+            rates: true,
             clipboard: false,
             loads: true,
             keeps_loads: false,
@@ -830,6 +835,7 @@ impl Default for Settings {
             degrees: Degrees::default(),
             sky: false,
             rain: true,
+            outside: true,
             keys: Shortcuts::default(),
             accent: Accent::default(),
             from: From::default(),
@@ -1060,6 +1066,7 @@ impl Settings {
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
                 "notebook" => s.notebook = value != "hide",
+                "currencies" => s.rates = value != "hide",
                 "clipboard" => s.clipboard = value == "keep",
                 "downloads" => s.loads = value != "hide",
                 "downloaded" => s.keeps_loads = value == "shelf",
@@ -1177,6 +1184,7 @@ impl Settings {
                 "degrees" => s.degrees = Degrees::read(value).unwrap_or(s.degrees),
                 "sky" => s.sky = value == "show",
                 "rain" => s.rain = value != "hide",
+                "sun and air" => s.outside = value != "hide",
                 "clock" if value == "show" => s.clock = true,
                 "clock" if value == "hide" => s.clock = false,
                 "shortcut" => s.keys.read(Deed::Open.word(), value, &mut keyed),
@@ -1279,6 +1287,7 @@ impl Settings {
         let gauges = self.gauges.word();
         let copied = shows(self.copied);
         let (notebook, loads) = (shows(self.notebook), shows(self.loads));
+        let rates = shows(self.rates);
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
@@ -1297,6 +1306,7 @@ impl Settings {
         let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
         let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
+        let outside = shows(self.outside);
         let intro = shows(self.intro);
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
@@ -1362,6 +1372,7 @@ impl Settings {
              # degrees: windows, celsius or fahrenheit\ndegrees = {degrees}\n\n\
              # sky: show the weather while nothing else does, or hide\nsky = {sky}\n\n\
              # rain: show a note before it starts, or hide\nrain = {rain}\n\n\
+             # sun and air: show daylight, UV and air quality with the weather, or hide\nsun and air = {outside}\n\n\
              # shortcut: the keys that open it, such as Ctrl + Alt + F9, or off\nshortcut = {shortcut}\n\n\
              # keys: the same for everything else, each only once\n{keys}\n\
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
@@ -1406,6 +1417,7 @@ impl Settings {
              # pc: the page about it looks like windows, or like a terminal\npc = {gauges}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # notebook: show a page for quick notes on the shelf, or hide\nnotebook = {notebook}\n\n\
+             # currencies: show what money typed in the quick bar is in others, or hide\ncurrencies = {rates}\n\n\
              # clipboard: keep the last few copied things there while it runs, or off\nclipboard = {clipboard}\n\n\
              # downloads: show what browsers download, or hide\ndownloads = {loads}\n\n\
              # downloaded: only in its folder, or on the shelf as well\ndownloaded = {downloaded}\n\n\
@@ -1743,6 +1755,7 @@ mod tests {
             screenshots: false,
             copied: false,
             notebook: false,
+            rates: false,
             clipboard: true,
             loads: false,
             keeps_loads: true,
@@ -1796,6 +1809,7 @@ mod tests {
             degrees: Degrees::Fahrenheit,
             sky: true,
             rain: false,
+            outside: false,
             keys: {
                 let mut keys = Shortcuts::default();
                 keys.set(Deed::Open, Shortcut::parse("Ctrl + Alt + F9"));

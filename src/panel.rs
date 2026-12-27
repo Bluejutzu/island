@@ -44,11 +44,16 @@ pub enum Act {
     Settings,
     Quit,
     Open,
+    /// Up close on the shelf.
+    Peek,
     ShowInFolder,
     Copy,
     Convert(&'static str),
     /// In the browser, with what bmux can't do.
     Press,
+    /// Only this one, or everything on the shelf.
+    Zip,
+    ZipAll,
     Remove,
 }
 
@@ -142,17 +147,16 @@ impl Menu {
         Self::stack(rows)
     }
 
-    /// For a file on the shelf, with what bmux can make of it.
-    pub fn file(becomes: &[(&'static str, &'static str)], press: bool) -> Self {
+    /// For a file on the shelf, with what bmux can make of it, and whether there are others.
+    pub fn file(becomes: &[(&'static str, &'static str)], press: bool, others: bool) -> Self {
         let item = |a, words| vec![Row::Item(a, words)];
         let mut rows = vec![
             item(Act::Open, "Open"),
+            item(Act::Peek, "Preview"),
             item(Act::ShowInFolder, "Show in folder"),
             item(Act::Copy, "Copy"),
+            vec![Row::Line],
         ];
-        if !becomes.is_empty() || press {
-            rows.push(vec![Row::Line]);
-        }
         if !becomes.is_empty() {
             rows.push(vec![Row::Title("Convert with bmux")]);
             let chip =
@@ -161,6 +165,10 @@ impl Menu {
         }
         if press {
             rows.push(item(Act::Press, "Convert in Press"));
+        }
+        rows.push(item(Act::Zip, "Zip"));
+        if others {
+            rows.push(item(Act::ZipAll, "Zip everything on the shelf"));
         }
         rows.push(vec![Row::Line]);
         rows.push(item(Act::Remove, "Take off the shelf"));
@@ -589,13 +597,17 @@ pub enum Toggle {
     /// What other apps tell through Windows shows, with what they say.
     Toasts,
     ToastWords,
+    /// The quick bar turns money into other money.
+    Rates,
+    /// Sun, UV and air on the page with the weather.
+    Outside,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 58;
+    const EXTRAS: usize = 60;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -660,6 +672,8 @@ impl Toggle {
             Self::OnlySongs => s.only_songs,
             Self::Toasts => s.toasts,
             Self::ToastWords => s.toast_words,
+            Self::Rates => s.rates,
+            Self::Outside => s.outside,
             Self::Extra(e) => s.extras.has(e),
             Self::Page(t) => !s.left_out.contains(&t),
         }
@@ -718,6 +732,8 @@ impl Toggle {
             Self::OnlySongs => &mut s.only_songs,
             Self::Toasts => &mut s.toasts,
             Self::ToastWords => &mut s.toast_words,
+            Self::Rates => &mut s.rates,
+            Self::Outside => &mut s.outside,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -798,6 +814,8 @@ impl Toggle {
             Self::OnlySongs,
             Self::Toasts,
             Self::ToastWords,
+            Self::Rates,
+            Self::Outside,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -862,6 +880,8 @@ impl Toggle {
             Self::OnlySongs => 55,
             Self::Toasts => 56,
             Self::ToastWords => 57,
+            Self::Rates => 58,
+            Self::Outside => 59,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2260,6 +2280,7 @@ impl Line {
                 "toast message text content preview private privacy hide sender"
             }
             Self::Do(Part::Banners) => "toast popup permission allow access focus disturb",
+            Self::Toggle(Toggle::Rates, ..) => "money exchange rate convert dollar euro calculator",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
             Self::Pick(Pick::Own, ..) => "wheel scroll sound mouse",
@@ -2278,7 +2299,9 @@ impl Line {
             }
             Self::Pick(Pick::Motion, ..) => "animation reduce accessibility",
             Self::Toggle(Toggle::Texts, ..) => "accessibility font bigger letters zoom",
-            Self::Toggle(Toggle::Notebook, ..) => "todo to-do reminder list remember write",
+            Self::Toggle(Toggle::Notebook, ..) => {
+                "todo to-do reminder list remember write voice record dictate"
+            }
             Self::Toggle(Toggle::Clipboard, ..) => "clipboard history paste copied",
             Self::Toggle(Toggle::Loads | Toggle::KeepsLoads, ..) => "download browser progress",
             Self::Pick(Pick::Code, ..) | Self::Do(Part::Colour) => {
@@ -2381,6 +2404,7 @@ impl Line {
             Self::Toggle(Toggle::Replies, ..) => "claude buttons reply choose question press",
             Self::Count(Dial::Stays, ..) => "claude codex done duration time hide remove minutes",
             Self::Toggle(Toggle::Weather, ..) => "forecast temperature hourly days page",
+            Self::Toggle(Toggle::Outside, ..) => "sunrise sunset sun index aqi pollution dust",
             Self::Toggle(Toggle::Sky, ..) => "forecast temperature degrees sun lip idle",
             Self::Toggle(Toggle::Rain, ..) => "umbrella warning notification alert shower",
             Self::Pick(Pick::Degrees, ..) => "celsius fahrenheit temperature unit",
@@ -3034,6 +3058,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             list.extend([
                 Note("Type ;mail = and your address in the quick bar to save it, and ;mail to copy it."),
                 Note("With only ;mail, it saves what you copied last, if there’s no snippet yet."),
+                Head("Sums"),
+                toggle(
+                    Toggle::Rates,
+                    "Currencies in the quick bar",
+                    "Type 20 usd in eur. The rates of the day come from the internet",
+                ),
             ]);
             list
         }
@@ -3203,6 +3233,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "While nothing else is going on, beside the time",
                 ),
                 toggle(Toggle::Rain, "Tell me before it rains", "At the first place, once"),
+                toggle(
+                    Toggle::Outside,
+                    "Daylight, UV and air quality",
+                    "Below the days, on the page with the weather",
+                ),
                 pick(Pick::Degrees, "Degrees", ""),
                 Head("Where you are"),
                 pick(
@@ -3415,6 +3450,7 @@ impl Sample {
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,
             (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
             // these are easier to try than to show
+            (_, _, Some(Part::Toggle(Toggle::Rates))) => return None,
             (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
             (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {
                 return None;
@@ -3628,7 +3664,7 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             "Only if “Where you are” is one of your places",
         ),
         Line::Pick(Pick::Degrees, ..)
-        | Line::Toggle(Toggle::Sky | Toggle::Rain, ..)
+        | Line::Toggle(Toggle::Sky | Toggle::Rain | Toggle::Outside, ..)
         | Line::Place(_)
         | Line::Find(Section::Weather)
         | Line::Found(Section::Weather, _)
@@ -4126,10 +4162,10 @@ mod tests {
     fn menus() -> Vec<Menu> {
         let becomes = crate::shelf::becomes(std::path::Path::new("a.png"));
         let mut list = vec![
-            Menu::file(&[], false),
-            Menu::file(&[], true),
-            Menu::file(&becomes, false),
-            Menu::file(&becomes, true),
+            Menu::file(&[], false, false),
+            Menu::file(&[], true, true),
+            Menu::file(&becomes, false, true),
+            Menu::file(&becomes, true, false),
         ];
         let some = ["None", "Gaming", "Work", "Music"].map(|n| (Uses::ByApp, n.to_string()));
         for on in [false, true] {
@@ -4512,6 +4548,7 @@ mod tests {
             ("mixer", Section::Sound),
             ("toast", Section::Notifications),
             ("benachrichtigung", Section::Notifications),
+            ("exchange", Section::Shelf),
             ("wrapped", Section::Wraps),
             ("debug", Section::Updates),
             ("sprache", Section::General),

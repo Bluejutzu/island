@@ -37,7 +37,7 @@ def tidy(text):
 def licence(folder):
     """The simplest one it offers."""
     files = {f.name.lower(): f for f in folder.iterdir() if f.is_file()}
-    for name in ["license-mit", "license", "license.md", "license.txt"]:
+    for name in ["license-mit", "license-mit0", "license", "license.md", "license.txt"]:
         if name in files:
             return tidy(files[name].read_text(encoding="utf-8"))
     sys.exit(f"{folder.name} comes without a licence")
@@ -56,7 +56,10 @@ def of_rust():
             r"<summary><code>([^<]+)</code></summary>\s*<pre>(.*?)</pre>", part, re.S
         ):
             if file in ("LICENSE-MIT", "LICENSE"):
-                found.append((f"{name[1]}, in Rust's standard library", tidy(html.unescape(text))))
+                one = (f"{name[1]}, in Rust's standard library", tidy(html.unescape(text)))
+                # it lists some in several versions
+                if one not in found:
+                    found.append(one)
     if len(found) != len(INSIDE_STD):
         sys.exit(f"Rust lists its licences in another way now: found {[n for n, _ in found]}")
     mit = tidy((docs / "licenses/MIT.txt").read_text(encoding="utf-8"))

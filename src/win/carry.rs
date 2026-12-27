@@ -2,13 +2,16 @@
 //! and the small pictures of them in between.
 
 use std::cell::Cell;
+use std::fs::{self, File};
+use std::io::Read;
 use std::os::windows::ffi::OsStringExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use island::badge::{self, trimmed};
+use island::{loads, shelf};
 use windows::Win32::Foundation::{HWND, LPARAM, POINTL, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Com::*;
@@ -274,6 +277,89 @@ impl Pictures {
     }
 }
 
+/// What there is to see of a file up close.
+#[derive(Clone, Debug)]
+pub enum Shows {
+    Waits,
+    Picture(Arc<Picture>),
+    Text(Arc<Vec<String>>),
+    /// Nothing of what's in it, only its icon.
+    Icon(Arc<Picture>),
+    Nothing,
+}
+
+impl Shows {
+    pub fn picture(&self) -> Option<&Arc<Picture>> {
+        if let Self::Picture(p) | Self::Icon(p) = self { Some(p) } else { None }
+    }
+}
+
+impl PartialEq for Shows {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Picture(a), Self::Picture(b)) | (Self::Icon(a), Self::Icon(b)) => {
+                Arc::ptr_eq(a, b)
+            }
+            (Self::Text(a), Self::Text(b)) => a == b,
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
+        }
+    }
+}
+
+pub struct Seen {
+    pub file: PathBuf,
+    /// How large and how old it is.
+    pub about: String,
+    pub shows: Shows,
+}
+
+/// Looks at one file, on a thread of its own so none has to wait for the one before. The
+/// window gets a `PICTURE_MESSAGE` as well.
+pub fn look(file: PathBuf, side: i32, tell: Sender<Seen>, window: HWND) {
+    let window = window.0 as isize;
+    std::thread::spawn(move || {
+        let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let (about, shows) = (about(&file), shows(&file, side));
+        let _ = tell.send(Seen { file, about, shows });
+        if com.is_ok() {
+            unsafe { CoUninitialize() };
+        }
+        let window = HWND(window as *mut _);
+        let _ = unsafe { PostMessageW(Some(window), PICTURE_MESSAGE, WPARAM(0), LPARAM(0)) };
+    });
+}
+
+fn about(file: &Path) -> String {
+    let Ok(m) = fs::metadata(file) else { return String::new() };
+    if m.is_dir() {
+        return "Folder".into();
+    }
+    let gone = m.modified().ok().and_then(|t| t.elapsed().ok()).map_or(0, |d| d.as_secs());
+    format!("{} · {}", loads::sized(m.len()), loads::ago(gone))
+}
+
+fn shows(file: &Path, side: i32) -> Shows {
+    if shelf::is_text(file)
+        && let Some(lines) = starts(file)
+    {
+        return Shows::Text(Arc::new(lines));
+    }
+    // of a folder it would only be a larger icon
+    if !file.is_dir()
+        && let Ok(p) = picture(file.into(), side, SIIGBF_THUMBNAILONLY)
+    {
+        return Shows::Picture(Arc::new(p));
+    }
+    let icon = picture(file.into(), side / 4, SIIGBF_ICONONLY);
+    icon.map_or(Shows::Nothing, |p| Shows::Icon(Arc::new(p)))
+}
+
+fn starts(file: &Path) -> Option<Vec<String>> {
+    let mut start = Vec::new();
+    File::open(file).ok()?.take(16 * 1024).read_to_end(&mut start).ok()?;
+    shelf::lines(&start)
+}
+
 fn icon(app: String, side: i32) -> Result<Picture> {
     // sound goes by the program's file, which is all it takes
     let running = if app.contains('\\') && !app.contains('!') {
@@ -338,5 +424,25 @@ fn picture(path: PathBuf, side: i32, how: SIIGBF) -> Result<Picture> {
             }
         }
         Ok(Picture { path, width: width as u32, height: height as u32, pixels })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_into_texts_and_at_the_rest() {
+        let folder = std::env::temp_dir().join(format!("island-peek-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let (text, other) = (folder.join("a.txt"), folder.join("a.bin"));
+        fs::write(&text, "one\ntwo").unwrap();
+        fs::write(&other, "one\ntwo").unwrap();
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let lines = Arc::new(vec!["one".into(), "two".into()]);
+        assert_eq!(shows(&text, 400), Shows::Text(lines));
+        assert!(!matches!(shows(&other, 400), Shows::Text(_) | Shows::Waits));
+        assert_eq!((about(&text).as_str(), about(&folder).as_str()), ("7 B · just now", "Folder"));
+        let _ = fs::remove_dir_all(folder);
     }
 }

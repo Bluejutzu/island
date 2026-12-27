@@ -51,6 +51,18 @@ pub fn hour(h: u8) -> String {
     from_wide(&out)
 }
 
+/// A time of any day, in minutes since midnight.
+pub fn minute(m: u16) -> String {
+    clock(&SYSTEMTIME {
+        wYear: 2026,
+        wMonth: 1,
+        wDay: 1,
+        wHour: m / 60 % 24,
+        wMinute: m % 60,
+        ..Default::default()
+    })
+}
+
 /// The short name of a day.
 pub fn weekday([year, month, day]: [u16; 3]) -> String {
     let t = SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..Default::default() };
@@ -79,6 +91,18 @@ pub fn day_name(t: &SYSTEMTIME, short: bool) -> String {
 /// `Fri, 25 December`, in the order people here write that.
 pub fn long_day(t: &SYSTEMTIME) -> String {
     format!("{}, {}", day_name(t, true), date(t, DATE_MONTHDAY, PCWSTR::null()))
+}
+
+/// `Friday, 25 December 2026`, the way Windows writes it.
+pub fn full_day(t: &SYSTEMTIME) -> String {
+    date(t, DATE_LONGDATE, PCWSTR::null())
+}
+
+/// People here write 12/24 and not 24/12.
+pub fn writes_month_first() -> bool {
+    let mut out = [0u16; 80];
+    unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SSHORTDATE, Some(&mut out)) };
+    out[0] == u16::from(b'M')
 }
 
 /// The day a week starts on here, Monday being 0.

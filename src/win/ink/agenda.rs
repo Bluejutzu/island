@@ -226,7 +226,7 @@ impl Pen<'_> {
         }
     }
 
-    fn turns(&self, b: Button, on: bool, view: View, scene: &Scene) {
+    pub(super) fn turns(&self, b: Button, on: bool, view: View, scene: &Scene) {
         let Some(a) = area(view, b) else { return };
         let over = scene.over(b);
         if over {

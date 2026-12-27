@@ -57,22 +57,28 @@ pub fn render(wav: &[u8], loud: f32, every: Option<f32>) -> Option<Vec<u8>> {
         let s = once.get(i % apart).copied().unwrap_or(0);
         (s as f32 * loud * rise) as i16
     };
-    let (size, second) = (long as u32 * 2, (rate / channels) as u32);
-    let mut out = Vec::with_capacity(44 + long * 2);
+    let all: Vec<_> = (0..long).map(sample).collect();
+    Some(file(&all, channels as u16, (rate / channels) as u32))
+}
+
+/// A file of these samples, so many each `second` on every channel.
+pub fn file(all: &[i16], channels: u16, second: u32) -> Vec<u8> {
+    let size = all.len() as u32 * 2;
+    let mut out = Vec::with_capacity(44 + all.len() * 2);
     out.extend(b"RIFF");
     out.extend((36 + size).to_le_bytes());
     out.extend(b"WAVEfmt ");
     out.extend(16u32.to_le_bytes());
     out.extend(1u16.to_le_bytes());
-    out.extend((channels as u16).to_le_bytes());
+    out.extend(channels.to_le_bytes());
     out.extend(second.to_le_bytes());
-    out.extend((rate as u32 * 2).to_le_bytes());
-    out.extend((channels as u16 * 2).to_le_bytes());
+    out.extend((second * channels as u32 * 2).to_le_bytes());
+    out.extend((channels * 2).to_le_bytes());
     out.extend(16u16.to_le_bytes());
     out.extend(b"data");
     out.extend(size.to_le_bytes());
-    (0..long).for_each(|i| out.extend(sample(i).to_le_bytes()));
-    Some(out)
+    out.extend(all.iter().flat_map(|s| s.to_le_bytes()));
+    out
 }
 
 #[cfg(test)]
@@ -117,6 +123,14 @@ mod tests {
         // the alarm follows right on itself
         let all = read(&render(&wav(20_000), 1.0, Some(0.0)).unwrap());
         assert!(all.iter().all(|s| *s >= 5_000) && all[59_999] == 20_000);
+    }
+
+    #[test]
+    fn a_voice_is_a_file_as_well() {
+        let wav = file(&[1, -2, 300], 1, 16_000);
+        assert_eq!(samples(&wav), Some((16_000, 1, 44..50)));
+        assert_eq!(wav[4..8], (wav.len() as u32 - 8).to_le_bytes());
+        assert_eq!(render(&wav, 1.0, None), Some(wav));
     }
 
     #[test]

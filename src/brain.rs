@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 31;
+    pub const COUNT: usize = 32;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -93,6 +93,7 @@ impl View {
             Self::Open(Page::Agenda(_)) => 28,
             Self::Open(Page::Event(_)) => 29,
             Self::Open(Page::Busy(_)) => 30,
+            Self::Open(Page::Peek(_)) => 31,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -173,6 +174,8 @@ pub struct Signals {
     /// The list that's on that page instead of files, and what else there is.
     pub board: Option<Board>,
     pub panes: Panes,
+    /// A file is looked at more closely, and whether there are others.
+    pub peek: Option<bool>,
     /// What was listened to, instead of the player.
     pub week: Option<Board>,
     pub wrap: Option<Back>,
@@ -213,6 +216,7 @@ impl Signals {
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Home => Page::Home(self.cards),
             Tab::Going => self.chat.map_or(Page::Going(self.going, self.closed), Page::Chat),
+            Tab::Shelf if let Some(others) = self.peek => Page::Peek(others),
             Tab::Shelf if let Some(b) = self.board => Page::Board(b),
             Tab::Shelf => Page::Shelf(self.shelf, self.panes),
             Tab::Calendar => self.event.map_or(Page::Agenda(self.agenda), Page::Event),
@@ -898,6 +902,7 @@ mod tests {
         all.push(View::Open(Page::Agenda(Agenda::default())));
         all.push(View::Open(Page::Event(Event::default())));
         all.push(View::Open(Page::Busy(Monitor::default())));
+        all.push(View::Open(Page::Peek(true)));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

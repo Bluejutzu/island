@@ -31,6 +31,17 @@ and typing works like everywhere else.
   *Settings › Apps*. It still asks you in the terminal.
 - **See the notifications of your apps on the island.** Turn it on under *Settings › General ›
   Notifications* and choose which apps may. A click opens the app, and you can hide what they say.
+- **Count days and turn money in the quick bar.** Type `days until 1 March`, `today + 6 weeks` or
+  `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
+- **Daylight, UV and air quality with the weather.** See when the sun rises and sets, how strong it
+  gets today, and how good the air is. You can switch that off under *Settings › Weather*.
+- **See what's in a file on the shelf.** Press Space on it, or right-click it and choose *Preview*, for a
+  large picture or the first lines of a text. The arrows go on to the next one.
+- **Zip files on the shelf.** Right-click one to zip only that, or everything there. The zip lands on the
+  shelf, and your files stay as they are.
+- **Voice notes.** Click the microphone on the page with your notes, or give it a shortcut under
+  *Settings › Shortcuts*, and say what you don't want to forget. It's kept with your notes, encrypted,
+  until you tick it off.
 
 ### Improved
 

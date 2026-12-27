@@ -777,6 +777,7 @@ mod tests {
             agenda: scene.agenda.as_ref().map(|a| a.size).unwrap_or_default(),
             monitor: scene.busy.as_ref().map(|b| b.size).unwrap_or_default(),
             event: scene.event.as_ref().map(|e| e.size),
+            peek: scene.peek.as_ref().map(|p| p.others),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
@@ -1371,6 +1372,20 @@ mod tests {
             let shelf = Some(ShelfFace { files: shown, count, dropping, panes: Panes::default() });
             settle(edge, Some(Tab::Shelf), None, Scene { shelf, ..empty(LIP) })
         };
+        let peek = |name: &str, about: &str, shows, others| {
+            let (name, about) = (name.into(), about.into());
+            let peek = Some(PeekFace { name, about, others, shows });
+            settle(edge, Some(Tab::Shelf), None, Scene { peek, ..empty(LIP) })
+        };
+        use crate::win::carry::Shows;
+        let near = |w, h| Shows::Picture(picture(w, h).unwrap());
+        let tides = "# Harbour\n\nThe lamp turns once every ten seconds, also when there’s \
+                     no wind.\n\n- high water is 25 minutes later behind the pier\n    - the \
+                     first ship of the day tells by how much\n- low water isn’t\n\n\
+                     fn tide(day: Day) -> Hour {\n    moon.height(day) + late\n}\n\n\
+                     The tables are for the whole winter.\nThen there are new ones.\nThe end.";
+        let tides = Shows::Text(Arc::new(island::shelf::lines(tides.as_bytes()).unwrap()));
+        let wordy = "A very long name of a file that nobody would ever type by hand.txt";
         let clock = |typed: Option<&str>, wrong| {
             let typed = typed.map(writes);
             let clock = Some(ClockFace { typed, wrong, presets: vec![1, 5, 10, 25] });
@@ -1770,7 +1785,7 @@ mod tests {
         let weather = |knows, soon| {
             let forecast = Forecast { soon, ..Forecast::sample() };
             let face = WeatherFace {
-                size: places::Weather { others: true, knows },
+                size: places::Weather { others: true, outside: true, knows },
                 name: if knows == Knows::Nowhere {
                     "Windows doesn’t say where you are".into()
                 } else {
@@ -1778,6 +1793,7 @@ mod tests {
                 },
                 hours: forecast.hours.iter().map(|h| crate::win::now::hour(h.hour)).collect(),
                 days: ["Today", "Sat", "Sun", "Mon", "Tue"].map(String::from).to_vec(),
+                sun: "06:02 – 21:09".into(),
                 forecast: (knows == Knows::Weather).then_some(forecast),
                 fahrenheit: false,
             };
@@ -2096,6 +2112,7 @@ mod tests {
                 .into(),
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
+                records: false,
             };
             Tab::with(|t| t.is_usual() || t == Tab::Weather);
             let s = settle(
@@ -2474,6 +2491,37 @@ mod tests {
             face.panes = all;
             settle(edge, Some(Tab::Shelf), None, Scene { shelf: Some(face), ..empty(LIP) })
         };
+        let records = |hover| {
+            let task = TaskFace {
+                title: "Voice note".into(),
+                words: "Voice note".into(),
+                about: String::new(),
+                state: State::Busy,
+                text: "0:42".into(),
+                part: 0.7,
+                logo: None,
+            };
+            let call = Some(CallFace { task, by: None, muted: None, stops: true });
+            settle(edge, None, None, Scene { call, hover, ..empty(LIP) })
+        };
+        let voices = |records: bool| {
+            let mut s = board(Pane::Notes, None, over(Button::Record));
+            let b = s.board.as_mut().expect("the notes");
+            let row = |text: &str, end, title: &str, done| RowFace {
+                title: format!("{}, {title}", say("Voice note")),
+                icon: RowIcon::Tick(done),
+                text: text.into(),
+                end,
+                done,
+                ..RowFace::default()
+            };
+            b.rows[0] = row("14:32", "Stop", "0:42", false);
+            b.rows[2] = row("Mon 28", "Play", "3:05", true);
+            (b.board.ends[0], b.board.ends[2]) = (End::Word, End::Word);
+            b.records = records;
+            b.head = if records { "0:42".into() } else { String::new() };
+            s
+        };
         let call = |look, muted: Option<bool>, hover| {
             let task = TaskFace {
                 title: if muted.is_some() { "Discord" } else { "Standup" }.into(),
@@ -2484,7 +2532,7 @@ mod tests {
                 part: if muted.is_none() { 0.5 } else { 0.0 },
                 logo: None,
             };
-            let call = Some(CallFace { task, by: None, muted });
+            let call = Some(CallFace { task, by: None, muted, stops: false });
             settle(look, None, None, Scene { call, hover, ..empty(LIP) })
         };
         let lip = |muted: bool, time: &str| {
@@ -2658,6 +2706,9 @@ mod tests {
             ("big-hub-tones", coloured(hub(true, Some(0), 3, 4, Button::Version), violet)),
             ("big-hub-none", hub(true, None, 0, 0, Button::Repos)),
             ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
+            ("voice-notes", voices(false)),
+            ("voice-notes-recording", voices(true)),
+            ("voice-small", records(None)),
             ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
             (
                 "board-notes-reminder",
@@ -2718,6 +2769,50 @@ mod tests {
                     true,
                     &[(ItemIcon::Sum, "3.107 miles", "5 km in miles", "Copy"), keep],
                     1,
+                ),
+            ),
+            (
+                "quick-days",
+                quick(
+                    "days until 1 march",
+                    true,
+                    &[(ItemIcon::Day, "65 days", "Monday, 1 March 2027", "Copy"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-day",
+                quick(
+                    "in 9 months",
+                    true,
+                    &[(ItemIcon::Day, "Wednesday, 29 September 2027", "in 9 months", "Copy"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-money",
+                quick(
+                    "20 usd in eur",
+                    true,
+                    &[
+                        (
+                            ItemIcon::Sum,
+                            "18.70 EUR",
+                            &say("Rate of {}, European Central Bank").replace("{}", "24 Dec"),
+                            "Copy",
+                        ),
+                        keep,
+                    ],
+                    0,
+                ),
+            ),
+            (
+                "quick-no-rates",
+                quick(
+                    "20 usd in eur",
+                    true,
+                    &[(ItemIcon::Sum, "No rates right now", "20 usd in eur", ""), keep],
+                    0,
                 ),
             ),
             (
@@ -2959,6 +3054,24 @@ mod tests {
                 ),
             ),
             ("weather", weather(Knows::Weather, None)),
+            ("weather-american", {
+                let mut s = weather(Knows::Weather, None);
+                if let Some(w) = &mut s.weather {
+                    (w.fahrenheit, w.sun) = (true, "6:02 AM – 9:09 PM".into());
+                    let air = island::weather::Quality { europe: 55, america: 120 };
+                    w.forecast.iter_mut().for_each(|f| f.air = Some(air));
+                }
+                s
+            }),
+            ("weather-few", {
+                let mut s = weather(Knows::Weather, None);
+                if let Some(w) = &mut s.weather {
+                    w.sun = "Not today".into();
+                    let none = |f: &mut Forecast| (f.sun, f.uv, f.air) = (None, None, None);
+                    w.forecast.iter_mut().for_each(none);
+                }
+                s
+            }),
             ("weather-warns", weather(Knows::Weather, Some(45))),
             ("weather-nowhere", weather(Knows::Nowhere, None)),
             ("weather-nothing", weather(Knows::Nothing, None)),
@@ -3060,6 +3173,19 @@ mod tests {
             ("shelf-dropping", shelf(0, true)),
             ("shelf", Scene { hover: over(Button::Tile(2)), ..shelf(5, false) }),
             ("shelf-many", shelf(9, false)),
+            ("peek", {
+                let s = peek("beach.webp", "2.4 MB · 3 days ago", near(640, 400), true);
+                Scene { hover: over(Button::Turn(true)), ..s }
+            }),
+            ("peek-tall", peek("portrait.jpg", "820 KB · yesterday", near(300, 640), true)),
+            ("peek-small", peek("logo.png", "3 KB · just now", near(64, 64), false)),
+            ("peek-text", peek(wordy, "1 KB · 12 min ago", tides.clone(), true)),
+            ("peek-icon", peek("Winter", "Folder", Shows::Icon(picture(96, 96).unwrap()), false)),
+            ("peek-nothing", peek("gone.bin", "", Shows::Nothing, false)),
+            ("big-peek", {
+                enlarged(peek("beach.webp", "2.4 MB · 3 days ago", near(640, 400), true))
+            }),
+            ("big-peek-text", enlarged(peek(wordy, "1 KB · 12 min ago", tides, true))),
             (
                 "controls",
                 controls(

@@ -4,8 +4,10 @@
 use island::brain::View;
 use island::clip::{self, Clip};
 use island::clips;
+use island::dates;
 use island::keys::Deed;
-use island::lang::say;
+use island::lang::{self, say};
+use island::money;
 use island::next::{self, Playlist};
 use island::places::Quick;
 use island::remind::{self, Reminder};
@@ -19,6 +21,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 use windows::core::Result;
 
+use super::super::calendars::stamp;
 use super::super::ink::{ItemFace, ItemIcon, QuickFace};
 use super::super::next::NOT;
 use super::super::{now, others};
@@ -58,6 +61,11 @@ enum Lists {
 #[derive(Clone, Debug, PartialEq)]
 enum Found {
     Sum(sums::Answer),
+    /// How many days, or which one, with what's said above it.
+    Date(sums::Answer, String),
+    Money(sums::Answer, String),
+    /// There are no rates to turn money with, for this reason.
+    NoRates(&'static str),
     /// Where that is, the time there, and whether the sun is up.
     Time(String, String, bool),
     Colour([u8; 3], String),
@@ -144,8 +152,8 @@ impl App {
     /// Something else was typed, or time went by.
     pub(super) fn see_bar(&mut self) {
         let Some(mut bar) = self.bar.take() else { return };
-        let text = self.typing.as_ref().map_or("", |t| t.text.trim());
-        let found = self.work_out(text, &mut bar);
+        let text = self.typing.as_ref().map_or("", |t| t.text.trim()).to_owned();
+        let found = self.work_out(&text, &mut bar);
         if found.len() != bar.found.len() {
             bar.picked = 0;
         }
@@ -160,7 +168,7 @@ impl App {
     }
 
     /// The best of it first, and always the note last.
-    fn work_out(&self, text: &str, bar: &mut Bar) -> Vec<Found> {
+    fn work_out(&mut self, text: &str, bar: &mut Bar) -> Vec<Found> {
         match &bar.lists {
             Some(Lists::Are(uri, all)) => {
                 let like = next::named(all, text).take(LISTS);
@@ -178,6 +186,12 @@ impl App {
         let short = text.chars().count() <= LONG;
         if let Some(sum) = sums::answer(text, self.more.comma) {
             return vec![Found::Sum(sum), Found::Note];
+        }
+        if let Some(date) = date(text) {
+            return vec![date, Found::Note];
+        }
+        if let Some(money) = self.money(text) {
+            return vec![money, Found::Note];
         }
         if let Some(there) = self.time_in(text, bar) {
             return vec![there, Found::Note];
@@ -218,6 +232,20 @@ impl App {
 
     fn typed_timer(&self, text: &str) -> Option<Timer> {
         Timer::read(text, self.settings.focus, self.started.elapsed().as_secs_f64())
+    }
+
+    /// `20 usd in eur`
+    fn money(&mut self, text: &str) -> Option<Found> {
+        let comma = self.more.comma;
+        let asks = money::asks(text, comma).filter(|_| self.settings.rates)?;
+        let rates = match self.more.teller.rates() {
+            Ok(rates) => rates,
+            Err(why) => return Some(Found::NoRates(why)),
+        };
+        let (_, month, day) = rates.day;
+        let from = say("Rate of {}, European Central Bank");
+        let about = from.replace("{}", &lang::date(day, month.wrapping_sub(1)));
+        Some(Found::Money(rates.turn(asks, comma)?, about))
     }
 
     /// `time in tokyo`
@@ -264,6 +292,9 @@ impl App {
         let found = self.bar.as_ref().and_then(|b| b.found.get(i).cloned());
         let text = self.typing.as_ref().map(|t| t.text.clone());
         let (Some(found), Some(text)) = (found, text) else { return };
+        if matches!(found, Found::NoRates(_)) {
+            return;
+        }
         if let Found::Deed(d) = found {
             return self.run_found(d);
         }
@@ -272,6 +303,9 @@ impl App {
         self.calls_until = self.now() + self.settings.notes as f64;
         match found {
             Found::Sum(s) => self.copy_found(&s.value, Icon::Ended(true)),
+            Found::Date(a, _) | Found::Money(a, _) => {
+                self.copy_found(&a.value, Icon::Ended(true));
+            }
             Found::Time(_, time, _) => self.copy_found(&time, Icon::Ended(true)),
             Found::Colour(c, code) => self.copy_found(&code, Icon::Swatch(c)),
             Found::Timer(t) => self.start_timer(t),
@@ -300,7 +334,7 @@ impl App {
                 let kept = self.more.notes.add(&text);
                 self.kept(kept, "It’s on your notes".into(), Icon::Ended(true));
             }
-            Found::Deed(_) => {}
+            Found::Deed(_) | Found::NoRates(_) => {}
         }
     }
 
@@ -380,6 +414,9 @@ impl App {
         let typed: String = typed.trim().into();
         let (icon, title, about, does) = match f {
             Found::Sum(s) => (ItemIcon::Sum, s.shown.clone(), typed, "Copy"),
+            Found::Date(a, about) => (ItemIcon::Day, a.shown.clone(), about.clone(), "Copy"),
+            Found::Money(a, about) => (ItemIcon::Sum, a.shown.clone(), about.clone(), "Copy"),
+            Found::NoRates(why) => (ItemIcon::Sum, (*why).into(), typed, ""),
             Found::Time(town, time, light) => {
                 (ItemIcon::Sky(*light), time.clone(), town.clone(), "Copy")
             }
@@ -436,4 +473,21 @@ impl App {
         };
         ItemFace { icon, title, about, does: does.into() }
     }
+}
+
+/// `days until 1 march`, or the day in six weeks.
+fn date(text: &str) -> Option<Found> {
+    let day = |d: i64| now::full_day(&stamp(d * super::more::DAY));
+    let answer = |shown: String, value| sums::Answer { shown, value };
+    Some(match dates::answer(text, super::more::today(), now::writes_month_first())? {
+        dates::Answer::Count(many, d) => {
+            let shown = match many {
+                0 => "Today".into(),
+                1 => "1 day".into(),
+                _ => format!("{many} days"),
+            };
+            Found::Date(answer(shown, many.to_string()), day(d))
+        }
+        dates::Answer::Day(d) => Found::Date(answer(day(d), day(d)), text.into()),
+    })
 }

@@ -15,6 +15,8 @@ use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 use windows::Win32::UI::Shell::{FOLDERID_Screenshots, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath};
 use windows::core::{HSTRING, PWSTR};
 
+use super::package;
+
 struct Key(HKEY);
 
 impl Key {
@@ -53,6 +55,13 @@ impl Drop for Key {
     fn drop(&mut self) {
         let _ = unsafe { RegCloseKey(self.0) };
     }
+}
+
+/// Whether that's what Windows calls the island there.
+fn is_own(app: &str) -> bool {
+    let file = std::env::current_exe().unwrap_or_default();
+    let file = file.to_string_lossy().replace('\\', "#");
+    package::family() == Some(app) || file.eq_ignore_ascii_case(app)
 }
 
 /// Windows writes down when each app started and stopped using them.
@@ -115,7 +124,8 @@ impl Privacy {
         let mut found = Vec::new();
         for place in [what.to_owned(), format!(r"{what}\NonPackaged")] {
             let names = Key::open(key.0, &place, KEY_READ).map(|k| k.names()).unwrap_or_default();
-            for app in names {
+            // its own voice notes are no news
+            for app in names.into_iter().filter(|a| !is_own(a)) {
                 let path = format!(r"{place}\{app}");
                 let start = key.number(&path, "LastUsedTimeStart");
                 let stop = key.number(&path, "LastUsedTimeStop");

@@ -46,7 +46,7 @@ use island::title::{GAP, Slide};
 use island::tour::{self, Press};
 use island::turn::{self, Kind, TurnFace, told};
 use island::typed::Typed;
-use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
+use island::weather::{DAYS, Forecast, HOURS, Sky, burns, degrees, says};
 use island::week::{lasted, often};
 use island::wraps::{Sheet as Leaf, Wrap};
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -56,7 +56,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
-use super::carry::Picture;
+use super::carry::{Picture, Shows};
 use super::faces::Face as Likeness;
 use super::next::Coming;
 use super::sound::Volume;
@@ -281,6 +281,7 @@ pub struct Scene {
     pub light: Option<u8>,
     pub note: Option<Note>,
     pub shelf: Option<ShelfFace>,
+    pub peek: Option<PeekFace>,
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
     pub home: Option<HomeFace>,
@@ -381,6 +382,7 @@ impl Scene {
             light: None,
             note: None,
             shelf: None,
+            peek: None,
             clock: None,
             controls: None,
             guide: None,
@@ -466,6 +468,8 @@ pub struct WeatherFace {
     /// What the hours and days in it are called.
     pub hours: Vec<String>,
     pub days: Vec<String>,
+    /// When it rises and sets.
+    pub sun: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -516,6 +520,8 @@ pub struct BoardFace {
     pub head: String,
     /// What it says without any rows.
     pub empty: [&'static str; 2],
+    /// A voice note is being recorded.
+    pub records: bool,
 }
 
 /// The bar to type into, and what came of that.
@@ -547,6 +553,7 @@ pub struct ItemFace {
 pub enum ItemIcon {
     Sum,
     Clock,
+    Day,
     /// Whether the sun is up.
     Sky(bool),
     Swatch([u8; 3]),
@@ -600,13 +607,15 @@ impl PartialEq for RowIcon {
     }
 }
 
-/// A call, or a meeting that can be joined.
+/// A call, a meeting that can be joined, or a voice note that's being recorded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CallFace {
     pub task: TaskFace,
     pub by: Option<Emblem>,
     /// Whether the microphone is off, for a call.
     pub muted: Option<bool>,
+    /// Its button ends it.
+    pub stops: bool,
 }
 
 /// What a small island always shows.
@@ -1242,6 +1251,15 @@ impl Asked {
     pub fn size(&self) -> Asking {
         self.question.size(self.lines)
     }
+}
+
+/// A file on the shelf up close.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PeekFace {
+    pub name: String,
+    pub about: String,
+    pub others: bool,
+    pub shows: Shows,
 }
 
 #[derive(Clone, Debug)]
@@ -2217,7 +2235,8 @@ impl Ink {
         let faces = faces.flat_map(|p| p.face.all());
         let maps = scene.agenda.iter().filter_map(AgendaFace::picture);
         let maps = maps.chain(scene.event.iter().filter_map(EventFace::picture));
-        let files = files.chain(page).chain(rows).chain(faces).chain(maps);
+        let peek = scene.peek.iter().filter_map(|p| p.shows.picture());
+        let files = files.chain(peek).chain(page).chain(rows).chain(faces).chain(maps);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -2411,7 +2430,7 @@ impl<'a> Pen<'a> {
             let along = scene.along(slot);
             let at = |s: &mut Self, w: f32, h: f32| {
                 let to = aside(world, along);
-                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25..=27);
+                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25..=27 | 31);
                 if !paged || scene.big <= 0.0 {
                     return s.enter(then(place(w, h, top(h), seen), to), seen);
                 }
@@ -2567,7 +2586,7 @@ impl<'a> Pen<'a> {
                         let words = rect(before(&c.task), 0.0, end, 40.0);
                         self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
-                        self.call_button(c.muted, View::Call(all, joins), scene);
+                        self.call_button(c, View::Call(all, joins), scene);
                     }
                 }
                 24 => {
@@ -2606,6 +2625,12 @@ impl<'a> Pen<'a> {
                         self.event(e, scene);
                     }
                 }
+                31 => {
+                    if let Some(p) = &scene.peek {
+                        at(self, WIDTH, places::PAGE);
+                        self.peek(p, scene)?;
+                    }
+                }
                 25 => {
                     if let Some(w) = &scene.wrap {
                         at(self, WIDTH, places::BACK);
@@ -2626,7 +2651,7 @@ impl<'a> Pen<'a> {
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
             .chain(&scene.seen[19..21])
-            .chain([&scene.seen[22]])
+            .chain([&scene.seen[22], &scene.seen[31]])
             .chain(&scene.seen[25..28]);
         let large = [&scene.seen[21]].into_iter().filter(|_| scene.bigs == Big::Island);
         let pages = pages.chain(large).filter(|_| scene.bigs != Big::Player);
@@ -3502,8 +3527,11 @@ impl<'a> Pen<'a> {
     }
 
     /// The microphone of a call, or the way into one.
-    fn call_button(&self, muted: Option<bool>, view: View, scene: &Scene) {
-        let Some(muted) = muted else {
+    fn call_button(&self, call: &CallFace, view: View, scene: &Scene) {
+        if call.stops {
+            return self.button(Button::Join, "Stop", thin(RED, 0.25), RED, view, scene);
+        }
+        let Some(muted) = call.muted else {
             return self.button(Button::Join, "Join", GREEN, full(BLACK), view, scene);
         };
         let Some(a) = area(view, Button::Microphone) else { return };
@@ -4163,6 +4191,17 @@ impl<'a> Pen<'a> {
                 if board.pane == Pane::Notes { "A note, or call Sam at 6" } else { "Search" },
                 rect(r.left, r.top, end, r.bottom),
             );
+        }
+        if let Some(a) = area(view, Button::Record) {
+            let back = if b.records { thin(RED, 0.25) } else { TILE };
+            self.back(Button::Record, a, back, scene);
+            let (x, y) = a.middle();
+            if b.records {
+                self.rounded(RED, rect(x - 5.5, y - 5.5, x + 5.5, y + 5.5), 3.0);
+            } else {
+                let c = if scene.over(Button::Record) { WHITE } else { GREY };
+                self.sign(sign::MICROPHONE, false, c, x, y);
+            }
         }
         if b.rows.is_empty() {
             let top = board.height() - 54.0;
@@ -4972,6 +5011,7 @@ impl<'a> Pen<'a> {
         match item.icon {
             ItemIcon::Sum => self.sign(sign::SUM, true, ink, x, y),
             ItemIcon::Clock => self.sign(sign::CLOCK, true, ink, x, y),
+            ItemIcon::Day => self.sign(sign::CALENDAR, true, ink, x, y),
             ItemIcon::Sky(day) => {
                 let tile = if picked { 1.7 } else { 1.0 };
                 self.sky(Sky::Clear, day, (x, y), 1.4, tile);
@@ -4990,7 +5030,7 @@ impl<'a> Pen<'a> {
         let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
         let right = a.right - 14.0;
-        let end = if large && picked {
+        let end = if large && picked && !item.does.is_empty() {
             // what Enter does with it
             let r = rect(right - wide - 22.0, y - 14.0, right, y + 14.0);
             self.rounded(self.tint(), r, 14.0);
@@ -5904,6 +5944,26 @@ impl<'a> Pen<'a> {
             let r = rect(x + 3.0, 215.0, x + 38.0, 231.0);
             self.text(&degrees(d.low, w.fahrenheit), &texts.time, GREY, r);
         }
+        if w.size.outside {
+            self.arrive(3);
+            self.rounded(TILE, rect(16.0, 246.0, 424.0, 302.0), 16.0);
+            let none = || ("–".to_owned(), "");
+            let lasts = f.sun.and_then(|s| s.lasts()).unwrap_or_default();
+            let (uv, burns) = f.uv.map_or(none(), |v| (format!("{}", v.round()), burns(v)));
+            let air = f.air.map(|a| a.says(w.fahrenheit));
+            let (air, good) = air.map_or(none(), |(n, word)| (n.to_string(), word));
+            let whose = if w.fahrenheit { "Air quality (US)" } else { "Air quality (EU)" };
+            let all =
+                [("Daylight", &w.sun, &*lasts), ("UV today", &uv, burns), (whose, &air, good)];
+            let texts = &self.ink.texts;
+            for (i, (name, value, word)) in all.into_iter().enumerate() {
+                let x = 20.0 + 400.0 / 3.0 * (i as f32 + 0.5);
+                let line = |top: f32, bottom: f32| rect(x - 66.0, top, x + 66.0, bottom);
+                self.text(name, &texts.time_middle, GREY, line(250.0, 266.0));
+                self.text(value, &texts.label, WHITE, line(265.0, 284.0));
+                self.text(word, &texts.time_middle, GREY, line(282.0, 298.0));
+            }
+        }
         if let Some(a) = area(view, Button::Forecasts) {
             let c = if scene.over(Button::Forecasts) { WHITE } else { thin(WHITE, 0.4) };
             self.text("Open-Meteo", &texts.time_right, c, of(a));
@@ -5974,6 +6034,46 @@ impl<'a> Pen<'a> {
             self.button(Button::Preset(i), &words, TILE, WHITE, view, scene);
         }
         self.settle();
+    }
+
+    fn peek(&mut self, p: &PeekFace, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Peek(p.others));
+        let texts = &self.ink.texts;
+        self.turns(Button::Before, false, view, scene);
+        self.turns(Button::Turn(false), false, view, scene);
+        self.turns(Button::Turn(true), true, view, scene);
+        let end = if p.others { 350.0 } else { 420.0 };
+        self.own(&p.name, &texts.small_title, WHITE, rect(52.0, 8.0, end, 28.0));
+        self.text(&p.about, &texts.time, GREY, rect(52.0, 26.0, end, 45.0));
+        let r = self.back(Button::Peeked, places::PEEK, thin(TILE, 0.5), scene);
+        let (x, y) = places::PEEK.middle();
+        self.arrive(0);
+        match &p.shows {
+            Shows::Waits => {}
+            Shows::Picture(p) => {
+                // small ones stay as small as they are
+                let half = (p.width as f32 / 2.0, p.height as f32 / 2.0);
+                let wide = half.0.min((r.right - r.left) / 2.0 - 8.0);
+                let high = half.1.min((r.bottom - r.top) / 2.0 - 8.0);
+                self.picture(p, rect(x - wide, y - high, x + wide, y + high), 8.0)?;
+            }
+            Shows::Text(lines) => {
+                for (i, line) in lines.iter().enumerate() {
+                    let top = r.top + 12.0 + 15.4 * i as f32;
+                    let r = rect(r.left + 14.0, top, r.right - 14.0, top + 15.4);
+                    self.own(line, &texts.small_code, WHITE, r);
+                }
+            }
+            Shows::Icon(p) => {
+                self.picture(p, rect(x - 48.0, y - 48.0, x + 48.0, y + 48.0), 0.0)?;
+            }
+            Shows::Nothing => {
+                let r = rect(r.left, y - 12.0, r.right, y + 12.0);
+                self.text("There’s nothing to see of this one", &texts.hint, GREY, r);
+            }
+        }
+        self.settle();
+        Ok(())
     }
 
     fn shelf(&mut self, s: &ShelfFace, scene: &Scene) -> Result<()> {

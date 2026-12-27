@@ -117,7 +117,7 @@ type Again = (Every, Option<Day>, Option<Half>);
 /// A time, and whether it can only be meant like that.
 type Clock = (i64, bool);
 
-const WEEK: [&str; 7] = [
+pub(crate) const WEEK: [&str; 7] = [
     "monday montag lunes lundi",
     "tuesday dienstag martes mardi",
     "wednesday mittwoch miércoles miercoles mercredi",
@@ -126,7 +126,7 @@ const WEEK: [&str; 7] = [
     "saturday samstag sonnabend sábado sabado samedi",
     "sunday sonntag domingo dimanche",
 ];
-const AHEAD: [(&str, i64); 3] = [
+pub(crate) const AHEAD: [(&str, i64); 3] = [
     ("today heute hoy aujourd'hui aujourd’hui tonight", 0),
     ("tomorrow morgen mañana manana demain", 1),
     ("übermorgen", 2),
@@ -167,7 +167,7 @@ const ASKS: [&str; 12] = [
     "rappelle-moi ",
 ];
 
-fn is(all: &str, word: &str) -> bool {
+pub(crate) fn is(all: &str, word: &str) -> bool {
     !word.is_empty() && all.split(' ').any(|w| w == word)
 }
 

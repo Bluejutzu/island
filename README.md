@@ -96,28 +96,32 @@ around* in the settings does that again.
   the plus in the big one lists your playlists, where you type a few letters to find one. Both can have
   [shortcuts](#shortcuts), and need [Spotify connected](#the-next-song).
 - **Weather**, once you turn it on under *Settings › Weather*: now, by the hour and for the
-  next days. Add places by typing a town, name them and drag them into order. *Where you are*
-  comes from Windows. The island finds the town on your PC and tells
+  next days, with daylight, UV and air quality. Add places by typing a town, name them and drag
+  them into order. *Where you are* comes from Windows. The island finds the town on your PC and tells
   [Open-Meteo](https://open-meteo.com) only that, or where you are to about a kilometre if you
   choose *Precise*. It can also show beside the time, and say so before it rains.
 - **Your own layout**: cover, title, lyrics, bars and time go where you want them on the
   small island, and the player lets you choose what's in its corner and at the bottom.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
-  never moves or deletes them. Right-click one for more, including converting
-  pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed, and nearly
-  anything else with [Press](https://press.bluejutzu.dev), in your browser.
+  never moves or deletes them. Right-click one for a large preview, or to zip it or
+  everything there: the new zip lands on the shelf. You can also convert pictures with
+  [bmux](https://github.com/bluejutzu/bmux) if that's installed, and nearly anything else
+  with [Press](https://press.bluejutzu.dev), in your browser.
 - **The big island**: give it a shortcut, and any page opens as large as the big player. While a
   song is on the small island, that is the big player. Both stay until you close them, until you
   click elsewhere, or for as many seconds as you like: pick that for each of them.
 - **A quick bar** from anywhere with <kbd>Ctrl</kbd> + <kbd>K</kbd>. Type `12*8`, `5 km in miles`,
-  `time in Tokyo` or a colour and see the answer while you type; Enter copies it. `tea 5 min`
+  `time in Tokyo` or a colour and see the answer while you type; Enter copies it. It counts days as
+  well, as in `days until 1 March` or `today + 6 weeks`, and turns `20 usd in eur`. `tea 5 min`
   starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
   shortcut runs. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
   typed as one. If an app of yours needs these keys, pick others under *Settings › Shortcuts*.
 - **Snippets**: type `;mail = sam@example.com` in the quick bar to save a text, and `;mail` to copy it.
   With only `;` you see them all. They're encrypted, and you delete them in the settings.
 - **Notes** on the shelf: type a line, and it stays until you tick it off.
+- **Voice notes**: click the microphone next to that line, or give it a [shortcut](#shortcuts), and talk
+  for up to five minutes. The same again ends it. It's kept encrypted with your notes until you tick it off.
 - **Reminders** are notes with a time: `call Sam at 6`, `trash every Monday at 9` or
   `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.
 - **Pick a colour** from anywhere on the screen with a magnifier. Click to copy it as hex, RGB or
@@ -157,7 +161,8 @@ around* in the settings does that again.
   network is can stay on small islands of their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 46 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. <kbd>Space</kbd> on a file on the
+  shelf shows it up close, and the arrows go on to the next. 47 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
   under *Settings › General*.
@@ -380,6 +385,7 @@ with a password in it is too.
 | `focus`       | Minutes of work and of a break                           | 25, 5        |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `notebook`    | `show` notes on the shelf, or `hide`                     | show         |
+| `currencies`  | `show` what money typed in the quick bar is in others, or `hide` | show |
 | `clipboard`   | `keep` what you copied until the island quits, or `off`  | off          |
 | `downloads`   | `show` them, or `hide`                                   | show         |
 | `downloaded`  | Finished ones go on the `shelf` as well, or stay in their `folder` | folder |
@@ -444,6 +450,7 @@ with a password in it is too.
 | `degrees`     | As in `windows`, `celsius` or `fahrenheit`               | windows      |
 | `sky`         | `show` the weather while nothing else is going on, or `hide` | hide     |
 | `rain`        | `show` a note before it starts, or `hide`                | show         |
+| `sun and air` | `show` daylight, UV and air quality with the weather, or `hide` | show  |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark, the sites for stats only when you open
@@ -576,7 +583,7 @@ In the settings file they're `keys` and one of these words:
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `like`, `playlist`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
-- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `quick`
+- Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `voice`, `quick`
 
 ## Where the numbers come from
 
@@ -593,7 +600,12 @@ and artists are put together from three places, and each page links to the exact
 The weather is from [Open-Meteo](https://open-meteo.com), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the names of towns are from a
 list by [GeoNames](https://www.geonames.org), under the same licence, which is part of the
-program. So nobody hears which towns you look for.
+program. So nobody hears which towns you look for. Its air quality is from the
+[Copernicus Atmosphere Monitoring Service](https://atmosphere.copernicus.eu). It's the European
+index, or the American one if you see degrees in Fahrenheit.
+
+Exchange rates are the [reference rates of the European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html),
+which it writes down once each working day. They're for a rough idea: your bank has others.
 
 The next song is from [Spotify's Web API](https://developer.spotify.com/documentation/web-api),
 if you [connect it](#the-next-song), or from the list of songs on the album at Deezer. Likes and

@@ -50,8 +50,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Microphone and camera",
                 "Which app is using them, from the list Windows keeps, and which apps have a \
                  microphone or a speaker open, to tell when you’re in a call. In Discord’s \
-                 window it looks at the mute button, and nothing else there. The island never \
-                 listens or watches itself.",
+                 window it looks at the mute button, and nothing else there. The island only \
+                 listens itself while you record a voice note, and never watches.",
             ),
             item(
                 Sign::Copy,
@@ -95,6 +95,12 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  into them, nor into your browser. You can switch that off under Shelf and timers.",
             ),
             item(
+                Sign::Shelf,
+                "Files on the shelf",
+                "What’s in one, but only when you look at it up close or zip it. The island keeps \
+                 nothing of what it showed, and never changes the file.",
+            ),
+            item(
                 Sign::Pc,
                 "Your PC",
                 "The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory, drive and network are and which programs keep them busy, if you want to see that, \
@@ -111,7 +117,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Lock,
                 "Encrypted for you",
                 "What’s about you is encrypted for your Windows account before it’s saved: the \
-                 history, your notes, your own events, what you listened to, the shelf, lyrics, \
+                 history, your notes and voice notes, your own events, what you listened to, the shelf, lyrics, \
                  covers and maps, and the places, repositories, apps and profiles in the \
                  settings. Another account, or someone with a copy of the files, can’t read it. \
                  A program you run yourself still could. Everything else you choose is plain \
@@ -135,7 +141,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shelf,
                 "Notes, calendars and your listening",
-                "Your quick notes and reminders, until you tick them off. The last 8 colours you \
+                "Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you \
                  picked. The links of your calendars, \
                  encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
@@ -146,7 +152,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Folder,
                 "Elsewhere",
-                "The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
+                "The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
                  the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its \
                  hooks in their settings, next to a copy of how those were.",
@@ -228,11 +234,21 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Globe,
                 "Weather",
                 "Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, \
-                 as two numbers without their names. Where you are comes from Windows, if you let \
+                 as two numbers without their names, and the same to \
+                 air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let \
                  it. Your PC looks up the town itself, and only the middle of that town is sent. \
                  With Precise it’s where you are to about a kilometre. The island never saves \
                  where that was. Open-Meteo sees your IP address, as any site does. Towns you \
                  look for are found in a list on your PC.",
+            ),
+            item(
+                Sign::Globe,
+                "Currencies",
+                "Only when you type money to turn into other money in the quick bar, such as 20 \
+                 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu \
+                 over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t \
+                 see what you typed, only your IP address, as any site does. The list is gone \
+                 once the island quits, and you can switch this off under Shelf.",
             ),
             item(
                 Sign::Globe,
@@ -331,8 +347,13 @@ mod tests {
         // every site the program itself talks to
         let next = ["api.spotify.com", "accounts.spotify.com", "scdn.co"];
         let stats = ["api.deezer.com", "dzcdn.net", "kworb.net", "en.wikipedia.org"];
-        let others =
-            ["api.open-meteo.com", "github.com", "genius.com", "lrclib.net", "clashgram.org"];
+        let others = [
+            "air-quality-api.open-meteo.com",
+            "github.com",
+            "genius.com",
+            "lrclib.net",
+            "clashgram.org",
+        ];
         let hub = ["api.github.com", "githubusercontent.com"];
         for site in others.into_iter().chain(stats).chain(next).chain(hub) {
             assert!(all.contains(site), "{site}");
@@ -343,6 +364,8 @@ mod tests {
         for site in [crate::next::TOKENS, crate::next::QUEUE] {
             assert!(site.starts_with("https://"));
         }
+        let bank = crate::money::LIST.strip_prefix("https://").and_then(|l| l.split('/').next());
+        assert!(all.contains(bank.unwrap()));
         assert!(crate::update::RELEASES.starts_with("https://"));
         assert!(crate::genius::search("a", "b").starts_with("https://genius.com/"));
     }

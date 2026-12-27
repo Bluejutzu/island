@@ -1,6 +1,7 @@
 //! The volume of whatever plays the sound right now, and the timer's bell.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use island::outputs::{Kind, Output};
 use island::settings::Rings;
@@ -368,6 +369,8 @@ impl Drop for Sound {
 
 /// What plays right now, which has to stay where it is until that's over.
 static PLAYS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+/// Whether that's a voice note.
+static SPEAKS: AtomicBool = AtomicBool::new(false);
 
 /// The first of Windows' own sounds that's there, as loud as someone likes.
 fn play(names: &[&str], loud: f32, every: Option<f32>) {
@@ -378,11 +381,28 @@ fn play(names: &[&str], loud: f32, every: Option<f32>) {
     let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     let read = |name: &&str| std::fs::read(format!(r"{windows}\Media\{name}")).ok();
     let found = names.iter().filter_map(read).find_map(|wav| sounds::render(&wav, loud, every));
-    if let (Some(sound), Ok(mut plays)) = (found, PLAYS.lock()) {
+    if let Some(sound) = found {
+        begin(sound);
+    }
+}
+
+fn begin(sound: Vec<u8>) {
+    if let Ok(mut plays) = PLAYS.lock() {
         *plays = sound;
         let at = PCWSTR(plays.as_ptr().cast());
         let _ = unsafe { PlaySoundW(at, None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
     }
+}
+
+/// Plays a voice note, until `quiet` or another sound.
+pub fn speak(wav: Vec<u8>) {
+    quiet();
+    begin(wav);
+    SPEAKS.store(true, Relaxed);
+}
+
+pub fn speaks() -> bool {
+    SPEAKS.load(Relaxed)
 }
 
 const CHIMES: [&str; 4] =
@@ -405,6 +425,12 @@ pub fn chime(loud: f32) {
 
 pub fn quiet() {
     let _ = unsafe { PlaySoundW(None, None, SND_FLAGS(0)) };
+    // nobody needs what was said in memory any longer
+    if SPEAKS.swap(false, Relaxed)
+        && let Ok(mut plays) = PLAYS.lock()
+    {
+        *plays = Vec::new();
+    }
 }
 
 #[cfg(test)]

@@ -68,7 +68,7 @@ fn page(t: Tab) -> &'static str {
 }
 
 /// What a button on the island does, unless it says so itself. `on` is whether it
-/// plays, is muted, liked, kept or on the shelf already, or a timer.
+/// plays, records, is muted, liked, kept or on the shelf already, or a timer.
 pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
     let open = if let View::Open(p) = view { Some(p) } else { None };
     let either = |yes, no| if on { yes } else { no };
@@ -88,6 +88,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Larger => "Bigger player",
         Button::Smaller => "Make it small again",
         Button::Mute | Button::App(_) => either("Unmute", "Mute"),
+        Button::Record => either("Stop the recording", "Record a voice note"),
         Button::Microphone if matches!(view, View::Call(..)) => {
             either("Unmute the microphone", "Mute the microphone")
         }
@@ -113,6 +114,8 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Turn(next) => match (open?, next) {
             (Page::Weather(_), false) => "Previous place",
             (Page::Weather(_), true) => "Next place",
+            (Page::Peek(_), false) => "Previous file",
+            (Page::Peek(_), true) => "Next file",
             (Page::Wrap(_), false) => "Previous page",
             (Page::Wrap(_), true) => "Next page",
             (_, false) => "Earlier",
@@ -179,6 +182,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         | Button::Day(_)
         | Button::Event(_)
         | Button::Calendar(_)
+        | Button::Peeked
         | Button::Place => return None,
     })
 }
@@ -275,6 +279,7 @@ mod tests {
             View::Open(Page::Agenda(Agenda { large: true, ..Agenda::default() })),
             View::Open(Page::Weather(Default::default())),
             View::Open(Page::Wrap(Default::default())),
+            View::Open(Page::Peek(true)),
             View::Open(Page::Hub(Hub::default())),
             View::Open(Page::Inside(folded)),
             View::Open(Page::Inside(Inside { panel: Panel::Open, ..folded })),
@@ -296,6 +301,7 @@ mod tests {
             Button::Smaller,
             Button::Mute,
             Button::Microphone,
+            Button::Record,
             Button::Before,
             Button::Leave,
             Button::Colour,

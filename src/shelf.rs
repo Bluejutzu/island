@@ -8,6 +8,10 @@ use crate::places::SHOWN;
 /// More than this is a folder, not a shelf.
 const MOST: usize = 60;
 
+/// How much of a text there's room for.
+pub const LINES: usize = 15;
+const LETTERS: usize = 120;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shelf {
     /// The newest first.
@@ -81,6 +85,19 @@ impl Shelf {
         let last = self.items.len().saturating_sub(SHOWN);
         self.first = self.first.saturating_add_signed(by).min(last);
     }
+
+    /// The one after or before it, round and round.
+    pub fn beside(&self, path: &Path, on: bool) -> Option<&PathBuf> {
+        let (at, n) = (self.items.iter().position(|p| p == path)?, self.items.len());
+        self.items.get((at + if on { 1 } else { n - 1 }) % n)
+    }
+
+    /// Scrolls no further than it takes to see it. Returns which one in sight it is.
+    pub fn reveal(&mut self, path: &Path) -> Option<usize> {
+        let at = self.items.iter().position(|p| p == path)?;
+        self.first = self.first.clamp((at + 1).saturating_sub(SHOWN), at);
+        Some(at - self.first)
+    }
 }
 
 pub fn name(path: &Path) -> String {
@@ -116,6 +133,49 @@ pub fn is_for_press(path: &Path) -> bool {
     KNOWS.contains(&kind(path).as_str())
 }
 
+/// Whether it can be read as it is.
+pub fn is_text(path: &Path) -> bool {
+    const KNOWS: [&str; 47] = [
+        "txt", "md", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "cfg",
+        "conf", "srt", "vtt", "lrc", "ics", "tex", "diff", "patch", "html", "htm", "css", "js",
+        "ts", "jsx", "tsx", "vue", "svelte", "py", "rs", "go", "c", "h", "cpp", "hpp", "cs",
+        "java", "kt", "swift", "rb", "php", "lua", "sql", "sh", "ps1", "bat",
+    ];
+    KNOWS.contains(&kind(path).as_str())
+}
+
+/// The first lines of a text, out of how it starts. None if it isn't one, or empty.
+pub fn lines(start: &[u8]) -> Option<Vec<String>> {
+    let wide = |of: fn([u8; 2]) -> u16| {
+        let all: Vec<_> = start[2..].as_chunks().0.iter().map(|c| of(*c)).collect();
+        String::from_utf16_lossy(&all)
+    };
+    let text = match start {
+        [0xFF, 0xFE, ..] => wide(u16::from_le_bytes),
+        [0xFE, 0xFF, ..] => wide(u16::from_be_bytes),
+        _ if start.contains(&0) => return None,
+        _ => {
+            let start = start.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(start);
+            match std::str::from_utf8(start) {
+                Ok(t) => t.to_owned(),
+                // it only stops in the middle of a letter
+                Err(e) if e.error_len().is_none() => {
+                    String::from_utf8_lossy(&start[..e.valid_up_to()]).into_owned()
+                }
+                // from before there was Unicode
+                Err(_) => start.iter().map(|b| *b as char).collect(),
+            }
+        }
+    };
+    let line = |l: &str| {
+        let l = l.replace('\t', "    ");
+        let l: String = l.chars().filter(|c| !c.is_control()).take(LETTERS).collect();
+        l.trim_end().to_owned()
+    };
+    let lines: Vec<_> = text.lines().take(LINES).map(line).collect();
+    lines.iter().any(|l| !l.is_empty()).then_some(lines)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,6 +208,37 @@ mod tests {
         assert_eq!((s.in_sight().len(), s.hidden()), (5, (2, 0)));
         assert!(s.tidy(|p| p == Path::new("1.png")) && !s.tidy(|_| true));
         assert_eq!((s.len(), s.hidden(), s.get(1)), (1, (0, 0), None));
+    }
+
+    #[test]
+    fn goes_from_one_to_the_next() {
+        let mut s = shelf(8);
+        let beside = |i: &str, on| s.beside(Path::new(i), on).map(|p| name(p));
+        assert_eq!(beside("0.png", true).unwrap(), "1.png");
+        assert_eq!(beside("0.png", false).unwrap(), "7.png");
+        assert_eq!(beside("7.png", true).unwrap(), "0.png");
+        assert_eq!(beside("gone.png", true), None);
+        assert_eq!((s.reveal(Path::new("3.png")), s.hidden()), (Some(3), (0, 3)));
+        assert_eq!((s.reveal(Path::new("6.png")), s.hidden()), (Some(4), (2, 1)));
+        assert_eq!((s.reveal(Path::new("1.png")), s.hidden()), (Some(0), (1, 2)));
+        assert_eq!(s.reveal(Path::new("gone.png")), None);
+    }
+
+    #[test]
+    fn reads_how_a_text_starts() {
+        let read = |b: &[u8]| lines(b).map(|l| l.join("|"));
+        assert_eq!(read(b"a\r\n\tb  \n\nc").unwrap(), "a|    b||c");
+        assert_eq!(read("\u{feff}Grüße".as_bytes()).unwrap(), "Grüße");
+        assert_eq!(read(b"Gr\xFC\xDFe").unwrap(), "Grüße");
+        // cut off in the middle of the last letter
+        assert_eq!(read(&"Grü".as_bytes()[..3]).unwrap(), "Gr");
+        assert_eq!(read(b"\xFF\xFEh\0i\0").unwrap(), "hi");
+        assert_eq!(read(b"\xFE\xFF\0h\0i").unwrap(), "hi");
+        assert_eq!((read(b"PK\0\x03"), read(b""), read(b" \n\n")), (None, None, None));
+        let long = format!("{}\n", "x".repeat(500)).repeat(40);
+        let long = lines(long.as_bytes()).unwrap();
+        assert_eq!((long.len(), long[0].len()), (LINES, LETTERS));
+        assert!(is_text(Path::new("a/notes.TXT")) && !is_text(Path::new("a/txt")));
     }
 
     #[test]

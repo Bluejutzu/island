@@ -52,6 +52,27 @@ Kopiert, füg es dort mit Strg + V ein
 Take off the shelf
 Von der Ablage nehmen
 
+Preview
+Vorschau
+
+Zip
+Als Zip packen
+
+Zip everything on the shelf
+Alles als Zip packen
+
+There’s nothing to see of this one
+Hiervon gibt es nichts zu sehen
+
+Zipping, that can take a moment
+Wird gepackt, das kann etwas dauern
+
+That couldn’t be zipped
+Das ließ sich nicht packen
+
+Play or pause, or preview a file
+Start oder Pause, oder Vorschau einer Datei
+
 Find a setting
 Einstellung suchen
 
@@ -3511,8 +3532,8 @@ Was gerade läuft
 Microphone and camera
 Mikrofon und Kamera
 
-Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island never listens or watches itself.
-Welche App sie benutzt, aus der Liste, die Windows führt, und welche Apps ein Mikrofon oder einen Lautsprecher offen haben, um ein Gespräch zu erkennen. Im Fenster von Discord schaut sie auf den Knopf zum Stummschalten, und auf nichts anderes dort. Die Insel selbst hört und sieht nie zu.
+Which app is using them, from the list Windows keeps, and which apps have a microphone or a speaker open, to tell when you’re in a call. In Discord’s window it looks at the mute button, and nothing else there. The island only listens itself while you record a voice note, and never watches.
+Welche App sie benutzt, aus der Liste, die Windows führt, und welche Apps ein Mikrofon oder einen Lautsprecher offen haben, um ein Gespräch zu erkennen. Im Fenster von Discord schaut sie auf den Knopf zum Stummschalten, und auf nichts anderes dort. Die Insel selbst hört nur zu, während du eine Sprachnotiz aufnimmst, und sieht nie zu.
 
 What you copy
 Was du kopierst
@@ -3724,20 +3745,26 @@ Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie t
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Die Namen und Größen der Dateien in deinem Download-Ordner, um die laufenden und die letzten zu zeigen, mit der Seite, die Windows zu jeder vermerkt hat. Sie sieht nie in die Dateien, und auch nicht in deinen Browser. Unter Ablage und Timer kannst du das ausschalten.
 
+Files on the shelf
+Dateien auf der Ablage
+
+What’s in one, but only when you look at it up close or zip it. The island keeps nothing of what it showed, and never changes the file.
+Was in einer steht, aber nur, wenn du sie dir aus der Nähe ansiehst oder als Zip packst. Die Insel behält nichts von dem, was sie gezeigt hat, und ändert die Datei nie.
+
 The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory, drive and network are and which programs keep them busy, if you want to see that, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 Die Maus, ob etwas den Bildschirm füllt, welches Programm das ist oder vorne ist, wenn du Profile benutzt, Lautstärke, worüber Ton kommen kann, Helligkeit, Akkus, wie ausgelastet Prozessor, Speicher, Laufwerk und Netzwerk sind und welche Programme sie beschäftigen, wenn du das sehen willst, die Feststelltaste und, solange die Insel verborgen ist, ob eine Maustaste gedrückt ist. Windows sagt ihr, wenn du die Tasten drückst, die sie öffnen. Andere Tasten kennt sie nicht, außer was du tippst, während sie so geöffnet ist oder du etwas in sie hineintippst.
 
-What’s about you is encrypted for your Windows account before it’s saved: the history, your notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
-Was dich betrifft, wird für dein Windows-Konto verschlüsselt, bevor es gespeichert wird: der Verlauf, deine Notizen, deine eigenen Termine, was du gehört hast, die Ablage, Liedtexte, Cover und Karten, und die Orte, Repositorys, Apps und Profile in den Einstellungen. Ein anderes Konto oder jemand mit einer Kopie der Dateien kann es nicht lesen. Ein Programm, das du selbst startest, könnte es trotzdem. Was du sonst wählst, ist einfacher Text, und das Protokoll auch.
+What’s about you is encrypted for your Windows account before it’s saved: the history, your notes and voice notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
+Was dich betrifft, wird für dein Windows-Konto verschlüsselt, bevor es gespeichert wird: der Verlauf, deine Notizen und Sprachnotizen, deine eigenen Termine, was du gehört hast, die Ablage, Liedtexte, Cover und Karten, und die Orte, Repositorys, Apps und Profile in den Einstellungen. Ein anderes Konto oder jemand mit einer Kopie der Dateien kann es nicht lesen. Ein Programm, das du selbst startest, könnte es trotzdem. Was du sonst wählst, ist einfacher Text, und das Protokoll auch.
 
 The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
 Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück, wie du wählst: welche, was sie wollte, in welchem Ordner, und was daraus wurde. Ab und zu auch ein Song, und wer Mikrofon oder Kamera benutzt hat. Befehle stehen so darin, wie nach ihnen gefragt wurde, auch mit Passwörtern darin. Du kannst ihn leeren oder unter Allgemein ausschalten.
 
-Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
-Deine Notizen und Erinnerungen, bis du sie abhakst. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Was du selbst in den Kalender einträgst und deine Textbausteine, bis du sie löschst. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, auch Bilder, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was du dort anheftest, bleibt, bis du es wieder löst. Was ein Passwortmanager als geheim markiert, wird übersprungen.
+Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
+Deine Notizen und Erinnerungen, bis du sie abhakst, mit dem Ton deiner Sprachnotizen. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Was du selbst in den Kalender einträgst und deine Textbausteine, bis du sie löschst. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, auch Bilder, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was du dort anheftest, bleibt, bis du es wieder löst. Was ein Passwortmanager als geheim markiert, wird übersprungen.
 
-The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
-Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, Songs, deren Texte du früher oder später gestellt hast, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code, Codex oder Copilot verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
+The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
+Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, Songs, deren Texte du früher oder später gestellt hast, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, Zips, die du packst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Zips bleiben dort, solange sie auf der Ablage sind, und mindestens eine Woche. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code, Codex oder Copilot verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Einmal am Tag fragt die Insel über HTTPS bei github.com nach der neuesten Version, und holt sie von dort. GitHub sieht deine IP-Adresse, wie jede Seite, und nichts über dich oder deinen PC. Vor dem Installieren wird die Signatur geprüft. Mit „Nie suchen“ unter Updates fragt sie nur, wenn du klickst. Die Version aus dem Microsoft Store fragt gar nicht, denn der Store aktualisiert sie.
@@ -3751,8 +3778,8 @@ Nur wenn du eine öffnest: Titel und Künstler gehen über HTTPS an api.deezer.c
 Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It lets the island see what plays, and with the like button on also your liked songs and playlists, and change them. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
 Nur wenn du es einschaltest, und höchstens ein paarmal für jeden Song. Sobald du Spotify verbindest, fragt die Insel api.spotify.com, was als Nächstes kommt, und das Cover kommt von scdn.co, das zu Spotify gehört. Das erlaubst du in deinem Browser, bei accounts.spotify.com, für die App der Insel dort oder eine eigene. Die Insel sieht damit, was läuft, und mit dem Like-Knopf auch deine Lieblingssongs und Playlists, und kann sie ändern. Der Schlüssel dafür bleibt auf diesem PC, verschlüsselt für dein Windows-Konto, und „Trennen“ löscht ihn. Ohne Spotify gehen, während ein Album der Reihe nach läuft, der Name des Albums und seines Künstlers an api.deezer.com, aber nicht, welcher Song läuft. All das nutzt HTTPS, und sie sehen deine IP-Adresse, wie jede Seite.
 
-Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
-Nur wenn du es einschaltest: Die Orte, die du gewählt hast, gehen über HTTPS an api.open-meteo.com, als zwei Zahlen ohne ihre Namen. Wo du bist, kommt von Windows, wenn du es erlaubst. Dein PC schlägt die Stadt selbst nach, und nur die Mitte dieser Stadt wird gesendet. Mit „Genau“ ist es dein Standort auf etwa einen Kilometer. Die Insel speichert nie, wo das war. Open-Meteo sieht deine IP-Adresse, wie jede Seite. Städte, nach denen du suchst, werden in einer Liste auf deinem PC gefunden.
+Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names, and the same to air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
+Nur wenn du es einschaltest: Die Orte, die du gewählt hast, gehen über HTTPS an api.open-meteo.com, als zwei Zahlen ohne ihre Namen, und genauso an air-quality-api.open-meteo.com, außer du schaltest die Luftqualität aus. Wo du bist, kommt von Windows, wenn du es erlaubst. Dein PC schlägt die Stadt selbst nach, und nur die Mitte dieser Stadt wird gesendet. Mit „Genau“ ist es dein Standort auf etwa einen Kilometer. Die Insel speichert nie, wo das war. Open-Meteo sieht deine IP-Adresse, wie jede Seite. Städte, nach denen du suchst, werden in einer Liste auf deinem PC gefunden.
 
 Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it.
 Nur wenn du einen hinzufügst: Die Insel fragt alle 15 Minuten die Seite, zu der sein Link führt, über HTTPS. Diese Seite sieht deine IP-Adresse und dass jemand diesen Kalender liest. Deine Termine bleiben mit Notizen, Orten und Gästen auf diesem PC und sind weg, sobald die Insel beendet wird. Was du selbst einträgst, verlässt ihn nie. Beitreten öffnet den Link des Meetings in deinem Browser oder in der App dafür.
@@ -3903,6 +3930,45 @@ Zieh einen Rahmen darum, auch in einem Bild. Gelesen wird auf deinem PC
 
 Drag a box around it, even in a picture
 Zieh einen Rahmen darum, auch in einem Bild
+
+Record a voice note
+Sprachnotiz aufnehmen
+
+And again to end it. It’s kept with your notes
+Und noch einmal zum Beenden. Sie liegt bei deinen Notizen
+
+Voice note
+Sprachnotiz
+
+Recording
+Nimmt auf
+
+A voice note of {} is kept
+Eine Sprachnotiz von {} ist gespeichert
+
+That was too short
+Das war zu kurz
+
+The microphone heard nothing
+Das Mikrofon hat nichts gehört
+
+The microphone is off
+Das Mikrofon ist aus
+
+There’s no microphone
+Es gibt kein Mikrofon
+
+The microphone can’t be used right now
+Das Mikrofon geht gerade nicht
+
+Windows keeps the microphone from the island
+Windows gibt der Insel das Mikrofon nicht
+
+The voice note couldn’t be saved
+Die Sprachnotiz ließ sich nicht speichern
+
+The recording is gone
+Die Aufnahme ist weg
 
 Drag a box
 Rahmen
@@ -5232,3 +5298,108 @@ So sieht eine Mitteilung aus
 
 Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
 Nur wenn du es einschaltest: was dir andere Apps über Windows senden, mit Absender und Inhalt, um es kurz auf der Insel zu zeigen. Nichts davon wird gespeichert, ins Protokoll geschrieben oder irgendwohin gesendet. Nur die Namen der Apps, die du ausgeschaltet hast, bleiben, verschlüsselt.
+
+{} days
+{} Tage
+
+1 day
+1 Tag
+
+Sums
+Rechnen
+
+Currencies in the quick bar
+Währungen in der Schnellleiste
+
+Type 20 usd in eur. The rates of the day come from the internet
+Tippe 20 usd in eur. Die Kurse des Tages kommen aus dem Internet
+
+Rate of {}, European Central Bank
+Kurs vom {}, Europäische Zentralbank
+
+Looking up the rate
+Der Kurs wird geholt
+
+No rates right now
+Gerade gibt es keine Kurse
+
+Currencies
+Währungen
+
+Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Shelf.
+Nur wenn du in der Schnellleiste Geld in anderes umrechnest, etwa 20 usd in eur: Die Liste mit den Kursen des Tages kommt über HTTPS von www.ecb.europa.eu. Sie ist für alle dieselbe, also sieht die Europäische Zentralbank nicht, was du getippt hast, nur deine IP-Adresse, wie jede Seite. Die Liste ist weg, sobald die Insel beendet wird, und unter Ablage kannst du das ausschalten.
+
+Daylight
+Tageslicht
+
+UV today
+UV heute
+
+Air quality (EU)
+Luftqualität (EU)
+
+Air quality (US)
+Luftqualität (US)
+
+Not today
+Heute nicht
+
+Low
+Niedrig
+
+Medium
+Mittel
+
+High
+Hoch
+
+Very high
+Sehr hoch
+
+Extreme
+Extrem
+
+Good
+Gut
+
+Fair
+Ordentlich
+
+Moderate
+Mäßig
+
+Poor
+Schlecht
+
+Very poor
+Sehr schlecht
+
+Extremely poor
+Extrem schlecht
+
+Unhealthy for some
+Für manche ungesund
+
+Unhealthy
+Ungesund
+
+Very unhealthy
+Sehr ungesund
+
+Hazardous
+Gefährlich
+
+Daylight, UV and air quality
+Tageslicht, UV und Luftqualität
+
+Below the days, on the page with the weather
+Unter den Tagen, auf der Seite mit dem Wetter
+
+Stop the recording
+Die Aufnahme beenden
+
+Previous file
+Vorige Datei
+
+Next file
+Nächste Datei
