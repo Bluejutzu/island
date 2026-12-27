@@ -30,7 +30,7 @@ use island::log;
 use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
-use island::next::{CLIENT, Order, is_client};
+use island::next::{CLIENT, Heart, Order, is_client, is_spotify};
 use island::offer::{About, Offer};
 use island::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, minutes, name_of, stepped,
@@ -469,6 +469,19 @@ impl Looked {
     }
 }
 
+/// What Spotify said about liking the song with this title and artist.
+struct Liking {
+    title: String,
+    artist: String,
+    /// It can be liked at all, as far as anyone knows.
+    can: bool,
+    on: Option<bool>,
+    asked: Instant,
+}
+
+/// Someone may have liked it in Spotify itself since then.
+const LIKED_FOR: Duration = Duration::from_secs(10);
+
 /// Whether it's the open player, large or not.
 fn is_player(view: View) -> bool {
     matches!(view, View::Open(places::Page::Player(_) | places::Page::Large(_)))
@@ -672,6 +685,9 @@ struct App {
     order: Order,
     /// How often it was asked for since the song started, and with shuffle or not.
     sought: (u8, Option<bool>),
+    /// Whether the song that plays is liked, and whether the player was open just now.
+    liking: Option<Liking>,
+    hearts: bool,
     /// The player is the big one, and all the words the way they're broken there.
     large: bool,
     /// The whole island is as large as that, whatever page is open.
@@ -1055,6 +1071,8 @@ impl App {
             coming: None,
             order: Order::default(),
             sought: (0, None),
+            liking: None,
+            hearts: false,
             large: false,
             wide: false,
             verses: None,
@@ -1997,7 +2015,9 @@ impl App {
 
     fn layout(&self, song: &Song) -> Layout {
         let length = song.timeline.map(|t| t.length);
-        Layout::of(length, self.volume.is_some(), &self.settings, self.lyrics().is_some())
+        let words = self.lyrics().is_some();
+        let layout = Layout::of(length, self.volume.is_some(), &self.settings, words);
+        Layout { heart: self.heart() != Heart::Gone, ..layout }
     }
 
     /// What's where on the small island.
@@ -2301,6 +2321,7 @@ impl App {
         self.dance(view, playing);
         self.see_weather();
         self.see_beside();
+        self.see_heart();
         self.find_badge();
         self.find_thumbs();
         self.paint()?;
@@ -2667,6 +2688,47 @@ impl App {
                         self.sought.0 = 0;
                     }
                 }
+                next::News::Likes(can) => {
+                    if self.scout.likes.replace(can) == Some(false) {
+                        self.liking = None;
+                    }
+                }
+                next::News::Heart(title, artist, on) => {
+                    if let Some(l) = self.liking_of(&title, &artist) {
+                        (l.on, l.can) = (on, on.is_some());
+                    }
+                }
+                next::News::Liked(title, artist, how) => {
+                    let seen = is_player(self.view());
+                    match how {
+                        Ok(on) => {
+                            if let Some(l) = self.liking_of(&title, &artist) {
+                                l.on = Some(on);
+                            }
+                            let words = if on {
+                                "On your liked songs"
+                            } else {
+                                "Not on your liked songs any more"
+                            };
+                            if !seen {
+                                self.say(words.into(), Icon::Ended(true), Tap::Nothing, None);
+                            }
+                        }
+                        Err(why) => {
+                            // it's asked for again
+                            self.liking = None;
+                            self.say(why.into(), Icon::Ended(false), Tap::Nothing, None);
+                        }
+                    }
+                }
+                next::News::Lists(said) => self.hear_lists(said),
+                next::News::Added(said) => {
+                    let (words, done) = match said {
+                        Ok(name) => (format!("Added to {name}"), true),
+                        Err(why) => (why.into(), false),
+                    };
+                    self.say(words, Icon::Ended(done), Tap::Nothing, None);
+                }
                 next::News::Next(title, artist, next) => {
                     let s = self.listening.last();
                     if s.is_some_and(|s| (&s.title, &s.artist) == (&title, &artist)) {
@@ -2680,10 +2742,75 @@ impl App {
         }
     }
 
+    fn liking_of(&mut self, title: &str, artist: &str) -> Option<&mut Liking> {
+        self.liking.as_mut().filter(|l| (&*l.title, &*l.artist) == (title, artist))
+    }
+
+    /// The heart for the song that plays.
+    fn heart(&self) -> Heart {
+        let Some(s) = self.listening.last().filter(|s| is_spotify(&s.app)) else {
+            return Heart::Gone;
+        };
+        let linked = self.scout.link == next::Link::On && self.scout.likes == Some(true);
+        if !linked || !self.settings.extras.has(Extra::Like) {
+            return Heart::Gone;
+        }
+        let known = self.liking.as_ref().filter(|l| (&l.title, &l.artist) == (&s.title, &s.artist));
+        match known {
+            Some(Liking { can: false, .. }) => Heart::Gone,
+            Some(Liking { on: Some(true), .. }) => Heart::On,
+            Some(Liking { on: Some(false), .. }) => Heart::Off,
+            _ => Heart::Asks,
+        }
+    }
+
+    /// Asks whether the song is liked, only while the player is open.
+    fn see_heart(&mut self) {
+        let open = is_player(self.view());
+        let opens = open && !std::mem::replace(&mut self.hearts, open);
+        let may = self.scout.link == next::Link::On
+            && self.scout.likes != Some(false)
+            && self.settings.extras.has(Extra::Like);
+        if !open || !may {
+            self.hearts = open;
+            return;
+        }
+        let Some(s) = self.listening.last().filter(|s| is_spotify(&s.app)).cloned() else { return };
+        match self.liking_of(&s.title, &s.artist) {
+            Some(l) if !opens || l.asked.elapsed() < LIKED_FOR => return,
+            Some(l) => l.asked = Instant::now(),
+            None => {
+                self.liking = Some(Liking {
+                    title: s.title.clone(),
+                    artist: s.artist.clone(),
+                    can: true,
+                    on: None,
+                    asked: Instant::now(),
+                });
+            }
+        }
+        self.scout.look(&s);
+    }
+
+    /// Likes the song that plays, or takes that back.
+    fn like(&mut self) {
+        let Some(s) = self.listening.last().cloned() else { return };
+        if !is_spotify(&s.app) {
+            return self.say(next::NOT.into(), Icon::Ended(false), Tap::Nothing, None);
+        }
+        let on = self.liking_of(&s.title, &s.artist).and_then(|l| {
+            l.on = l.on.map(|on| !on);
+            l.on
+        });
+        self.scout.like(&s, on);
+    }
+
     /// Connects Spotify, or lets go of it. That's with the island's own app there, unless
     /// the number of another was copied, now or before.
     fn link_spotify(&mut self) {
-        if matches!(self.scout.link, next::Link::On | next::Link::Waits) {
+        let likes = self.settings.extras.has(Extra::Like);
+        let more = likes && self.scout.likes == Some(false);
+        if self.scout.link == next::Link::Waits || self.scout.link == next::Link::On && !more {
             return self.scout.unlink();
         }
         let copied = others::pasted(self.windows.island).map(|c| c.trim().to_owned());
@@ -2691,7 +2818,7 @@ impl App {
             self.change(|s| s.client = if id == CLIENT { String::new() } else { id });
         }
         let own = Some(self.settings.client.as_str()).filter(|c| !c.is_empty());
-        self.scout.link(own.unwrap_or(CLIENT));
+        self.scout.link(own.unwrap_or(CLIENT), likes);
     }
 
     fn name_beside(&self) -> Option<Second> {
@@ -2763,7 +2890,7 @@ impl App {
         let wide = |(left, right): (f32, f32)| right - left;
         let small = song.then(|| self.small().title().map_or(f32::MAX, wide));
         let names = || match self.large {
-            true => (large::COVER.left, large::COVER.right),
+            true => (large::COVER.left, large::names(self.heart() != Heart::Gone)),
             false => self.layout(s).names(),
         };
         let large = player.then(|| wide(names()));
@@ -3130,6 +3257,7 @@ impl App {
         let tint = self.fades.tint.now();
         Scene {
             extras: self.settings.extras,
+            heart: if both { self.heart() } else { Heart::Gone },
             bars: set.bars,
             accent: self.accent(),
             pair: set.pair,
@@ -3686,6 +3814,7 @@ impl App {
             Hit::Button(Button::Line(_)) => song.timeline.is_some_and(|t| t.seekable),
             Hit::Button(Button::Shuffle) => song.shuffle.is_some(),
             Hit::Button(Button::Repeat) => song.repeat.is_some(),
+            Hit::Button(Button::Like) => self.heart() != Heart::Asks,
             Hit::Button(Button::Cover) => !song.app.is_empty(),
             Hit::Bar(Slider::Progress, _) => song.timeline.is_some_and(|t| t.seekable),
             _ => true,
@@ -3933,6 +4062,8 @@ impl App {
                     self.media.ask(Ask::Repeat(how));
                 }
             }
+            Button::Like => self.like(),
+            Button::Playlists => _ = self.ask_playlist(),
             Button::Genius => {
                 if let Some(s) = self.listening.last() {
                     others::show_on_genius(&s.title, &s.artist);
@@ -4630,6 +4761,8 @@ impl App {
             }
             Deed::Player => self.click(Button::Cover),
             Deed::Genius => self.click(Button::Genius),
+            Deed::Like => self.like(),
+            Deed::Playlist => self.ask_playlist()?,
             Deed::Enlarge => {
                 let view = self.view();
                 if self.wide || matches!(view, View::Open(places::Page::Large(_))) {
@@ -6475,6 +6608,7 @@ impl App {
             outputs: self.output_facts(),
             hub: self.hub_facts(),
             spotify: self.scout.link,
+            likes: self.scout.likes,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
                 Some(Told::Nowhere) => Some(String::new()),
