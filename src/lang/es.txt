@@ -3718,8 +3718,8 @@ ayer
 Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
 Título, artista, portada y app, de los controles multimedia de Windows. Mientras las barras se mueven, también escucha esa app, o todo lo que suena en este PC si lo eliges o si Windows es demasiado antiguo para separarlas. Nunca tu micrófono, y no guarda nada de ello. En la ventana de Spotify usa el control de volumen, y nada más de allí.
 
-Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. Unless you switch that off, also what Claude’s app asks below its last answer, from the file where it keeps that chat, and whether the buttons for it are in its window. A click on one here presses it there.
-Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla. Salvo que lo desactives, también lo que pregunta la app de Claude debajo de su última respuesta, del archivo donde guarda ese chat, y si los botones para ello están en su ventana. Un clic en uno aquí lo pulsa allí.
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
+Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, su plan, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla. Si allí se muestra lo que responden, también la rama en la que está la carpeta, y cómo llama la app de Claude al chat y a su pull request, del archivo donde guarda ese chat. Salvo que lo desactives, también lo que pregunta la app debajo de su última respuesta, del mismo archivo, y si los botones para ello están en su ventana. Un clic en uno aquí lo pulsa allí.
 
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Los nombres y tamaños de los archivos de tu carpeta de descargas, para mostrar las que están en marcha y las últimas, con el sitio que Windows apuntó para cada una. Nunca mira dentro de los archivos, ni en tu navegador. Puedes desactivarlo en Estante y tiempos.
@@ -4938,6 +4938,9 @@ Muestra los botones debajo de su última respuesta y pulsa allí el que elijas
 
 Only if what they answer shows
 Solo si se muestra lo que responden
+
+Plan
+Plan
 
 Like button
 Botón de me gusta

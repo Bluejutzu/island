@@ -31,7 +31,7 @@ use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::next::{CLIENT, Heart, Order, is_client, is_spotify};
-use island::offer::Offer;
+use island::offer::{About, Offer};
 use island::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, minutes, name_of, stepped,
     stepped_round,
@@ -215,6 +215,8 @@ const TOO_SOON: Duration = Duration::from_millis(600);
 /// to that isn't waited for any more.
 const OFFER_LOOKS: Duration = Duration::from_millis(1500);
 const OFFER_LOST: Duration = Duration::from_secs(10);
+/// How often it's checked what the chat that's looked at is called and works on.
+const KNOWS: Duration = Duration::from_secs(5);
 /// Seconds until the words of the big player go back to the line that's sung.
 const BROWSES: Duration = Duration::from_secs(4);
 /// The next song is asked for this many seconds before it shows.
@@ -666,6 +668,7 @@ struct App {
     offers: Offers,
     /// When it was last asked for the buttons in Claude's window, while that isn't answered.
     offers_at: (Instant, bool),
+    known_at: Instant,
     meter: Meter,
     /// A page that's in the row although it's left out.
     also: Option<Tab>,
@@ -1056,6 +1059,7 @@ impl App {
             pipette: Pipette::new(window),
             offers: Offers::new(window),
             offers_at: (started, false),
+            known_at: started,
             meter: Meter::new(),
             also: None,
             running: (Vec::new(), None),
@@ -1437,7 +1441,14 @@ impl App {
                 let about = if off { "In a call, microphone off" } else { "In a call" };
                 (c.task.title.clone(), about.into(), c.task.text.clone())
             }
-            Second::Task(f, _) => (f.title.clone(), f.about.clone(), f.text.clone()),
+            Second::Task(f, _) => {
+                let task = match a {
+                    Going::Task(id) => self.tasks.get(id),
+                    _ => None,
+                };
+                let title = task.map_or(f.title.as_str(), |t| t.name(self.settings.said));
+                (title.into(), f.about.clone(), f.text.clone())
+            }
             // these are never on the list
             Second::Name(..) | Second::Restart | Second::Always(_) | Second::Next(..) => {
                 return None;
@@ -1536,6 +1547,9 @@ impl App {
             self.glides.line = Glide::resting(0.0);
         }
         self.chat = chat;
+        if let Some(id) = self.chat.clone() {
+            self.know(&id, None);
+        }
         self.see_chat();
     }
 
@@ -1834,7 +1848,10 @@ impl App {
             return;
         };
         let now = self.now();
-        let (task, mut turn) = (t.face(now), t.page(now, self.settings.said));
+        let (said, large) = (self.settings.said, self.wide);
+        let (mut task, mut turn) = (t.face(now), t.page(now, said, large));
+        task.title = t.name(said).to_owned();
+        let known = if said { t.known.clone() } else { About::default() };
         let home = self.homes.get(&t.id).filter(|h| h.window != 0).map(|h| h.name.clone());
         let window = home.is_some();
         // without a window there's nowhere to answer
@@ -1843,21 +1860,21 @@ impl App {
         let before = self
             .chat_face
             .take()
-            .filter(|c| c.turn.asked == turn.asked && c.turn.answer == turn.answer && c.long > 0);
+            .filter(|c| c.turn.asked == turn.asked && c.turn.answer == turn.answer)
+            .filter(|c| c.turn.offer == turn.offer && c.size.large == large);
         // only new words have to be measured
-        let (asked, long) = match before {
-            Some(c) => (c.size.asked, c.long),
-            None => self.canvas.measure_chat(&turn),
-        };
-        let offer = turn.offer.as_ref();
-        let answer = long.min(if offer.is_some() { places::BRIEF } else { places::ANSWERED });
-        let files = !turn.files.is_empty();
-        let asks = offer.map_or(0, |o| self.canvas.measure_lines(&o.asks).clamp(1, places::ASKS));
-        let (replies, across) = offer.map_or((0, 0), |o| o.buttons());
-        let steps = turn.steps.len();
-        let size = places::Chat { asked, answer, steps, files, window, asks, replies, across };
-        self.chat_from = self.chat_from.min(long - answer);
-        self.chat_face = Some(ChatFace { task, by, home, turn, size, long, scrolled: 0.0 });
+        let lines = before.map_or_else(|| self.canvas.measure_chat(&turn, large), |c| c.lines);
+        let size = places::Chat::of(&turn, lines, window, large, known.pull.is_some());
+        self.chat_from = self.chat_from.min(lines[1] - size.answer);
+        self.chat_face = Some(ChatFace { task, by, home, known, turn, size, lines, scrolled: 0.0 });
+    }
+
+    /// Looks up what a chat is called and what it works on.
+    fn know(&mut self, id: &str, folder: Option<String>) {
+        if self.settings.chats && self.settings.said {
+            self.known_at = Instant::now();
+            self.offers.ask(offers::Want::Know(id.into(), folder));
+        }
     }
 
     fn wants_offers(&self) -> bool {
@@ -1888,6 +1905,7 @@ impl App {
                         self.held = None;
                     }
                 }
+                offers::Told::Known(id, about) => self.tasks.know(&id, about),
                 offers::Told::Failed(id, offer) => {
                     crash::detail(|| format!("{}: pressing that didn't work", log::chat(&id)));
                     self.tasks.offer(&id, Some(Offer { there: false, ..offer }));
@@ -1900,7 +1918,7 @@ impl App {
 
     fn look_for_buttons(&mut self, id: &str) {
         let home = self.homes.get(id).map_or(0, |h| h.window);
-        let offer = self.tasks.get(id).and_then(|t| t.page(0.0, true).offer);
+        let offer = self.tasks.get(id).and_then(|t| t.page(0.0, true, false).offer);
         if let Some(offer) = offer.filter(|o| home != 0 && !o.answers.is_empty()) {
             self.offers_at = (Instant::now(), true);
             self.offers.ask(offers::Want::Look(id.into(), home, offer));
@@ -2119,6 +2137,7 @@ impl App {
     fn shrink(&mut self) {
         self.wide = false;
         self.widen(false);
+        self.see_chat();
     }
 
     /// To the big player or back, on the page of the song.
@@ -3297,7 +3316,7 @@ impl App {
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
             count: if going { self.all().len() } else { 0 },
             going: rows,
-            closed: self.tasks.closed().first().map(|t| t.title.clone()),
+            closed: self.tasks.closed().first().map(|t| t.name(self.settings.said).into()),
             chat: self
                 .chat_face
                 .clone()
@@ -4262,6 +4281,12 @@ impl App {
                 }
             }
             Button::Reply(i) => self.reply(i),
+            Button::Request => {
+                let pull = self.chat_face.as_ref().and_then(|c| c.known.pull.as_ref());
+                if let Some(p) = pull {
+                    others::open(&p.url);
+                }
+            }
             Button::List => self.look_at(None),
             Button::Window => {
                 if let Some(id) = self.chat.clone() {
@@ -4751,6 +4776,7 @@ impl App {
                         self.call_up(Some(first))?;
                     }
                     self.wide = true;
+                    self.see_chat();
                 }
             }
             Deed::Large
@@ -5256,6 +5282,7 @@ impl App {
                 News::Said(said, from, whence, reply) => {
                     let (chat, home) = (whence.origin.chat.clone(), whence.caller.window);
                     let by = whence.caller.by.as_ref().map(|p| p.to_string_lossy().into_owned());
+                    let folder = whence.origin.folder.clone();
                     let said = *said;
                     crash::detail(|| {
                         let of =
@@ -5271,6 +5298,12 @@ impl App {
                         self.note_down(entry);
                         let _ = reply.send(Reply::No);
                         continue;
+                    }
+                    if let Said::Task(n) = &said
+                        && n.chat
+                        && (!n.known || n.state != State::Busy || !self.tasks.has(&n.id))
+                    {
+                        self.know(&n.id, Some(folder));
                     }
                     if let Said::Task(n) = &said
                         && home != 0
@@ -5807,7 +5840,7 @@ impl App {
         } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
         } else if let (View::Open(places::Page::Chat(_)), Some(c)) = (view, &self.chat_face) {
-            let most = c.long - c.size.answer;
+            let most = c.lines[1] - c.size.answer;
             let to = self.chat_from.saturating_add_signed(-by.signum() as isize);
             self.chat_from = to.min(most);
         } else if let View::Open(places::Page::Stats(s)) = view {
@@ -5977,6 +6010,12 @@ impl App {
             && self.chat_face.as_ref().is_some_and(|c| c.turn.offer.is_some())
         {
             self.look_for_buttons(&id);
+        }
+        if self.known_at.elapsed() > KNOWS
+            && self.brain.page_open() == Some(Tab::Going)
+            && let Some(id) = self.chat.clone()
+        {
+            self.know(&id, None);
         }
         self.tell_of_old_links();
         self.see_tasks();

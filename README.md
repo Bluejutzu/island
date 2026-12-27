@@ -635,6 +635,11 @@ a click on one presses it in the app. That only works while the chat is open the
 isn't minimised. Otherwise there's one button that brings you to it. You can switch this off
 under *Settings › Chats and calls*.
 
+On the big island, the page of a chat also has its plan, each file with how many lines changed, more of
+its steps, the branch, and the pull request, which a click opens. A chat in Claude's app has the
+name it has there. The name, the branch, the pull request and the plan only show together with what you
+ask and what they answer.
+
 A click on a chat opens its page, and the arrow there brings its window to the front. What
 you and they write is only on that page, never saved, and forgotten when the chat leaves
 the island. You can also leave it out. Closed one too many? The *Going on* page has a line that

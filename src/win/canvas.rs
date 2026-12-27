@@ -284,8 +284,8 @@ impl Canvas {
         self.ink.measure_task(task)
     }
 
-    pub fn measure_chat(&self, turn: &TurnFace) -> (usize, usize) {
-        self.ink.measure_chat(turn)
+    pub fn measure_chat(&self, turn: &TurnFace, large: bool) -> [usize; 3] {
+        self.ink.measure_chat(turn, large)
     }
 
     pub fn measure_block(&self, b: &Block, wide: f32) -> f32 {
@@ -594,7 +594,7 @@ mod tests {
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
     use island::next::Heart;
-    use island::offer::Offer;
+    use island::offer::{About, Offer, Pull};
     use island::outputs::Kind as Out;
     use island::places::{
         self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Monitor,
@@ -611,7 +611,7 @@ mod tests {
     use island::timer::Timer;
     use island::title::Slide;
     use island::tour::Stop;
-    use island::turn::{Detail, Kind, Turn as Doings};
+    use island::turn::{Change, Detail, Kind, Stand as Far, Turn as Doings};
     use island::typed::Typed;
     use island::weather::Forecast;
     use std::sync::Arc;
@@ -1482,7 +1482,7 @@ mod tests {
             // the song is only beside it
             Scene { playing: Some(song.clone()), acts: (3, 1.0, 1.0), ..s }
         };
-        let offered = |state, mark: &str, answer: &str, steps: usize, hover, offer| {
+        let sized = |state, mark: &str, answer: &str, steps: usize, hover, offer, large| {
             let Second::Task(task, by) = beside(state, mark) else { unreachable!() };
             let mut t = Doings::default();
             let (model, manner) = ("Opus 4.8".into(), "Edits freely".into());
@@ -1502,32 +1502,53 @@ mod tests {
             .enumerate()
             .take(steps)
             {
-                let files: Vec<_> =
-                    Some(file.to_owned()).filter(|f| !f.is_empty()).into_iter().collect();
-                let (added, removed) = if files.is_empty() { (0, 0) } else { (21, 4) };
-                let d = Detail { step: Some(kind), files, added, removed, ..Detail::default() };
+                let file = Change { path: file.into(), added: 21, removed: 4 };
+                let files = Some(file).filter(|f| !f.path.is_empty()).into_iter().collect();
+                let d = Detail { step: Some(kind), files, ..Detail::default() };
                 t.hear(words, d, 10.0 * i as f64);
             }
             if steps > 5 {
                 let d = Detail { failed: true, step: Some(Kind::Run), ..Detail::default() };
                 t.hear("Run the tests of the cart and show what fails", d, 48.0);
             }
+            if steps > 2 {
+                let plan = [
+                    "Find out why the total is wrong",
+                    "Work it out in one place",
+                    "Test a coupon with and without free shipping",
+                    "Look at the old orders",
+                ];
+                let stand = |i| match i {
+                    0 | 1 => Far::Done,
+                    2 if state != State::Done => Far::Busy,
+                    2 => Far::Done,
+                    _ => Far::Open,
+                };
+                let plan = plan.iter().enumerate().map(|(i, p)| (stand(i), p.to_string()));
+                let d =
+                    Detail { step: Some(Kind::Plan), plan: plan.collect(), ..Detail::default() };
+                t.hear("Making a plan", d, 55.0);
+            }
             t.hear("", Detail { answer: answer.into(), runs, ..Detail::default() }, 60.0);
             t.offer = offer;
-            let turn = t.face(83.0, 62.0, state.is_over(), true);
-            let (asked, long) = canvas(1.0).measure_chat(&turn);
-            let o = turn.offer.as_ref();
-            let most = if o.is_some() { places::BRIEF } else { places::ANSWERED };
-            let (answer, files) = (long.min(most), !turn.files.is_empty());
-            let asks = o.map_or(0, |o| canvas(1.0).measure_lines(&o.asks).clamp(1, places::ASKS));
-            let (replies, across) = o.map_or((0, 0), Offer::buttons);
+            let turn = t.face(83.0, 62.0, state.is_over(), true, large);
+            let lines = canvas(1.0).measure_chat(&turn, large);
             let window = state != State::Failed;
-            let steps = turn.steps.len();
-            let size = Chat { asked, answer, steps, files, window, asks, replies, across };
-            let scrolled = if long > answer { 1.0 } else { 0.0 };
+            let pull = Pull { number: 128, url: String::new(), state: "Merged" };
+            let known = About {
+                title: String::new(),
+                branch: "fix-the-coupon".into(),
+                pull: window.then_some(pull),
+            };
+            let size = Chat::of(&turn, lines, window, large, window);
+            let scrolled = if lines[1] > size.answer { 1.0 } else { 0.0 };
             let home = window.then(|| "Windows Terminal".to_owned());
-            let chat = Some(ChatFace { task, by, home, turn, size, long, scrolled });
-            settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) })
+            let chat = Some(ChatFace { task, by, home, known, turn, size, lines, scrolled });
+            let s = settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) });
+            if large { enlarged(s) } else { s }
+        };
+        let offered = |state, mark: &str, answer: &str, steps, hover, offer| {
+            sized(state, mark, answer, steps, hover, offer, false)
         };
         let turn = |state, mark: &str, answer: &str, steps, hover| {
             offered(state, mark, answer, steps, hover, None)
@@ -3087,6 +3108,28 @@ mod tests {
             ("turn-new", turn(State::Busy, "chatgpt", "", 0, None)),
             ("turn-done", turn(State::Done, "claude", done, 6, over(Button::Window))),
             ("turn-short", turn(State::Done, "chatgpt", "Done, all tests pass.", 5, None)),
+            (
+                "big-turn-busy",
+                sized(State::Busy, "claude", "", 6, over(Button::Request), None, true),
+            ),
+            ("big-turn-done", sized(State::Done, "claude", done, 6, None, None, true)),
+            (
+                "big-turn-offer",
+                sized(
+                    State::Done,
+                    "claude",
+                    done,
+                    5,
+                    None,
+                    below(
+                        "Shall I write a script that lists them?",
+                        &["Write it", "Not now"],
+                        true,
+                    ),
+                    true,
+                ),
+            ),
+            ("big-turn-little", sized(State::Failed, "claude", "", 1, None, None, true)),
             ("turn-asks", turn(State::Waiting, "claude", "Which one? Postgres / SQLite", 2, None)),
             (
                 "turn-offer",

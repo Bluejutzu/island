@@ -1,5 +1,5 @@
-//! What Claude's app asks below its last answer, and the buttons to answer that with. The
-//! app keeps both in the file of the chat.
+//! What Claude's app keeps in the file of a chat: what it's called, its pull request, and
+//! what's asked below the last answer with the buttons for that.
 
 use serde_json::Value;
 
@@ -21,6 +21,57 @@ pub struct Offer {
     pub answers: Vec<String>,
     /// They can be pressed right now.
     pub there: bool,
+}
+
+/// What a chat is called and what it works on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct About {
+    pub title: String,
+    pub branch: String,
+    pub pull: Option<Pull>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pull {
+    pub number: u64,
+    pub url: String,
+    pub state: &'static str,
+}
+
+impl About {
+    /// The branch in there is the one it began with, so that comes from the folder.
+    pub fn read(file: &str) -> Option<Self> {
+        let all: Value = serde_json::from_str(file).ok()?;
+        let title = clean(all["title"].as_str().unwrap_or_default(), TITLE);
+        let pulls: Vec<_> =
+            all["prs"].as_array().into_iter().flatten().filter_map(Pull::read).collect();
+        let open = pulls.iter().rfind(|p| p.state == OPEN).or(pulls.last());
+        Some(Self { title, branch: String::new(), pull: open.cloned() })
+    }
+}
+
+const TITLE: usize = 80;
+const OPEN: &str = "Open";
+
+impl Pull {
+    fn read(p: &Value) -> Option<Self> {
+        let url = p["url"].as_str()?;
+        let plain = !url.contains(|c: char| c.is_control() || c.is_whitespace());
+        let state = match p["state"].as_str()? {
+            "OPEN" => OPEN,
+            "MERGED" => "Merged",
+            "CLOSED" => "Closed",
+            _ => return None,
+        };
+        let number = p["prNumber"].as_u64()?;
+        (plain && url.starts_with("https://")).then(|| Self { number, url: url.into(), state })
+    }
+}
+
+/// The branch that's written in the `HEAD` of a repository, if it's on one.
+pub fn branch(head: &str) -> Option<String> {
+    let name = head.trim().strip_prefix("ref: refs/heads/")?;
+    Some(clean(name, TITLE)).filter(|n| !n.is_empty())
 }
 
 /// Whether the file that begins like this is the one of that chat.
@@ -109,6 +160,29 @@ mod tests {
         for broken in ["", "{}", "[]", r#"{"lastAssistantUuid":"x","answerBox":7}"#] {
             assert_eq!(Offer::read(broken), None);
         }
+    }
+
+    #[test]
+    fn a_chat_has_a_name_and_a_pull_request() {
+        let pr = |n: u8, state: &str, url: &str| {
+            format!(r#"{{"prNumber":{n},"state":"{state}","url":"{url}/{n}"}}"#)
+        };
+        let of = |prs: &[String]| {
+            About::read(&format!(r#"{{"title":"Cart","prs":[{}]}}"#, prs.join(","))).unwrap()
+        };
+        let site = "https://github.com/sea/harbour/pull";
+        let (one, two) = (pr(1, "OPEN", site), pr(2, "MERGED", site));
+        let a = of(&[one, two.clone()]);
+        assert_eq!((a.title.as_str(), a.branch.as_str()), ("Cart", ""));
+        let p = a.pull.unwrap();
+        assert_eq!((p.number, p.state, p.url), (1, "Open", format!("{site}/1")));
+        assert_eq!(of(&[pr(1, "CLOSED", site), two]).pull.unwrap().state, "Merged");
+        // only what a browser opens
+        assert_eq!(of(&[pr(1, "OPEN", "file://a"), pr(2, "ODD", site)]).pull, None);
+        assert_eq!(About::read("{}"), Some(About::default()));
+        assert_eq!(About::read(""), None);
+        assert_eq!(branch("ref: refs/heads/fix/cart\n").as_deref(), Some("fix/cart"));
+        assert_eq!(branch("10fb97b0\n"), None);
     }
 
     #[test]

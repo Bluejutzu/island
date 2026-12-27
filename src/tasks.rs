@@ -2,7 +2,7 @@
 //! or whose turn it is in a chat with Claude.
 
 use crate::marks::Logo;
-use crate::offer::Offer;
+use crate::offer::{About, Offer};
 use crate::song::clock;
 use crate::turn::{Detail, Turn, TurnFace};
 
@@ -68,6 +68,8 @@ pub struct Task {
     /// Whoever said it is still there, and says so when it's over.
     pub held: bool,
     pub logo: Option<Logo>,
+    /// What Claude's app knows of a chat.
+    pub known: About,
     /// The helper that waits for you, if it isn't the chat itself.
     waits: String,
     /// What a chat did in this turn.
@@ -150,12 +152,17 @@ impl Task {
         TaskFace { title, words, about, state: self.state, text, part, logo: self.logo.clone() }
     }
 
+    /// What the chat is called, or its folder as long as nobody knows.
+    pub fn name(&self, said: bool) -> &str {
+        if said && !self.known.title.is_empty() { &self.known.title } else { &self.title }
+    }
+
     /// For the page of a chat. What you and it wrote is left out unless it's to
     /// be `said`.
-    pub fn page(&self, now: f64, said: bool) -> TurnFace {
+    pub fn page(&self, now: f64, said: bool, large: bool) -> TurnFace {
         let over = self.state.is_over();
         let until = if over { self.since } else { now };
-        self.doings.face(until - self.began, now, over, said)
+        self.doings.face(until - self.began, now, over, said, large)
     }
 
     /// `stays` is for those that are over. One you brought back stays a while in any case.
@@ -211,6 +218,9 @@ impl Task {
         }
         (self.state, self.since) = (state, now);
         self.about.clear();
+        if state == State::Done {
+            self.doings.finish();
+        }
     }
 }
 
@@ -271,7 +281,7 @@ impl Tasks {
         let mut doings = Turn::default();
         doings.hear(&about, detail, now);
         #[rustfmt::skip]
-        let t = Task { id, title, about, state, chat, part, count, held, logo, waits, doings, began, since, heard, back, shut };
+        let t = Task { id, title, about, state, chat, part, count, held, logo, known: About::default(), waits, doings, began, since, heard, back, shut };
         self.list.insert(0, t);
         self.list.truncate(MOST);
         true
@@ -282,6 +292,13 @@ impl Tasks {
         if let Some(t) = self.list.iter_mut().find(|t| t.id == id) {
             t.heard = now;
             t.turn(state, now);
+        }
+    }
+
+    /// What a chat is called and what it works on. One you closed may come back.
+    pub fn know(&mut self, id: &str, about: About) {
+        if let Some(t) = self.list.iter_mut().chain(&mut self.closed).find(|t| t.id == id) {
+            t.known = about;
         }
     }
 
@@ -506,7 +523,7 @@ mod tests {
     fn what_it_asks_goes_with_the_turn() {
         let mut t = Tasks { stays: 120.0, ..Tasks::default() };
         let asks = || Some(Offer { asks: "Shall I?".into(), ..Offer::default() });
-        let shown = |t: &Tasks, said| t.get("c").unwrap().page(9.0, said).offer;
+        let shown = |t: &Tasks, said| t.get("c").unwrap().page(9.0, said, false).offer;
         t.hear(chat(State::Busy, "", false), 0.0);
         // it isn't done yet
         t.offer("c", asks());
@@ -528,7 +545,7 @@ mod tests {
         let by = |helper: &str, state| News { helper: helper.into(), ..chat(state, "", true) };
         let state = |t: &Tasks| t.get("c").unwrap().state;
         t.hear(chat(State::Busy, "", false), 0.0);
-        let answer = |t: &Tasks| t.get("c").unwrap().page(50.0, true).answer;
+        let answer = |t: &Tasks| t.get("c").unwrap().page(50.0, true, false).answer;
         let mut asks = chat(State::Waiting, "", true);
         asks.detail.answer = "Which one?".into();
         t.hear(asks, 10.0);
