@@ -132,12 +132,6 @@ fn used(tool: &str) -> String {
     }
 }
 
-/// The app writes to a chat too, such as when a check failed. That's nothing you asked.
-fn by_app(prompt: &str) -> bool {
-    let name = prompt.trim_start().strip_prefix('<').and_then(|p| p.split(['>', ' ']).next());
-    name.is_some_and(|n| n.ends_with("-event") || n.ends_with("-notification"))
-}
-
 /// What it's doing with one of its tools, in a few words.
 fn doing(tool: &str, inputs: &Inputs) -> String {
     let (_, with, _) = wants(tool, inputs);
@@ -458,8 +452,8 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
             let about = clean(word("session_title"), 60);
-            let asked = Some(word("prompt")).filter(|p| !by_app(p)).unwrap_or_default();
-            let detail = Detail { asked: turn::plain(asked), ..known() };
+            let asked = turn::plain(&turn::typed(word("prompt")));
+            let detail = Detail { asked, ..known() };
             Said::Task(Box::new(News { about, known: false, detail, ..news() }))
         }
         ASKS_THERE => match waiting(tool, &hook["tool_input"]) {
@@ -786,8 +780,11 @@ mod tests {
         assert_eq!(hear("SessionStart", "", Value::Null), None);
         assert_eq!(super::hear(Agent::Codex, &json!({ "hook_event_name": "PreToolUse" })), None);
         // what the app writes isn't what you asked
-        assert!(by_app("<ci-monitor-event>A check failed") && by_app("<task-notification>\nx"));
-        assert!(!by_app("<div> isn't closed") && !by_app("Fix the event"));
+        let prompt = "<system-reminder>\nBe brief.\n</system-reminder>\nFix **it**";
+        let asks = json!({ "hook_event_name": "UserPromptSubmit", "session_id": "7f",
+            "cwd": "/code/shop", "prompt": prompt });
+        let Some((Said::Task(n), _)) = super::hear(Agent::Claude, &asks) else { panic!() };
+        assert_eq!(n.detail.asked, "Fix it");
         // whoever calls without one can still be done
         let bare = super::hear(Agent::Codex, &json!({ "hook_event_name": "Stop" }));
         assert!(matches!(bare, Some((Said::Task(n), _)) if n.words == "Codex is done"));

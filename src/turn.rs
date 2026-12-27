@@ -263,16 +263,71 @@ pub struct TurnFace {
     pub offer: Option<Offer>,
 }
 
+/// What you typed of a prompt. The apps put blocks of their own in it, such as
+/// `<system-reminder>`, or write all of it when a check failed.
+pub fn typed(prompt: &str) -> String {
+    if prompt.trim_start().starts_with("[SYSTEM NOTIFICATION") {
+        return String::new();
+    }
+    let yours = without(prompt, |name| name.contains('-'));
+    // your own words say more than what you pasted beside them
+    let typed = without(&yours, |name| name == PASTED);
+    if !typed.trim().is_empty() {
+        return typed;
+    }
+    let tag = |l: &str| l.trim().trim_start_matches(['<', '/']).starts_with(PASTED);
+    yours.lines().filter(|l| !tag(l)).collect::<Vec<_>>().join("\n")
+}
+
+const PASTED: &str = "pasted_content";
+
+/// The text without the blocks that are called so. They begin on a line of their own, or
+/// right after another one.
+fn without(text: &str, called: impl Fn(&str) -> bool) -> String {
+    let (mut out, mut rest) = (String::new(), text);
+    while !rest.is_empty() {
+        if let Some(after) = past_block(rest, &called) {
+            rest = after;
+            continue;
+        }
+        let line = rest.find('\n').map_or(rest.len(), |i| i + 1);
+        out += &rest[..line];
+        rest = &rest[line..];
+    }
+    out
+}
+
+/// What comes after the block that this begins with.
+fn past_block(text: &str, called: impl Fn(&str) -> bool) -> Option<&str> {
+    let inner = text.trim_start().strip_prefix('<')?;
+    let letter = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+    let name = &inner[..inner.find(|c| !letter(c))?];
+    if !called(name) {
+        return None;
+    }
+    let end = format!("</{name}");
+    let ends = inner.match_indices(&end).find_map(|(i, _)| {
+        let rest = &inner[i + end.len()..];
+        rest.starts_with(['>', ' ']).then(|| rest.split_once('>').map_or("", |(_, r)| r))
+    });
+    // those of the apps can be cut off, but anything else that isn't closed is yours
+    let theirs = ["-event", "-notification", "-reminder"].iter().any(|e| name.ends_with(e));
+    ends.or(theirs.then_some(""))
+}
+
 /// Text with the marks of Markdown taken out, on one line.
 pub fn plain(text: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     // more than what's shown needn't be looked at
     for line in text.lines().take(80) {
         let line = line.trim();
-        let ruled = line.starts_with("```") || line.starts_with("|--") || line.starts_with("|:-");
-        if line.is_empty() || ruled || line.chars().all(|c| matches!(c, '-' | '*' | '_')) {
+        let ruled = line.starts_with("```") || line.chars().all(|c| "-*_|: ".contains(c));
+        if line.is_empty() || ruled {
             continue;
         }
+        let row = line.strip_prefix('|').and_then(|l| l.strip_suffix('|'));
+        let row = row.map(|r| r.split('|').map(str::trim).collect::<Vec<_>>().join(" · "));
+        let line = row.as_deref().unwrap_or(line);
         let rest = line.trim_start_matches('#').trim_start_matches("> ").trim_start();
         let point = ["- ", "* ", "+ "].iter().find_map(|p| rest.strip_prefix(p));
         let rest = point.map_or_else(|| rest.to_owned(), |r| format!("• {r}"));
@@ -447,11 +502,37 @@ mod tests {
             ),
             ("See [the docs](https://a.b/c) [x] and a[1]", "See the docs [x] and a[1]"),
             ("```rust\nlet a = 1;\n```\n---\nok", "let a = 1; ok"),
+            ("| File | Lines |\n| --- | :-: |\n| `a.rs` | 4 |", "File · Lines a.rs · 4"),
             ("", ""),
         ] {
             assert_eq!(plain(text), is);
         }
         assert!(plain(&"word ".repeat(2000)).chars().count() <= ANSWER);
+    }
+
+    #[test]
+    fn only_what_you_typed_counts() {
+        let reminds = "<system-reminder>\n# Rules\n\n<b>Be brief</b>\n</system-reminder>";
+        for (prompt, is) in [
+            ("Fix it\n\nand test it".into(), "Fix it\n\nand test it"),
+            (format!("{reminds}\nFix it"), "Fix it"),
+            (format!("{reminds}{reminds}Fix it"), "Fix it"),
+            (format!("Fix it\n{reminds}"), "Fix it"),
+            (format!("{reminds}\n<ci-monitor-event>\nIt failed\n</ci-monitor-event>"), ""),
+            ("<task-notification>\n<status>done</status>\n</task-notification>".into(), ""),
+            ("<ci-monitor-event>A check failed".into(), ""),
+            ("[SYSTEM NOTIFICATION - NOT USER INPUT]\nIt is done".into(), ""),
+            ("<command-name>/compact</command-name>\n  <command-args></command-args>".into(), ""),
+            ("<pasted_content id=\"3a\">\nA log\n</pasted_content id=\"3a\">\nWhy?".into(), "Why?"),
+            ("<pasted_content id=\"3a\">\nA log\n</pasted_content id=\"3a\">".into(), "A log"),
+            // whatever else looks like that is yours
+            ("<div> isn't closed".into(), "<div> isn't closed"),
+            ("<my-button> isn't closed".into(), "<my-button> isn't closed"),
+            ("What is <system-reminder>?".into(), "What is <system-reminder>?"),
+            ("Is a < b-c?".into(), "Is a < b-c?"),
+        ] {
+            assert_eq!(typed(&prompt).trim(), is, "{prompt}");
+        }
     }
 
     #[test]

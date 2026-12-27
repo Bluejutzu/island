@@ -36,6 +36,8 @@ and typing works like everywhere else.
 
 - **Questions from Claude no longer go unnoticed.** They did when one of its helpers was still at work,
   or a window of Claude was open.
+- **The page of a chat only shows what you wrote.** Notes that Claude's app adds to your message, such
+  as `<system-reminder>`, are left out, and tables in an answer can be read.
 
 ## 0.4.0, 26 December 2026
 
