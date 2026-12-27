@@ -22,6 +22,8 @@ and typing works like everywhere else.
 - **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
   one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
   *Connect* once more under *Settings › Music › Songs*.
+- **Buttons say what they do.** Rest the pointer on one that's only an icon, on the island or in the
+  settings, and its name comes up. *Settings › General* turns that off.
 - **Set the lyrics of one song right.** If only that one is too early or too late, change it with *Timing
   for this song* under *Settings › Music › Lyrics* while it plays. The island remembers it for each song.
 
@@ -48,6 +50,8 @@ and typing works like everywhere else.
   or a window of Claude was open.
 - **The page of a chat only shows what you wrote.** Notes that Claude's app adds to your message, such
   as `<system-reminder>`, are left out, and tables in an answer can be read.
+- **Downloads that are done no longer say they're waiting.** They did when the browser left its
+  unfinished copy in the folder.
 
 ## 0.4.0, 26 December 2026
 

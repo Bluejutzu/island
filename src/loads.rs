@@ -17,6 +17,8 @@ pub struct Load {
     pub name: Option<String>,
     pub size: u64,
     pub began: f64,
+    /// Another file had its name before.
+    taken: bool,
     /// How large it was when, for how fast it is.
     seen: Vec<(f64, u64)>,
 }
@@ -100,6 +102,9 @@ impl Loads {
         let first = self.before.is_none();
         let before = self.before.take().unwrap_or_default();
         let has = |name: &str| files.iter().find(|f| f.name.eq_ignore_ascii_case(name));
+        let taken = |name: &Option<String>| {
+            name.as_ref().is_some_and(|n| before.iter().any(|b| b.eq_ignore_ascii_case(n)))
+        };
         let mut new: Vec<&Found> = files
             .iter()
             .filter(|f| part_of(&f.name).is_some())
@@ -111,6 +116,12 @@ impl Loads {
         for l in &mut self.list {
             if let Some(f) = has(&l.part) {
                 l.grow(f.size, now);
+                // the half one can stay behind once it's done
+                let whole = l.name.as_deref().filter(|_| !l.taken).and_then(has);
+                if let Some(w) = whole.filter(|w| w.size > 0 && w.size >= l.size) {
+                    over.push(l.id);
+                    news.push(News::Done(l.id, w.name.clone()));
+                }
                 continue;
             }
             // it got its name, and goes on
@@ -118,6 +129,7 @@ impl Loads {
             if let Some(i) = new.iter().position(goes_on) {
                 let f = new.remove(i);
                 (l.part, l.name) = (f.name.clone(), part_of(&f.name).flatten());
+                l.taken = taken(&l.name);
                 l.grow(f.size, now);
                 continue;
             }
@@ -137,7 +149,8 @@ impl Loads {
             self.last += 1;
             let name = part_of(&f.name).flatten();
             let (id, part) = (self.last, f.name.clone());
-            let mut load = Load { id, part, name, size: 0, began: now, seen: Vec::new() };
+            let taken = taken(&name);
+            let mut load = Load { id, part, name, size: 0, began: now, taken, seen: Vec::new() };
             load.grow(f.size, now);
             self.list.push(load);
             news.push(News::Began(id));
@@ -276,6 +289,27 @@ mod tests {
         assert_eq!(l.look(&files(&[("c.zip", 90)]), 6.0), [News::Done(3, "c.zip".into())]);
         l.look(&files(&[("d.zip.crdownload", 10)]), 7.0);
         assert_eq!(l.look(&files(&[]), 8.0), [News::Gone(4)]);
+    }
+
+    #[test]
+    fn a_half_file_that_stays_is_not_on_its_way() {
+        let mut l = Loads::default();
+        l.look(&files(&[]), 0.0);
+        let half = ("a.exe.crdownload", 50);
+        assert_eq!(l.look(&files(&[half]), 1.0), [News::Began(1)]);
+        // it's still being written
+        assert_eq!(l.look(&files(&[half, ("a.exe", 20)]), 2.0), []);
+        let both = files(&[half, ("a.exe", 50)]);
+        assert_eq!(l.look(&both, 3.0), [News::Done(1, "a.exe".into())]);
+        assert_eq!(l.look(&both, 4.0), []);
+        assert!(l.list.is_empty());
+        // one that takes the place of another isn't done because of that one
+        let mut l = Loads::default();
+        l.look(&files(&[("b.exe", 90)]), 0.0);
+        let both = files(&[("b.exe", 90), ("b.exe.crdownload", 50)]);
+        assert_eq!(l.look(&both, 1.0), [News::Began(1)]);
+        assert_eq!(l.look(&both, 2.0), []);
+        assert_eq!(l.list.len(), 1);
     }
 
     #[test]

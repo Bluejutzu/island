@@ -5005,6 +5005,126 @@ Likes und Playlists
 Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
 Nur wenn Spotify verbunden und der Like-Knopf an ist: Sobald du den Player öffnest, fragt die Insel api.spotify.com, ob dir der laufende Song gefällt. Wenn du ihn dort likest, das zurücknimmst oder ihn zu einer Playlist hinzufügst, geht auch das an Spotify. Die Namen deiner Playlists kommen nur, wenn du einen Song zu einer hinzufügen willst, und nichts davon bleibt auf diesem PC. All das nutzt HTTPS, und Spotify sieht deine IP-Adresse, wie jede Seite.
 
+Say what buttons do
+Sagen, was Knöpfe tun
+
+Once the pointer rests on one that has no words
+Sobald der Zeiger auf einem ohne Text ruht
+
+This is what it looks like
+So sieht das aus
+
+Play it now
+Jetzt abspielen
+
+Open on Genius
+Auf Genius öffnen
+
+About this song
+Über diesen Song
+
+Go to the app that plays
+Zur App, die spielt
+
+Bigger player
+Größerer Player
+
+Make it small again
+Wieder klein machen
+
+Unmute
+Ton an
+
+Mute the microphone
+Mikrofon stummschalten
+
+Unmute the microphone
+Mikrofon wieder einschalten
+
+Close
+Schließen
+
+Pick a colour from the screen
+Farbe vom Bildschirm aufnehmen
+
+Drag this to take all files
+Ziehen, um alle Dateien zu nehmen
+
+Take it off the shelf
+Von der Ablage nehmen
+
+Take it off the list
+Von der Liste nehmen
+
+Keep it for good
+Für immer behalten
+
+Don’t keep it for good
+Nicht mehr für immer behalten
+
+Put it on the shelf
+Auf die Ablage legen
+
+It’s on the shelf
+Liegt auf der Ablage
+
+Forget it
+Vergessen
+
+Previous place
+Voriger Ort
+
+Next place
+Nächster Ort
+
+Previous page
+Vorige Seite
+
+Next page
+Nächste Seite
+
+Earlier
+Früher
+
+Later
+Später
+
+Add an event
+Termin eintragen
+
+Open in the browser
+Im Browser öffnen
+
+Who made it
+Wer das war
+
+Show the description
+Beschreibung zeigen
+
+Hide the description
+Beschreibung verbergen
+
+Show or hide the names
+Namen zeigen oder verbergen
+
+Back to how it came
+Zurück zum Anfang
+
+Remove these keys
+Diese Tasten entfernen
+
+Drag it to another line
+In eine andere Zeile ziehen
+
+Another colour
+Andere Farbe
+
+Play the song
+Song abspielen
+
+Take the like back
+Like zurücknehmen
+
 Timing
 Zeitpunkt
 

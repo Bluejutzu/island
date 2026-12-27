@@ -58,6 +58,7 @@ use island::stats::{Goal, Sheet};
 use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::Timer;
+use island::tips::{self, Over, Tips};
 use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::turn::told;
@@ -104,7 +105,7 @@ use super::offers::{self, Offers};
 use super::others::{self, Bmux};
 use super::over::{self, For, Picker};
 use super::package;
-use super::panel::{self, Facts, MenuWindow, SettingsWindow, Wish};
+use super::panel::{self, Facts, MenuWindow, SettingsWindow, TipWindow, Wish};
 use super::pipe::{self, News, Whence};
 use super::pipette::{Pipette, Wants};
 use super::screens::{self, Screen};
@@ -756,6 +757,9 @@ struct App {
     screenshots: Option<Screenshots>,
     settings: Settings,
     settings_window: Option<SettingsWindow>,
+    /// What the button below the pointer does.
+    tips: Tips,
+    tip: Option<TipWindow>,
     /// The settings without what a profile changes, as they're in the file, and
     /// which profile that is. Another has to be wanted for a moment first.
     base: Settings,
@@ -1121,6 +1125,8 @@ impl App {
             screenshots: settings.screenshots.then(Screenshots::new).flatten(),
             settings,
             settings_window: None,
+            tips: Tips::default(),
+            tip: None,
             base,
             profile,
             wanted: (profile, 0),
@@ -1198,6 +1204,7 @@ impl App {
             self.see_shown()?;
             self.see_caps();
             let panels = self.panels()?;
+            let tip = self.say_tip()?;
             let next = if self.shown { self.frame()? } else { Next::Whenever };
             if since.elapsed() > SLOW {
                 let (ms, view) = (since.elapsed().as_millis(), format!("{:?}", self.view));
@@ -1210,7 +1217,7 @@ impl App {
                 continue;
             }
             self.last_frame = None;
-            if matches!(panels, Next::Refresh) {
+            if matches!(panels, Next::Refresh) || matches!(tip, Next::Refresh) {
                 next_refresh(now);
                 continue;
             }
@@ -1221,7 +1228,7 @@ impl App {
             } else if self.settings.hides || self.thrown {
                 rest = rest.min(if self.tuck.is_close() { POINTER_CLOSE } else { POINTER_AWAY });
             }
-            for next in [next, panels] {
+            for next in [next, panels, tip] {
                 if let Next::In(time) = next {
                     rest = rest.min(time);
                 }
@@ -6527,6 +6534,63 @@ impl App {
         Ok(next)
     }
 
+    /// Says what a button does while the pointer rests on it.
+    fn say_tip(&mut self) -> Result<Next> {
+        let over = if self.settings.tips { self.over_sign() } else { None };
+        let held = self.settings_window.as_ref().is_some_and(|s| s.over().1);
+        let left = self.tips.follow(over.map(|o| o.0), held || self.held.is_some(), self.now());
+        let words = over.map(|o| o.1).filter(|_| left == Some(0.0));
+        if self.tip.is_none() && words.is_some() {
+            self.tip = Some(TipWindow::new()?);
+        }
+        let comes = match &mut self.tip {
+            Some(tip) => tip.say(words, self.motion)?,
+            None => false,
+        };
+        Ok(match left {
+            _ if comes => Next::Refresh,
+            Some(left) if words.is_none() => Next::In(Duration::from_secs_f64(left)),
+            _ => Next::Whenever,
+        })
+    }
+
+    /// The button the pointer is on, if that has no words.
+    fn over_sign(&self) -> Option<(Over, &'static str)> {
+        if self.menu.is_some() {
+            return None;
+        }
+        if let Some(p) = self.settings_window.as_ref().and_then(|s| s.over().0) {
+            return Some((Over::Settings(p), tips::part(p)?));
+        }
+        let arrows = self.keys.as_ref().is_some_and(|k| k.at.is_some());
+        let there = self.shown && !self.away && self.over && !self.lies_over;
+        let Some(Hit::Button(mut b)) = self.hover.filter(|_| there && !arrows) else {
+            return None;
+        };
+        if self.shows_around() {
+            return None;
+        }
+        let going = |i| self.all().get(self.going_from + i).cloned();
+        let voice = |i: Option<usize>| i.and_then(|i| self.voices.get(i)).map(|v| v.volume);
+        if let Button::End(i) = b
+            && going(i) == Some(Going::Song)
+        {
+            b = Button::Toggle;
+        }
+        let on = match b {
+            Button::Toggle => self.listening.last().is_some_and(|s| s.playing),
+            Button::Mute if self.own_here() => voice(self.own).is_some_and(|v| v.muted),
+            Button::Mute => self.volume.is_some_and(|v| v.muted),
+            Button::App(i) => voice(Some(i)).is_some_and(|v| v.muted),
+            Button::Microphone => self.call_muted(),
+            Button::Like => self.heart() == Heart::On,
+            Button::End(i) => going(i) == Some(Going::Timer),
+            Button::Pin(i) | Button::RowEnd(i) => self.row_is_on(i),
+            _ => false,
+        };
+        Some((Over::Island(b), tips::button(self.view(), b, on)?))
+    }
+
     /// Whether the island stays over this program when that fills the screen.
     fn stay_over(&mut self, file: String, on: bool) {
         self.change(|s| {
@@ -6775,6 +6839,9 @@ impl App {
         };
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
+        }
+        if part == Some(Part::Toggle(Toggle::Tips)) {
+            self.tips.again();
         }
         if part == Some(Part::Toggle(Toggle::Smileys)) {
             let words = if self.settings.smileys { "Smileys are on" } else { "Smileys are off" };
