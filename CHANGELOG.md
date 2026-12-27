@@ -6,6 +6,8 @@ shows all of it with pictures.
 
 ## Next
 
+## 0.4.1, 27 December 2026
+
 Notifications of your apps and voice notes on the island, Claude's questions answered with a click, and
 likes and playlists for Spotify.
 
