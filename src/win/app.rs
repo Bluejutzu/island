@@ -27,7 +27,7 @@ use island::large::{self, Verses};
 use island::live::User;
 use island::load::LOOKS;
 use island::log;
-use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
+use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Timings, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::next::{CLIENT, Heart, Order, is_client, is_spotify};
@@ -482,6 +482,9 @@ struct Liking {
 /// Someone may have liked it in Spotify itself since then.
 const LIKED_FOR: Duration = Duration::from_secs(10);
 
+/// What `Timings` are in.
+const TIMINGS: &str = "timings.locked";
+
 /// Whether it's the open player, large or not.
 fn is_player(view: View) -> bool {
     matches!(view, View::Open(places::Page::Player(_) | places::Page::Large(_)))
@@ -695,6 +698,8 @@ struct App {
     verses: Option<Arc<Verses>>,
     /// They're being looked for.
     asks_words: bool,
+    /// Songs whose words come earlier or later than all others.
+    timings: Timings,
     /// Lyrics that went with a shortcut, to bring them back.
     sings: Sings,
     /// Someone looks around in them, since then.
@@ -924,6 +929,7 @@ impl App {
     fn new(updated: bool) -> Result<Self> {
         let mut store = Store::new();
         let base = store.read_if_changed().unwrap_or_default();
+        let timings = Timings::parse(&store.read(TIMINGS));
         let profile = match base.uses {
             Uses::One(i) => Some(i),
             _ => None,
@@ -1077,6 +1083,7 @@ impl App {
             wide: false,
             verses: None,
             asks_words: false,
+            timings,
             sings: Sings::default(),
             browses: None,
             spot: (0.0, 0.0),
@@ -2248,7 +2255,28 @@ impl App {
     /// Where the song is, for its words.
     fn sung_to(&self) -> f64 {
         let at = self.listening.last().map_or(0.0, |s| s.position(self.now()));
-        (at + self.settings.early) as f64
+        (at + self.early()) as f64
+    }
+
+    /// Seconds the words of this song come earlier than the player says.
+    fn early(&self) -> f32 {
+        self.settings.early + self.song_early().unwrap_or_default()
+    }
+
+    /// The part of that which is only about this song, if it has words.
+    fn song_early(&self) -> Option<f32> {
+        self.lyrics()?;
+        self.words.as_ref().map(|(song, _)| self.timings.of(song))
+    }
+
+    fn time_song(&mut self, early: f32) {
+        if self.song_early().is_none() {
+            return;
+        }
+        if let Some((song, _)) = &self.words {
+            self.timings.set(song, early);
+            self.store.keep(TIMINGS, &self.timings.write());
+        }
     }
 
     /// The words right now, or the next ones if there `always` should be some.
@@ -4083,7 +4111,7 @@ impl App {
                 let at = self.heard().and_then(|h| h.large.words.lines.get(i)).map(|l| l.at);
                 let length = self.listening.last().and_then(|s| s.timeline).map(|t| t.length);
                 if let (Some(at), Some(length)) = (at, length.filter(|l| *l > 0.0)) {
-                    let to = (at as f32 - self.settings.early).clamp(0.0, length);
+                    let to = (at as f32 - self.early()).clamp(0.0, length);
                     if let Some(to) = self.listening.seek(to / length, now) {
                         self.media.ask(Ask::Seek(to));
                     }
@@ -6573,6 +6601,7 @@ impl App {
             tells: self.settings.tells,
             settings: {
                 let mut set = self.settings.clone();
+                set.song_early = self.song_early();
                 // the choices are about the one that's folded out
                 let open = self.settings_window.as_ref().and_then(SettingsWindow::watch);
                 if let Some(w) = open.and_then(|i| set.watches.get(i)) {
@@ -6838,6 +6867,14 @@ impl App {
                 self.settings_window = None;
                 return Ok(());
             }
+            Wish::Step(Dial::SongEarly, part) => {
+                let mut set = Settings::default();
+                Dial::SongEarly.set(&mut set, part);
+                self.time_song(set.song_early.unwrap_or_default());
+                // it's no setting that could be taken back
+                self.named_change = None;
+                return Ok(());
+            }
             Wish::Dial(d, part) => {
                 d.set(&mut self.settings, part);
                 if matches!(d, Dial::Size | Dial::Place) {
@@ -7095,6 +7132,7 @@ impl App {
             Part::Delete => {
                 self.history.clear();
                 self.shelf.clear();
+                self.timings = Timings::default();
                 self.forget_more();
                 self.forget_hub();
                 self.base = Settings { guided: true, ..Settings::default() };

@@ -27,7 +27,7 @@ const PINNED: &str = "pinned";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
-const LOCKED: [&str; 10] = [
+const LOCKED: [&str; 11] = [
     SHELF,
     HISTORY,
     PERSONAL,
@@ -38,6 +38,7 @@ const LOCKED: [&str; 10] = [
     "colours.locked",
     "snippets.locked",
     "clips.locked",
+    "timings.locked",
 ];
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);

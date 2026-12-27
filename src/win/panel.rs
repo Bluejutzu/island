@@ -4090,7 +4090,7 @@ mod tests {
                 (r"C:\Chrome\chrome.exe".into(), "Google Chrome".into()),
                 (r"C:\Code\Code.exe".into(), "Visual Studio Code".into()),
             ],
-            settings: Settings::default(),
+            settings: Settings { song_early: Some(0.4), ..Settings::default() },
             starts: true,
             screens: vec![screen(true), screen(false)],
             screen: 1,

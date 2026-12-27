@@ -22,6 +22,8 @@ and typing works like everywhere else.
 - **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
   one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
   *Connect* once more under *Settings › Music › Songs*.
+- **Set the lyrics of one song right.** If only that one is too early or too late, change it with *Timing
+  for this song* under *Settings › Music › Lyrics* while it plays. The island remembers it for each song.
 
 ### Improved
 

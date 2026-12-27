@@ -650,6 +650,9 @@ pub struct Settings {
     pub lines: Lines,
     /// Seconds they come earlier than the player says, or later below 0.
     pub early: f32,
+    /// The same on top of that for the song that plays, if it's sung. Only the settings
+    /// window needs it here, as it's kept with the song.
+    pub song_early: Option<f32>,
     /// The song after this one, how many seconds before the end, and the number of
     /// someone's own app at Spotify, which knows it.
     pub next: Next,
@@ -825,6 +828,7 @@ impl Default for Settings {
             censor: Censor::default(),
             lines: Lines::default(),
             early: 0.0,
+            song_early: None,
             next: Next::default(),
             soon: 20.0,
             client: String::new(),
@@ -1762,6 +1766,7 @@ mod tests {
             censor: Censor::Lean,
             lines: Lines::Lastwave,
             early: -0.4,
+            song_early: None,
             next: Next::Always,
             soon: 33.0,
             client: "0123456789abcdef0123456789abcdef".into(),

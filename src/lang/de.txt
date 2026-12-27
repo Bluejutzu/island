@@ -925,11 +925,11 @@ Zeile für Zeile, wenn ein Song keine Zeit für jedes Wort hat
 Stars for rude words
 Sternchen für Schimpfwörter
 
-Timing of the lyrics
-Zeitpunkt der Texte
+Timing of all lyrics
+Zeitpunkt aller Texte
 
-If they don’t fit the sound, as with some headphones
-Wenn sie nicht zum Ton passen, etwa bei manchen Kopfhörern
+If they never fit the sound, as with some headphones
+Wenn sie nie zum Ton passen, wie bei manchen Kopfhörern
 
 Show the title beside them first
 Zuerst den Titel daneben zeigen
@@ -3736,8 +3736,8 @@ Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück,
 Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Deine Notizen und Erinnerungen, bis du sie abhakst. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Was du selbst in den Kalender einträgst und deine Textbausteine, bis du sie löschst. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, auch Bilder, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was du dort anheftest, bleibt, bis du es wieder löst. Was ein Passwortmanager als geheim markiert, wird übersprungen.
 
-The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
-Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
+The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
+Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, Songs, deren Texte du früher oder später gestellt hast, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Einmal am Tag fragt die Insel über HTTPS bei github.com nach der neuesten Version, und holt sie von dort. GitHub sieht deine IP-Adresse, wie jede Seite, und nichts über dich oder deinen PC. Vor dem Installieren wird die Signatur geprüft. Mit „Nie suchen“ unter Updates fragt sie nur, wenn du klickst. Die Version aus dem Microsoft Store fragt gar nicht, denn der Store aktualisiert sie.
@@ -5004,3 +5004,15 @@ Likes und Playlists
 
 Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
 Nur wenn Spotify verbunden und der Like-Knopf an ist: Sobald du den Player öffnest, fragt die Insel api.spotify.com, ob dir der laufende Song gefällt. Wenn du ihn dort likest, das zurücknimmst oder ihn zu einer Playlist hinzufügst, geht auch das an Spotify. Die Namen deiner Playlists kommen nur, wenn du einen Song zu einer hinzufügen willst, und nichts davon bleibt auf diesem PC. All das nutzt HTTPS, und Spotify sieht deine IP-Adresse, wie jede Seite.
+
+Timing
+Zeitpunkt
+
+Timing for this song
+Zeitpunkt für diesen Song
+
+On top of that, and it’s remembered for each song
+Zusätzlich dazu, und für jeden Song gemerkt
+
+Only while a song with lyrics plays
+Nur während ein Song mit Text läuft

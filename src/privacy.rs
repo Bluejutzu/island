@@ -137,7 +137,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Folder,
                 "Elsewhere",
-                "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
+                "The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
                  the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",

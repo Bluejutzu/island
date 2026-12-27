@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use crate::adlibs::Echo;
 use crate::genius;
 use crate::maps::TILES;
-use crate::settings::{Lines, Sung};
+use crate::settings::{EARLY as MOST, Lines, Sung};
 
 /// Who has them. Nothing is asked unless you put them on the island.
 pub const LRCLIB: &str = "https://lrclib.net";
@@ -310,6 +310,65 @@ pub struct Wanted {
     pub from: Lines,
     /// Only the times of whole lines are needed.
     pub lines: bool,
+}
+
+/// Seconds the lyrics of some songs come earlier than those of all others, or later below
+/// 0. Whoever was changed last is first.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Timings(Vec<Timing>);
+
+#[derive(Clone, Debug, PartialEq)]
+struct Timing {
+    title: String,
+    artist: String,
+    length: f64,
+    early: f32,
+}
+
+/// Nobody sets more songs right than this.
+const TIMED: usize = 1000;
+
+impl Timings {
+    pub fn parse(text: &str) -> Self {
+        let read = |line: &str| {
+            let mut parts = line.split('\t');
+            let early = parts.next()?.parse().ok().filter(|e: &f32| e.is_finite())?;
+            let length = parts.next()?.parse().ok()?;
+            let (title, artist) = (parts.next()?.into(), parts.next()?.into());
+            Some(Timing { title, artist, length, early: early.clamp(-MOST, MOST) })
+        };
+        Self(text.lines().filter_map(read).take(TIMED).collect())
+    }
+
+    pub fn write(&self) -> String {
+        let line = |t: &Timing| {
+            let [title, artist] = [&t.title, &t.artist].map(|w| w.replace(char::is_control, " "));
+            format!("{:.1}\t{:.0}\t{title}\t{artist}\n", t.early, t.length)
+        };
+        self.0.iter().map(line).collect()
+    }
+
+    pub fn of(&self, song: &Wanted) -> f32 {
+        self.0.iter().find(|t| t.is_of(song)).map_or(0.0, |t| t.early)
+    }
+
+    pub fn set(&mut self, song: &Wanted, early: f32) {
+        self.0.retain(|t| !t.is_of(song));
+        if early != 0.0 {
+            let (title, artist) = (song.title.clone(), song.artist.clone());
+            self.0.insert(0, Timing { title, artist, length: song.length, early });
+            self.0.truncate(TIMED);
+        }
+    }
+}
+
+impl Timing {
+    fn is_of(&self, song: &Wanted) -> bool {
+        let same = |a: &str, b: &str| a == b.replace(char::is_control, " ") || a == b;
+        // another version is sung at other times
+        let near = (self.length - song.length).abs() < 2.0;
+        near && same(&self.title, &song.title) && same(&self.artist, &song.artist)
+    }
 }
 
 /// What to ask for, one after the other.
@@ -782,5 +841,31 @@ mod tests {
         // a short break isn't worth it, a long one is
         assert!(sings(15.0) && sings(20.0) && !sings(24.0) && !sings(40.0));
         assert!(sings(49.5) && sings(55.0) && !sings(70.0));
+    }
+
+    #[test]
+    fn each_song_has_its_own_timing() {
+        let song = |title: &str, length| {
+            Wanted::new(title, "Harbour Lights", length, Lines::Both, Sung::Word)
+        };
+        let (tide, salt) = (song("Low Tide", 214.0), song("Salt\tWindow", 180.0));
+        let mut t = Timings::default();
+        assert_eq!(t.of(&tide), 0.0);
+        t.set(&tide, 0.4);
+        t.set(&salt, -1.2);
+        t.set(&tide, 0.5);
+        assert_eq!((t.of(&tide), t.of(&salt)), (0.5, -1.2));
+        // the live one is another song
+        assert_eq!(t.of(&song("Low Tide", 260.0)), 0.0);
+        let again = Timings::parse(&t.write());
+        assert_eq!((again.of(&tide), again.of(&salt)), (0.5, -1.2));
+        // on time is nothing to keep
+        t.set(&tide, 0.0);
+        assert_eq!((t.of(&tide), t.0.len()), (0.0, 1));
+        assert_eq!(Timings::parse("x\t1\ta\tb\n9\t1\ta\n9.0\t1\ta\tb").write(), "2.0\t1\ta\tb\n");
+        for i in 0..TIMED + 5 {
+            t.set(&song(&i.to_string(), 100.0), 0.1);
+        }
+        assert_eq!((t.0.len(), t.of(&salt)), (TIMED, 0.0));
     }
 }
