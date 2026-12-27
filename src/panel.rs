@@ -575,13 +575,15 @@ pub enum Toggle {
     Maps,
     /// What sound comes out of can be switched.
     Outputs,
+    /// What Claude asks below an answer can be answered on the island.
+    Replies,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 53;
+    const EXTRAS: usize = 54;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -641,6 +643,7 @@ impl Toggle {
             Self::Agenda => s.agenda,
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
+            Self::Replies => s.replies,
             Self::Extra(e) => s.extras.has(e),
             Self::Page(t) => !s.left_out.contains(&t),
         }
@@ -694,6 +697,7 @@ impl Toggle {
             Self::Agenda => &mut s.agenda,
             Self::Maps => &mut s.maps,
             Self::Outputs => &mut s.outputs,
+            Self::Replies => &mut s.replies,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -769,6 +773,7 @@ impl Toggle {
             Self::Agenda,
             Self::Maps,
             Self::Outputs,
+            Self::Replies,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -828,6 +833,7 @@ impl Toggle {
             Self::Agenda => 50,
             Self::Maps => 51,
             Self::Outputs => 52,
+            Self::Replies => 53,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2311,6 +2317,7 @@ impl Line {
             Self::Pick(Pick::Below, ..) => "visualizer direction up down middle centre center",
             Self::Dial(Dial::Lively, ..) => "visualizer jump sensitivity animation height bounce",
             Self::Toggle(Toggle::Said, ..) => "claude codex prompt question answer message text",
+            Self::Toggle(Toggle::Replies, ..) => "claude buttons reply choose question press",
             Self::Count(Dial::Stays, ..) => "claude codex done duration time hide remove minutes",
             Self::Toggle(Toggle::Weather, ..) => "forecast temperature hourly days page",
             Self::Toggle(Toggle::Sky, ..) => "forecast temperature degrees sun lip idle",
@@ -2900,6 +2907,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::Said,
                 "Show what you ask and what they answer",
                 "On the page of a chat. It’s never saved",
+            ),
+            toggle(
+                Toggle::Replies,
+                "Answer Claude’s app from the island",
+                "Shows the buttons below its last answer, and presses the one you choose there",
             ),
             pick(Pick::Turns, "When it’s your turn", "What the island does"),
             Count(Dial::Stays, "Keep finished chats for", "Then they leave the island"),
@@ -3499,7 +3511,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Toggle(Toggle::Slider, ..) => {
             (s.own_volume || s.mixer, "Only if the island changes the volume of apps")
         }
-        Line::Toggle(Toggle::Said, ..)
+        Line::Toggle(Toggle::Replies, ..) if s.chats => (s.said, "Only if what they answer shows"),
+        Line::Toggle(Toggle::Said | Toggle::Replies, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => (s.chats, "Needs your chats to show"),
         Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => (

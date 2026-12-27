@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 
 use crate::lang::say;
+use crate::offer::Offer;
 use crate::song::clock;
 use crate::talk::clean;
 
@@ -135,6 +136,7 @@ pub struct Turn {
     model: String,
     manner: String,
     runs: u32,
+    pub offer: Option<Offer>,
 }
 
 impl Turn {
@@ -159,6 +161,7 @@ impl Turn {
         } else if let Some(kind) = d.step {
             // it goes on, so what it wanted to know is settled
             self.answer.clear();
+            self.offer = None;
             self.count += 1;
             self.steps.push(Step { kind, words: words.into(), at: now, failed: false });
             if self.steps.len() > KEPT {
@@ -172,6 +175,9 @@ impl Turn {
             self.added += d.added;
             self.removed += d.removed;
         }
+        if !d.answer.is_empty() {
+            self.offer = None;
+        }
         set(&mut self.asked, d.asked);
         set(&mut self.answer, d.answer);
         set(&mut self.model, d.model);
@@ -182,8 +188,9 @@ impl Turn {
     /// The same for what goes on beside it, which doesn't settle anything.
     pub fn hear_aside(&mut self, words: &str, d: Detail, now: f64) {
         let (answer, runs) = (std::mem::take(&mut self.answer), self.runs);
+        let offer = self.offer.take();
         self.hear(words, d, now);
-        (self.answer, self.runs) = (answer, runs);
+        (self.answer, self.runs, self.offer) = (answer, runs, offer);
     }
 
     /// `took` is how long the turn has been going, or was.
@@ -224,6 +231,7 @@ impl Turn {
             changed: self.files.len() as u32,
             added: self.added,
             removed: self.removed,
+            offer: self.offer.clone().filter(|_| said && over),
         }
     }
 }
@@ -252,6 +260,7 @@ pub struct TurnFace {
     pub changed: u32,
     pub added: u32,
     pub removed: u32,
+    pub offer: Option<Offer>,
 }
 
 /// Text with the marks of Markdown taken out, on one line.

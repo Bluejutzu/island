@@ -593,6 +593,7 @@ mod tests {
     use island::load::{App, Close, LOOKS, Load, Past};
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
+    use island::offer::Offer;
     use island::outputs::Kind as Out;
     use island::places::{
         self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Monitor,
@@ -1480,7 +1481,7 @@ mod tests {
             // the song is only beside it
             Scene { playing: Some(song.clone()), acts: (3, 1.0, 1.0), ..s }
         };
-        let turn = |state, mark: &str, answer: &str, steps: usize, hover| {
+        let offered = |state, mark: &str, answer: &str, steps: usize, hover, offer| {
             let Second::Task(task, by) = beside(state, mark) else { unreachable!() };
             let mut t = Doings::default();
             let (model, manner) = ("Opus 4.8".into(), "Edits freely".into());
@@ -1511,15 +1512,28 @@ mod tests {
                 t.hear("Run the tests of the cart and show what fails", d, 48.0);
             }
             t.hear("", Detail { answer: answer.into(), runs, ..Detail::default() }, 60.0);
+            t.offer = offer;
             let turn = t.face(83.0, 62.0, state.is_over(), true);
             let (asked, long) = canvas(1.0).measure_chat(&turn);
-            let (answer, files) = (long.min(places::ANSWERED), !turn.files.is_empty());
+            let o = turn.offer.as_ref();
+            let most = if o.is_some() { places::BRIEF } else { places::ANSWERED };
+            let (answer, files) = (long.min(most), !turn.files.is_empty());
+            let asks = o.map_or(0, |o| canvas(1.0).measure_lines(&o.asks).clamp(1, places::ASKS));
+            let (replies, across) = o.map_or((0, 0), Offer::buttons);
             let window = state != State::Failed;
-            let size = Chat { asked, answer, steps: turn.steps.len(), files, window };
+            let steps = turn.steps.len();
+            let size = Chat { asked, answer, steps, files, window, asks, replies, across };
             let scrolled = if long > answer { 1.0 } else { 0.0 };
             let home = window.then(|| "Windows Terminal".to_owned());
             let chat = Some(ChatFace { task, by, home, turn, size, long, scrolled });
             settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) })
+        };
+        let turn = |state, mark: &str, answer: &str, steps, hover| {
+            offered(state, mark, answer, steps, hover, None)
+        };
+        let below = |words: &str, answers: &[&str], there| {
+            let answers = answers.iter().map(|a| a.to_string()).collect();
+            Some(Offer { title: "shop".into(), asks: words.into(), answers, there })
         };
         let done = "Found it: applyCoupon ran before the shipping was taken off, so the coupon \
                     counted twice. • The total is now worked out in one place • Two tests cover \
@@ -3047,6 +3061,48 @@ mod tests {
             ("turn-done", turn(State::Done, "claude", done, 6, over(Button::Window))),
             ("turn-short", turn(State::Done, "chatgpt", "Done, all tests pass.", 5, None)),
             ("turn-asks", turn(State::Waiting, "claude", "Which one? Postgres / SQLite", 2, None)),
+            (
+                "turn-offer",
+                offered(
+                    State::Done,
+                    "claude",
+                    done,
+                    6,
+                    over(Button::Reply(1)),
+                    below(
+                        "Shall I write a script that lists them?",
+                        &["Write it", "Not now"],
+                        true,
+                    ),
+                ),
+            ),
+            (
+                "turn-offer-long",
+                offered(
+                    State::Done,
+                    "claude",
+                    "The coupon counted twice. All 48 tests pass.",
+                    0,
+                    None,
+                    below(
+                        "Which of these should come next, now that the total is right and the \
+                         tests for it pass?",
+                        &["List the old orders", "Tidy up the cart", "Commit it"],
+                        true,
+                    ),
+                ),
+            ),
+            (
+                "turn-offer-away",
+                offered(
+                    State::Done,
+                    "claude",
+                    done,
+                    6,
+                    None,
+                    below("Shall I list them?", &[], false),
+                ),
+            ),
             (
                 "turn-failed",
                 turn(State::Failed, "claude", "API Error: Rate limit reached", 3, None),

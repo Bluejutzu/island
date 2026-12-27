@@ -253,6 +253,8 @@ pub enum Button {
     List,
     Window,
     Forget,
+    /// One of the answers to what it asks, or goes there for that.
+    Reply(usize),
     /// The weather of the place before or after this one, whoever knows it, and
     /// what to do about not knowing where that is.
     Turn(bool),
@@ -645,11 +647,19 @@ pub struct Chat {
     pub files: bool,
     /// Its window is known.
     pub window: bool,
+    /// The lines of what it asks at the end, how many buttons are below that, and how
+    /// many of them beside each other.
+    pub asks: usize,
+    pub replies: usize,
+    pub across: usize,
 }
 
 /// The most lines of what was asked and answered.
 pub const ASKED: usize = 2;
 pub const ANSWERED: usize = 5;
+/// The same for the answer if it asks something below.
+pub const BRIEF: usize = 3;
+pub const ASKS: usize = 2;
 /// How high a line of the smaller text and a step are.
 pub const SMALL: f32 = 16.0;
 pub const STEP: f32 = 25.0;
@@ -675,8 +685,25 @@ impl Chat {
         self.steps_at() + STEP * self.steps as f32 + if self.steps > 0 { 4.0 } else { 0.0 }
     }
 
+    pub fn asks_at(self) -> f32 {
+        self.files_at() + if self.files { 23.0 } else { 0.0 } + 5.0
+    }
+
+    /// The last row is as wide as the others, however many are in it.
+    fn reply(self, i: usize) -> Area {
+        let row = i / self.across.max(1);
+        let n = (self.replies - row * self.across).min(self.across).max(1) as f32;
+        let wide = (WIDTH - 40.0 - 10.0 * (n - 1.0)) / n;
+        let left = 20.0 + (wide + 10.0) * (i % self.across.max(1)) as f32;
+        let top = self.asks_at() + LINE * self.asks as f32 + 9.0 + BELOW * row as f32;
+        Area::new(left, top, left + wide, top + 36.0)
+    }
+
     fn height(self) -> f32 {
-        self.files_at() + if self.files { 23.0 } else { 0.0 }
+        match self.replies {
+            0 => self.files_at() + if self.files { 23.0 } else { 0.0 },
+            n => self.reply(n - 1).bottom + 10.0,
+        }
     }
 }
 
@@ -2155,6 +2182,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             if c.window {
                 list.push((Button::Window, Area::new(350.0, 13.0, 386.0, 49.0)));
             }
+            list.extend((0..c.replies).map(|i| (Button::Reply(i), c.reply(i))));
         }
         Page::Board(b) => list.extend(b.buttons()),
         Page::Hub(h) => list.extend(h.buttons()),
@@ -2464,7 +2492,13 @@ mod tests {
         list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0))));
         for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
             let (files, window) = (asked > 0, answer == 0);
-            list.push(View::Open(Page::Chat(Chat { asked, answer, steps, files, window })));
+            let chat = Chat { asked, answer, steps, files, window, ..Chat::default() };
+            list.push(View::Open(Page::Chat(chat)));
+            for (replies, across) in [(1, 1), (2, 2), (3, 2), (4, 4), (4, 1)] {
+                let answer = answer.min(BRIEF);
+                let chat = Chat { asks: ASKS, answer, replies, across, ..chat };
+                list.push(View::Open(Page::Chat(chat)));
+            }
         }
         let all = Pane::SHELF.iter().fold(Panes::default(), |all, p| all.with(*p, true));
         for panes in [Panes::default(), all] {

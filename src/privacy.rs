@@ -71,7 +71,10 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Claude Code, Codex and your terminal",
                 "Only once you connect them or use the island command: the folder, what they’re \
                  doing or want to do, what you ask and what they answer. That’s for the page of a \
-                 chat, and forgotten when it leaves the island.",
+                 chat, and forgotten when it leaves the island. Unless you switch that off, also \
+                 what Claude’s app asks below its last answer, from the file where it keeps that \
+                 chat, and whether the buttons for it are in its window. A click on one here \
+                 presses it there.",
             ),
             item(
                 Sign::Folder,
