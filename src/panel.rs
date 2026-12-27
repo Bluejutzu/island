@@ -44,11 +44,16 @@ pub enum Act {
     Settings,
     Quit,
     Open,
+    /// Up close on the shelf.
+    Peek,
     ShowInFolder,
     Copy,
     Convert(&'static str),
     /// In the browser, with what bmux can't do.
     Press,
+    /// Only this one, or everything on the shelf.
+    Zip,
+    ZipAll,
     Remove,
 }
 
@@ -142,17 +147,16 @@ impl Menu {
         Self::stack(rows)
     }
 
-    /// For a file on the shelf, with what bmux can make of it.
-    pub fn file(becomes: &[(&'static str, &'static str)], press: bool) -> Self {
+    /// For a file on the shelf, with what bmux can make of it, and whether there are others.
+    pub fn file(becomes: &[(&'static str, &'static str)], press: bool, others: bool) -> Self {
         let item = |a, words| vec![Row::Item(a, words)];
         let mut rows = vec![
             item(Act::Open, "Open"),
+            item(Act::Peek, "Preview"),
             item(Act::ShowInFolder, "Show in folder"),
             item(Act::Copy, "Copy"),
+            vec![Row::Line],
         ];
-        if !becomes.is_empty() || press {
-            rows.push(vec![Row::Line]);
-        }
         if !becomes.is_empty() {
             rows.push(vec![Row::Title("Convert with bmux")]);
             let chip =
@@ -161,6 +165,10 @@ impl Menu {
         }
         if press {
             rows.push(item(Act::Press, "Convert in Press"));
+        }
+        rows.push(item(Act::Zip, "Zip"));
+        if others {
+            rows.push(item(Act::ZipAll, "Zip everything on the shelf"));
         }
         rows.push(vec![Row::Line]);
         rows.push(item(Act::Remove, "Take off the shelf"));
@@ -4027,10 +4035,10 @@ mod tests {
     fn menus() -> Vec<Menu> {
         let becomes = crate::shelf::becomes(std::path::Path::new("a.png"));
         let mut list = vec![
-            Menu::file(&[], false),
-            Menu::file(&[], true),
-            Menu::file(&becomes, false),
-            Menu::file(&becomes, true),
+            Menu::file(&[], false, false),
+            Menu::file(&[], true, true),
+            Menu::file(&becomes, false, true),
+            Menu::file(&becomes, true, false),
         ];
         let some = ["None", "Gaming", "Work", "Music"].map(|n| (Uses::ByApp, n.to_string()));
         for on in [false, true] {

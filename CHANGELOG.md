@@ -20,6 +20,10 @@ and typing works like everywhere else.
   `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
 - **Daylight, UV and air quality with the weather.** See when the sun rises and sets, how strong it
   gets today, and how good the air is. You can switch that off under *Settings › Weather*.
+- **See what's in a file on the shelf.** Press Space on it, or right-click it and choose *Preview*, for a
+  large picture or the first lines of a text. The arrows go on to the next one.
+- **Zip files on the shelf.** Right-click one to zip only that, or everything there. The zip lands on the
+  shelf, and your files stay as they are.
 
 ### Improved
 

@@ -534,13 +534,14 @@ impl MenuWindow {
                                     sign::SHOW
                                 }
                             }
-                            Act::ShowAgain => sign::SHOW,
+                            Act::ShowAgain | Act::Peek => sign::SHOW,
                             Act::Profile(_) => sign::LOOK,
                             Act::Settings => sign::GEAR,
                             Act::Quit => sign::POWER,
                             Act::Open | Act::Press => sign::OPEN,
                             Act::ShowInFolder => sign::FOLDER,
                             Act::Copy | Act::Convert(_) => sign::COPY,
+                            Act::Zip | Act::ZipAll => sign::SHELF,
                             Act::Remove => sign::CROSS,
                         };
                         let y = (a.top + a.bottom) / 2.0;
@@ -3086,7 +3087,7 @@ impl Frame<'_> {
                     ("Tab", "The next page, with Shift the one before"),
                     ("Arrows", "From button to button, and along a bar"),
                     ("Enter", "Press the button"),
-                    ("Space", "Play or pause"),
+                    ("Space", "Play or pause, or preview a file"),
                     ("Esc", "Close it, and go on where you were"),
                 ]
                 .into_iter()
@@ -4208,8 +4209,8 @@ mod tests {
         let menus = [
             ("menu", main(false, false)),
             ("menu-timer", main(true, true)),
-            ("menu-file", Menu::file(&island::shelf::becomes("a.png".as_ref()), true)),
-            ("menu-film", Menu::file(&[], true)),
+            ("menu-file", Menu::file(&island::shelf::becomes("a.png".as_ref()), true, true)),
+            ("menu-film", Menu::file(&[], true, false)),
         ];
         for (name, menu) in menus {
             let mut m = MenuWindow::open(menu, PEACH, false).unwrap();

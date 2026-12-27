@@ -81,6 +81,12 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  into them, nor into your browser. You can switch that off under Shelf and timers.",
             ),
             item(
+                Sign::Shelf,
+                "Files on the shelf",
+                "What’s in one, but only when you look at it up close or zip it. The island keeps \
+                 nothing of what it showed, and never changes the file.",
+            ),
+            item(
                 Sign::Pc,
                 "Your PC",
                 "The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory, drive and network are and which programs keep them busy, if you want to see that, \
@@ -132,7 +138,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Folder,
                 "Elsewhere",
-                "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
+                "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
                  the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",

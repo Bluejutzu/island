@@ -40,6 +40,7 @@ mod update;
 mod watch;
 mod weather;
 mod window;
+mod zips;
 
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
 use windows::core::HSTRING;

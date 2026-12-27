@@ -33,12 +33,15 @@ const cc = (kind: string): Credit["licence"] => [`CC ${kind.toUpperCase().replac
 function kind(text: string) {
   if (text.includes("UNICODE LICENSE V3")) return "Unicode 3.0";
   if (text.includes("Altered source versions")) return "zlib";
-  if (/Permission is hereby granted, free of\s+charge/.test(text)) return "MIT";
+  if (/Permission is hereby granted, free of\s+charge/.test(text)) {
+    return /shall\s+be\s+included/.test(text) ? "MIT" : "MIT-0";
+  }
   throw new Error(`Which licence is this? ${text.slice(0, 200)}`);
 }
 
 const crate = (name: string) => `https://crates.io/crates/${name}`;
 const HELP_JSON = ["itoa", "serde_core", "zmij", "memchr", "indexmap", "equivalent", "hashbrown", "foldhash"];
+const HELP_ZIP = ["flate2", "zlib-rs", "crc32fast", "typed-path", "constant_time_eq", "cfg-if", "getrandom", "zeroize"];
 
 function libraries(): Credit[] {
   const all: Library[] = [];
@@ -63,6 +66,7 @@ function libraries(): Credit[] {
     card("Rust's standard library", "https://www.rust-lang.org", "rust", "What every program in Rust is built on.", take((n) => /Rust's/.test(n))),
     card("windows", crate("windows"), "windows", "How Island talks to Windows. Made by Microsoft.", take((n) => /^windows(-|$)/.test(n))),
     card("serde_json", crate("serde_json"), "braces", "Reads and writes JSON.", take((n) => n === "serde_json" || HELP_JSON.includes(n))),
+    card("zip", crate("zip"), "box", "Zips what's on the shelf.", take((n) => n === "zip" || HELP_ZIP.includes(n))),
     ...all.map((l) => card(l.name, crate(l.name), "box", "", [l])),
     {
       name: "Inno Setup",

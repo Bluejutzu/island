@@ -18,6 +18,7 @@ winresource = "0.1"
 [dependencies]
 # keeps the order of what it reads
 serde_json = { version = "1", features = ["preserve_order"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-core = "0.101"

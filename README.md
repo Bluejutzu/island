@@ -100,9 +100,10 @@ around* in the settings does that again.
   small island, and the player lets you choose what's in its corner and at the bottom.
 - **Shelf**: drop files on the island to hold them, and drag them out wherever you
   need them. New screenshots land there too. It only remembers where files are, and
-  never moves or deletes them. Right-click one for more, including converting
-  pictures with [bmux](https://github.com/bluejutzu/bmux) if that's installed, and nearly
-  anything else with [Press](https://press.bluejutzu.dev), in your browser.
+  never moves or deletes them. Right-click one for a large preview, or to zip it or
+  everything there: the new zip lands on the shelf. You can also convert pictures with
+  [bmux](https://github.com/bluejutzu/bmux) if that's installed, and nearly anything else
+  with [Press](https://press.bluejutzu.dev), in your browser.
 - **The big island**: give it a shortcut, and any page opens as large as the big player. While a
   song is on the small island, that is the big player. Both stay until you close them, until you
   click elsewhere, or for as many seconds as you like: pick that for each of them.
@@ -154,7 +155,8 @@ around* in the settings does that again.
   network is can stay on small islands of their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
   anywhere, and closes it again. Then <kbd>Tab</kbd> goes to the next page, the arrows go
-  from button to button and <kbd>Enter</kbd> presses one. 46 more things can have keys of
+  from button to button and <kbd>Enter</kbd> presses one. <kbd>Space</kbd> on a file on the
+  shelf shows it up close, and the arrows go on to the next. 46 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
 - **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
   under *Settings › General*.

@@ -774,6 +774,7 @@ mod tests {
             agenda: scene.agenda.as_ref().map(|a| a.size).unwrap_or_default(),
             monitor: scene.busy.as_ref().map(|b| b.size).unwrap_or_default(),
             event: scene.event.as_ref().map(|e| e.size),
+            peek: scene.peek.as_ref().map(|p| p.others),
             panes: scene.shelf.as_ref().map(|s| s.panes).unwrap_or_default(),
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
@@ -1368,6 +1369,20 @@ mod tests {
             let shelf = Some(ShelfFace { files: shown, count, dropping, panes: Panes::default() });
             settle(edge, Some(Tab::Shelf), None, Scene { shelf, ..empty(LIP) })
         };
+        let peek = |name: &str, about: &str, shows, others| {
+            let (name, about) = (name.into(), about.into());
+            let peek = Some(PeekFace { name, about, others, shows });
+            settle(edge, Some(Tab::Shelf), None, Scene { peek, ..empty(LIP) })
+        };
+        use crate::win::carry::Shows;
+        let near = |w, h| Shows::Picture(picture(w, h).unwrap());
+        let tides = "# Harbour\n\nThe lamp turns once every ten seconds, also when there’s \
+                     no wind.\n\n- high water is 25 minutes later behind the pier\n    - the \
+                     first ship of the day tells by how much\n- low water isn’t\n\n\
+                     fn tide(day: Day) -> Hour {\n    moon.height(day) + late\n}\n\n\
+                     The tables are for the whole winter.\nThen there are new ones.\nThe end.";
+        let tides = Shows::Text(Arc::new(island::shelf::lines(tides.as_bytes()).unwrap()));
+        let wordy = "A very long name of a file that nobody would ever type by hand.txt";
         let clock = |typed: Option<&str>, wrong| {
             let typed = typed.map(writes);
             let clock = Some(ClockFace { typed, wrong, presets: vec![1, 5, 10, 25] });
@@ -3060,6 +3075,19 @@ mod tests {
             ("shelf-dropping", shelf(0, true)),
             ("shelf", Scene { hover: over(Button::Tile(2)), ..shelf(5, false) }),
             ("shelf-many", shelf(9, false)),
+            ("peek", {
+                let s = peek("beach.webp", "2.4 MB · 3 days ago", near(640, 400), true);
+                Scene { hover: over(Button::Turn(true)), ..s }
+            }),
+            ("peek-tall", peek("portrait.jpg", "820 KB · yesterday", near(300, 640), true)),
+            ("peek-small", peek("logo.png", "3 KB · just now", near(64, 64), false)),
+            ("peek-text", peek(wordy, "1 KB · 12 min ago", tides.clone(), true)),
+            ("peek-icon", peek("Winter", "Folder", Shows::Icon(picture(96, 96).unwrap()), false)),
+            ("peek-nothing", peek("gone.bin", "", Shows::Nothing, false)),
+            ("big-peek", {
+                enlarged(peek("beach.webp", "2.4 MB · 3 days ago", near(640, 400), true))
+            }),
+            ("big-peek-text", enlarged(peek(wordy, "1 KB · 12 min ago", tides, true))),
             (
                 "controls",
                 controls(

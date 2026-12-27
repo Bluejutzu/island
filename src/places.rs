@@ -287,6 +287,8 @@ pub enum Button {
     Place,
     Chart,
     Delete,
+    /// The file on the shelf that's looked at more closely.
+    Peeked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1639,6 +1641,9 @@ impl Inside {
     }
 }
 
+/// Where a file on the shelf is shown up close.
+pub const PEEK: Area = Area::new(16.0, 52.0, 424.0, 306.0);
+
 /// What the open island can show, above its tabs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
@@ -1660,6 +1665,8 @@ pub enum Page {
     Chat(Chat),
     /// How many files are in sight, and what else is on the shelf.
     Shelf(usize, Panes),
+    /// One of them up close, and whether there are others to go on to.
+    Peek(bool),
     Board(Board),
     /// A timer or stopwatch that runs.
     Running {
@@ -1772,7 +1779,7 @@ impl Page {
             Self::Player(_) | Self::Large(_) | Self::Nothing => Tab::Music,
             Self::Stats(_) | Self::Wrap(_) => Tab::Music,
             Self::Going(..) | Self::Chat(_) => Tab::Going,
-            Self::Shelf(..) => Tab::Shelf,
+            Self::Shelf(..) | Self::Peek(_) => Tab::Shelf,
             Self::Board(b) => b.pane.tab(),
             Self::Running { .. } | Self::Clock(_) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
@@ -1800,7 +1807,7 @@ impl Page {
             Self::Going(n, true) => Self::Going(n, false).height() + CLOSED,
             Self::Going(n, _) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
-            Self::Stats(_) => PAGE,
+            Self::Stats(_) | Self::Peek(_) => PAGE,
             Self::Wrap(_) => BACK,
             Self::Shelf(0, p) => 102.0 + if p.heads(Tab::Shelf).is_empty() { 0.0 } else { 26.0 },
             Self::Shelf(..) => 142.0,
@@ -2179,6 +2186,14 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::All, all));
             }
         }
+        Page::Peek(others) => {
+            list.push((Button::Before, Area::new(12.0, 10.0, 44.0, 42.0)));
+            if others {
+                list.push((Button::Turn(false), Area::new(358.0, 10.0, 390.0, 42.0)));
+                list.push((Button::Turn(true), Area::new(392.0, 10.0, 424.0, 42.0)));
+            }
+            list.push((Button::Peeked, PEEK));
+        }
         Page::Running { stopwatch } => {
             let first = if stopwatch { Button::Hold } else { Button::AddMinute };
             list.push((first, Area::new(240.0, 24.0, 330.0, 66.0)));
@@ -2472,6 +2487,7 @@ mod tests {
         for panes in [Panes::default(), all] {
             list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n, panes))));
         }
+        list.extend([true, false].map(|others| View::Open(Page::Peek(others))));
         for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs] {
             for ends in [[End::Nothing; 5], [End::Sign; 5], [End::Word; 5], [End::Two; 5]] {
                 let board = |rows| Board { pane, panes: all, rows, ends };

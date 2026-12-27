@@ -74,4 +74,5 @@ pub mod update;
 pub mod weather;
 pub mod week;
 pub mod wraps;
+pub mod zips;
 pub mod zones;

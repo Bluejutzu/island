@@ -52,6 +52,27 @@ Kopiert, füg es dort mit Strg + V ein
 Take off the shelf
 Von der Ablage nehmen
 
+Preview
+Vorschau
+
+Zip
+Als Zip packen
+
+Zip everything on the shelf
+Alles als Zip packen
+
+There’s nothing to see of this one
+Hiervon gibt es nichts zu sehen
+
+Zipping, that can take a moment
+Wird gepackt, das kann etwas dauern
+
+That couldn’t be zipped
+Das ließ sich nicht packen
+
+Play or pause, or preview a file
+Start oder Pause, oder Vorschau einer Datei
+
 Find a setting
 Einstellung suchen
 
@@ -3724,6 +3745,12 @@ Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie t
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Die Namen und Größen der Dateien in deinem Download-Ordner, um die laufenden und die letzten zu zeigen, mit der Seite, die Windows zu jeder vermerkt hat. Sie sieht nie in die Dateien, und auch nicht in deinen Browser. Unter Ablage und Timer kannst du das ausschalten.
 
+Files on the shelf
+Dateien auf der Ablage
+
+What’s in one, but only when you look at it up close or zip it. The island keeps nothing of what it showed, and never changes the file.
+Was in einer steht, aber nur, wenn du sie dir aus der Nähe ansiehst oder als Zip packst. Die Insel behält nichts von dem, was sie gezeigt hat, und ändert die Datei nie.
+
 The pointer, whether something fills the screen, which program that is or is in front if you use profiles, volume, what sound can come out of, brightness, batteries, how busy the processor, memory, drive and network are and which programs keep them busy, if you want to see that, Caps Lock and, while the island hides, whether a mouse button is down. Windows tells it when you press the keys that open it. It knows no other keys, except what you type while it’s open that way or you type into it.
 Die Maus, ob etwas den Bildschirm füllt, welches Programm das ist oder vorne ist, wenn du Profile benutzt, Lautstärke, worüber Ton kommen kann, Helligkeit, Akkus, wie ausgelastet Prozessor, Speicher, Laufwerk und Netzwerk sind und welche Programme sie beschäftigen, wenn du das sehen willst, die Feststelltaste und, solange die Insel verborgen ist, ob eine Maustaste gedrückt ist. Windows sagt ihr, wenn du die Tasten drückst, die sie öffnen. Andere Tasten kennt sie nicht, außer was du tippst, während sie so geöffnet ist oder du etwas in sie hineintippst.
 
@@ -3736,8 +3763,8 @@ Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück,
 Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Deine Notizen und Erinnerungen, bis du sie abhakst. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Was du selbst in den Kalender einträgst und deine Textbausteine, bis du sie löschst. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, auch Bilder, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was du dort anheftest, bleibt, bis du es wieder löst. Was ein Passwortmanager als geheim markiert, wird übersprungen.
 
-The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
-Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
+The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
+Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, und Cover und Künstlerbilder aus dem Internet, einen Tag lang, außer du schaltest das aus. Bilder, die du mit bmux umwandelst, Zips, die du packst, und ein Update auf dem Weg, in deinen lokalen App-Daten. Zips bleiben dort, solange sie auf der Ablage sind, und mindestens eine Woche. Ein Eintrag für den Start mit Windows. Muss die Insel einmal abbrechen, stehen Grund und Zeit in island.log, das dort bleibt. Schaltest du das ausführliche Protokoll ein, steht dort auch, was sie tut und warum, wie du sie eingestellt hast und welche der Seiten von hier geantwortet haben. Nie, was du geschrieben oder gehört hast oder was dir gesagt wurde. Und wenn du Claude Code oder Codex verbindest, ihre Hooks in deren Einstellungen, neben einer Kopie der alten.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Einmal am Tag fragt die Insel über HTTPS bei github.com nach der neuesten Version, und holt sie von dort. GitHub sieht deine IP-Adresse, wie jede Seite, und nichts über dich oder deinen PC. Vor dem Installieren wird die Signatur geprüft. Mit „Nie suchen“ unter Updates fragt sie nur, wenn du klickst. Die Version aus dem Microsoft Store fragt gar nicht, denn der Store aktualisiert sie.

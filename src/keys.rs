@@ -567,6 +567,7 @@ mod tests {
         let more = [
             Page::Stats(stats),
             Page::Shelf(5, Default::default()),
+            Page::Peek(true),
             Page::Going(4, true),
             Page::Running { stopwatch: true },
         ];

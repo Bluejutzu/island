@@ -115,6 +115,7 @@ use super::update::{self, Updater};
 use super::watch::{Privacy, Screenshots};
 use super::weather::{Lookout, Told, is_american};
 use super::window::{Event, Windows, take_events};
+use super::zips::{self, Zipper};
 
 mod agenda;
 mod copied;
@@ -122,11 +123,13 @@ mod hub;
 mod inside;
 mod more;
 mod outputs;
+mod peek;
 mod quick;
 mod tour;
 
 use hub::Hub;
 use more::More;
+use peek::Peek;
 use quick::Bar;
 
 const LOOK_AROUND: Duration = Duration::from_millis(500);
@@ -541,6 +544,9 @@ struct App {
     more: More,
     /// GitHub.
     hub: Hub,
+    /// The file on the shelf someone looks at.
+    peek: Peek,
+    zipper: Zipper,
     /// Those that could play a song lately.
     apps: Vec<String>,
     /// The question on show, also while it fades out, and since when.
@@ -929,6 +935,8 @@ impl App {
         Ok(Self {
             more: More::new(window, &store),
             hub: Hub::new(window, &store),
+            peek: Peek::default(),
+            zipper: Zipper::start(store.read_shelf().all()),
             apps: Vec::new(),
             asked: None,
             asked_at: started,
@@ -1237,6 +1245,7 @@ impl App {
             shelf: self.shelf.in_sight().len(),
             board: self.board(),
             panes: self.panes(),
+            peek: self.peek_size(),
             week: self.week_board(),
             wrap: self.wrap_size(),
             agenda: self.agenda_size(),
@@ -2284,6 +2293,7 @@ impl App {
         self.forget_pages();
         self.forget_inside();
         self.follow_days(view);
+        self.see_peek();
         self.fit_code();
         self.see_room(playing);
         self.brain.small = self.small();
@@ -3016,6 +3026,7 @@ impl App {
             agenda,
             event,
             busy,
+            peek,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -3096,6 +3107,7 @@ impl App {
             inside: if inside { self.inside_face() } else { None },
             agenda: agenda.then(|| self.agenda_face()),
             event: if event { self.event_face() } else { None },
+            peek: if peek { self.peek_face() } else { None },
             wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
@@ -3825,7 +3837,7 @@ impl App {
 
     fn click(&mut self, b: Button) {
         crash::detail(|| format!("clicked {b:?}"));
-        if self.click_agenda(b) || self.click_more(b) || self.click_hub(b) {
+        if self.click_peek(b) || self.click_agenda(b) || self.click_more(b) || self.click_hub(b) {
             return;
         }
         let now = self.now();
@@ -3987,6 +3999,7 @@ impl App {
             | Button::Place
             | Button::Chart
             | Button::Delete
+            | Button::Peeked
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -4757,6 +4770,7 @@ impl App {
         // whoever types isn't gone
         self.big_since = self.big_since.map(|(_, down)| (self.now(), down));
         let view = self.view();
+        let peeks = matches!(view, View::Open(places::Page::Peek(_)));
         let to = match key {
             VK_ESCAPE if self.chat.is_some() && view.tab() == Some(Tab::Going) => {
                 return self.look_at(None);
@@ -4767,6 +4781,17 @@ impl App {
             }
             VK_ESCAPE if view.tab() == Some(Tab::Hub) && self.step_out() => return,
             VK_ESCAPE if view.tab() == Some(Tab::Calendar) && self.leave_event() => return,
+            VK_ESCAPE | VK_SPACE if peeks => return self.leave_peek(),
+            VK_RETURN if peeks && at.is_none() => return self.click(Button::Peeked),
+            VK_LEFT | VK_RIGHT if peeks && !matches!(at, Some(Hit::Button(Button::Tab(_)))) => {
+                return self.turn_peek(key == VK_RIGHT);
+            }
+            VK_SPACE
+                if let Some(Hit::Button(Button::Tile(i))) = at.or(self.hover)
+                    && let Some(file) = self.shelf.get(i).cloned() =>
+            {
+                return self.peek_at(file);
+            }
             VK_ESCAPE if self.wide || self.large && is_player(view) && !self.settings.big => {
                 return self.shrink();
             }
@@ -5594,6 +5619,12 @@ impl App {
             self.scroll_hub(-by.signum() as isize);
         } else if view.tab() == Some(Tab::Calendar) {
             self.scroll_agenda(-by.signum() as isize);
+        } else if matches!(view, View::Open(places::Page::Peek(_))) {
+            // one file for each turn of the wheel
+            if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
+                self.skipped = Some(Instant::now());
+                self.turn_peek(by < 0);
+            }
         } else if view.tab() == Some(Tab::Shelf) {
             self.shelf.scroll(-by.signum() as isize);
         } else if let (View::Open(places::Page::Chat(_)), Some(c)) = (view, &self.chat_face) {
@@ -5947,14 +5978,18 @@ impl App {
             },
             Event::RightClick(x, y) => {
                 let file = match self.find_pixel(x, y) {
-                    Some(Hit::Button(Button::Tile(i) | Button::Remove(i))) => self.shelf.get(i),
+                    Some(Hit::Button(Button::Tile(i) | Button::Remove(i))) => {
+                        self.shelf.get(i).cloned()
+                    }
+                    Some(Hit::Button(Button::Peeked)) => self.peeked(),
                     _ => None,
                 };
-                match file.cloned() {
+                match file {
                     Some(f) => {
                         let mut becomes = shelf::becomes(&f);
                         becomes.retain(|_| self.bmux.is_there());
-                        self.show_menu(Menu::file(&becomes, shelf::is_for_press(&f)), Some(f))?;
+                        let (press, others) = (shelf::is_for_press(&f), self.shelf.len() > 1);
+                        self.show_menu(Menu::file(&becomes, press, others), Some(f))?;
                     }
                     None => self.main_menu()?,
                 }
@@ -5973,6 +6008,7 @@ impl App {
             Event::Swipe(by) => self.swiped(by),
             Event::DragOver(over) => self.dropping = over,
             Event::Dropped(files) => {
+                self.leave_peek();
                 self.put_on_shelf(files);
                 self.more.pane = places::Pane::Files;
                 self.brain.open(Tab::Shelf);
@@ -5984,6 +6020,7 @@ impl App {
             }
             Event::Picture => {
                 self.hear_shots();
+                self.hear_peek();
                 for p in self.pictures.ready() {
                     let app = p.path.to_string_lossy().into_owned();
                     if let Some(icon) = self.icons.get_mut(&app) {
@@ -6016,6 +6053,7 @@ impl App {
                     let words = self.smile(&format!("{} is ready", shelf::name(&first)), ":)");
                     self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
                 }
+                self.hear_zips();
             }
             Event::Command => self.hear_commands()?,
             Event::Update => {
@@ -6426,13 +6464,29 @@ impl App {
                 self.look_around()?;
             }
             Act::Open
+            | Act::Peek
             | Act::ShowInFolder
             | Act::Copy
             | Act::Convert(_)
             | Act::Press
+            | Act::Zip
+            | Act::ZipAll
             | Act::Remove => {
                 let Some(file) = file else { return Ok(true) };
                 match act {
+                    Act::Peek => {
+                        // the pointer is still on the menu, and Space closes it again
+                        if self.keys.is_none() {
+                            self.take_keys()?;
+                        }
+                        self.peek_at(file);
+                        self.brain.stay();
+                    }
+                    Act::Zip => self.zip(vec![file]),
+                    Act::ZipAll => {
+                        self.tidy();
+                        self.zip(self.shelf.all().to_vec());
+                    }
                     Act::ShowInFolder => others::show_in_folder(&file),
                     Act::Copy => carry::copy(&[file]),
                     Act::Convert(to) => self.bmux.convert(file, to, self.windows.island),
@@ -6847,6 +6901,7 @@ impl App {
                 self.links = Agent::ALL.map(store::let_go);
                 self.scout.unlink();
                 self.store.forget();
+                zips::forget();
             }
             Part::Hear => self.hear_ring(),
             Part::Guide => {

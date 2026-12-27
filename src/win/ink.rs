@@ -54,7 +54,7 @@ use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::core::{BOOL, HSTRING, Interface, PCWSTR, Result, w};
 use windows_numerics::{Matrix3x2, Vector2};
 
-use super::carry::Picture;
+use super::carry::{Picture, Shows};
 use super::faces::Face as Likeness;
 use super::next::Coming;
 use super::sound::Volume;
@@ -276,6 +276,7 @@ pub struct Scene {
     pub light: Option<u8>,
     pub note: Option<Note>,
     pub shelf: Option<ShelfFace>,
+    pub peek: Option<PeekFace>,
     pub clock: Option<ClockFace>,
     pub controls: Option<Controls>,
     pub home: Option<HomeFace>,
@@ -375,6 +376,7 @@ impl Scene {
             light: None,
             note: None,
             shelf: None,
+            peek: None,
             clock: None,
             controls: None,
             guide: None,
@@ -1225,6 +1227,15 @@ impl Asked {
     pub fn size(&self) -> Asking {
         self.question.size(self.lines)
     }
+}
+
+/// A file on the shelf up close.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PeekFace {
+    pub name: String,
+    pub about: String,
+    pub others: bool,
+    pub shows: Shows,
 }
 
 #[derive(Clone, Debug)]
@@ -2186,7 +2197,8 @@ impl Ink {
         let faces = faces.flat_map(|p| p.face.all());
         let maps = scene.agenda.iter().filter_map(AgendaFace::picture);
         let maps = maps.chain(scene.event.iter().filter_map(EventFace::picture));
-        let files = files.chain(page).chain(rows).chain(faces).chain(maps);
+        let peek = scene.peek.iter().filter_map(|p| p.shows.picture());
+        let files = files.chain(peek).chain(page).chain(rows).chain(faces).chain(maps);
         let want: Vec<_> = files.chain(note).chain(badge).chain(apps).chain(by).collect();
         self.keep(t, &want)
     }
@@ -2380,7 +2392,7 @@ impl<'a> Pen<'a> {
             let along = scene.along(slot);
             let at = |s: &mut Self, w: f32, h: f32| {
                 let to = aside(world, along);
-                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25..=27);
+                let paged = matches!(slot, 7..=12 | 16 | 18..=20 | 22 | 25..=27 | 31);
                 if !paged || scene.big <= 0.0 {
                     return s.enter(then(place(w, h, top(h), seen), to), seen);
                 }
@@ -2575,6 +2587,12 @@ impl<'a> Pen<'a> {
                         self.event(e, scene);
                     }
                 }
+                31 => {
+                    if let Some(p) = &scene.peek {
+                        at(self, WIDTH, places::PAGE);
+                        self.peek(p, scene)?;
+                    }
+                }
                 25 => {
                     if let Some(w) = &scene.wrap {
                         at(self, WIDTH, places::BACK);
@@ -2595,7 +2613,7 @@ impl<'a> Pen<'a> {
             .iter()
             .chain([&scene.seen[16], &scene.seen[18]])
             .chain(&scene.seen[19..21])
-            .chain([&scene.seen[22]])
+            .chain([&scene.seen[22], &scene.seen[31]])
             .chain(&scene.seen[25..28]);
         let large = [&scene.seen[21]].into_iter().filter(|_| scene.bigs == Big::Island);
         let pages = pages.chain(large).filter(|_| scene.bigs != Big::Player);
@@ -5847,6 +5865,46 @@ impl<'a> Pen<'a> {
             self.button(Button::Preset(i), &words, TILE, WHITE, view, scene);
         }
         self.settle();
+    }
+
+    fn peek(&mut self, p: &PeekFace, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Peek(p.others));
+        let texts = &self.ink.texts;
+        self.turns(Button::Before, false, view, scene);
+        self.turns(Button::Turn(false), false, view, scene);
+        self.turns(Button::Turn(true), true, view, scene);
+        let end = if p.others { 350.0 } else { 420.0 };
+        self.own(&p.name, &texts.small_title, WHITE, rect(52.0, 8.0, end, 28.0));
+        self.text(&p.about, &texts.time, GREY, rect(52.0, 26.0, end, 45.0));
+        let r = self.back(Button::Peeked, places::PEEK, thin(TILE, 0.5), scene);
+        let (x, y) = places::PEEK.middle();
+        self.arrive(0);
+        match &p.shows {
+            Shows::Waits => {}
+            Shows::Picture(p) => {
+                // small ones stay as small as they are
+                let half = (p.width as f32 / 2.0, p.height as f32 / 2.0);
+                let wide = half.0.min((r.right - r.left) / 2.0 - 8.0);
+                let high = half.1.min((r.bottom - r.top) / 2.0 - 8.0);
+                self.picture(p, rect(x - wide, y - high, x + wide, y + high), 8.0)?;
+            }
+            Shows::Text(lines) => {
+                for (i, line) in lines.iter().enumerate() {
+                    let top = r.top + 12.0 + 15.4 * i as f32;
+                    let r = rect(r.left + 14.0, top, r.right - 14.0, top + 15.4);
+                    self.own(line, &texts.small_code, WHITE, r);
+                }
+            }
+            Shows::Icon(p) => {
+                self.picture(p, rect(x - 48.0, y - 48.0, x + 48.0, y + 48.0), 0.0)?;
+            }
+            Shows::Nothing => {
+                let r = rect(r.left, y - 12.0, r.right, y + 12.0);
+                self.text("There’s nothing to see of this one", &texts.hint, GREY, r);
+            }
+        }
+        self.settle();
+        Ok(())
     }
 
     fn shelf(&mut self, s: &ShelfFace, scene: &Scene) -> Result<()> {
