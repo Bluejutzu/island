@@ -5124,3 +5124,9 @@ Lire le titre
 
 Take the like back
 Enlever le j’aime
+
+Only count music
+Ne compter que la musique
+
+Videos in a browser count once it’s clear that they’re songs
+Les vidéos du navigateur comptent quand il est clair que ce sont des morceaux

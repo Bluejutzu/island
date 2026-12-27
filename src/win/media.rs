@@ -15,7 +15,7 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionManager as Manager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
 };
-use windows::Media::MediaPlaybackAutoRepeatMode as RepeatMode;
+use windows::Media::{MediaPlaybackAutoRepeatMode as RepeatMode, MediaPlaybackType};
 use windows::Storage::Streams::IRandomAccessStreamReference;
 use windows::Win32::Foundation::{ERROR_TIMEOUT, HWND, LPARAM, WPARAM};
 use windows::Win32::Graphics::Imaging::*;
@@ -123,6 +123,7 @@ struct Label {
     cover: Option<Arc<Cover>>,
     app: String,
     spot: Spot,
+    video: bool,
 }
 
 /// What a player said about its playing.
@@ -457,7 +458,7 @@ impl Desk {
         let Playing { status, rate, previous, next, seekable, shuffle, repeat, .. } = now;
         // between two songs, stay as it was
         self.playing = status == Status::Playing || (status == Status::Changing && self.playing);
-        let Label { title, artist, accent, palette, cover, app, spot } = self.label.clone();
+        let Label { title, artist, accent, palette, cover, app, spot, video } = self.label.clone();
         let toggle = now.toggle || if self.playing { now.pause } else { now.play };
         Some(Song {
             shuffle,
@@ -474,6 +475,7 @@ impl Desk {
             accent,
             cover,
             spot,
+            video,
         })
     }
 
@@ -516,7 +518,9 @@ impl Desk {
             .flatten()
             .map(Arc::new);
         let accent = cover.as_ref().map_or(PEACH, |c| c.accent());
+        let kind = about.PlaybackType().and_then(|k| k.Value());
         Ok(Label {
+            video: kind == Ok(MediaPlaybackType::Video),
             palette: cover.as_ref().map_or_else(|| shades(accent), |c| c.palette()),
             app,
             spot: Spot {

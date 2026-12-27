@@ -39,6 +39,9 @@ and typing works like everywhere else.
   the one with more of the song.
 - **Settings are easier to find your way around.** The pages of the island, wraps and sound have pages
   of their own, and what's about lyrics is all under *Lyrics*.
+- **Your week and your wraps are about music.** Videos no longer count, unless it's clear that they're
+  songs. Those already in your wraps are left out as well. *Only count music* under
+  *Settings › Music › Wraps* turns that off.
 - **A detailed log that helps.** It says what the island did and why, and *Open the log* under
   *Settings › Updates* shows it. What you write, hear or are told is never in it.
 

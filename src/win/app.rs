@@ -2061,6 +2061,12 @@ impl App {
         words.as_ref().filter(|_| of.title == song.title && of.artist == song.artist)
     }
 
+    /// Whether someone wrote down the words of this one, as far as that's known.
+    fn has_words(&self, song: &Song) -> bool {
+        let is = |w: &Wanted| w.title == song.title && w.artist == song.artist;
+        self.words.as_ref().is_some_and(|(of, words)| words.is_some() && is(of))
+    }
+
     /// The same, for the player and for the small island.
     fn heard(&self) -> Option<&Heard> {
         self.lyrics().and(self.heard.as_ref()).map(|(h, _)| h)

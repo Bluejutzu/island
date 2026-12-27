@@ -5124,3 +5124,9 @@ Reproducir la canción
 
 Take the like back
 Quitar el me gusta
+
+Only count music
+Contar solo música
+
+Videos in a browser count once it’s clear that they’re songs
+Los vídeos del navegador cuentan cuando está claro que son canciones
