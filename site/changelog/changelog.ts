@@ -9,15 +9,17 @@ function item(text: string, version: string) {
   const [first, ...more] = text.trim().split("\n\n");
   const [, title, rest] = first.replace(/\n\s*/g, " ").match(/^\*\*(.+?)\*\*[,:]?\s*(.*)$/) ?? [];
   if (!title) throw new Error(`${version} in CHANGELOG.md: "${first}" doesn't start with what it is in bold`);
+  let small = false;
   const pictures = more.map((p) => {
     const [, alt, name] = p.trim().match(/^!\[(.+)\]\(docs\/([\w-]+)\.webp\)$/) ?? [];
     if (!name) throw new Error(`${version} in CHANGELOG.md: "${p.trim()}" isn't a picture in docs`);
     const [wide, high] = size(`site/public/pictures/${name}.webp`);
+    small ||= wide < 1200;
     return `<img src="/pictures/${name}.webp" alt="${safe(alt)}" width="${wide}" height="${high}" loading="lazy" />`;
   });
   // some go on in the same sentence, others have a title of their own
   const own = /[.!?]$/.test(title);
-  return `<li><h4>${html(own ? title.replace(/\.$/, "") : title.replace(/[,:]$/, ""))}</h4>${rest && `<p>${html(own ? rest : rest[0].toUpperCase() + rest.slice(1))}</p>`}${pictures.join("")}</li>`;
+  return `<li${pictures.length ? ` class="seen${small ? " beside" : ""}"` : ""}><h4>${html(own ? title.replace(/\.$/, "") : title.replace(/[,:]$/, ""))}</h4>${rest && `<p>${html(own ? rest : rest[0].toUpperCase() + rest.slice(1))}</p>`}${pictures.join("")}</li>`;
 }
 
 function version(part: string) {

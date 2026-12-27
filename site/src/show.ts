@@ -1,119 +1,116 @@
-// The pictures of the real program, on the screen you've just stepped away from. They sit side by
-// side like the desktops of Windows: push them, and they roll on with what you gave them.
+// The pictures of the real program. Step back from the one screen, and it was one of many: they hang
+// on a wall that curves around you. Pick one to come closer.
 
-import { Spring, calm, clamp, mix, part } from "./motion";
+import { Spring, calm, clamp, fade, mix, part } from "./motion";
 
-/** How long a push rolls on, and how long a click takes, in seconds. */
-const ROLLS = 0.34;
-const TURNS = 0.15;
+interface Screen {
+  el: HTMLButtonElement;
+  img: HTMLImageElement;
+  /** How much wider than high. */
+  shape: number;
+  /** Where its middle is along the wall, and how large it is there. */
+  x: number;
+  y: number;
+  wide: number;
+  /** How far from the middle of the wall, from 0 to 1. The ones further out come on later. */
+  out: number;
+  open: Spring;
+  lift: Spring;
+}
+
+const GAP = 0.014;
 
 export class Show {
-  private tv: HTMLElement;
-  private strip: HTMLElement;
-  private shots: HTMLElement[];
-  private name: HTMLElement;
-  private blur = document.querySelector("#rush feGaussianBlur")!;
-  private at = new Spring(0);
-  private slows = TURNS;
-  /** The screen itself gives way a little to a hard push. */
-  private shove = new Spring(0);
-  private held = false;
-  private speed = 0;
+  private all: Screen[];
+  private wall: HTMLElement;
+  private shown: HTMLElement;
+  private open: Screen | null = null;
+  private over: Screen | null = null;
+  private lean = { x: new Spring(0), y: new Spring(0) };
   private on = false;
+  private size = "";
   private wide = 1;
-  private rest = 0;
 
   constructor(private el: HTMLElement) {
-    this.tv = el.querySelector(".tv")!;
-    this.strip = el.querySelector(".strip")!;
-    this.shots = [...el.querySelectorAll("figure")];
-    this.name = el.querySelector(".names span")!;
-    this.tv.addEventListener("pointerdown", (e) => this.grab(e));
-    el.querySelectorAll<HTMLElement>(".names button").forEach((b, i) => (b.onclick = () => this.go(i ? 1 : -1)));
+    this.wall = el.querySelector(".screens")!;
+    this.shown = el.querySelector(".shown")!;
+    this.all = [...el.querySelectorAll("button")].map((el) => {
+      const img = el.querySelector("img")!;
+      const s = { el, img, shape: img.width / img.height, x: 0, y: 0, wide: 0, out: 0, open: new Spring(0), lift: new Spring(0) };
+      el.addEventListener("pointerenter", (e) => e.pointerType === "mouse" && (this.over = s));
+      el.addEventListener("pointerleave", () => (this.over = null));
+      return s;
+    });
+    el.addEventListener("click", (e) => {
+      const hit = this.all.find((s) => s.el.contains(e.target as Element)) ?? null;
+      this.pick(hit === this.open ? null : hit);
+    });
+    addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      this.lean.x.to = e.clientX / innerWidth - 0.5;
+      this.lean.y.to = e.clientY / innerHeight - 0.5;
+    });
     addEventListener("keydown", (e) => {
+      if (!this.on || !this.open || e.ctrlKey || e.altKey || e.metaKey) return;
       const way = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (!this.on || !way || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (!way && e.key !== "Escape") return;
       e.preventDefault();
-      this.go(way);
+      const there = this.there;
+      const next = way ? there[(there.indexOf(this.open) + way + there.length) % there.length] : null;
+      next?.el.focus({ preventScroll: true });
+      this.pick(next);
     });
   }
 
   /** The pictures only load once someone gets close to them. */
   load() {
-    for (const i of this.el.querySelectorAll<HTMLImageElement>("img[data-src]")) {
-      i.src = i.dataset.src!;
-      i.removeAttribute("data-src");
+    for (const { img } of this.all) {
+      if (!img.dataset.src) continue;
+      img.src = img.dataset.src;
+      void img.decode().catch(() => {});
+      img.removeAttribute("data-src");
     }
   }
 
-  private go(way: number) {
-    this.to(Math.round(this.at.to) + way);
+  private get there() {
+    return this.all.filter((s) => !s.el.hidden);
   }
 
-  private to(n: number) {
-    this.at.to = n;
-    this.slows = TURNS;
+  private pick(s: Screen | null) {
+    if (s === this.open) return;
+    this.open = s;
+    this.all.forEach((o) => {
+      o.open.to = +(o === s);
+      o.el.ariaExpanded = String(o === s);
+    });
+    this.el.parentElement!.classList.toggle("closer", !!s);
+    if (s) this.shown.innerHTML = `<b>${s.el.textContent!.trim()}</b>${s.img.alt}`;
+    if (s && calm()) fade(s.el);
   }
 
-  /** Two fingers sideways on a trackpad, which rolls on by itself. */
-  aside(dx: number) {
-    if (!this.on) return false;
-    this.at.at += dx / this.wide;
-    this.at.to = this.at.at;
-    this.at.speed = 0;
-    this.held = true;
-    clearTimeout(this.rest);
-    this.rest = setTimeout(() => {
-      this.held = false;
-      this.to(Math.round(this.at.at));
-    }, 90);
-    return true;
-  }
-
-  private grab(e: PointerEvent) {
-    if (!this.on || e.button || (e.target as Element).closest("button")) return;
-    const id = e.pointerId;
-    const from = Math.round(this.at.at);
-    let [x, time] = [e.clientX, e.timeStamp];
-    this.held = true;
-    this.speed = 0;
-    this.at.speed = 0;
-    this.at.to = this.at.at;
-    this.tv.classList.add("held");
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      const by = (x - e.clientX) / this.wide;
-      const dt = Math.max(1, e.timeStamp - time) / 1000;
-      this.at.at += by;
-      this.at.to = this.at.at;
-      this.speed = mix(this.speed, by / dt, 1 - Math.exp(-dt / 0.04));
-      [x, time] = [e.clientX, e.timeStamp];
-    };
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      removeEventListener("pointercancel", up);
-      this.held = false;
-      this.tv.classList.remove("held");
-      // held still before letting go
-      const speed = e.timeStamp - time > 90 ? 0 : clamp(this.speed, -12, 12);
-      this.speed = 0;
-      this.at.speed = speed;
-      this.slows = ROLLS;
-      this.at.to = Math.round(this.at.at + speed * ROLLS);
-      // a short flick is enough for the next one
-      if (this.at.to === from && Math.abs(speed) > 0.5) this.at.to = from + Math.sign(speed);
-    };
-    addEventListener("pointermove", move);
-    addEventListener("pointerup", up);
-    addEventListener("pointercancel", up);
-  }
-
-  /** How many pictures to the right of the one in front this is, the short way round. */
-  private off(i: number) {
-    const n = this.shots.length;
-    return ((((i - this.at.at + n / 2) % n) + n) % n) - n / 2;
+  /** Rows of the same width, each as high as its pictures need. */
+  private hang(w: number, h: number) {
+    const few = w < 860 && h > w;
+    this.all.forEach((s) => (s.el.hidden = few && "extra" in s.el.dataset));
+    const [there, across] = [this.there, few ? 2 : 4];
+    const rows = Array.from({ length: there.length / across }, (_, i) => there.slice(i * across, (i + 1) * across));
+    // for a wall that's 1 wide
+    const gap = few ? 0.035 : GAP;
+    const high = rows.map((r) => (1 - gap * (across - 1)) / r.reduce((sum, s) => sum + s.shape, 0));
+    const total = high.reduce((sum, v) => sum + v + gap, -gap);
+    const wide = (this.wide = Math.min(w * (few ? 0.9 : 0.84), Math.min(h * (few ? 0.62 : 0.6), h - 190) / total));
+    let y = -total / 2;
+    rows.forEach((row, i) => {
+      let x = -0.5;
+      for (const s of row) {
+        s.wide = high[i] * s.shape * wide;
+        s.x = x * wide + s.wide / 2;
+        s.y = (y + high[i] / 2) * wide;
+        s.out = clamp(Math.hypot(s.x, s.y) / (wide * 0.5));
+        x += high[i] * s.shape + gap;
+      }
+      y += high[i] + gap;
+    });
   }
 
   /** `near` is how far the camera is on its way there, from 0 to 1. */
@@ -121,39 +118,56 @@ export class Show {
     if (on !== this.on) {
       this.on = on;
       this.el.inert = !on;
+      if (!on) this.pick(null);
     }
-    this.el.hidden = near < 0.05;
+    this.el.hidden = near < 0.02;
     if (this.el.hidden) return;
+    if (this.size !== `${w} ${h}`) {
+      this.size = `${w} ${h}`;
+      this.hang(w, h);
+    }
 
-    if (calm()) this.at.jump();
-    // this exact period is what rolling to a stop looks like
-    if (!this.held) this.at.step(dt, 0, Math.PI * 2 * this.slows, 0.0006);
-    const speed = calm() ? 0 : this.held ? this.speed : this.at.speed;
-    this.shove.to = clamp(-speed * 5, -26, 26);
-    this.shove.step(dt, 0.35, 0.5, 0.02);
+    const still = calm();
+    const far = w < 860 ? w * 2.4 : w;
+    this.el.style.perspective = `${far}px`;
+    this.el.style.setProperty("--named", String(part(near, 0.85, 1)));
+    // the wall is part of a circle, and you stand inside of it
+    const round = this.wide * (w < 860 ? 2 : 0.9);
+    const front = round * (1 - Math.cos((this.wide * 0.5) / round)) + 40;
+    const closer = clamp(Math.max(...this.all.map((s) => s.open.at)));
 
-    const wide = Math.min(w * (w < 860 ? 0.92 : 0.6), h * 0.88);
-    this.wide = wide;
-    this.el.style.setProperty("--wide", `${wide}px`);
-    this.el.style.opacity = String(part(near, 0.2, 0.6));
-    this.tv.style.transform = `translateX(${this.shove.at}px) scale(${mix(1.5, 1, near)})`;
+    for (const [k, to] of [["x", this.lean.x.to], ["y", this.lean.y.to]] as const) {
+      const s = this.lean[k];
+      const want = still || this.open || !on ? 0 : to;
+      s.to = want;
+      if (still) s.jump();
+      s.step(dt, 0, 1.1, 0.0005);
+      s.to = to;
+    }
+    this.wall.style.transform =
+      `translateZ(${(1 - near) * far * 0.6}px) rotateX(${-this.lean.y.at * 5}deg) rotateY(${this.lean.x.at * 7}deg)`;
 
-    const rush = Math.min(16, Math.abs(speed) * wide * 0.0028);
-    this.strip.style.filter = rush > 0.7 ? "url(#rush)" : "";
-    if (rush > 0.7) this.blur.setAttribute("stdDeviation", `${rush.toFixed(1)} 0`);
-
-    let front = 0;
-    this.shots.forEach((e, i) => {
-      const off = this.off(i);
-      if (Math.abs(off) < Math.abs(this.off(front))) front = i;
-      const seen = Math.abs(off) < 1.05;
-      e.style.visibility = seen ? "" : "hidden";
-      if (!seen) return;
-      e.style.transform = `translateX(${off * 103}%)`;
-      // what's in the picture lags behind it a little
-      (e.firstElementChild as HTMLElement).style.transform = `translateX(${-off * 16}%)`;
-    });
-    const name = this.shots[front].dataset.name!;
-    if (this.name.textContent !== name) this.name.textContent = name;
+    for (const s of this.all) {
+      s.lift.to = +(s === this.over && !this.open && !still);
+      if (still) [s.open, s.lift].forEach((v) => v.jump());
+      s.open.step(dt, 0.12, 0.62, 0.0005);
+      s.lift.step(dt, 0.25, 0.4, 0.002);
+      const o = s.open.at;
+      // what's in front is nearer, so it's made as much smaller
+      const nearer = 1 - front / far;
+      const full = Math.min(w * (w < 860 ? 0.93 : 0.82), Math.min(h * 0.68, h - 170) * s.shape) * nearer;
+      const wide = mix(s.wide, full, o);
+      const turn = s.x / round;
+      const x = mix(round * Math.sin(turn), 0, o);
+      const z = mix(round * (1 - Math.cos(turn)) + s.lift.at * 36 - closer * 170, front, o);
+      const { style } = s.el;
+      style.width = `${wide}px`;
+      style.height = `${wide / s.shape}px`;
+      style.setProperty("--by", `${wide / 100}px`);
+      style.transform = `translate(-50%, -50%) translate3d(${x}px, ${mix(s.y, 0, o)}px, ${z}px) rotateY(${mix(-turn, 0, o)}rad)`;
+      // first there's a dark screen, then it comes on
+      style.opacity = String(part(near, 0.12, 0.4));
+      s.img.style.opacity = String(part(near, 0.3 + 0.45 * s.out, 0.5 + 0.48 * s.out) * mix(1 - 0.72 * closer, 1, clamp(o)));
+    }
   }
 }

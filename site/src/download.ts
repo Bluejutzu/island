@@ -56,6 +56,7 @@ const lean = (e: PointerEvent) => {
   if (e.pointerType !== "mouse") return;
   const r = button.getBoundingClientRect();
   glow.to = 1;
+  if (calm()) return;
   x.to = e.clientX - r.left - r.width / 2;
   y.to = e.clientY - r.top - r.height / 2;
 };

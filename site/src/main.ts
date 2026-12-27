@@ -6,7 +6,7 @@ import { css } from "./flow";
 import { Footer } from "./footer";
 import { ON_WINDOWS, Setup, plain, send } from "./get";
 import { Island } from "./island";
-import { Spring, calm, clamp, mix, part } from "./motion";
+import { Spring, calm, clamp, fade, mix, part } from "./motion";
 import { Scroll } from "./scroll";
 import { Show } from "./show";
 import { SHOTS, STOPS, Story, WHEEL } from "./story";
@@ -43,7 +43,7 @@ const says = new Map([...document.querySelectorAll<HTMLElement>("[data-shot]")].
 const story = new Story();
 const show = new Show(q(".show"));
 // the short ones may go by quickly, the others want to be seen
-const scroll = new Scroll(trip, stage, STOPS.length, (i) => (STOPS[i].shot.stops ? 240 : 520), (dx) => show.aside(dx));
+const scroll = new Scroll(trip, stage, STOPS.length, (i) => (STOPS[i].shot.stops ? 240 : 520));
 
 // a way to anywhere, and a look at how much there is
 const ticks = SHOTS.map((s) => {
@@ -64,7 +64,10 @@ let moved = false;
 function travel(dt: number) {
   const { w, h } = size;
   const narrow = w < 860;
+  const before = story.shot;
   story.step(dt, scroll.at, narrow, first);
+  // the camera doesn't travel then, so the next shot fades in
+  if (calm() && story.shot !== before) fade(stage);
   first = false;
   moved ||= scroll.at > 0;
   const c = story.camera;
@@ -138,7 +141,7 @@ for (const s of [".trip", ".close-up", ".rising"]) watch.observe(q(s));
 
 function finish(dt: number) {
   const r = q(".close-up").getBoundingClientRect();
-  const near = part(r.top, size.h * 0.9, size.h * 0.35);
+  const near = calm() ? 1 : part(r.top, size.h * 0.9, size.h * 0.35);
   last.want({ view: near >= 1 ? "install" : "rest", near, over, setup, sent });
   const k = Math.min(2, (size.w * 0.94) / 486, (size.h * 0.52) / 190);
   q(".close-up .edge").style.transform = `scale(${k})`;

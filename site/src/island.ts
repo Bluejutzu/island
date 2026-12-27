@@ -295,7 +295,7 @@ export class Island {
     dt = Math.min(dt, 0.05);
     this.aim();
     if (calm()) this.jump();
-    this.time += dt;
+    else this.time += dt;
     const [bounce, length] = this.growing ? [0.3, 0.42] : [0, 0.294];
     this.s.forEach((s, i) => s.step(dt, bounce, i === 1 ? length * 0.92 : length));
     this.page.step(dt, 0.2, 0.36, 0.002);

@@ -115,29 +115,25 @@
           </div>
 
           <div class="show" role="group" aria-label="Pictures of the program" hidden inert>
-            <svg class="vh" width="0" height="0" aria-hidden="true"><filter id="rush" x="0" y="0" width="1" height="1"><feGaussianBlur stdDeviation="0 0" /></filter></svg>
-            <div class="tv">
-              <div class="strip">
-                <figure data-name="The big player"><img data-src="/pictures/big-player.webp" draggable="false" alt="A large cover on the left, and all of the lyrics on the right" /></figure>
-                <figure data-name="A song and a timer"><img data-src="/pictures/song-and-timer.webp" draggable="false" alt="A song, with a timer beside it" /></figure>
-                <figure data-name="The weather"><img data-src="/pictures/weather.webp" draggable="false" alt="The weather now, by the hour and for the next days" /></figure>
-                <figure data-name="What Claude is doing"><img data-src="/pictures/turn.webp" draggable="false" alt="Time, steps, files and lines of a chat with Claude" /></figure>
-                <figure data-name="Everything about a song"><img data-src="/pictures/song-page.webp" draggable="false" alt="Streams, release date, album and artists of a song" /></figure>
-                <figure data-name="Controls"><img data-src="/pictures/controls.webp" draggable="false" alt="Volume, brightness, microphone and batteries" /></figure>
-                <figure data-name="What’s going on"><img data-src="/pictures/going-on.webp" draggable="false" alt="A song, two chats and a timer in a list" /></figure>
-                <figure data-name="Nearly everything can be changed"><img data-src="/pictures/settings-colours.webp" draggable="false" alt="The settings for the colours behind a song" /></figure>
-                <figure data-name="Apps that work with it"><img data-src="/pictures/settings-apps.webp" draggable="false" alt="The directory of apps in the settings" /></figure>
-              </div>
+            <div class="screens">
+              <button type="button"><img data-src="/pictures/song-page.webp" width="1120" height="700" draggable="false" alt="Streams, release date, album and artists of a song" /><span>Everything about a song</span></button>
+              <button type="button"><img data-src="/pictures/going-on.webp" width="1120" height="700" draggable="false" alt="A song, two chats and a timer in a list" /><span>What’s going on</span></button>
+              <button type="button"><img data-src="/pictures/turn.webp" width="1120" height="700" draggable="false" alt="Time, steps, files and lines of a chat with Claude" /><span>What Claude is doing</span></button>
+              <button type="button"><img data-src="/pictures/calendar.webp" width="1840" height="960" draggable="false" alt="A week with meetings and a trip, and the day you picked beside it" /><span>Your days</span></button>
+              <button type="button" data-extra><img data-src="/pictures/settings-colours.webp" width="1200" height="860" draggable="false" alt="The settings for the colours behind a song" /><span>Nearly everything can be changed</span></button>
+              <button type="button"><img data-src="/pictures/big-player.webp" width="1840" height="960" draggable="false" alt="A large cover on the left, and all of the lyrics on the right" /><span>The big player</span></button>
+              <button type="button"><img data-src="/pictures/changes.webp" width="1840" height="960" draggable="false" alt="The files of a commit on the left, and what changed in one of them on the right" /><span>What changed on GitHub</span></button>
+              <button type="button" data-extra><img data-src="/pictures/settings-apps.webp" width="1200" height="860" draggable="false" alt="The directory of apps in the settings" /><span>Apps that work with it</span></button>
+              <button type="button"><img data-src="/pictures/busy.webp" width="1840" height="960" draggable="false" alt="The processor, memory, drive, network and the busiest apps" /><span>How busy your PC is</span></button>
+              <button type="button"><img data-src="/pictures/weather.webp" width="1120" height="700" draggable="false" alt="The weather now, by the hour and for the next days" /><span>The weather</span></button>
+              <button type="button" data-extra><img data-src="/pictures/controls.webp" width="1120" height="700" draggable="false" alt="Volume, brightness, microphone and batteries" /><span>Controls</span></button>
+              <button type="button" data-extra><img data-src="/pictures/song-and-timer.webp" width="1120" height="700" draggable="false" alt="A song, with a timer beside it" /><span>A song and a timer</span></button>
             </div>
-            <div class="names">
-              <button type="button" aria-label="The one before"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M12.500 4l-6 6 6 6" /></svg></button>
-              <span aria-live="polite"></span>
-              <button type="button" aria-label="The next one"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M7.500 4l6 6-6 6" /></svg></button>
-            </div>
+            <p class="shown" aria-live="polite"></p>
           </div>
           <div class="say low" data-shot="real">
             <h2 data-rise>The real thing</h2>
-            <p>Up to here it was a copy in your browser. These are pictures of the program.</p>
+            <p>Up to here it was a copy in your browser. These are pictures of the program. Pick one to come closer.</p>
           </div>
 
           <nav class="ticks" aria-label="Go to"></nav>

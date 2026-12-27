@@ -1,7 +1,7 @@
 // One scroll, one step. On the stage a scroll goes to the next stop, however long or hard it was.
 // Below the stage the page just scrolls, with a little weight.
 
-import { Spring, calm, clamp, mix } from "./motion";
+import { Spring, calm, clamp, fade, mix } from "./motion";
 
 /** How far apart two stops are, in heights of the window. Only fingers and the scrollbar notice. */
 const GAP = 0.4;
@@ -33,8 +33,6 @@ export class Scroll {
     private count: number,
     /** Milliseconds a stop wants before a wheel that keeps turning goes on. */
     private wait: (stop: number) => number,
-    /** Sideways, for who's interested. Says whether it was. */
-    private aside: (dx: number) => boolean,
   ) {
     this.high = stage.clientHeight;
     trip.style.height = `${((count - 1) * GAP + 1) * 100}svh`;
@@ -92,6 +90,7 @@ export class Scroll {
   }
 
   private glide(to: number, length = 1) {
+    if (calm()) fade(this.stage.closest("main")!);
     if (!this.moves) {
       this.y.at = scrollY;
       this.y.speed = 0;
@@ -124,11 +123,7 @@ export class Scroll {
     if (e.defaultPrevented || e.ctrlKey) return;
     const unit = e.deltaMode === 1 ? 36 : e.deltaMode === 2 ? this.high : 1;
     const [dx, dy] = [e.deltaX * unit, e.deltaY * unit];
-    if (Math.abs(dx) > Math.abs(dy)) {
-      if (this.staged && this.aside(dx)) e.preventDefault();
-      return;
-    }
-    if (!dy || inside(e.target as Element, dy)) return;
+    if (Math.abs(dx) > Math.abs(dy) || !dy || inside(e.target as Element, dy)) return;
     const pushed = this.pushed(dy, e.timeStamp);
     const onto = scrollY <= this.end + 3 && dy < 0;
     if (this.staged || onto) {
