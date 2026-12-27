@@ -267,6 +267,7 @@ pub enum Section {
     GitHub,
     History,
     General,
+    Notifications,
     Sound,
     Keys,
     Mouse,
@@ -275,7 +276,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Find,
         Self::Look,
         Self::Small,
@@ -300,6 +301,7 @@ impl Section {
         Self::GitHub,
         Self::History,
         Self::General,
+        Self::Notifications,
         Self::Sound,
         Self::Keys,
         Self::Mouse,
@@ -330,7 +332,7 @@ impl Section {
                 Self::Look
             }
             Self::Songs | Self::Lyrics | Self::Colours | Self::Bars | Self::Wraps => Self::Player,
-            Self::Sound => Self::General,
+            Self::Notifications | Self::Sound => Self::General,
             Self::Mouse => Self::Keys,
             Self::Loads | Self::Timers => Self::Shelf,
             Self::GitHub => Self::Apps,
@@ -352,7 +354,7 @@ impl Section {
             Self::Player => {
                 &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars, Self::Wraps]
             }
-            Self::General => &[Self::General, Self::Sound],
+            Self::General => &[Self::General, Self::Notifications, Self::Sound],
             Self::Keys => &[Self::Keys, Self::Mouse],
             Self::Shelf => &[Self::Shelf, Self::Loads, Self::Timers],
             _ => &[],
@@ -418,6 +420,7 @@ impl Section {
             Self::Bars => "Bars",
             Self::Wraps => "Wraps",
             Self::General => "Basics",
+            Self::Notifications => "Notifications",
             Self::Sound => "Sound",
             Self::Keys => "Everywhere",
             Self::Mouse => "On the island",
@@ -464,6 +467,7 @@ impl Section {
             Self::GitHub => "Your repositories: pull requests, checks and pushes, as they happen",
             Self::History => "What apps did on the island",
             Self::General => "Start with Windows, short notes, and resetting everything",
+            Self::Notifications => "What your other apps tell you, and which of them may",
             Self::Sound => "Volume of your apps, and how the island sounds",
             Self::Keys => "Keys that work everywhere on your PC",
             Self::Mouse => "The wheel, the middle button, and keys once it’s open",
@@ -494,6 +498,7 @@ impl Section {
             Self::Colours => "colors gradient",
             Self::Wraps => "wrapped recap statistics top songs artists",
             Self::Sound => "audio mixer loud headphones speaker",
+            Self::Notifications => "toast banner alert popup message mail windows",
             Self::Shelf => "files clipboard",
             _ => "",
         }
@@ -589,6 +594,9 @@ pub enum Toggle {
     Replies,
     /// Videos don't count as what someone listened to.
     OnlySongs,
+    /// What other apps tell through Windows shows, with what they say.
+    Toasts,
+    ToastWords,
     /// The quick bar turns money into other money.
     Rates,
     /// Sun, UV and air on the page with the weather.
@@ -599,7 +607,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 58;
+    const EXTRAS: usize = 60;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -662,6 +670,8 @@ impl Toggle {
             Self::Outputs => s.outputs,
             Self::Replies => s.replies,
             Self::OnlySongs => s.only_songs,
+            Self::Toasts => s.toasts,
+            Self::ToastWords => s.toast_words,
             Self::Rates => s.rates,
             Self::Outside => s.outside,
             Self::Extra(e) => s.extras.has(e),
@@ -720,6 +730,8 @@ impl Toggle {
             Self::Outputs => &mut s.outputs,
             Self::Replies => &mut s.replies,
             Self::OnlySongs => &mut s.only_songs,
+            Self::Toasts => &mut s.toasts,
+            Self::ToastWords => &mut s.toast_words,
             Self::Rates => &mut s.rates,
             Self::Outside => &mut s.outside,
             Self::Said => &mut s.said,
@@ -800,6 +812,8 @@ impl Toggle {
             Self::Replies,
             Self::Tips,
             Self::OnlySongs,
+            Self::Toasts,
+            Self::ToastWords,
             Self::Rates,
             Self::Outside,
         ];
@@ -864,8 +878,10 @@ impl Toggle {
             Self::Replies => 53,
             Self::Tips => 54,
             Self::OnlySongs => 55,
-            Self::Rates => 56,
-            Self::Outside => 57,
+            Self::Toasts => 56,
+            Self::ToastWords => 57,
+            Self::Rates => 58,
+            Self::Outside => 59,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -1959,6 +1975,10 @@ pub enum Part {
     Shade(usize),
     /// Sound may be switched to this one, or not any more.
     Output(usize),
+    /// The notifications of this app may show, or not any more.
+    Sender(usize),
+    /// Where Windows is told whose there are, and who may see them.
+    Banners,
     /// Takes the clock of a town off.
     Unclock(usize),
     /// Deletes a saved text.
@@ -2024,6 +2044,7 @@ pub struct Counts {
     pub found: usize,
     pub calendars: usize,
     pub outputs: usize,
+    pub senders: usize,
     pub snippets: usize,
     /// GitHub is connected, the repositories, which of them is folded out, and the
     /// branches of that one.
@@ -2099,6 +2120,8 @@ pub enum Line {
     Calendar(usize),
     /// Something to play sound on.
     Output(usize),
+    /// An app that sent a notification.
+    Sender(usize),
     /// A town with a clock.
     City(usize),
     /// A text that's saved for the quick bar.
@@ -2121,7 +2144,7 @@ impl Line {
             Self::Note(_) => 24.0,
             Self::Profile(_) | Self::Watch(_) => ROW,
             Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
-            Self::City(_) | Self::Output(_) | Self::Snippet(_) => 52.0,
+            Self::City(_) | Self::Output(_) | Self::Sender(_) | Self::Snippet(_) => 52.0,
             Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 46.0,
             Self::Find(_) | Self::Found(..) => 46.0,
         }
@@ -2158,6 +2181,7 @@ impl Line {
             Self::Do(Part::Origin(_)) => ("Where stats come from", ""),
             Self::Do(Part::Site(_)) => ("Where lyrics come from", ""),
             Self::Do(Part::Location) => ("Location in Windows", ""),
+            Self::Do(Part::Banners) => ("Notifications in Windows", ""),
             Self::Do(Part::Forecasts | Part::Towns) => ("Where the weather comes from", ""),
             Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
             Self::Do(Part::GitHub) => ("Connect GitHub", "Your repositories on the island"),
@@ -2249,6 +2273,13 @@ impl Line {
             Self::Count(Dial::Notes, ..) => "notification popup duration usb battery",
             Self::Toggle(Toggle::Mixer, ..) => "sound apps mixer",
             Self::Toggle(Toggle::Outputs, ..) => "speakers headphones headset audio device",
+            Self::Toggle(Toggle::Toasts, ..) => {
+                "toast banner alert popup message mail whatsapp phone windows"
+            }
+            Self::Toggle(Toggle::ToastWords, ..) => {
+                "toast message text content preview private privacy hide sender"
+            }
+            Self::Do(Part::Banners) => "toast popup permission allow access focus disturb",
             Self::Toggle(Toggle::Rates, ..) => "money exchange rate convert dollar euro calculator",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
@@ -3241,6 +3272,29 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ]);
             list
         }
+        Section::Notifications => {
+            let mut list = vec![
+                Head("Notifications from Windows"),
+                toggle(
+                    Toggle::Toasts,
+                    "Show notifications",
+                    "What your apps send is here for a moment. A click opens the app",
+                ),
+                toggle(
+                    Toggle::ToastWords,
+                    "Show what they say",
+                    "Without it you only see which app it’s from",
+                ),
+                Do(Part::Banners),
+                Head("Which apps may"),
+            ];
+            list.extend((0..n.senders).map(Line::Sender));
+            list.extend([
+                Note("An app is on this list once it has sent you something."),
+                Note("Nothing they say is saved, and none of it shows in Do Not Disturb."),
+            ]);
+            list
+        }
         Section::General => vec![
             Head("Windows"),
             pick(Pick::Tongue, "Language", "Of the island and these settings"),
@@ -3582,6 +3636,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.loud > 0.0 && s.rings != Rings::Silent, "Timers are silent right now")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
+        Line::Toggle(Toggle::ToastWords, ..) | Line::Sender(_) => {
+            (s.toasts, "Needs notifications to show")
+        }
         Line::Toggle(Toggle::OnlySongs, ..) => {
             (s.listening || s.wraps, "Needs your songs to be counted")
         }
@@ -3899,6 +3956,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     put(Part::Shade(i), Area { right: a.left + 44.0, ..a });
                 }
                 Line::Output(i) => put(Part::Output(i), a),
+                Line::Sender(i) => put(Part::Sender(i), a),
                 Line::Over(i) => put(Part::Leaves(i), Area { left: a.right - 44.0, ..a }),
                 Line::Dial(..) | Line::Head(_) | Line::Known | Line::Note(_) => {}
             }
@@ -4198,6 +4256,7 @@ mod tests {
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
                             outputs: timers.min(crate::outputs::MOST),
+                            senders: timers.min(crate::toasts::MOST),
                             snippets: timers.min(crate::snippets::MOST),
                             linked: timers > 0,
                             own: mine > 0,
@@ -4487,6 +4546,8 @@ mod tests {
             ("calendario", Section::Calendar),
             ("kopfhörer", Section::Sound),
             ("mixer", Section::Sound),
+            ("toast", Section::Notifications),
+            ("benachrichtigung", Section::Notifications),
             ("exchange", Section::Shelf),
             ("wrapped", Section::Wraps),
             ("debug", Section::Updates),

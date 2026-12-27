@@ -68,6 +68,7 @@ pub mod tasks;
 pub mod timer;
 pub mod tips;
 pub mod title;
+pub mod toasts;
 pub mod tour;
 pub mod tuck;
 pub mod turn;

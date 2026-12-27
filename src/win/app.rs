@@ -128,6 +128,7 @@ mod more;
 mod outputs;
 mod peek;
 mod quick;
+mod toasts;
 mod tour;
 mod voice;
 
@@ -198,6 +199,8 @@ const FRESH: f64 = 15.0 * 60.0;
 const AGAIN: f64 = 3.0 * 60.0;
 /// Where Windows is told who may know where the PC is.
 const LOCATION: &str = "ms-settings:privacy-location";
+const BANNERS: &str = "ms-settings:notifications";
+const MAY_READ: &str = "ms-settings:privacy-notifications";
 /// It's said only once in this time that it's going to rain.
 const DRY: f64 = 3.0 * 3600.0;
 /// The end of the guide's bar for the speed of the colours.
@@ -252,6 +255,8 @@ enum Tap {
     Copied,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
+    /// Opens an app by Windows' name for it.
+    App(String),
     /// The list with downloads, and hiding the browser that has this one.
     Loads,
     Behind(String),
@@ -3930,6 +3935,7 @@ impl App {
                     Some(Tap::Loads) => self.open_pane(places::Pane::Loads),
                     Some(Tap::Behind(part)) => self.hide_browser(&part),
                     Some(Tap::Link(link)) => others::open(&link),
+                    Some(Tap::App(app)) => others::open_app(&app),
                     Some(Tap::Update) => self.get_update(),
                     Some(Tap::Renew(agent)) => self.connect(agent, true),
                     Some(Tap::Task(id)) => self.go_to(Going::Task(id)),
@@ -5841,10 +5847,13 @@ impl App {
 
     /// Says something for a moment.
     fn say(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        let width = self.canvas.measure(&words).min(300.0) + 64.0;
+        self.say_note(Note { words, icon, by: None, ours: true }, tap, file);
+    }
+
+    fn say_note(&mut self, note: Note, tap: Tap, file: Option<PathBuf>) {
+        let width = self.canvas.measure_note(&note);
         // whoever just moved a bar is busy, but this is short
         self.notice = Some((Notice::Note(width), self.now() + self.settings.notes as f64));
-        let note = Note { words, icon, by: None };
         self.saying = Some(Saying { note, tap, file, logo: None });
     }
 
@@ -6704,6 +6713,7 @@ impl App {
 
     fn facts(&mut self) -> Facts {
         let [over, running] = self.programs();
+        let senders = self.senders();
         let mut spoke = self.history.speakers();
         if self.hub.link == next::Link::On {
             spoke.push((apps::GITHUB.into(), "github".into()));
@@ -6712,6 +6722,7 @@ impl App {
         let cards = apps::directory(chosen, &self.apps, &spoke, quiet);
         let mut logos: Vec<_> = cards.iter().filter(|c| c.seen).map(|c| &c.logo).collect();
         logos.extend(self.past.iter().map(|(_, e)| &e.logo));
+        logos.extend(senders.iter().map(|(_, app, _)| app));
         let mut logos: Vec<_> = logos.into_iter().filter(|l| !l.is_empty()).cloned().collect();
         logos.extend(over.iter().chain(&running).map(|(file, _)| file.clone()));
         logos.sort();
@@ -6766,6 +6777,8 @@ impl App {
             calendars: self.calendar_facts(),
             snippets: self.snippet_facts(),
             outputs: self.output_facts(),
+            senders,
+            refused: self.more.told_by.refused,
             hub: self.hub_facts(),
             spotify: self.scout.link,
             likes: self.scout.likes,
@@ -6929,6 +6942,10 @@ impl App {
         if part == Some(Part::Toggle(Toggle::Smileys)) {
             let words = if self.settings.smileys { "Smileys are on" } else { "Smileys are off" };
             self.say(self.smile(words, ":)"), Icon::Look, Tap::Nothing, None);
+        }
+        let toasts = matches!(part, Some(Part::Toggle(Toggle::Toasts | Toggle::ToastWords)));
+        if toasts && self.settings.toasts {
+            self.show_sample_toast();
         }
         Ok(())
     }
@@ -7199,6 +7216,11 @@ impl App {
             Part::Unsnip(i) => self.remove_snippet(i),
             Part::Shade(i) => self.shade_calendar(i),
             Part::Output(i) => self.leave_out(i),
+            Part::Sender(i) => self.flip_sender(i),
+            Part::Banners => {
+                let refused = self.more.told_by.refused;
+                others::open(if refused { MAY_READ } else { BANNERS });
+            }
             Part::Colour => self.pick_colour(),
             Part::Text => self.read_screen(),
             Part::Week => {

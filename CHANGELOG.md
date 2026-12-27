@@ -29,6 +29,8 @@ and typing works like everywhere else.
 - **See whose turn it is in Copilot.** Copilot CLI has a page like Claude Code and Codex, with what you
   asked, the answer, its steps and the files it changed. *Connect* it on its page under
   *Settings › Apps*. It still asks you in the terminal.
+- **See the notifications of your apps on the island.** Turn it on under *Settings › General ›
+  Notifications* and choose which apps may. A click opens the app, and you can hide what they say.
 - **Count days and turn money in the quick bar.** Type `days until 1 March`, `today + 6 weeks` or
   `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
 - **Daylight, UV and air quality with the weather.** See when the sun rises and sets, how strong it

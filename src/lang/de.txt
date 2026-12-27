@@ -5248,6 +5248,57 @@ Hat einen Plan gemacht
 Used {}
 Hat {} benutzt
 
+Notifications
+Mitteilungen
+
+What your other apps tell you, and which of them may
+Was dir andere Apps sagen, und welche das dürfen
+
+Notifications from Windows
+Mitteilungen von Windows
+
+Show notifications
+Mitteilungen zeigen
+
+What your apps send is here for a moment. A click opens the app
+Was deine Apps senden, ist kurz hier. Ein Klick öffnet die App
+
+Show what they say
+Zeigen, was darin steht
+
+Without it you only see which app it’s from
+Sonst siehst du nur, von welcher App sie ist
+
+Notifications in Windows
+Benachrichtigungen in Windows
+
+It shows its own as well. You can turn its banners off there
+Es zeigt auch eigene. Dort kannst du die Banner ausschalten
+
+Windows doesn’t let the island see them. Allow it there
+Windows lässt die Insel sie nicht sehen. Erlaube es dort
+
+Which apps may
+Welche Apps dürfen
+
+An app is on this list once it has sent you something.
+Eine App steht hier, sobald sie dir etwas gesendet hat.
+
+Nothing they say is saved, and none of it shows in Do Not Disturb.
+Nichts davon wird gespeichert, und bei „Nicht stören“ zeigt sich nichts.
+
+Needs notifications to show
+Mitteilungen müssen gezeigt werden
+
+Something new from {}
+Etwas Neues von {}
+
+This is what a notification looks like
+So sieht eine Mitteilung aus
+
+Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
+Nur wenn du es einschaltest: was dir andere Apps über Windows senden, mit Absender und Inhalt, um es kurz auf der Insel zu zeigen. Nichts davon wird gespeichert, ins Protokoll geschrieben oder irgendwohin gesendet. Nur die Namen der Apps, die du ausgeschaltet hast, bleiben, verschlüsselt.
+
 {} days
 {} Tage
 
