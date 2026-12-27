@@ -156,7 +156,7 @@ const DIRECTORY: [Known; 54] = {
         app(Browser, "Arc", "arc", "Videos and songs from any of its tabs", &[]),
         app(Browser, "Zen", "zen", "Videos and songs from any of its tabs", &[]),
         app(Tool, "Gemini", "gemini", "How long it takes, and how it went, with island run", &[]),
-        app(Tool, "Copilot", "copilot", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Copilot", "copilot", "Copilot CLI shows whose turn it is", &[]),
         app(Tool, "Cursor", "cursor", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Ollama", "ollama", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Perplexity", "perplexity", "How long it takes, and how it went, with island run", &[]),

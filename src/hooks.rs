@@ -1,4 +1,4 @@
-//! Adds the island to the settings of Claude Code and Codex, and takes it out
+//! Adds the island to the settings of Claude Code, Codex and Copilot, and takes it out
 //! again. Everything else in there stays as it is.
 
 use serde_json::{Map, Value, json};
@@ -22,6 +22,18 @@ fn events(agent: Agent, stops: bool) -> Vec<(&'static str, Value)> {
     let sooner = || json!({ "timeout": SOONER });
     // nobody should wait for the island before each step
     let aside = json!({ "timeout": SOON, "async": true });
+    if agent == Agent::Copilot {
+        // it can't call aside, and one that fails before a step would forbid that step
+        return vec![
+            ("Stop", soon()),
+            ("UserPromptSubmit", soon()),
+            ("PostToolUse", soon()),
+            ("PostToolUseFailure", soon()),
+            (TELLS, soon()),
+            ("ErrorOccurred", soon()),
+            ("SessionEnd", soon()),
+        ];
+    }
     // the island may be gone some day, which shouldn't hold anyone up
     let ask = if agent == Agent::Claude { json!({ "onFailure": "continue" }) } else { json!({}) };
     let mut list = vec![
@@ -44,6 +56,9 @@ fn events(agent: Agent, stops: bool) -> Vec<(&'static str, Value)> {
 
 /// This one is only for those of its tools that wait for you.
 const ANSWERED: &str = "PostToolUse";
+/// Copilot tells many things with this one, and this is what's worth a call.
+const TELLS: &str = "Notification";
+const WORTH: &str = "permission_prompt|elicitation_dialog";
 
 /// Whether this version of Claude Code can say that it was interrupted.
 pub fn knows_stops(version: Version) -> bool {
@@ -63,6 +78,15 @@ impl Program {
     fn hook(&self, agent: Agent, how: Value) -> Value {
         let word = agent.word();
         let mut hook = match self {
+            // without a shell, which would take longer than the island. The one in VS Code
+            // reads the same file, and leaves out those
+            _ if agent == Agent::Copilot => {
+                let file = match self {
+                    Self::Named(name) => name,
+                    Self::File(f) => f.as_str(),
+                };
+                json!({ "type": "command", "exec": file, "args": [word] })
+            }
             Self::Named(name) => json!({ "type": "command", "command": format!("{name} {word}") }),
             Self::File(f) if agent == Agent::Claude => {
                 json!({ "type": "command", "command": f, "args": [word] })
@@ -98,7 +122,7 @@ fn read(text: &str) -> Option<Map<String, Value>> {
 
 /// `island claude`, or the same with the whole name of its file.
 fn is_ours(hook: &Value, agent: Agent) -> bool {
-    let command = hook["command"].as_str().unwrap_or_default().trim();
+    let command = hook["command"].as_str().or(hook["exec"].as_str()).unwrap_or_default().trim();
     let program = if hook["args"] == json!([agent.word()]) {
         command
     } else {
@@ -113,8 +137,10 @@ fn is_ours(hook: &Value, agent: Agent) -> bool {
 }
 
 fn has_ours(event: &Value, agent: Agent) -> bool {
-    let groups = event.as_array().into_iter().flatten();
-    groups.filter_map(|g| g["hooks"].as_array()).flatten().any(|h| is_ours(h, agent))
+    let mut groups = event.as_array().into_iter().flatten();
+    // those of Copilot aren't in groups
+    let ours = |g: &Value| g["hooks"].as_array().into_iter().flatten().any(|h| is_ours(h, agent));
+    groups.any(|g| is_ours(g, agent) || ours(g))
 }
 
 /// Whether it asks on the island, or `None` if the file makes no sense.
@@ -122,9 +148,10 @@ pub fn connected(text: &str, agent: Agent, stops: bool) -> Option<Connected> {
     let all = read(text)?;
     let Some(hooks) = all.get("hooks") else { return Some(Connected::No) };
     let has = |e: &str| has_ours(&hooks[e], agent);
-    Some(if !has("PermissionRequest") {
+    let all = events(agent, stops);
+    Some(if !has(all[0].0) {
         Connected::No
-    } else if events(agent, stops).iter().all(|(e, _)| has(e)) {
+    } else if all.iter().all(|(e, _)| has(e)) {
         Connected::Yes
     } else {
         Connected::Partly
@@ -134,12 +161,19 @@ pub fn connected(text: &str, agent: Agent, stops: bool) -> Option<Connected> {
 /// The file with the island in it, or `None` if it can't be added.
 pub fn connect(text: &str, agent: Agent, program: &Program, stops: bool) -> Option<String> {
     let mut all = read(text)?;
+    if agent == Agent::Copilot {
+        all.entry("version").or_insert(json!(1));
+    }
     let hooks = all.entry("hooks").or_insert_with(|| json!({})).as_object_mut()?;
     for (event, how) in events(agent, stops) {
         let groups = hooks.entry(event).or_insert_with(|| json!([]));
         if !has_ours(groups, agent) {
-            let mut group = json!({ "hooks": [program.hook(agent, how)] });
-            if event == ANSWERED {
+            let hook = program.hook(agent, how);
+            let copilot = agent == Agent::Copilot;
+            let mut group = if copilot { hook } else { json!({ "hooks": [hook] }) };
+            if event == TELLS {
+                group["matcher"] = json!(WORTH);
+            } else if event == ANSWERED && !copilot {
                 group["matcher"] = json!(WAITS);
             }
             groups.as_array_mut()?.push(group);
@@ -156,7 +190,11 @@ pub fn disconnect(text: &str, agent: Agent) -> Option<String> {
         for (event, groups) in hooks.iter_mut().filter(|(_, g)| has_ours(g, agent)) {
             let Some(groups) = groups.as_array_mut() else { continue };
             groups.retain_mut(|g| {
-                let Some(list) = g["hooks"].as_array_mut() else { return true };
+                if is_ours(g, agent) {
+                    return false;
+                }
+                let list = g.get_mut("hooks").and_then(Value::as_array_mut);
+                let Some(list) = list else { return true };
                 let before = list.len();
                 list.retain(|h| !is_ours(h, agent));
                 before == list.len() || !list.is_empty()
@@ -168,6 +206,9 @@ pub fn disconnect(text: &str, agent: Agent) -> Option<String> {
         emptied.iter().for_each(|e| _ = hooks.shift_remove(e));
         if hooks.is_empty() && !emptied.is_empty() {
             all.shift_remove("hooks");
+            if agent == Agent::Copilot {
+                all.shift_remove("version");
+            }
         }
     }
     write(all)
@@ -206,6 +247,10 @@ mod tests {
         for agent in Agent::ALL {
             for program in [NAMED, Program::File("C:/My Apps/island-command.exe".into())] {
                 for (before, after) in [("", "{}\n"), ("{}", "{}\n"), (THEIRS, THEIRS)] {
+                    // that one has a file of its own
+                    if agent == Agent::Copilot && before == THEIRS {
+                        continue;
+                    }
                     assert_eq!(connected(before, agent, true), Some(Connected::No));
                     let with = connect(before, agent, &program, true).unwrap();
                     assert_eq!(connected(&with, agent, true), Some(Connected::Yes));
@@ -248,9 +293,27 @@ mod tests {
         for agent in Agent::ALL {
             for (event, how) in events(agent, true) {
                 assert_eq!(how["timeout"].is_null(), event == "PermissionRequest", "{event}");
-                assert_eq!(how["async"] == true, event.contains("ToolUse"), "{event}");
+                let aside = agent != Agent::Copilot && event.contains("ToolUse");
+                assert_eq!(how["async"] == true, aside, "{event}");
             }
         }
+    }
+
+    #[test]
+    fn copilot_has_its_own_way() {
+        let file = Program::File("C:/My Apps/island-command.exe".into());
+        let with = connect("", Agent::Copilot, &file, false).unwrap();
+        let all: Value = serde_json::from_str(&with).unwrap();
+        assert_eq!(all["version"], 1);
+        let own = json!({ "type": "command", "exec": "C:/My Apps/island-command.exe",
+            "args": ["copilot"], "timeout": SOON });
+        assert_eq!(all["hooks"]["Stop"], json!([own]));
+        assert_eq!(all["hooks"][TELLS][0]["matcher"], WORTH);
+        // it would ask for what's allowed, or hold up each step
+        assert!(!with.contains("PermissionRequest") && !with.contains("PreToolUse"));
+        let more = with.replace("\"Stop\": [", "\"Stop\": [ { \"command\": \"say done\" },");
+        let left = read(&disconnect(&more, Agent::Copilot).unwrap()).unwrap();
+        assert_eq!(left["hooks"], json!({ "Stop": [{ "command": "say done" }] }));
     }
 
     #[test]

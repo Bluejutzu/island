@@ -1030,8 +1030,8 @@ Les barres écoutent
 Only the player leaves out calls and games
 Seul le lecteur ignore les appels et les jeux
 
-Claude Code and Codex
-Claude Code et Codex
+Coding agents
+Agents de code
 
 Show your chats
 Montrer tes chats
@@ -1072,8 +1072,8 @@ Dans Discord, Teams, Zoom, ton navigateur ou toute autre app d’appels.
 More about chats
 Plus sur les chats
 
-Connect Claude Code or Codex
-Connecter Claude Code ou Codex
+Connect Claude Code, Codex or Copilot
+Connecter Claude Code, Codex ou Copilot
 
 Under Apps, once for each
 Sous Apps, une fois pour chacun
@@ -3523,8 +3523,8 @@ Seulement pour repérer les liens et les couleurs, si c’est activé. Rien n’
 The files in your screenshots folder, so new ones can go on the shelf, if that’s switched on. And when you pick a colour or copy text from it, a picture of the screen, which is gone right after. Windows reads the text on this PC.
 Les fichiers de ton dossier de captures, pour mettre les nouvelles sur l’étagère, si c’est activé. Et quand tu prélèves une couleur ou copies du texte, une image de l’écran, qui disparaît juste après. Windows lit le texte sur ce PC.
 
-Claude Code, Codex and your terminal
-Claude Code, Codex et ton terminal
+Claude Code, Codex, Copilot and your terminal
+Claude Code, Codex, Copilot et ton terminal
 
 What it saves, only on this PC
 Ce qu’elle enregistre, seulement sur ce PC
@@ -3718,8 +3718,8 @@ hier
 Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
 Titre, artiste, pochette et app, d’après les commandes multimédias de Windows. Tant que les barres bougent, elle écoute aussi cette app, ou tout ce que joue ce PC si tu le choisis ou si Windows est trop ancien pour les distinguer. Jamais ton micro, et elle n’en garde rien. Dans la fenêtre de Spotify, elle utilise le curseur de volume, et rien d’autre.
 
-Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
-Seulement si tu les connectes ou utilises la commande island : le dossier, ce qu’ils font ou veulent faire, leur plan, ce que tu demandes et ce qu’ils répondent. C’est pour la page d’un chat, et oublié dès qu’il quitte l’île. Si ce qu’ils répondent y est montré, aussi la branche sur laquelle est le dossier, et comment l’app de Claude appelle le chat et sa pull request, depuis le fichier où elle garde ce chat. Sauf si tu le désactives, aussi ce que l’app demande sous sa dernière réponse, depuis le même fichier, et si les boutons pour cela sont dans sa fenêtre. Un clic sur l’un d’eux ici appuie dessus là-bas.
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. Copilot doesn’t say what it answers, so that comes from the file where it keeps the chat. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
+Seulement si tu les connectes ou utilises la commande island : le dossier, ce qu’ils font ou veulent faire, leur plan, ce que tu demandes et ce qu’ils répondent. C’est pour la page d’un chat, et oublié dès qu’il quitte l’île. Copilot ne dit pas ce qu’il répond, donc cela vient du fichier où il garde le chat. Si ce qu’ils répondent y est montré, aussi la branche sur laquelle est le dossier, et comment l’app de Claude appelle le chat et sa pull request, depuis le fichier où elle garde ce chat. Sauf si tu le désactives, aussi ce que l’app demande sous sa dernière réponse, depuis le même fichier, et si les boutons pour cela sont dans sa fenêtre. Un clic sur l’un d’eux ici appuie dessus là-bas.
 
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Les noms et tailles des fichiers de ton dossier de téléchargements, pour montrer ceux en cours et les derniers, avec le site que Windows a noté pour chacun. Elle ne regarde jamais dans les fichiers, ni dans ton navigateur. Tu peux désactiver ça sous Étagère et temps.
@@ -3736,8 +3736,8 @@ Les 2000 dernières fois qu’une app a utilisé l’île, ou aussi loin que tu 
 Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Tes notes rapides et rappels, jusqu’à ce que tu les coches. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Ce que tu ajoutes toi-même au calendrier et tes extraits, jusqu’à ce que tu les supprimes. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié, images comprises, n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce que tu y épingles reste jusqu’à ce que tu le détaches. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
 
-The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
-Les paroles des titres écoutés avec leurs temps, 30 jours, les titres dont tu as avancé ou retardé les paroles, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux et une mise à jour en route, dans tes données d’application locales. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Si tu actives le journal détaillé, ce qu’elle fait et pourquoi y est aussi, comment tu l’as réglée et lesquels des sites de cette page ont répondu. Jamais ce que tu as écrit, écouté ou ce qu’on t’a dit. Et si tu connectes Claude Code ou Codex, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
+The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
+Les paroles des titres écoutés avec leurs temps, 30 jours, les titres dont tu as avancé ou retardé les paroles, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux et une mise à jour en route, dans tes données d’application locales. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Si tu actives le journal détaillé, ce qu’elle fait et pourquoi y est aussi, comment tu l’as réglée et lesquels des sites de cette page ont répondu. Jamais ce que tu as écrit, écouté ou ce qu’on t’a dit. Et si tu connectes Claude Code, Codex ou Copilot, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Une fois par jour, l’île demande à github.com en HTTPS la version la plus récente, et la prend là-bas. GitHub voit ton adresse IP, comme tout site, et rien sur toi ou ton PC. Avant l’installation, la signature est vérifiée. Avec « Ne jamais chercher » sous Mises à jour, elle ne demande que quand tu cliques. La version du Microsoft Store ne demande jamais, car le Store la met à jour.
@@ -5142,3 +5142,42 @@ En plus de cela, et retenu pour chaque morceau
 
 Only while a song with lyrics plays
 Seulement pendant un morceau avec paroles
+
+Shows whose turn it is, from the next time you start it
+Montre à qui le tour, dès son prochain démarrage
+
+Adds a file with hooks to its folder. It still asks in the terminal
+Ajoute un fichier de hooks à son dossier. Il demande toujours dans le terminal
+
+Copilot CLI shows whose turn it is
+Copilot CLI montre à qui le tour
+
+Ran {}
+A exécuté {}
+
+Ran a command
+A exécuté une commande
+
+Read {}
+A lu {}
+
+Looked for {}
+A cherché {}
+
+Edited {}
+A modifié {}
+
+Opened {}
+A ouvert {}
+
+Searched for {}
+A cherché sur le web {}
+
+Sent out a helper
+A envoyé un assistant
+
+Made a plan
+A fait un plan
+
+Used {}
+A utilisé {}

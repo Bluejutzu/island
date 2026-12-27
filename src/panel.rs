@@ -2223,7 +2223,7 @@ impl Line {
             Self::Pick(Pick::Black, ..) => "gradient direction turn flip black top bottom",
             Self::Show(Pick::Drawn, ..) => "visualizer visualiser dots line look",
             Self::Pick(Pick::Hears, ..) => "discord call listen hear audio sound",
-            Self::Toggle(Toggle::Chats, ..) => "claude codex ai agent running",
+            Self::Toggle(Toggle::Chats, ..) => "claude codex copilot ai agent running",
             Self::Pick(Pick::Turns, ..) => "claude codex notify done finished",
             Self::Toggle(Toggle::Start, ..) => "startup boot autostart sign in login",
             Self::Count(Dial::Notes, ..) => "notification popup duration usb battery",
@@ -2943,7 +2943,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Hears, "Bars listen to", "Only the player leaves out calls and games"),
         ],
         Section::Chats => vec![
-            Head("Claude Code and Codex"),
+            Head("Coding agents"),
             toggle(Toggle::Chats, "Show your chats", "Which ones work, and whose turn it is"),
             toggle(
                 Toggle::Said,
@@ -2965,7 +2965,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             Note("In Discord, Teams, Zoom, your browser or any other app that calls."),
             Head("More about chats"),
-            Go(Section::Apps, "Connect Claude Code or Codex", "Under Apps, once for each"),
+            Go(Section::Apps, "Connect Claude Code, Codex or Copilot", "Under Apps, once for each"),
             Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),
         ],
         Section::Shelf => {

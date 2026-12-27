@@ -175,6 +175,8 @@ $hooks = Join-Path $env:CLAUDE_CONFIG_DIR "settings.json"
 $codexs = $env:CODEX_HOME; $env:CODEX_HOME = Join-Path $scratch "codex"
 New-Item -ItemType Directory $env:CODEX_HOME | Out-Null
 $codex = Join-Path $env:CODEX_HOME "hooks.json"
+# nor those of Copilot
+$copilots = $env:COPILOT_HOME; $env:COPILOT_HOME = Join-Path $scratch "copilot"
 $front = [Win]::GetForegroundWindow()
 # test machines have animation effects off, until the end of this it's on
 $animated = [Win]::Animated(); [Win]::Animate($true)
@@ -1148,7 +1150,7 @@ try {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()
-  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes; $env:CODEX_HOME = $codexs
+  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes; $env:CODEX_HOME = $codexs; $env:COPILOT_HOME = $copilots
   [Win]::Animate($animated)
 }
 exit $failed
