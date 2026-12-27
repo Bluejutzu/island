@@ -46,6 +46,8 @@ and typing works like everywhere else.
   or a window of Claude was open.
 - **The page of a chat only shows what you wrote.** Notes that Claude's app adds to your message, such
   as `<system-reminder>`, are left out, and tables in an answer can be read.
+- **Downloads that are done no longer say they're waiting.** They did when the browser left its
+  unfinished copy in the folder.
 
 ## 0.4.0, 26 December 2026
 
