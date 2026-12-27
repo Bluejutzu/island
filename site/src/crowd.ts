@@ -109,7 +109,8 @@ export class Other {
   private gone(stays: number): Step {
     const y = some(0.25, 0.95);
     const to = () => ({ x: this.side < 0 ? -60 : innerWidth + 60, y: innerHeight * y });
-    return { to, at: () => middle(this.crowd.button), stays };
+    // nobody out there pushes it back in
+    return { to, at: () => middle(this.crowd.button), stays, busy: true };
   }
 
   /** Somewhere around the button, each in its own direction. `far` 0 is on its rim. */
@@ -145,7 +146,8 @@ export class Other {
   go(where: Where, seat: number) {
     this.where = where;
     this.seat = seat;
-    this.side = this.x.at < innerWidth * 0.1 ? -1 : this.x.at > innerWidth * 0.9 ? 1 : seat % 2 ? 1 : -1;
+    const part = this.x.at / innerWidth;
+    this.side = part < 0.1 ? -1 : part > 0.9 ? 1 : where === "away" ? (part < 0.5 ? -1 : 1) : seat % 2 ? 1 : -1;
     [this.pace, this.shy] = [some(0.95, 1.8), Math.random()];
     this.quit(true);
   }
@@ -217,7 +219,9 @@ export class Other {
   }
 
   private *leaves(): Generator<Step, void> {
-    yield this.gone(Infinity);
+    const { x, y } = { x: this.x.at, y: this.y.at };
+    yield { to: () => ({ x, y }), at: () => middle(this.crowd.button), within: Infinity, stays: late(0, 0.7) };
+    yield { ...this.gone(Infinity), pace: some(0.8, 1.3) };
   }
 
   private *installs(wait: number): Generator<Step, void> {
@@ -361,23 +365,6 @@ export class Other {
     turn(this.turn, usual(this.look.kind) + Math.sin(this.age * 1.1) * 0.08);
   }
 
-  private spot?: { to: () => Point; at: () => Point };
-
-  /** Sits where it would wait, and goes along with the page. */
-  still() {
-    if (!this.spot) {
-      const far = this.far;
-      this.spot = this.around(() => far);
-    }
-    const { x, y } = this.spot.to();
-    [this.x.to, this.y.to] = [x, y];
-    this.x.jump();
-    this.y.jump();
-    this.face(this.spot.at(), 0);
-    this.turn.jump();
-    this.draw(0);
-  }
-
   private draw(sways: number) {
     const x = this.x.at + Math.sin(this.age * 1.3) * sways;
     const y = this.y.at + Math.sin(this.age * 1.7 + 1) * sways;
@@ -397,6 +384,8 @@ export class Crowd {
   private turn = new Spring(usual("arrow"));
   others: Other[];
   private where: Where = "away";
+  /** Once you've pressed the button, they have no reason to stay around it. */
+  private installed = false;
   /** The footer, until it's made. */
   making: Making | null = null;
   pointer: Point | null = null;
@@ -424,11 +413,12 @@ export class Crowd {
     this.look = new Look(this.you, BLUE);
     this.el.append(...this.others.map((o) => o.el), this.you);
     document.body.append(this.el);
-    if (!calm()) this.making = new Making(document.querySelector("body > footer")!, footer, this.many, () => {
+    this.making = new Making(document.querySelector("body > footer")!, footer, this.many, () => {
       this.making = null;
       this.rests = some(4, 8);
     });
 
+    install.addEventListener("click", () => (this.installed = true));
     const move = (e: PointerEvent) => {
       this.pointer = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null;
       // right away, as a pointer that lags feels broken
@@ -463,7 +453,7 @@ export class Crowd {
   /** The letter under your pointer, once the name has its colours. */
   private under(e: PointerEvent) {
     const { making } = this.footer;
-    const on = e.pointerType === "mouse" && (!making || making.fill) && (e.target as Element).closest?.(".rising");
+    const on = !calm() && e.pointerType === "mouse" && (!making || making.fill) && (e.target as Element).closest?.(".rising");
     return on ? this.footer.at(e.clientX, e.clientY) : -1;
   }
 
@@ -511,20 +501,23 @@ export class Crowd {
 
   /** There's still something of it to be seen. */
   get about() {
-    return !this.you.hidden || (!calm() && this.others.some((o) => o.about));
+    return !this.you.hidden || this.others.some((o) => o.about);
   }
 
   frame(dt: number) {
+    // it may be turned on meanwhile
+    this.el.hidden = calm();
+    if (this.el.hidden) {
+      this.making?.settleAll();
+      this.footer.drop();
+      return document.documentElement.classList.remove("ours");
+    }
     const end = this.end.getBoundingClientRect();
+    this.point(dt, end.top);
     this.button = this.install.getBoundingClientRect();
     this.words = this.end.querySelector(":scope > p")!.getBoundingClientRect().top;
     this.name = document.querySelector(".rising")!.getBoundingClientRect();
-    this.point(dt, end.top);
-    if (calm()) {
-      this.making?.settleAll();
-      return this.others.forEach((o) => o.still());
-    }
-    const where = end.top > innerHeight * 0.35 ? "away" : this.button.bottom > innerHeight * 0.3 ? "install" : "name";
+    const where = end.top > innerHeight * 0.35 ? "away" : this.button.bottom <= innerHeight * 0.3 ? "name" : this.installed ? "away" : "install";
     if (where !== this.where) {
       const seats = shuffled([...this.others.keys()]);
       this.others.forEach((o, i) => o.go(where, seats[i]));
@@ -543,9 +536,8 @@ export class Crowd {
     const by = Math.hypot(x - clamp(x, b.left, b.right), y - clamp(y, b.top, b.bottom));
     const m = middle(b);
     // on the button it stays as it came
-    if (by > NEAR || calm()) turn(this.turn, usual(this.look.kind));
+    if (by > NEAR) turn(this.turn, usual(this.look.kind));
     else if (by) turn(this.turn, Math.atan2(m.y - y, mix(m.x, x, 0.45) - x));
-    if (calm()) this.turn.jump();
     this.turn.step(dt, 0.25, 0.5, 0.002);
     this.look.turn(this.turn.at);
   }

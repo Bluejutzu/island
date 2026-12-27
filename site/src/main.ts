@@ -137,8 +137,8 @@ last.el.addEventListener("click", (e) => {
 });
 
 const footer = new Footer(q(".rising"));
-// a phone has no pointer, so nobody else has one there either
-const crowd = matchMedia("(hover: hover) and (pointer: fine)").matches ? new Crowd(q(".close-up"), q(".close-up [data-act=get]"), footer) : null;
+// a phone has no pointer, so nobody else has one there either, and with less motion it's just a footer
+const crowd = matchMedia("(hover: hover) and (pointer: fine)").matches && !calm() ? new Crowd(q(".close-up"), q(".close-up [data-act=get]"), footer) : null;
 
 const seen = new Map<Element, boolean>();
 const watch = new IntersectionObserver((all) => all.forEach((e) => seen.set(e.target, e.isIntersecting)));
