@@ -47,7 +47,7 @@ function privacy() {
   );
 }
 
-function license() {
+function licence() {
   const [name, , owner, , ...text] = read("LICENSE").trim().split("\n");
   if (name !== "MIT License") throw new Error("The licence isn't the MIT one any more");
   const body = text.join("\n").split("\n\n").map((p) => `<p>${safe(p.replaceAll("\n", " "))}</p>`);
@@ -61,4 +61,4 @@ function license() {
   );
 }
 
-export const legal = (page: string) => (page === "privacy" ? privacy() : page === "license" ? license() : credits());
+export const legal = (page: string) => (page === "privacy" ? privacy() : page === "licence" ? licence() : credits());

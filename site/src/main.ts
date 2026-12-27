@@ -2,6 +2,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/parkinsans";
 import "./style.css";
 import { furnish } from "./desktop";
+import { Crowd } from "./crowd";
 import { css } from "./flow";
 import { Footer } from "./footer";
 import { ON_WINDOWS, Setup, plain, send } from "./get";
@@ -114,7 +115,9 @@ function travel(dt: number) {
   ticks.forEach((b, i) => b.classList.toggle("on", SHOTS[i].name === name));
   if (scroll.at > STOPS.length - 13) show.load();
   show.frame(dt, name === "real", room, w, h);
-  q(".down").classList.toggle("on", !scroll.at && scrollY < 4 && story.here > 1.6);
+  const opens = !scroll.at && scrollY < 4;
+  q(".down").classList.toggle("on", opens && story.here > 1.6);
+  q(".corners").classList.toggle("on", opens);
   island.frame(dt);
 }
 // the end: one last look at the top of a screen
@@ -134,15 +137,19 @@ last.el.addEventListener("click", (e) => {
 });
 
 const footer = new Footer(q(".rising"));
+// a phone has no pointer, so nobody else has one there either
+const crowd = matchMedia("(hover: hover) and (pointer: fine)").matches ? new Crowd(q(".close-up"), q(".close-up [data-act=get]"), footer) : null;
 
 const seen = new Map<Element, boolean>();
 const watch = new IntersectionObserver((all) => all.forEach((e) => seen.set(e.target, e.isIntersecting)));
-for (const s of [".trip", ".close-up", ".rising"]) watch.observe(q(s));
+for (const s of [".trip", ".close-up", "footer", ".rising"]) watch.observe(q(s));
 
 function finish(dt: number) {
   const r = q(".close-up").getBoundingClientRect();
   const near = calm() ? 1 : part(r.top, size.h * 0.9, size.h * 0.35);
   last.want({ view: near >= 1 ? "install" : "rest", near, over, setup, sent });
+  // the noise comes in on the way there
+  q(".scene").style.setProperty("--dark", String(calm() ? 1 : part(r.top, size.h * 0.8, 0)));
   const k = Math.min(2, (size.w * 0.94) / 486, (size.h * 0.52) / 190);
   q(".close-up .edge").style.transform = `scale(${k})`;
   last.frame(dt);
@@ -153,6 +160,7 @@ function all(dt: number) {
   if (seen.get(trip) ?? true) travel(dt);
   if (seen.get(q(".close-up"))) finish(dt);
   if (seen.get(q(".rising"))) footer.frame(dt);
+  if (seen.get(q(".close-up")) || seen.get(q("footer")) || crowd?.about) crowd?.frame(dt);
 }
 
 let before = performance.now();

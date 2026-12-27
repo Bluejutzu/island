@@ -3,6 +3,7 @@ import { defineConfig, type Connect } from "vite";
 import { GET } from "./api/setup.ts";
 import { changelog } from "./changelog/changelog.ts";
 import { legal } from "./legal/legal.ts";
+import { icon } from "./src/icons.ts";
 
 // what Vercel does by itself: call the function, and find /download without a slash at the end
 const serve = (all: Connect.Server) => {
@@ -17,6 +18,8 @@ const serve = (all: Connect.Server) => {
   });
 };
 
+const GITHUB = `<a class="github" href="https://github.com/Bluejutzu/island" aria-label="Source on GitHub" title="Source on GitHub">${icon("github", 22)}</a>`;
+
 export default defineConfig({
   appType: "mpa",
   plugins: [
@@ -24,12 +27,18 @@ export default defineConfig({
       name: "island-site",
       configureServer: (s) => serve(s.middlewares),
       configurePreviewServer: (s) => serve(s.middlewares),
-      transformIndexHtml: { order: "pre", handler: (html) => html.replace(/<!-- (privacy|license|credits|changelog) -->/, (_, k) => (k === "changelog" ? changelog() : legal(k))) },
+      transformIndexHtml: {
+        order: "pre",
+        handler: (html) =>
+          html
+            .replaceAll("<!-- github -->", GITHUB)
+            .replace(/<!-- (privacy|licence|credits|changelog) -->/, (_, k) => (k === "changelog" ? changelog() : legal(k))),
+      },
     },
   ],
   build: {
     rolldownOptions: {
-      input: ["index.html", "download/index.html", "changelog/index.html", "legal/privacy/index.html", "legal/license/index.html", "legal/credits/index.html"],
+      input: ["index.html", "download/index.html", "changelog/index.html", "legal/privacy/index.html", "legal/licence/index.html", "legal/credits/index.html"],
     },
   },
 });

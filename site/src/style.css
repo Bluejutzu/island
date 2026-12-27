@@ -221,7 +221,7 @@ img {
   inset: 0;
   background: var(--grain);
   mix-blend-mode: overlay;
-  opacity: 0.32;
+  opacity: calc(var(--dark, 0) * 0.32);
   pointer-events: none;
 }
 .hangs {
@@ -380,6 +380,38 @@ h2 {
 .down.on {
   opacity: 1;
   transition-duration: 0.8s;
+}
+.corners {
+  position: absolute;
+  inset: auto 0 calc(2.4svh - 11px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 14px;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 8px;
+  transition:
+    opacity 0.4s,
+    translate 0.6s var(--emph),
+    visibility 0s 0.4s;
+}
+.corners.on {
+  visibility: visible;
+  opacity: 1;
+  translate: none;
+  transition-delay: 0s;
+}
+.corners a {
+  padding: 11px 10px;
+  color: var(--muted);
+  pointer-events: auto;
+  transition: color 0.2s;
+}
+.corners a:hover {
+  color: var(--text);
 }
 .ticks {
   position: absolute;
@@ -1096,11 +1128,255 @@ h2 {
   text-shadow: 0 0 14px rgb(0 0 0 / 0.6);
 }
 
+/* others installing it, and your own pointer among them */
+
+.crowd {
+  position: fixed;
+  z-index: 150;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.crowd > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.crowd svg {
+  position: absolute;
+  overflow: visible;
+  opacity: 0;
+  scale: 0.7;
+  filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.34));
+  transition:
+    scale 0.18s var(--emph),
+    opacity 0.12s;
+}
+.crowd svg.on {
+  opacity: 1;
+  scale: none;
+}
+.crowd .pressed svg.on {
+  scale: 0.84;
+}
+.crowd b {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  border-radius: 99px;
+  border: 3px solid;
+  opacity: 0;
+}
+/* yours starts as the one Windows draws, and turns blue */
+.you svg {
+  transition-duration: 0.18s, 0.25s;
+}
+.crowd .you:not(.blue) svg.on {
+  opacity: 0;
+  scale: 0.6;
+}
+.crowd .you:not(.blue) .plain {
+  opacity: 1;
+  scale: none;
+}
+.crowd .plain {
+  transform-origin: 1.3px 1px;
+}
+.ours,
+.ours * {
+  cursor: none !important;
+}
+
 footer {
   position: relative;
+  isolation: isolate;
   padding: 16svh 7vw 0;
   overflow: hidden;
 }
+/* a rectangle once, before it was blurred */
+.under {
+  position: absolute;
+  z-index: -1;
+  left: 13%;
+  right: 13%;
+  bottom: 5vw;
+  height: 15vw;
+  background: linear-gradient(90deg, #ffc49a, #ef5b58 55%, #a552d8);
+  filter: blur(90px);
+  opacity: 0.32;
+  transition: opacity 1s;
+}
+/* while it's being made */
+.making {
+  --blank: #6b6b70;
+}
+.making .under:not(.done),
+.making .rising span,
+.making :is(img, .github) {
+  opacity: 0;
+}
+.making .rising span.on {
+  opacity: 1;
+}
+.making :is(img, .github).on {
+  opacity: 1;
+  animation: lands 0.5s var(--spring);
+}
+@keyframes lands {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+.ch {
+  color: transparent;
+}
+.ch.on {
+  color: inherit;
+}
+.box,
+.caret,
+.pop {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+.box {
+  outline: 1.5px solid var(--who);
+}
+.box i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px var(--who);
+}
+.box i:nth-child(2),
+.box i:nth-child(4) {
+  left: 100%;
+}
+.box i:nth-child(3),
+.box i:nth-child(4) {
+  top: 100%;
+}
+/* the size of a frame, and what is being pulled */
+.box b,
+.tag {
+  position: absolute;
+  z-index: 2;
+  padding: 1px 7px 2px;
+  border-radius: 6px;
+  background: var(--who);
+  color: #1a1a1c;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.box b {
+  left: 50%;
+  top: calc(100% + 8px);
+  translate: -50%;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.box.sizing b {
+  opacity: 1;
+}
+.caret {
+  width: 2px;
+  border-radius: 2px;
+  background: var(--who);
+}
+.pop {
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 7px;
+  border-radius: 16px;
+  background: #1b1b1e;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.1),
+    0 18px 50px rgb(0 0 0 / 0.6);
+  font-size: 15px;
+  transform-origin: 20% 100%;
+  animation: opens 0.35s var(--spring);
+}
+@keyframes opens {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+.pop small {
+  padding: 3px 9px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pop > span {
+  padding: 5px 9px 6px;
+  border-radius: 10px;
+}
+.pop > span.on {
+  background: var(--who);
+  color: #1a1a1c;
+}
+.pop.row,
+.pop.slider {
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 13px 11px 8px;
+}
+.pop.row > span {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 99px;
+  transition: scale 0.3s var(--spring);
+}
+.pop.row > span.on {
+  scale: 1.16;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.pop.aa > span {
+  width: auto;
+  height: auto;
+  padding: 2px 9px 3px;
+  border-radius: 9px;
+}
+.pop.aa > span.on {
+  outline: 0;
+}
+.pop.slider > span {
+  width: 130px;
+  height: 4px;
+  padding: 0;
+  border-radius: 9px;
+  background: linear-gradient(90deg, var(--who) calc(var(--v, 0) * 100%), var(--groove) 0);
+}
+.pop.slider i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: -5px -7px;
+  border-radius: 99px;
+  background: #fff;
+  translate: calc(var(--v, 0) * 130px);
+}
+.pop.slider em {
+  width: 1.4em;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
 .columns {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr 1fr;
@@ -1129,6 +1405,18 @@ footer h2 {
 nav a {
   width: fit-content;
 }
+.github {
+  display: block;
+}
+.columns .github {
+  width: fit-content;
+  margin-top: 18px;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+.columns .github:hover {
+  color: var(--text);
+}
 footer nav a {
   display: block;
   padding: 4px 0;
@@ -1146,6 +1434,33 @@ footer .small {
   margin-top: 11svh;
   font-size: 14px;
   color: #8a8a8e;
+}
+/* how all of it starts, until someone sets it right */
+.raw-gap :is(h2, p, a:not(.mark, .github)) {
+  line-height: calc(1.15 + 0.35 * var(--gap, 0));
+}
+.raw-gap h2 {
+  margin-bottom: calc(12px * var(--gap, 0));
+}
+.raw-gap a:not(.mark, .github) {
+  padding: calc(4px * var(--gap, 0)) 0;
+}
+.columns .raw-gap p {
+  margin-top: calc(14px * var(--gap, 0));
+}
+.columns .raw-gap .github {
+  margin-top: calc(18px * var(--gap, 0));
+}
+.raw-font,
+.raw-font :is(h2, .mark) {
+  font-family: var(--font, "Times New Roman", serif);
+}
+.raw-head h2 {
+  color: var(--try, inherit);
+}
+footer .raw-small {
+  font: 17px/1.5 "Times New Roman", serif;
+  color: var(--text);
 }
 .rising {
   margin: 9vw 0 -1.2vw;
@@ -1165,11 +1480,15 @@ footer .small {
     to top,
     var(--from),
     var(--to) var(--fill, 0%),
-    #1d1d1f calc(var(--fill, 0%) + 7%)
+    var(--blank, #1d1d1f) calc(var(--fill, 0%) + 7%)
   );
   background-clip: text;
   -webkit-background-clip: text;
   will-change: transform;
+}
+.rising span.mine {
+  position: relative;
+  z-index: 1;
 }
 
 @media (max-width: 859px) {
