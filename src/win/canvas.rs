@@ -676,6 +676,7 @@ mod tests {
             shape: island::settings::Shape::Rounded,
             turned: 0.0,
             what: Song {
+                video: false,
                 title: title.into(),
                 artist: "Harbour Lights".into(),
                 playing: true,

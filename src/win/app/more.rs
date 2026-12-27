@@ -1178,7 +1178,18 @@ impl App {
         if at.is_some_and(|(p, length)| starts_over(was, p, length)) {
             self.starts_song();
         }
+        let only = self.settings.only_songs;
+        if self.more.plays.only_songs != only {
+            self.more.plays.only_songs = only;
+            self.more.see_wraps();
+        }
         let song = self.listening.last().filter(|s| s.playing && !s.title.is_empty());
+        // nobody writes down the words of a video
+        let sung = song.is_some_and(|s| self.has_words(s));
+        let is_song = |s: &&Song| {
+            sung || !s.video && apps::is_song(&s.app, &s.title, &s.artist, &s.spot.album)
+        };
+        let song = song.filter(|s| !only || is_song(s));
         if let Some(s) = song.filter(|_| self.settings.listening) {
             self.more.week.hear(today(), &s.title, &s.artist, gone);
             self.more.unsaved.get_or_insert(now);
@@ -1196,6 +1207,7 @@ impl App {
                 title: s.title.clone(),
                 artist: s.artist.clone(),
                 album: s.spot.album.clone(),
+                song: sung,
             };
             if self.more.plays.hear(play, gone).is_some() {
                 self.more.write_plays();

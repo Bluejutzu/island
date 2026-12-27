@@ -5004,3 +5004,9 @@ Likes und Playlists
 
 Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
 Nur wenn Spotify verbunden und der Like-Knopf an ist: Sobald du den Player öffnest, fragt die Insel api.spotify.com, ob dir der laufende Song gefällt. Wenn du ihn dort likest, das zurücknimmst oder ihn zu einer Playlist hinzufügst, geht auch das an Spotify. Die Namen deiner Playlists kommen nur, wenn du einen Song zu einer hinzufügen willst, und nichts davon bleibt auf diesem PC. All das nutzt HTTPS, und Spotify sieht deine IP-Adresse, wie jede Seite.
+
+Only count music
+Nur Musik zählen
+
+Videos in a browser count once it’s clear that they’re songs
+Videos im Browser zählen, sobald klar ist, dass es Songs sind

@@ -5004,3 +5004,9 @@ J’aime et playlists
 
 Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
 Seulement si Spotify est connecté et le bouton j’aime activé : quand tu ouvres le lecteur, l’île demande à api.spotify.com si tu aimes le morceau en cours. Si tu l’aimes ici, que tu l’enlèves ou que tu l’ajoutes à une playlist, cela va aussi à Spotify. Les noms de tes playlists ne viennent que quand tu veux y ajouter un morceau, et rien de tout cela n’est gardé sur ce PC. Tout passe par HTTPS, et Spotify voit ton adresse IP, comme tout site.
+
+Only count music
+Ne compter que la musique
+
+Videos in a browser count once it’s clear that they’re songs
+Les vidéos du navigateur comptent quand il est clair que ce sont des morceaux

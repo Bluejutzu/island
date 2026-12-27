@@ -577,13 +577,15 @@ pub enum Toggle {
     Outputs,
     /// What Claude asks below an answer can be answered on the island.
     Replies,
+    /// Videos don't count as what someone listened to.
+    OnlySongs,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 54;
+    const EXTRAS: usize = 55;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -644,6 +646,7 @@ impl Toggle {
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
             Self::Replies => s.replies,
+            Self::OnlySongs => s.only_songs,
             Self::Extra(e) => s.extras.has(e),
             Self::Page(t) => !s.left_out.contains(&t),
         }
@@ -698,6 +701,7 @@ impl Toggle {
             Self::Maps => &mut s.maps,
             Self::Outputs => &mut s.outputs,
             Self::Replies => &mut s.replies,
+            Self::OnlySongs => &mut s.only_songs,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -774,6 +778,7 @@ impl Toggle {
             Self::Maps,
             Self::Outputs,
             Self::Replies,
+            Self::OnlySongs,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -834,6 +839,7 @@ impl Toggle {
             Self::Maps => 51,
             Self::Outputs => 52,
             Self::Replies => 53,
+            Self::OnlySongs => 54,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2252,6 +2258,7 @@ impl Line {
             Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
             Self::Toggle(Toggle::Smileys, ..) => "emoji emoticons faces happy sad",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
+            Self::Toggle(Toggle::OnlySongs, ..) => "wrapped youtube videos podcasts songs",
             Self::Toggle(Toggle::Faces, ..) => "wrapped covers photos images deezer artists",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
                 "wrapped stats statistics review year month week top recap"
@@ -2822,6 +2829,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::Faces,
                 "Pictures in your wraps",
                 "When you open one, your top songs and artists are looked up at Deezer",
+            ),
+            toggle(
+                Toggle::OnlySongs,
+                "Only count music",
+                "Videos in a browser count once it’s clear that they’re songs",
             ),
             Do(Part::Wrap),
             Do(Part::Unweek),
@@ -3503,6 +3515,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.loud > 0.0 && s.rings != Rings::Silent, "Timers are silent right now")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
+        Line::Toggle(Toggle::OnlySongs, ..) => {
+            (s.listening || s.wraps, "Needs your songs to be counted")
+        }
         Line::Do(Part::Wrap) | Line::Toggle(Toggle::Faces, ..) => {
             (s.wraps, "Needs weekly and monthly wraps")
         }

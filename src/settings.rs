@@ -536,6 +536,8 @@ pub struct Settings {
     pub details: bool,
     /// Every song that plays is written down, for a look back at the week and the month.
     pub wraps: bool,
+    /// Videos that aren't surely songs don't count, in both.
+    pub only_songs: bool,
     /// Whether those have pictures, which come from Deezer.
     pub wrap_pictures: bool,
     pub behind: After,
@@ -755,6 +757,7 @@ impl Default for Settings {
             keeps_pictures: true,
             details: false,
             wraps: false,
+            only_songs: true,
             wrap_pictures: true,
             behind: After::default(),
             code: Code::default(),
@@ -1038,6 +1041,7 @@ impl Settings {
                 "pictures kept" => s.keeps_pictures = value != "off",
                 "log" => s.details = value == "detailed",
                 "wraps" => s.wraps = value == "on",
+                "only music" => s.only_songs = value != "off",
                 "wrap pictures" => s.wrap_pictures = value != "off",
                 "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
                 "calendar" => s.agenda = value == "show",
@@ -1245,6 +1249,7 @@ impl Settings {
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
+        let only_songs = on(self.only_songs);
         let (agenda, sight) = (if self.agenda { "show" } else { "linked" }, self.sight.word());
         let (maps, whose) = (on(self.maps), self.opens.word());
         let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
@@ -1370,6 +1375,8 @@ impl Settings {
              # in call: show how long a call takes, or hide\nin call = {in_call}\n\n\
              # listening: count which songs play, only on this PC, or off\nlistening = {listening}\n\n\
              # wraps: write down every song for a wrap of the week and the month, on or off\nwraps = {wraps}\n\n\
+             # only music: videos in a browser only count if they're surely songs, on or off\n\
+             only music = {only_songs}\n\n\
              # wrap pictures: covers and artists in it, which come from Deezer, on or off\nwrap pictures = {pictures}\n\n\
              # lyrics kept: keep the lyrics of songs on this PC for 30 days, on or off\nlyrics kept = {words}\n\n\
              # pictures kept: keep covers and artists from the internet for a day, on or off\npictures kept = {images}\n\n\
@@ -1700,6 +1707,7 @@ mod tests {
             keeps_pictures: false,
             details: true,
             wraps: true,
+            only_songs: false,
             wrap_pictures: false,
             behind: After::Show,
             code: Code::Hsl,
