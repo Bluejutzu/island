@@ -166,6 +166,9 @@ pub enum Button {
     Next,
     Shuffle,
     Repeat,
+    /// The heart, and the playlists the song can go to.
+    Like,
+    Playlists,
     /// The song's page on Genius.
     Genius,
     /// What's known about the song.
@@ -547,6 +550,8 @@ pub struct Layout {
     pub extras: Extras,
     /// Its words are known.
     pub words: bool,
+    /// It can be liked.
+    pub heart: bool,
     /// What should be there, if there is any.
     pub corner: Spot,
     pub foot: Spot,
@@ -561,6 +566,7 @@ impl Default for Layout {
             volume: false,
             extras: Extras::default(),
             words: false,
+            heart: false,
             corner,
             foot,
             hand,
@@ -2067,6 +2073,10 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Shuffle, Area::around(40.0, y, 17.0)));
                 list.push((Button::Repeat, Area::around(224.0, y, 17.0)));
             }
+            if l.heart && l.extras.has(Extra::Like) {
+                list.push((Button::Like, large::HEART));
+                list.push((Button::Playlists, large::LISTS));
+            }
             let mut x = 684.0;
             for (extra, button) in [(Extra::Genius, Button::Genius), (Extra::Stats, Button::Stats)]
             {
@@ -2096,6 +2106,9 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
             if l.extras.has(Extra::Large) {
                 list.push((Button::Larger, Area::around(29.0, y, 18.0)));
+            }
+            if l.heart && l.extras.has(Extra::Like) {
+                list.push((Button::Like, Area::around(66.0, y, 18.0)));
             }
             if l.extras.has(Extra::Stats) {
                 // where the other one would be without it
@@ -2350,8 +2363,11 @@ mod tests {
         let all = Layout::new(Some(200.0), true, Extras::default());
         let none = Layout::new(Some(200.0), true, Extras::NONE);
         assert_eq!((none.length, none.volume), (None, false));
+        // nothing to like either
+        assert_eq!(area(View::Open(Page::Player(all)), Button::Like), None);
+        let (all, none) = (Layout { heart: true, ..all }, Layout { heart: true, ..none });
         let (all, none) = (View::Open(Page::Player(all)), View::Open(Page::Player(none)));
-        for b in [Button::Genius, Button::Shuffle, Button::Repeat, Button::Mute] {
+        for b in [Button::Genius, Button::Shuffle, Button::Repeat, Button::Mute, Button::Like] {
             assert!(area(all, b).is_some() && area(none, b).is_none(), "{b:?}");
         }
         assert!(area(none, Button::Toggle).is_some() && tracks(none).is_empty());
@@ -2430,7 +2446,8 @@ mod tests {
                         (Spot::Words, Spot::Bars, Hand::Right),
                     ] {
                         let volume = on;
-                        let l = Layout { length, volume, extras, words: on, corner, foot, hand };
+                        let (words, heart) = (on, on);
+                        let l = Layout { length, volume, extras, words, heart, corner, foot, hand };
                         list.push(View::Open(Page::Player(l)));
                         list.push(View::Open(Page::Large(l)));
                     }
