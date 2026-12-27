@@ -4,7 +4,7 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
-use island::weather::{At, Forecast, Near, Place, address};
+use island::weather::{At, Forecast, Near, Place, Quality, address, address_of_air};
 use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator};
 use windows::Foundation::TimeSpan;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -34,7 +34,8 @@ pub enum Told {
     Nothing,
 }
 
-pub type Asked = (Place, Near);
+/// The last one is whether the air there is wanted as well.
+pub type Asked = (Place, Near, bool);
 
 pub struct Lookout {
     ask: Sender<(Asked, At, String)>,
@@ -63,7 +64,10 @@ impl Lookout {
                 if answer.as_ref().is_err_and(|e| e.code() == TOO_MANY) {
                     rests = Some(Instant::now());
                 }
-                let forecast = answer.ok().flatten().and_then(|a| Forecast::read(&a));
+                let mut forecast = answer.ok().flatten().and_then(|a| Forecast::read(&a));
+                if let Some(f) = forecast.as_mut().filter(|_| what.2) {
+                    f.air = get(&address_of_air(at), MOST).ok().and_then(|a| Quality::read(&a));
+                }
                 let told = forecast.map_or(Told::Nothing, |f| Told::Weather(f, name));
                 if answers.send((what, told)).is_err() {
                     return;
@@ -74,8 +78,8 @@ impl Lookout {
         Self { ask, tell, found, window }
     }
 
-    pub fn ask(&self, place: Place, near: Near) {
-        let what = (place, near);
+    pub fn ask(&self, place: Place, near: Near, air: bool) {
+        let what = (place, near, air);
         match what.0.clone() {
             Place::Set { at, name } => _ = self.ask.send((what, at, name)),
             Place::Here => {

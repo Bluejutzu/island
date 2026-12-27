@@ -459,6 +459,96 @@ pub struct Forecast {
     pub days: Vec<Day>,
     /// It's dry, but only for so many minutes.
     pub soon: Option<u32>,
+    pub sun: Option<Sun>,
+    /// The highest UV index of today.
+    pub uv: Option<f32>,
+    pub air: Option<Quality>,
+}
+
+/// Today there, in minutes since midnight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sun {
+    Rises(u16, u16),
+    /// Near the poles it stays up or down for weeks.
+    Up,
+    Down,
+}
+
+impl Sun {
+    fn read(rise: &str, set: &str) -> Option<Self> {
+        let minutes = |t: &str| -> Option<u16> {
+            let (h, m) = t.get(11..16)?.split_once(':')?;
+            let (h, m): (u16, u16) = (h.parse().ok()?, m.parse().ok()?);
+            (h < 24 && m < 60).then_some(h * 60 + m)
+        };
+        let (from, to) = (minutes(rise)?, minutes(set)?);
+        Some(match (rise == set, from == to) {
+            (true, _) => Self::Down,
+            // from midnight to midnight
+            (_, true) => Self::Up,
+            _ => Self::Rises(from, to),
+        })
+    }
+
+    /// How long it's up, if it rises at all.
+    pub fn lasts(self) -> Option<String> {
+        let Self::Rises(from, to) = self else { return None };
+        // the sun can set after midnight
+        let all = (to + 24 * 60 - from) % (24 * 60);
+        Some(format!("{} h {} min", all / 60, all % 60))
+    }
+}
+
+/// In words of the World Health Organization, for a whole number as it's shown.
+pub fn burns(uv: f32) -> &'static str {
+    match uv.round() as i32 {
+        ..3 => "Low",
+        3..6 => "Medium",
+        6..8 => "High",
+        8..11 => "Very high",
+        _ => "Extreme",
+    }
+}
+
+/// How good the air is, as Europe and as America count it. Low is good in both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quality {
+    pub europe: u16,
+    pub america: u16,
+}
+
+impl Quality {
+    pub fn read(answer: &[u8]) -> Option<Self> {
+        let v: Value = serde_json::from_slice(answer).ok()?;
+        let number = |name: &str| {
+            let n = v["current"][name].as_f64().filter(|n| (0.0..1000.0).contains(n));
+            n.map(|n| n.round() as u16)
+        };
+        Some(Self { europe: number("european_aqi")?, america: number("us_aqi")? })
+    }
+
+    pub fn says(self, american: bool) -> (u16, &'static str) {
+        if american {
+            let word = match self.america {
+                ..=50 => "Good",
+                51..=100 => "Moderate",
+                101..=150 => "Unhealthy for some",
+                151..=200 => "Unhealthy",
+                201..=300 => "Very unhealthy",
+                _ => "Hazardous",
+            };
+            return (self.america, word);
+        }
+        let word = match self.europe {
+            ..=20 => "Good",
+            21..=40 => "Fair",
+            41..=60 => "Moderate",
+            61..=80 => "Poor",
+            81..=100 => "Very poor",
+            _ => "Extremely poor",
+        };
+        (self.europe, word)
+    }
 }
 
 /// Hours and days next to each other on the page.
@@ -468,18 +558,26 @@ pub const DAYS: usize = 5;
 pub const SITE: &str = "https://open-meteo.com";
 pub const LIST: &str = "https://www.geonames.org";
 const ASK: &str = "https://api.open-meteo.com/v1/forecast";
+const ASK_AIR: &str = "https://air-quality-api.open-meteo.com/v1/air-quality";
 
 pub fn address(at: At) -> String {
     format!(
         "{ASK}?latitude={:.2}&longitude={:.2}\
          &current=temperature_2m,apparent_temperature,weather_code,is_day\
          &hourly=temperature_2m,weather_code,is_day,precipitation_probability&forecast_hours={}\
-         &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max\
+         &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,\
+         sunrise,sunset,uv_index_max\
          &forecast_days={DAYS}&minutely_15=precipitation&forecast_minutely_15=8&timezone=auto",
         at.lat,
         at.lon,
         HOURS + 1
     )
+}
+
+/// The same place, at the part of Open-Meteo that knows about the air.
+pub fn address_of_air(at: At) -> String {
+    let At { lat, lon } = at;
+    format!("{ASK_AIR}?latitude={lat:.2}&longitude={lon:.2}&current=european_aqi,us_aqi")
 }
 
 /// This much rain in a quarter of an hour can be felt, in millimetres.
@@ -529,6 +627,12 @@ impl Forecast {
             soon: first
                 .filter(|i| *i > 0 && !matches!(Sky::of(code), Sky::Rain | Sky::Snow | Sky::Storm))
                 .map(|i| i as u32 * 15),
+            sun: days["sunrise"][0]
+                .as_str()
+                .zip(days["sunset"][0].as_str())
+                .and_then(|(rise, set)| Sun::read(rise, set)),
+            uv: number(&days["uv_index_max"][0]).filter(|uv| *uv >= 0.0),
+            air: None,
         })
     }
 
@@ -581,6 +685,9 @@ impl Forecast {
             hours: hours.into_iter().enumerate().map(hour).collect(),
             days: days.into_iter().enumerate().map(day).collect(),
             soon: Some(45),
+            sun: Some(Sun::Rises(6 * 60 + 2, 21 * 60 + 9)),
+            uv: Some(6.6),
+            air: Some(Quality { europe: 18, america: 32 }),
         }
     }
 }
@@ -697,7 +804,8 @@ mod tests {
         "temperature_2m":[0.1,0.9,null],"weather_code":[3,71,61],"is_day":[1,1,0],
         "precipitation_probability":[0,55,100]},
         "daily":{"time":["2026-12-25"],"weather_code":[71],"temperature_2m_max":[1.2],
-        "temperature_2m_min":[-3.6],"precipitation_probability_max":[90]},
+        "temperature_2m_min":[-3.6],"precipitation_probability_max":[90],
+        "sunrise":["2026-12-25T08:02"],"sunset":["2026-12-25T16:25"],"uv_index_max":[0.4]},
         "minutely_15":{"time":[],"precipitation":[0.0,0.04,0.3,1.0]}}"#;
 
     #[test]
@@ -708,11 +816,39 @@ mod tests {
         assert_eq!(f.hours, [Hour { hour: 14, warm: 0.9, code: 71, day: true, wet: 55 }]);
         let day = Day { date: [2026, 12, 25], code: 71, low: -3.6, high: 1.2, wet: 90 };
         assert_eq!(f.days, [day]);
+        assert_eq!((f.sun, f.uv, f.air), (Some(Sun::Rises(482, 985)), Some(0.4), None));
         assert_eq!(f.warns().as_deref(), Some("Snow in about 30 minutes"));
         assert_eq!(Forecast::read(b"{\"error\":true}"), None);
         // whoever is out in the rain knows
         let raining = ANSWER.replace(r#""weather_code":3,"#, r#""weather_code":61,"#);
         assert_eq!(Forecast::read(raining.as_bytes()).unwrap().warns(), None);
+    }
+
+    #[test]
+    fn the_sun_can_stay_away() {
+        let read = |rise, set| Sun::read(rise, set);
+        let day = read("2026-12-25T08:02", "2026-12-25T16:25").unwrap();
+        assert_eq!(day.lasts().unwrap(), "8 h 23 min");
+        // as Open-Meteo says it for Svalbard, in winter and in summer
+        let (down, up) = ("2026-12-27T00:00", ["2026-06-20T00:00", "2026-06-21T00:00"]);
+        assert_eq!((read(down, down), read(up[0], up[1])), (Some(Sun::Down), Some(Sun::Up)));
+        assert_eq!((Sun::Down.lasts(), Sun::Up.lasts()), (None, None));
+        // and in between, after midnight
+        let late = read("2026-05-20T01:30", "2026-05-21T00:15").unwrap();
+        assert_eq!(late.lasts().unwrap(), "22 h 45 min");
+        assert_eq!((read("", ""), read("2026-12-25T99:99", "x")), (None, None));
+    }
+
+    #[test]
+    fn the_air_has_a_number_and_a_word() {
+        let of = |text: &str| Quality::read(text.as_bytes());
+        let air = of(r#"{"current":{"european_aqi":18,"us_aqi":60}}"#).unwrap();
+        assert_eq!((air.says(false), air.says(true)), ((18, "Good"), (60, "Moderate")));
+        for bad in ["", "{}", r#"{"current":{"european_aqi":null,"us_aqi":60}}"#] {
+            assert_eq!(of(bad), None, "{bad}");
+        }
+        // what's shown as a 3 is no 2
+        assert_eq!((burns(2.4), burns(2.5), burns(11.0)), ("Low", "Medium", "Extreme"));
     }
 
     #[test]
@@ -728,5 +864,8 @@ mod tests {
         let a = address(at(48.14, 11.58));
         assert!(a.starts_with("https://api.open-meteo.com/v1/forecast?latitude=48.14&"));
         assert!(a.contains("longitude=11.58&") && !a.contains(' '));
+        let a = address_of_air(at(48.14, 11.58));
+        assert!(a.starts_with("https://air-quality-api.open-meteo.com/v1/air-quality?"));
+        assert!(a.contains("latitude=48.14&longitude=11.58&") && !a.contains(' '));
     }
 }

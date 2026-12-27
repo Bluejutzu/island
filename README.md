@@ -92,8 +92,8 @@ around* in the settings does that again.
   other. Click it to go there. It needs [Spotify connected](#the-next-song), or an album you
   play in order.
 - **Weather**, once you turn it on under *Settings › Weather*: now, by the hour and for the
-  next days. Add places by typing a town, name them and drag them into order. *Where you are*
-  comes from Windows. The island finds the town on your PC and tells
+  next days, with daylight, UV and air quality. Add places by typing a town, name them and drag
+  them into order. *Where you are* comes from Windows. The island finds the town on your PC and tells
   [Open-Meteo](https://open-meteo.com) only that, or where you are to about a kilometre if you
   choose *Precise*. It can also show beside the time, and say so before it rains.
 - **Your own layout**: cover, title, lyrics, bars and time go where you want them on the
@@ -431,6 +431,7 @@ with a password in it is too.
 | `degrees`     | As in `windows`, `celsius` or `fahrenheit`               | windows      |
 | `sky`         | `show` the weather while nothing else is going on, or `hide` | hide     |
 | `rain`        | `show` a note before it starts, or `hide`                | show         |
+| `sun and air` | `show` daylight, UV and air quality with the weather, or `hide` | show  |
 | `timers`      | The minutes to choose from                               | 1, 5, 10, 25 |
 
 Genius only hears of a song when you click its mark, the sites for stats only when you open
@@ -577,7 +578,9 @@ and artists are put together from three places, and each page links to the exact
 The weather is from [Open-Meteo](https://open-meteo.com), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the names of towns are from a
 list by [GeoNames](https://www.geonames.org), under the same licence, which is part of the
-program. So nobody hears which towns you look for.
+program. So nobody hears which towns you look for. Its air quality is from the
+[Copernicus Atmosphere Monitoring Service](https://atmosphere.copernicus.eu). It's the European
+index, or the American one if you see degrees in Fahrenheit.
 
 Exchange rates are the [reference rates of the European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html),
 which it writes down once each working day. They're for a rough idea: your bank has others.

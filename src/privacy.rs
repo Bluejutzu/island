@@ -203,7 +203,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Globe,
                 "Weather",
                 "Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, \
-                 as two numbers without their names. Where you are comes from Windows, if you let \
+                 as two numbers without their names, and the same to \
+                 air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let \
                  it. Your PC looks up the town itself, and only the middle of that town is sent. \
                  With Precise it’s where you are to about a kilometre. The island never saves \
                  where that was. Open-Meteo sees your IP address, as any site does. Towns you \
@@ -315,8 +316,13 @@ mod tests {
         // every site the program itself talks to
         let next = ["api.spotify.com", "accounts.spotify.com", "scdn.co"];
         let stats = ["api.deezer.com", "dzcdn.net", "kworb.net", "en.wikipedia.org"];
-        let others =
-            ["api.open-meteo.com", "github.com", "genius.com", "lrclib.net", "clashgram.org"];
+        let others = [
+            "air-quality-api.open-meteo.com",
+            "github.com",
+            "genius.com",
+            "lrclib.net",
+            "clashgram.org",
+        ];
         let hub = ["api.github.com", "githubusercontent.com"];
         for site in others.into_iter().chain(stats).chain(next).chain(hub) {
             assert!(all.contains(site), "{site}");

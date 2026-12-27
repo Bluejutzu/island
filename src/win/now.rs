@@ -51,6 +51,18 @@ pub fn hour(h: u8) -> String {
     from_wide(&out)
 }
 
+/// A time of any day, in minutes since midnight.
+pub fn minute(m: u16) -> String {
+    clock(&SYSTEMTIME {
+        wYear: 2026,
+        wMonth: 1,
+        wDay: 1,
+        wHour: m / 60 % 24,
+        wMinute: m % 60,
+        ..Default::default()
+    })
+}
+
 /// The short name of a day.
 pub fn weekday([year, month, day]: [u16; 3]) -> String {
     let t = SYSTEMTIME { wYear: year, wMonth: month, wDay: day, ..Default::default() };

@@ -635,6 +635,8 @@ pub struct Settings {
     pub sky: bool,
     /// Say so before it rains.
     pub rain: bool,
+    /// Sun, UV and air are on the page as well.
+    pub outside: bool,
     /// The keys that open it, and those that do other things.
     pub keys: Shortcuts,
     pub accent: Accent,
@@ -814,6 +816,7 @@ impl Default for Settings {
             degrees: Degrees::default(),
             sky: false,
             rain: true,
+            outside: true,
             keys: Shortcuts::default(),
             accent: Accent::default(),
             from: From::default(),
@@ -1141,6 +1144,7 @@ impl Settings {
                 "degrees" => s.degrees = Degrees::read(value).unwrap_or(s.degrees),
                 "sky" => s.sky = value == "show",
                 "rain" => s.rain = value != "hide",
+                "sun and air" => s.outside = value != "hide",
                 "clock" if value == "show" => s.clock = true,
                 "clock" if value == "hide" => s.clock = false,
                 "shortcut" => s.keys.read(Deed::Open.word(), value, &mut keyed),
@@ -1258,6 +1262,7 @@ impl Settings {
         let screen = if self.follows { "pointer" } else { self.screen.as_deref().unwrap_or("") };
         let (clock, size, place) = (shows(self.clock), self.size, self.place);
         let (weather, sky, rain) = (shows(self.weather), shows(self.sky), shows(self.rain));
+        let outside = shows(self.outside);
         let intro = shows(self.intro);
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
@@ -1323,6 +1328,7 @@ impl Settings {
              # degrees: windows, celsius or fahrenheit\ndegrees = {degrees}\n\n\
              # sky: show the weather while nothing else does, or hide\nsky = {sky}\n\n\
              # rain: show a note before it starts, or hide\nrain = {rain}\n\n\
+             # sun and air: show daylight, UV and air quality with the weather, or hide\nsun and air = {outside}\n\n\
              # shortcut: the keys that open it, such as Ctrl + Alt + F9, or off\nshortcut = {shortcut}\n\n\
              # keys: the same for everything else, each only once\n{keys}\n\
              # bounce: 0 for none, up to 0.6\nbounce = {:.2}\n\n\
@@ -1736,6 +1742,7 @@ mod tests {
             degrees: Degrees::Fahrenheit,
             sky: true,
             rain: false,
+            outside: false,
             keys: {
                 let mut keys = Shortcuts::default();
                 keys.set(Deed::Open, Shortcut::parse("Ctrl + Alt + F9"));

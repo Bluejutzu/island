@@ -18,6 +18,8 @@ and typing works like everywhere else.
   settings.
 - **Count days and turn money in the quick bar.** Type `days until 1 March`, `today + 6 weeks` or
   `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
+- **Daylight, UV and air quality with the weather.** See when the sun rises and sets, how strong it
+  gets today, and how good the air is. You can switch that off under *Settings › Weather*.
 
 ### Improved
 

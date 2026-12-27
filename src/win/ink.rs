@@ -44,7 +44,7 @@ use island::title::{GAP, Slide};
 use island::tour::{self, Press};
 use island::turn::{Kind, TurnFace, told};
 use island::typed::Typed;
-use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
+use island::weather::{DAYS, Forecast, HOURS, Sky, burns, degrees, says};
 use island::week::{lasted, often};
 use island::wraps::{Sheet as Leaf, Wrap};
 use windows::Win32::Graphics::Direct2D::Common::*;
@@ -457,6 +457,8 @@ pub struct WeatherFace {
     /// What the hours and days in it are called.
     pub hours: Vec<String>,
     pub days: Vec<String>,
+    /// When it rises and sets.
+    pub sun: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -5754,6 +5756,26 @@ impl<'a> Pen<'a> {
             self.text(&degrees(d.high, w.fahrenheit), &texts.artist, WHITE, r);
             let r = rect(x + 3.0, 215.0, x + 38.0, 231.0);
             self.text(&degrees(d.low, w.fahrenheit), &texts.time, GREY, r);
+        }
+        if w.size.outside {
+            self.arrive(3);
+            self.rounded(TILE, rect(16.0, 246.0, 424.0, 302.0), 16.0);
+            let none = || ("–".to_owned(), "");
+            let lasts = f.sun.and_then(|s| s.lasts()).unwrap_or_default();
+            let (uv, burns) = f.uv.map_or(none(), |v| (format!("{}", v.round()), burns(v)));
+            let air = f.air.map(|a| a.says(w.fahrenheit));
+            let (air, good) = air.map_or(none(), |(n, word)| (n.to_string(), word));
+            let whose = if w.fahrenheit { "Air quality (US)" } else { "Air quality (EU)" };
+            let all =
+                [("Daylight", &w.sun, &*lasts), ("UV today", &uv, burns), (whose, &air, good)];
+            let texts = &self.ink.texts;
+            for (i, (name, value, word)) in all.into_iter().enumerate() {
+                let x = 20.0 + 400.0 / 3.0 * (i as f32 + 0.5);
+                let line = |top: f32, bottom: f32| rect(x - 66.0, top, x + 66.0, bottom);
+                self.text(name, &texts.time_middle, GREY, line(250.0, 266.0));
+                self.text(value, &texts.label, WHITE, line(265.0, 284.0));
+                self.text(word, &texts.time_middle, GREY, line(282.0, 298.0));
+            }
         }
         if let Some(a) = area(view, Button::Forecasts) {
             let c = if scene.over(Button::Forecasts) { WHITE } else { thin(WHITE, 0.4) };

@@ -1728,7 +1728,7 @@ mod tests {
         let weather = |knows, soon| {
             let forecast = Forecast { soon, ..Forecast::sample() };
             let face = WeatherFace {
-                size: places::Weather { others: true, knows },
+                size: places::Weather { others: true, outside: true, knows },
                 name: if knows == Knows::Nowhere {
                     "Windows doesn’t say where you are".into()
                 } else {
@@ -1736,6 +1736,7 @@ mod tests {
                 },
                 hours: forecast.hours.iter().map(|h| crate::win::now::hour(h.hour)).collect(),
                 days: ["Today", "Sat", "Sun", "Mon", "Tue"].map(String::from).to_vec(),
+                sun: "06:02 – 21:09".into(),
                 forecast: (knows == Knows::Weather).then_some(forecast),
                 fahrenheit: false,
             };
@@ -2945,6 +2946,24 @@ mod tests {
                 ),
             ),
             ("weather", weather(Knows::Weather, None)),
+            ("weather-american", {
+                let mut s = weather(Knows::Weather, None);
+                if let Some(w) = &mut s.weather {
+                    (w.fahrenheit, w.sun) = (true, "6:02 AM – 9:09 PM".into());
+                    let air = island::weather::Quality { europe: 55, america: 120 };
+                    w.forecast.iter_mut().for_each(|f| f.air = Some(air));
+                }
+                s
+            }),
+            ("weather-few", {
+                let mut s = weather(Knows::Weather, None);
+                if let Some(w) = &mut s.weather {
+                    w.sun = "Not today".into();
+                    let none = |f: &mut Forecast| (f.sun, f.uv, f.air) = (None, None, None);
+                    w.forecast.iter_mut().for_each(none);
+                }
+                s
+            }),
             ("weather-warns", weather(Knows::Weather, Some(45))),
             ("weather-nowhere", weather(Knows::Nowhere, None)),
             ("weather-nothing", weather(Knows::Nothing, None)),

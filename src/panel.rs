@@ -577,13 +577,15 @@ pub enum Toggle {
     Outputs,
     /// The quick bar turns money into other money.
     Rates,
+    /// Sun, UV and air on the page with the weather.
+    Outside,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 54;
+    const EXTRAS: usize = 55;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -644,6 +646,7 @@ impl Toggle {
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
             Self::Rates => s.rates,
+            Self::Outside => s.outside,
             Self::Extra(e) => s.extras.has(e),
             Self::Page(t) => !s.left_out.contains(&t),
         }
@@ -698,6 +701,7 @@ impl Toggle {
             Self::Maps => &mut s.maps,
             Self::Outputs => &mut s.outputs,
             Self::Rates => &mut s.rates,
+            Self::Outside => &mut s.outside,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -774,6 +778,7 @@ impl Toggle {
             Self::Maps,
             Self::Outputs,
             Self::Rates,
+            Self::Outside,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -834,6 +839,7 @@ impl Toggle {
             Self::Maps => 51,
             Self::Outputs => 52,
             Self::Rates => 53,
+            Self::Outside => 54,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2320,6 +2326,7 @@ impl Line {
             Self::Toggle(Toggle::Said, ..) => "claude codex prompt question answer message text",
             Self::Count(Dial::Stays, ..) => "claude codex done duration time hide remove minutes",
             Self::Toggle(Toggle::Weather, ..) => "forecast temperature hourly days page",
+            Self::Toggle(Toggle::Outside, ..) => "sunrise sunset sun index aqi pollution dust",
             Self::Toggle(Toggle::Sky, ..) => "forecast temperature degrees sun lip idle",
             Self::Toggle(Toggle::Rain, ..) => "umbrella warning notification alert shower",
             Self::Pick(Pick::Degrees, ..) => "celsius fahrenheit temperature unit",
@@ -3131,6 +3138,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "While nothing else is going on, beside the time",
                 ),
                 toggle(Toggle::Rain, "Tell me before it rains", "At the first place, once"),
+                toggle(
+                    Toggle::Outside,
+                    "Daylight, UV and air quality",
+                    "Below the days, on the page with the weather",
+                ),
                 pick(Pick::Degrees, "Degrees", ""),
                 Head("Where you are"),
                 pick(
@@ -3521,7 +3533,7 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             "Only if “Where you are” is one of your places",
         ),
         Line::Pick(Pick::Degrees, ..)
-        | Line::Toggle(Toggle::Sky | Toggle::Rain, ..)
+        | Line::Toggle(Toggle::Sky | Toggle::Rain | Toggle::Outside, ..)
         | Line::Place(_)
         | Line::Find(Section::Weather)
         | Line::Found(Section::Weather, _)

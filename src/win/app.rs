@@ -62,7 +62,7 @@ use island::tuck::{self, Tuck, pulled_down};
 use island::turn::told;
 use island::typed::{Did, Typed};
 use island::update::{Able, Newest, Status, Updates, Version};
-use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
+use island::weather::{Degrees, Near, Place, SITE, Sky, Sun, degrees};
 use island::wraps::Span;
 use island::zones::City;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
@@ -250,6 +250,8 @@ enum Tap {
 struct Air {
     place: Place,
     near: Near,
+    /// Whether the air there was asked for as well.
+    outside: bool,
     told: Option<Told>,
     /// When that was asked for, and whether the answer is still to come.
     asked: f64,
@@ -1570,7 +1572,9 @@ impl App {
     /// What to look at, and what's known of it.
     fn air(&self, i: usize) -> Option<&Air> {
         let place = self.settings.places.get(i)?;
-        self.airs.iter().find(|a| a.place == *place && a.near == self.settings.near)
+        let set = &self.settings;
+        let good = |a: &&Air| a.near == set.near && a.outside == set.outside;
+        self.airs.iter().filter(good).find(|a| a.place == *place)
     }
 
     fn weather(&self, place: usize) -> places::Weather {
@@ -1582,7 +1586,8 @@ impl App {
             Some(Told::Nowhere) => Knows::Nowhere,
             Some(Told::Nothing) => Knows::Nothing,
         };
-        places::Weather { others: self.settings.places.len() > 1, knows }
+        let outside = self.settings.outside;
+        places::Weather { others: self.settings.places.len() > 1, outside, knows }
     }
 
     fn fahrenheit(&self) -> bool {
@@ -1626,7 +1631,13 @@ impl App {
             if i == 0 { "Today".into() } else { now::weekday(d.date) }
         };
         let days = days.map(day).collect();
-        WeatherFace { size, name, forecast, fahrenheit: self.fahrenheit(), hours, days }
+        let sun = match forecast.as_ref().and_then(|f| f.sun) {
+            Some(Sun::Rises(from, to)) => format!("{} – {}", now::minute(from), now::minute(to)),
+            Some(Sun::Up) => "All day".into(),
+            Some(Sun::Down) => "Not today".into(),
+            None => "–".into(),
+        };
+        WeatherFace { size, name, forecast, fahrenheit: self.fahrenheit(), hours, days, sun }
     }
 
     /// Which place's weather someone wants to know right now.
@@ -1692,8 +1703,9 @@ impl App {
             }
             return;
         }
-        let near = set.near;
-        self.airs.retain(|a| a.near == near && set.places.contains(&a.place));
+        let (near, outside) = (set.near, set.outside);
+        self.airs
+            .retain(|a| a.near == near && a.outside == outside && set.places.contains(&a.place));
         if self.weather_in().is_none_or(|s| s > 0.0) {
             return;
         }
@@ -1709,20 +1721,19 @@ impl App {
                 (a.asked, a.waits) = (now, true);
             } else {
                 let place = place.clone();
-                self.airs.push(Air { place, near, told: None, asked: now, waits: true });
+                self.airs.push(Air { place, near, outside, told: None, asked: now, waits: true });
             }
-            self.lookout.ask(place, near);
+            self.lookout.ask(place, near, outside);
         }
     }
 
     fn hear_weather(&mut self) {
-        for ((place, near), told) in self.lookout.found.try_iter().collect::<Vec<_>>() {
+        for ((place, near, outside), told) in self.lookout.found.try_iter().collect::<Vec<_>>() {
             let now = self.now();
             let at = self.settings.places.iter().position(|p| *p == place);
             let looks = at == Some(self.place);
-            let Some(a) = self.airs.iter_mut().find(|a| a.place == place && a.near == near) else {
-                continue;
-            };
+            let good = |a: &&mut Air| a.place == place && a.near == near && a.outside == outside;
+            let Some(a) = self.airs.iter_mut().find(good) else { continue };
             a.waits = false;
             let known = matches!(a.told, Some(Told::Weather(..)));
             // an old forecast is better than none, for a while

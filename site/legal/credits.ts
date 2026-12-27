@@ -119,6 +119,7 @@ const ICONS_AND_DATA: Credit[] = [
 
 const SITES: Credit[] = [
   { name: "Open-Meteo", url: "https://open-meteo.com", mark: "sun", what: "The weather.", licence: cc("by/4.0") },
+  { name: "Copernicus Atmosphere Monitoring Service", url: "https://atmosphere.copernicus.eu", mark: "sun", what: "The air quality at Open-Meteo." },
   { name: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright", mark: "place", what: "The maps in the calendar, by its contributors.", licence: ["ODbL 1.0", "https://opendatacommons.org/licenses/odbl/1-0/"] },
   { name: "European Central Bank", url: "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html", mark: "trend", what: "The exchange rates in the quick bar." },
   { name: "LRCLIB", url: "https://lrclib.net", mark: "mic", what: "Lyrics, and when each line is sung." },

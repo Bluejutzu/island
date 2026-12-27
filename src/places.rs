@@ -1749,6 +1749,8 @@ impl Cards {
 pub struct Weather {
     /// There are other places to go on to.
     pub others: bool,
+    /// With the sun and the air below the days.
+    pub outside: bool,
     pub knows: Knows,
 }
 
@@ -1806,7 +1808,7 @@ impl Page {
             Self::Running { .. } => 88.0,
             Self::Clock(_) => 114.0,
             Self::Weather(Weather { knows: Knows::Nowhere, .. }) => 132.0,
-            Self::Weather(_) => 262.0,
+            Self::Weather(w) => 262.0 + if w.outside { 64.0 } else { 0.0 },
             Self::Busy(m) => m.height(),
             Self::Hub(h) => h.height(),
             Self::Inside(i) => i.height(),
@@ -2546,8 +2548,8 @@ mod tests {
         list.extend([true, false].map(|joins| View::Call(210.0, joins)));
         list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
         for knows in [Knows::Looks, Knows::Weather, Knows::Nowhere, Knows::Nothing] {
-            for others in [false, true] {
-                list.push(View::Open(Page::Weather(Weather { others, knows })));
+            for (others, outside) in [(false, false), (false, true), (true, false), (true, true)] {
+                list.push(View::Open(Page::Weather(Weather { others, outside, knows })));
             }
         }
         list

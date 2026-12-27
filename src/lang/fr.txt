@@ -3751,8 +3751,8 @@ Seulement quand tu en ouvres une : le titre et l’artiste vont à api.deezer.co
 Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It only lets the island see what plays. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
 Seulement si tu l’actives, et au plus quelques fois par morceau. Une fois Spotify connecté, l’île demande à api.spotify.com ce qui vient après, et la pochette vient de scdn.co, qui appartient à Spotify. Tu l’autorises dans ton navigateur, sur accounts.spotify.com, pour l’app de l’île là-bas ou la tienne. Avec ça, l’île ne voit que ce qui joue. La clé reste sur ce PC, chiffrée pour ton compte Windows, et « Déconnecter » la supprime. Sans Spotify, pendant qu’un album joue dans l’ordre, le nom de l’album et de son artiste vont à api.deezer.com, mais pas quel titre joue. Tout passe en HTTPS, et ils voient ton adresse IP, comme tout site.
 
-Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
-Seulement si tu l’actives : les lieux que tu as choisis vont à api.open-meteo.com en HTTPS, sous forme de deux nombres sans leurs noms. Où tu es vient de Windows, si tu l’autorises. Ton propre PC cherche la ville, et seul le centre de cette ville est envoyé. Avec « Précise », c’est ta position à un kilomètre près. L’île n’enregistre jamais où c’était. Open-Meteo voit ton adresse IP, comme tout site. Les villes que tu cherches se trouvent dans une liste sur ton PC.
+Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names, and the same to air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
+Seulement si tu l’actives : les lieux que tu as choisis vont à api.open-meteo.com en HTTPS, sous forme de deux nombres sans leurs noms, et de même à air-quality-api.open-meteo.com, sauf si tu coupes la qualité de l’air. Où tu es vient de Windows, si tu l’autorises. Ton propre PC cherche la ville, et seul le centre de cette ville est envoyé. Avec « Précise », c’est ta position à un kilomètre près. L’île n’enregistre jamais où c’était. Open-Meteo voit ton adresse IP, comme tout site. Les villes que tu cherches se trouvent dans une liste sur ton PC.
 
 Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it.
 Seulement si tu en ajoutes un : l’île le demande toutes les 15 minutes au site où mène son lien, en HTTPS. Ce site voit ton adresse IP et que quelqu’un lit ce calendrier. Tes événements, avec leurs notes, lieux et invités, restent sur ce PC et disparaissent quand l’île se ferme. Ce que tu ajoutes toi-même n’en sort jamais. Rejoindre ouvre le lien de la réunion dans ton navigateur ou dans son app.
@@ -4956,3 +4956,69 @@ Devises
 
 Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Shelf.
 Seulement quand tu convertis de l’argent dans la barre rapide, comme 20 usd en eur : la liste des taux du jour vient de www.ecb.europa.eu par HTTPS. C’est la même pour tout le monde, donc la Banque centrale européenne ne voit pas ce que tu as écrit, seulement ton adresse IP, comme n’importe quel site. La liste disparaît quand l’île se ferme, et tu peux couper cela sous Étagère.
+
+Daylight
+Lumière du jour
+
+UV today
+UV aujourd’hui
+
+Air quality (EU)
+Qualité de l’air (UE)
+
+Air quality (US)
+Qualité de l’air (US)
+
+Not today
+Pas aujourd’hui
+
+Low
+Faible
+
+Medium
+Moyen
+
+High
+Élevé
+
+Very high
+Très élevé
+
+Extreme
+Extrême
+
+Good
+Bonne
+
+Fair
+Correcte
+
+Moderate
+Moyenne
+
+Poor
+Mauvaise
+
+Very poor
+Très mauvaise
+
+Extremely poor
+Extrêmement mauvaise
+
+Unhealthy for some
+Nocive pour certains
+
+Unhealthy
+Nocive
+
+Very unhealthy
+Très nocive
+
+Hazardous
+Dangereuse
+
+Daylight, UV and air quality
+Lumière du jour, UV et qualité de l’air
+
+Below the days, on the page with the weather
+Sous les jours, sur la page de la météo
