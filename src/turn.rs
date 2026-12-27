@@ -43,6 +43,54 @@ impl Kind {
     }
 }
 
+/// How far one thing on its plan is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stand {
+    #[default]
+    Open,
+    Busy,
+    Done,
+}
+
+impl Stand {
+    const ALL: [(Self, &str); 3] =
+        [(Self::Open, "pending"), (Self::Busy, "in_progress"), (Self::Done, "completed")];
+
+    fn name(self) -> &'static str {
+        Self::ALL.iter().find(|(s, _)| *s == self).map_or("", |(_, n)| n)
+    }
+
+    /// As Claude and Codex call it.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.iter().find(|(_, n)| *n == name).map(|(s, _)| *s)
+    }
+}
+
+/// What changed about its plan, counted from 1. With nothing in it, it's on to the next one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Moves {
+    pub done: Vec<usize>,
+    pub start: Option<usize>,
+}
+
+/// A file it changed, with how many lines came and went.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Change {
+    pub path: String,
+    pub added: u32,
+    pub removed: u32,
+}
+
+impl Change {
+    /// Its name with the folder it's in.
+    pub fn name(&self) -> String {
+        let mut parts: Vec<_> = self.path.rsplit(['/', '\\']).take(2).collect();
+        parts.retain(|p| !p.is_empty() && !p.ends_with(':'));
+        parts.reverse();
+        parts.join("/")
+    }
+}
+
 /// What one hook adds to what's known of a turn. Whatever is empty stays as it was.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Detail {
@@ -53,10 +101,12 @@ pub struct Detail {
     pub step: Option<Kind>,
     /// The step didn't work.
     pub failed: bool,
-    /// The files it changes, with how many lines come and go.
-    pub files: Vec<String>,
-    pub added: u32,
-    pub removed: u32,
+    pub files: Vec<Change>,
+    /// Its whole plan, or only what changed about it.
+    pub plan: Vec<(Stand, String)>,
+    pub moves: Option<Moves>,
+    /// What it's busy with on the plan is done when the turn is.
+    pub ends: bool,
     pub model: String,
     /// How much it may do by itself, in a word or two.
     pub manner: String,
@@ -68,23 +118,33 @@ pub struct Detail {
 const ASKED: usize = 300;
 const ANSWER: usize = 1500;
 const WORD: usize = 40;
-const FILES: usize = 8;
+const FILES: usize = 24;
+const PLANNED: usize = 24;
+const POINT: usize = 120;
 
 impl Detail {
     pub fn lines(&self) -> Vec<(&'static str, String)> {
-        let Self { asked, answer, step, failed, files, added, removed, model, manner, runs } = self;
+        #[rustfmt::skip]
+        let Self { asked, answer, step, failed, files, plan, moves, ends, model, manner, runs } = self;
+        let yes = |on: bool| if on { "yes".into() } else { String::new() };
         let mut list = vec![
             ("asked", asked.clone()),
             ("answer", answer.clone()),
             ("model", model.clone()),
             ("manner", manner.clone()),
             ("step", step.map_or("", Kind::name).into()),
-            ("failed", if *failed { "yes".into() } else { String::new() }),
+            ("failed", yes(*failed)),
+            ("ends", yes(*ends)),
+            ("runs", if *runs > 0 { runs.to_string() } else { String::new() }),
         ];
-        for (name, n) in [("added", added), ("removed", removed), ("runs", runs)] {
-            list.push((name, if *n > 0 { n.to_string() } else { String::new() }));
+        let change = |f: &Change| format!("{} {} {}", f.added, f.removed, f.path);
+        list.extend(files.iter().map(|f| ("changes", change(f))));
+        list.extend(plan.iter().map(|(s, words)| ("plan", format!("{} {words}", s.name()))));
+        if let Some(m) = moves {
+            list.push(("moves", yes(true)));
+            list.extend(m.done.iter().map(|i| ("done", i.to_string())));
+            list.extend(m.start.map(|i| ("start", i.to_string())));
         }
-        list.extend(files.iter().map(|f| ("changes", f.clone())));
         list.retain(|(_, v)| !v.is_empty());
         list
     }
@@ -93,17 +153,30 @@ impl Detail {
     pub fn read(all: impl Fn(&str) -> Vec<String>) -> Self {
         let one = |name: &str| all(name).into_iter().next().unwrap_or_default();
         let number = |name: &str| one(name).parse().unwrap_or(0).min(99_999);
-        let mut files = all("changes");
-        files.truncate(FILES);
-        files.iter_mut().for_each(|f| *f = clean(f, 200));
+        let change = |line: String| {
+            let mut parts = line.splitn(3, ' ');
+            let mut count = || Some(parts.next()?.parse().unwrap_or(0).min(99_999));
+            let (added, removed) = (count()?, count()?);
+            Some(Change { path: clean(parts.next()?, 200), added, removed })
+        };
+        let point = |line: String| {
+            let (stand, words) = line.split_once(' ')?;
+            Some((Stand::named(stand)?, clean(words, POINT)))
+        };
+        let place = |i: String| i.parse().ok();
+        let moves = Moves {
+            done: all("done").into_iter().filter_map(place).take(PLANNED).collect(),
+            start: place(one("start")),
+        };
         Self {
             asked: clean(&one("asked"), ASKED),
             answer: clean(&one("answer"), ANSWER),
             step: Kind::named(&one("step")),
             failed: one("failed") == "yes",
-            files,
-            added: number("added"),
-            removed: number("removed"),
+            files: all("changes").into_iter().filter_map(change).take(FILES).collect(),
+            plan: all("plan").into_iter().filter_map(point).take(PLANNED).collect(),
+            moves: (one("moves") == "yes").then_some(moves),
+            ends: one("ends") == "yes",
             model: clean(&one("model"), WORD),
             manner: clean(&one("manner"), WORD),
             runs: number("runs"),
@@ -130,9 +203,9 @@ pub struct Turn {
     steps: Vec<Step>,
     count: u32,
     failed: u32,
-    files: Vec<String>,
-    added: u32,
-    removed: u32,
+    files: Vec<Change>,
+    plan: Vec<(Stand, String)>,
+    ends: bool,
     model: String,
     manner: String,
     runs: u32,
@@ -168,12 +241,20 @@ impl Turn {
                 self.steps.remove(0);
             }
             for f in d.files {
-                if !self.files.contains(&f) {
-                    self.files.push(f);
+                match self.files.iter_mut().find(|have| have.path == f.path) {
+                    Some(have) => {
+                        have.added += f.added;
+                        have.removed += f.removed;
+                    }
+                    None => self.files.push(f),
                 }
             }
-            self.added += d.added;
-            self.removed += d.removed;
+            if !d.plan.is_empty() {
+                (self.plan, self.ends) = (d.plan, d.ends);
+            }
+            if let Some(m) = d.moves {
+                self.go_on(m);
+            }
         }
         if !d.answer.is_empty() {
             self.offer = None;
@@ -185,6 +266,23 @@ impl Turn {
         self.runs = d.runs;
     }
 
+    fn go_on(&mut self, m: Moves) {
+        let find = |plan: &[(Stand, String)], s| plan.iter().position(|(o, _)| *o == s);
+        let (done, start) = if m == Moves::default() {
+            let done = find(&self.plan, Stand::Busy);
+            (done.into_iter().collect(), find(&self.plan, Stand::Open))
+        } else {
+            let from_0 = |i: usize| i.checked_sub(1);
+            (m.done.into_iter().filter_map(from_0).collect::<Vec<_>>(), m.start.and_then(from_0))
+        };
+        let done = done.into_iter().map(|i| (i, Stand::Done));
+        for (i, stand) in done.chain(start.map(|i| (i, Stand::Busy))) {
+            if let Some(p) = self.plan.get_mut(i) {
+                p.0 = stand;
+            }
+        }
+    }
+
     /// The same for what goes on beside it, which doesn't settle anything.
     pub fn hear_aside(&mut self, words: &str, d: Detail, now: f64) {
         let (answer, runs) = (std::mem::take(&mut self.answer), self.runs);
@@ -193,16 +291,30 @@ impl Turn {
         (self.answer, self.runs, self.offer) = (answer, runs, offer);
     }
 
-    /// `took` is how long the turn has been going, or was.
-    pub fn face(&self, took: f64, now: f64, over: bool, said: bool) -> TurnFace {
-        let last = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();
-        let mut names: Vec<_> = self.files.iter().rev().take(3).map(|f| last(f)).collect();
+    /// It went well, so what it was still busy with is done as well.
+    pub fn finish(&mut self) {
+        if self.ends {
+            let busy = self.plan.iter_mut().filter(|(s, _)| *s == Stand::Busy);
+            busy.for_each(|(s, _)| *s = Stand::Done);
+        }
+    }
+
+    /// `took` is how long the turn has been going, or was. There's only room for all of it
+    /// if it's `large`.
+    pub fn face(&self, took: f64, now: f64, over: bool, said: bool, large: bool) -> TurnFace {
+        let last = |f: &Change| f.path.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();
+        let mut names: Vec<_> = self.files.iter().rev().take(3).map(last).collect();
         if self.files.len() > 3 {
             names.truncate(2);
             names.push(format!("{} more", self.files.len() - 2));
         }
         let answer = if said { self.answer.clone() } else { String::new() };
-        let steps = self.steps.iter().rev().take(if answer.is_empty() { STEPS } else { 0 });
+        let shown = match large {
+            true => KEPT,
+            false if answer.is_empty() => STEPS,
+            false => 0,
+        };
+        let steps = self.steps.iter().rev().take(shown);
         let steps = steps.enumerate().map(|(i, s)| StepFace {
             kind: s.kind,
             words: s.words.clone(),
@@ -229,8 +341,10 @@ impl Turn {
             count: self.count,
             failed: self.failed,
             changed: self.files.len() as u32,
-            added: self.added,
-            removed: self.removed,
+            added: self.files.iter().map(|f| f.added).sum(),
+            removed: self.files.iter().map(|f| f.removed).sum(),
+            changes: self.files.iter().rev().filter(|_| large).cloned().collect(),
+            plan: if large && said { self.plan.clone() } else { Vec::new() },
             offer: self.offer.clone().filter(|_| said && over),
         }
     }
@@ -260,6 +374,9 @@ pub struct TurnFace {
     pub changed: u32,
     pub added: u32,
     pub removed: u32,
+    /// Each file, the last one first.
+    pub changes: Vec<Change>,
+    pub plan: Vec<(Stand, String)>,
     pub offer: Option<Offer>,
 }
 
@@ -431,23 +548,29 @@ mod tests {
         t.hear("Runs npm test", step(Kind::Run), 1.0);
         t.hear("Runs npm test", Detail { failed: true, ..step(Kind::Run) }, 4.0);
         for f in ["a/cart.ts", "a/cart.ts", "b/api.ts"] {
-            let d = Detail { files: vec![f.into()], added: 3, removed: 1, ..step(Kind::Change) };
+            let files = vec![Change { path: f.into(), added: 3, removed: 1 }];
+            let d = Detail { files, ..step(Kind::Change) };
             t.hear("Changes it", d, 5.0);
         }
-        let f = t.face(9.0, 9.0, false, true);
+        let big = t.face(9.0, 9.0, false, true, true);
+        let each: Vec<_> = big.changes.iter().map(|c| (c.name(), c.added, c.removed)).collect();
+        assert_eq!(each, [("b/api.ts".into(), 3, 1), ("a/cart.ts".into(), 6, 2)]);
+        assert_eq!(big.steps.len(), 4);
+        let f = t.face(9.0, 9.0, false, true, false);
         assert_eq!((f.count, f.failed, f.changed, f.added, f.removed), (4, 1, 2, 9, 3));
         assert_eq!((f.took.as_str(), f.files.as_str()), ("0:09", "api.ts, cart.ts"));
         assert_eq!((f.steps.len(), f.steps[0].text.as_str()), (STEPS, "0:04"));
         assert_eq!((f.asked.as_str(), f.about.as_str()), ("Fix it", "Opus 4.8"));
         // the answer takes the place of the steps, if anyone may see it
         t.hear("", Detail { answer: "Done.".into(), runs: 1, ..Detail::default() }, 10.0);
-        let (f, quiet) = (t.face(9.0, 9.0, true, true), t.face(9.0, 9.0, true, false));
+        let face = |said| t.face(9.0, 9.0, true, said, false);
+        let (f, quiet) = (face(true), face(false));
         assert_eq!((f.answer.as_str(), f.steps.len()), ("Done.", 0));
         assert!(f.about.starts_with("1 still running"));
         assert_eq!((quiet.asked, quiet.answer, quiet.steps.len()), ("".into(), "".into(), STEPS));
         // and the next turn starts from nothing, with the same model
         t.begin();
-        let f = t.face(0.0, 11.0, false, true);
+        let f = t.face(0.0, 11.0, false, true, false);
         assert_eq!((f.count, f.asked.as_str(), f.about.as_str()), (0, "", "Opus 4.8"));
     }
 
@@ -457,16 +580,53 @@ mod tests {
         t.hear("Runs a", step(Kind::Run), 0.0);
         t.hear("Runs b", step(Kind::Run), 0.0);
         t.hear("Runs a", Detail { failed: true, ..step(Kind::Run) }, 1.0);
-        let marks: Vec<_> = t.face(1., 1., false, true).steps.iter().map(|s| s.failed).collect();
+        let f = t.face(1.0, 1.0, false, true, false);
+        let marks: Vec<_> = f.steps.iter().map(|s| s.failed).collect();
         assert_eq!(marks, [false, true]);
     }
 
     #[test]
     fn many_files_are_summed_up() {
         let mut t = Turn::default();
-        let files = ["a", "b", "c", "d", "e"].map(String::from).to_vec();
+        let files = ["a", "b", "c", "d", "e"];
+        let files = files.map(|f| Change { path: f.into(), ..Change::default() }).to_vec();
         t.hear("x", Detail { files, ..step(Kind::Change) }, 0.0);
-        assert_eq!(t.face(0.0, 0.0, true, true).files, "e, d, 3 more");
+        assert_eq!(t.face(0.0, 0.0, true, true, false).files, "e, d, 3 more");
+    }
+
+    #[test]
+    fn a_plan_goes_on() {
+        use Stand::*;
+        let mut t = Turn::default();
+        let plan = ["a", "b", "c", "d"].map(|p| (if p == "a" { Busy } else { Open }, p.into()));
+        t.hear("", Detail { plan: plan.to_vec(), ends: true, ..step(Kind::Plan) }, 0.0);
+        let stands = |t: &Turn, large| {
+            let plan = t.face(0.0, 0.0, false, true, large).plan;
+            plan.iter().map(|(s, _)| *s).collect::<Vec<_>>()
+        };
+        let moves = |done: &[usize], start| {
+            let moves = Some(Moves { done: done.to_vec(), start });
+            Detail { moves, ..step(Kind::Plan) }
+        };
+        t.hear("", moves(&[], None), 1.0);
+        assert_eq!(stands(&t, true), [Done, Busy, Open, Open]);
+        assert!(stands(&t, false).is_empty());
+        t.hear("", moves(&[2, 0, 9], Some(4)), 2.0);
+        assert_eq!(stands(&t, true), [Done, Done, Open, Busy]);
+        t.finish();
+        assert_eq!(stands(&t, true), [Done, Done, Open, Done]);
+        assert!(t.face(0.0, 0.0, false, false, true).plan.is_empty());
+        t.begin();
+        assert!(stands(&t, true).is_empty());
+    }
+
+    #[test]
+    fn a_file_has_its_folder() {
+        for (path, is) in
+            [("C:\\shop\\src\\cart.ts", "src/cart.ts"), ("C:\\a.ts", "a.ts"), ("/a.ts", "a.ts")]
+        {
+            assert_eq!(Change { path: path.into(), ..Change::default() }.name(), is);
+        }
     }
 
     #[test]
@@ -476,14 +636,19 @@ mod tests {
             answer: "I did".into(),
             step: Some(Kind::Web),
             failed: true,
-            files: vec!["a.rs".into(), "b.rs".into()],
-            added: 4,
-            removed: 2,
+            files: vec![
+                Change { path: "my shop/a.rs".into(), added: 4, removed: 2 },
+                Change { path: "b.rs".into(), ..Change::default() },
+            ],
+            plan: vec![(Stand::Done, "Find it".into()), (Stand::Busy, "Fix = it".into())],
+            moves: Some(Moves { done: vec![1, 2], start: Some(3) }),
+            ends: true,
             model: "Opus 4.8".into(),
             manner: "Asks first".into(),
             runs: 1,
         };
-        for d in [d, Detail::default()] {
+        let onward = Detail { moves: Some(Moves::default()), ..Detail::default() };
+        for d in [d, onward, Detail::default()] {
             let lines = d.lines();
             let all = |name: &str| {
                 lines.iter().filter(|(n, _)| *n == name).map(|(_, v)| v.clone()).collect()

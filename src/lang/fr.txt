@@ -3718,8 +3718,8 @@ hier
 Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
 Titre, artiste, pochette et app, d’après les commandes multimédias de Windows. Tant que les barres bougent, elle écoute aussi cette app, ou tout ce que joue ce PC si tu le choisis ou si Windows est trop ancien pour les distinguer. Jamais ton micro, et elle n’en garde rien. Dans la fenêtre de Spotify, elle utilise le curseur de volume, et rien d’autre.
 
-Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. Unless you switch that off, also what Claude’s app asks below its last answer, from the file where it keeps that chat, and whether the buttons for it are in its window. A click on one here presses it there.
-Seulement si tu les connectes ou utilises la commande island : le dossier, ce qu’ils font ou veulent faire, ce que tu demandes et ce qu’ils répondent. C’est pour la page d’un chat, et oublié dès qu’il quitte l’île. Sauf si tu le désactives, aussi ce que l’app de Claude demande sous sa dernière réponse, depuis le fichier où elle garde ce chat, et si les boutons pour cela sont dans sa fenêtre. Un clic sur l’un d’eux ici appuie dessus là-bas.
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
+Seulement si tu les connectes ou utilises la commande island : le dossier, ce qu’ils font ou veulent faire, leur plan, ce que tu demandes et ce qu’ils répondent. C’est pour la page d’un chat, et oublié dès qu’il quitte l’île. Si ce qu’ils répondent y est montré, aussi la branche sur laquelle est le dossier, et comment l’app de Claude appelle le chat et sa pull request, depuis le fichier où elle garde ce chat. Sauf si tu le désactives, aussi ce que l’app demande sous sa dernière réponse, depuis le même fichier, et si les boutons pour cela sont dans sa fenêtre. Un clic sur l’un d’eux ici appuie dessus là-bas.
 
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Les noms et tailles des fichiers de ton dossier de téléchargements, pour montrer ceux en cours et les derniers, avec le site que Windows a noté pour chacun. Elle ne regarde jamais dans les fichiers, ni dans ton navigateur. Tu peux désactiver ça sous Étagère et temps.
@@ -4938,3 +4938,6 @@ Montre les boutons sous sa dernière réponse et appuie là-bas sur celui que tu
 
 Only if what they answer shows
 Seulement si ce qu’ils répondent est montré
+
+Plan
+Plan

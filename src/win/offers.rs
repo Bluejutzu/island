@@ -1,4 +1,5 @@
-//! Finds what Claude's app asks below an answer, and presses the button you chose there.
+//! Finds what Claude's app calls a chat and what it asks below an answer, and presses the
+//! button you chose there.
 //! Windows offers its buttons to programs that read the screen to people, and so to this one.
 
 use std::collections::HashMap;
@@ -8,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime};
 
-use island::offer::{Offer, is_of};
+use island::offer::{About, Offer, branch, is_of};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
@@ -34,6 +35,8 @@ pub enum Want {
     /// Whether its buttons can be pressed there.
     Look(String, isize, Offer),
     Press(String, isize, Offer, usize),
+    /// What the chat is called and what it works on. Its folder comes with news of it.
+    Know(String, Option<String>),
 }
 
 pub enum Told {
@@ -41,6 +44,7 @@ pub enum Told {
     There(String, bool),
     /// You have to do it there.
     Failed(String, Offer),
+    Known(String, About),
 }
 
 pub struct Offers {
@@ -82,6 +86,7 @@ struct Wait {
 
 fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
     let mut files: HashMap<String, PathBuf> = HashMap::new();
+    let mut known: HashMap<String, (String, About)> = HashMap::new();
     let mut waits: Vec<Wait> = Vec::new();
     let mut asks = None;
     loop {
@@ -92,12 +97,29 @@ fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
         match want {
             Err(RecvTimeoutError::Disconnected) => return,
             Err(RecvTimeoutError::Timeout) => {}
-            Ok(Want::Soon(chat, window)) => {
-                if !files.contains_key(&chat)
-                    && let Some(f) = folder().and_then(|f| file_of(&f, &chat))
-                {
-                    files.insert(chat.clone(), f);
+            Ok(Want::Know(chat, runs_in)) => {
+                let news = runs_in.is_some();
+                if news {
+                    look_up(&mut files, &chat);
                 }
+                let (runs_in, before) = match (runs_in, known.remove(&chat)) {
+                    (Some(f), old) => (f, old.map(|(_, a)| a)),
+                    (None, Some((f, a))) => (f, Some(a)),
+                    (None, None) => continue,
+                };
+                let file = files.get(&chat).and_then(|f| fs::read_to_string(f).ok());
+                let read = file.and_then(|f| About::read(&f));
+                // it may be written right now
+                let about = read.or(before.clone()).unwrap_or_default();
+                let on = branch_of(Path::new(&runs_in)).unwrap_or_default();
+                let about = About { branch: on, ..about };
+                if news || before.as_ref() != Some(&about) {
+                    tell(Told::Known(chat.clone(), about.clone()));
+                }
+                known.insert(chat, (runs_in, about));
+            }
+            Ok(Want::Soon(chat, window)) => {
+                look_up(&mut files, &chat);
                 waits.retain(|w| w.chat != chat);
                 // a chat in a terminal has none
                 if let Some(f) = files.get(&chat) {
@@ -135,6 +157,25 @@ fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
             Instant::now() < w.until
         });
     }
+}
+
+fn look_up(files: &mut HashMap<String, PathBuf>, chat: &str) {
+    if !files.contains_key(chat)
+        && let Some(f) = folder().and_then(|f| file_of(&f, chat))
+    {
+        files.insert(chat.into(), f);
+    }
+}
+
+/// The branch the repository around this folder is on. A second folder of one only has a
+/// file that says where the rest is.
+fn branch_of(folder: &Path) -> Option<String> {
+    let git = folder.ancestors().map(|f| f.join(".git")).find(|g| g.exists())?;
+    let git = match fs::read_to_string(&git) {
+        Ok(text) => git.parent()?.join(text.trim().strip_prefix("gitdir: ")?),
+        Err(_) => git,
+    };
+    branch(&fs::read_to_string(git.join("HEAD")).ok()?)
 }
 
 fn read(file: &Path) -> Option<Offer> {
@@ -251,6 +292,24 @@ mod tests {
         assert_eq!(file_of(&base, "claude-chat-2"), Some(inside.join("local_2.json")));
         assert_eq!(file_of(&base, "claude-chat-3"), None);
         assert_eq!(file_of(&base, "codex-chat-2"), None);
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_folder_is_on_a_branch() {
+        let base = std::env::temp_dir().join(format!("island-branch-{}", std::process::id()));
+        let (inside, second) = (base.join("shop").join("src"), base.join("second"));
+        let own = base.join("shop").join(".git").join("worktrees").join("second");
+        for f in [&inside, &second, &own] {
+            fs::create_dir_all(f).unwrap();
+        }
+        fs::write(base.join("shop").join(".git").join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(own.join("HEAD"), "ref: refs/heads/fix/cart\n").unwrap();
+        fs::write(second.join(".git"), "gitdir: ../shop/.git/worktrees/second\n").unwrap();
+        assert_eq!(branch_of(&inside).as_deref(), Some("main"));
+        assert_eq!(branch_of(&second).as_deref(), Some("fix/cart"));
+        fs::write(own.join("HEAD"), "10fb97b\n").unwrap();
+        assert_eq!(branch_of(&second), None);
         fs::remove_dir_all(&base).unwrap();
     }
 
