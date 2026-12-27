@@ -104,12 +104,12 @@
   background-clip: text;
   -webkit-background-clip: text;
 }
-.tag {
+.newest {
   margin-top: 20px;
   color: var(--muted);
   font-size: 18px;
 }
-.tag b {
+.newest b {
   margin-right: 5px;
   padding: 4px 12px 5px;
   border-radius: 99px;
