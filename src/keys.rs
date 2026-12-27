@@ -228,6 +228,8 @@ deeds! {
         Player = "player", "Open the player", "The app the song comes from";
         Genius = "genius", "Look the song up", "On Genius, in your browser";
         Stats = "stats", "Song page", "Streams, release, album and artist";
+        Like = "like", "Like this song", "On Spotify, and again to take it back";
+        Playlist = "playlist", "Add to a playlist", "One of yours on Spotify";
         Large = "big", "Big player", "With all of the lyrics, and again to close it";
         Lyrics = "lyrics", "Lyrics everywhere", "All of them off, and again to get them back";
         LyricsSmall = "lyrics small", "Lyrics, small island", "Off or on";

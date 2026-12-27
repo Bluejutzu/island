@@ -575,13 +575,15 @@ pub enum Toggle {
     Maps,
     /// What sound comes out of can be switched.
     Outputs,
+    /// What Claude asks below an answer can be answered on the island.
+    Replies,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 53;
+    const EXTRAS: usize = 54;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -641,6 +643,7 @@ impl Toggle {
             Self::Agenda => s.agenda,
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
+            Self::Replies => s.replies,
             Self::Extra(e) => s.extras.has(e),
             Self::Page(t) => !s.left_out.contains(&t),
         }
@@ -694,6 +697,7 @@ impl Toggle {
             Self::Agenda => &mut s.agenda,
             Self::Maps => &mut s.maps,
             Self::Outputs => &mut s.outputs,
+            Self::Replies => &mut s.replies,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -769,6 +773,7 @@ impl Toggle {
             Self::Agenda,
             Self::Maps,
             Self::Outputs,
+            Self::Replies,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -828,6 +833,7 @@ impl Toggle {
             Self::Agenda => 50,
             Self::Maps => 51,
             Self::Outputs => 52,
+            Self::Replies => 53,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2103,7 +2109,7 @@ impl Line {
             Self::Do(Part::SaveLook) => ("Save your look as a file", ""),
             Self::Do(Part::OpenLook) => ("Use a look from a file", ""),
             Self::Do(Part::Browse) => ("Stay visible over a full-screen app", ""),
-            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next"),
+            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next, and likes songs"),
             Self::Do(Part::Dashboard | Part::Address) => ("Your own Spotify app", ""),
             Self::Do(Part::Origin(_)) => ("Where stats come from", ""),
             Self::Do(Part::Site(_)) => ("Where lyrics come from", ""),
@@ -2183,7 +2189,7 @@ impl Line {
             Self::Pick(Pick::Next, ..) | Self::Count(Dial::Soon, ..) => {
                 "queue upcoming up next coming"
             }
-            Self::Do(Part::Spotify) => "queue login account premium",
+            Self::Do(Part::Spotify) => "queue login account premium heart playlist",
             Self::Pick(Pick::Sung, ..) => "karaoke word line sync style",
             Self::Pick(Pick::Censor, ..) => "censor explicit swear slurs stars",
             Self::Count(Dial::Early, ..) => "delay offset sync late early bluetooth",
@@ -2288,6 +2294,9 @@ impl Line {
             Self::Toggle(Toggle::Extra(Extra::Stats), ..) => {
                 "statistics plays streams numbers popularity chart kworb"
             }
+            Self::Toggle(Toggle::Extra(Extra::Like), ..) => {
+                "heart favourite favorite love playlist spotify"
+            }
             Self::Toggle(Toggle::Extra(Extra::Icon), ..) => "logo badge spotify source player",
             Self::Do(Part::Origin(_)) => "source provider statistics streams website credits",
             Self::Do(Part::Site(_)) => "source provider website credits",
@@ -2311,6 +2320,7 @@ impl Line {
             Self::Pick(Pick::Below, ..) => "visualizer direction up down middle centre center",
             Self::Dial(Dial::Lively, ..) => "visualizer jump sensitivity animation height bounce",
             Self::Toggle(Toggle::Said, ..) => "claude codex prompt question answer message text",
+            Self::Toggle(Toggle::Replies, ..) => "claude buttons reply choose question press",
             Self::Count(Dial::Stays, ..) => "claude codex done duration time hide remove minutes",
             Self::Toggle(Toggle::Weather, ..) => "forecast temperature hourly days page",
             Self::Toggle(Toggle::Sky, ..) => "forecast temperature degrees sun lip idle",
@@ -2743,6 +2753,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
                 extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
+                extra(Extra::Like, "Like button", "For songs from Spotify, once it’s connected"),
                 Head("Big player"),
                 extra(
                     Extra::Large,
@@ -2786,12 +2797,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Beside the island and in the big player. Click it to go there",
             ),
             Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
-            Head("Connect Spotify to know what’s next"),
+            Head("Connect Spotify for the next song, likes and playlists"),
             Do(Part::Spotify),
             Do(Part::Dashboard),
             Do(Part::Address),
             Note(
-                "Without that it’s only there while you play an album in order, thanks to Deezer.",
+                "Without that, the next song is only there while you play an album in order, thanks to Deezer.",
             ),
         ],
         Section::Wraps => vec![
@@ -2900,6 +2911,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::Said,
                 "Show what you ask and what they answer",
                 "On the page of a chat. It’s never saved",
+            ),
+            toggle(
+                Toggle::Replies,
+                "Answer Claude’s app from the island",
+                "Shows the buttons below its last answer, and presses the one you choose there",
             ),
             pick(Pick::Turns, "When it’s your turn", "What the island does"),
             Count(Dial::Stays, "Keep finished chats for", "Then they leave the island"),
@@ -3467,7 +3483,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.next == Next::End, "Only if the next song shows near the end")
         }
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
-            (s.next != Next::Never, "Only if the next song shows")
+            let does = s.next != Next::Never || s.extras.has(Extra::Like);
+            (does, "Only if the next song or the like button shows")
         }
         Line::Pick(Pick::Dye | Pick::Beside, ..) | Line::Toggle(Toggle::Syntax, ..) => {
             (s.inside, "Only if changes open on the island")
@@ -3499,7 +3516,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Toggle(Toggle::Slider, ..) => {
             (s.own_volume || s.mixer, "Only if the island changes the volume of apps")
         }
-        Line::Toggle(Toggle::Said, ..)
+        Line::Toggle(Toggle::Replies, ..) if s.chats => (s.said, "Only if what they answer shows"),
+        Line::Toggle(Toggle::Said | Toggle::Replies, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => (s.chats, "Needs your chats to show"),
         Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => (

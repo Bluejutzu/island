@@ -561,6 +561,8 @@ pub struct Settings {
     pub turns: Turns,
     /// What you and they wrote may show on their page.
     pub said: bool,
+    /// What Claude's app asks below an answer can be answered on that page.
+    pub replies: bool,
     /// Minutes a chat stays when it's done.
     pub stays: f32,
     /// A second thing going on gets an island of its own beside the first.
@@ -771,6 +773,7 @@ impl Default for Settings {
             chats: true,
             turns: Turns::Open,
             said: true,
+            replies: true,
             stays: 5.0,
             second: true,
             swipe: true,
@@ -951,6 +954,8 @@ impl Settings {
                 "turns" if value == "quiet" => s.turns = Turns::Quiet,
                 "said" if value == "show" => s.said = true,
                 "said" if value == "hide" => s.said = false,
+                "replies" if value == "show" => s.replies = true,
+                "replies" if value == "hide" => s.replies = false,
                 "stays" => s.stays = number(0.0, STAYS).unwrap_or(s.stays),
                 "second" if value == "show" => s.second = true,
                 "second" if value == "hide" => s.second = false,
@@ -1190,6 +1195,7 @@ impl Settings {
         };
         let commands = if self.commands { "on" } else { "off" };
         let (chats, second, said) = (shows(self.chats), shows(self.second), shows(self.said));
+        let replies = shows(self.replies);
         let turns = match self.turns {
             Turns::Open => "open",
             Turns::Note => "note",
@@ -1347,7 +1353,7 @@ impl Settings {
              # waves: how much the edge of the colours moves, 0 to 1\nwaves = {:.2}\n\n\
              # black: where the colours fade into it, top or bottom\nblack = {}\n\n\
              # player: what to show around a song, out of\n\
-             # bars, volume, progress, shuffle, genius, icon\nplayer = {player}\n\n\
+             # bars, volume, progress, shuffle, genius, icon, stats, big, like\nplayer = {player}\n\n\
              # screenshots: keep new ones on the shelf, or ignore\nscreenshots = {screenshots}\n\n\
              # tabs: hover for dots that turn into them at the bottom edge, hidden for\n\
              # nothing until then, or always\ntabs = {tabs}\n\n\
@@ -1380,6 +1386,8 @@ impl Settings {
              # turns: when one is done or needs you, open its page for a while, note, or quiet\n\
              turns = {turns}\n\n\
              # said: show what you and they wrote on that page, or hide\nsaid = {said}\n\n\
+             # replies: show the buttons of Claude's app below its answer there, or hide\n\
+             replies = {replies}\n\n\
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
@@ -1517,10 +1525,12 @@ pub enum Extra {
     Stats,
     /// The way to the big player.
     Large,
+    /// The heart, and the way to someone's playlists.
+    Like,
 }
 
 impl Extra {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Bars,
         Self::Volume,
         Self::Progress,
@@ -1529,6 +1539,7 @@ impl Extra {
         Self::Icon,
         Self::Stats,
         Self::Large,
+        Self::Like,
     ];
 
     fn word(self) -> &'static str {
@@ -1541,24 +1552,26 @@ impl Extra {
             Self::Icon => "icon",
             Self::Stats => "stats",
             Self::Large => "big",
+            Self::Like => "like",
         }
     }
 }
 
 /// Which of them show, by their place in `Extra::ALL`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Extras([bool; 8]);
+pub struct Extras([bool; 9]);
 
 impl Default for Extras {
     fn default() -> Self {
-        Self([true; 8])
+        Self([true; 9])
     }
 }
 
 impl Extras {
     /// Those that came later, and the word for being without one.
-    const LATER: [(Extra, &str); 2] = [(Extra::Stats, "no stats"), (Extra::Large, "no big")];
-    pub const NONE: Self = Self([false; 8]);
+    const LATER: [(Extra, &str); 3] =
+        [(Extra::Stats, "no stats"), (Extra::Large, "no big"), (Extra::Like, "no like")];
+    pub const NONE: Self = Self([false; 9]);
 
     pub fn has(self, e: Extra) -> bool {
         self.0[e as usize]
@@ -1598,6 +1611,8 @@ mod tests {
         assert_eq!(Extras::parse(&Extras::NONE.write()), Extras::NONE);
         let has = |text| Extras::parse(text).has(Extra::Large);
         assert!(has("bars, no stats") && !has("bars, no big"));
+        let has = |text| Extras::parse(text).has(Extra::Like);
+        assert!(has("bars, no big") && !has("bars, no like"));
     }
 
     #[test]
@@ -1658,6 +1673,7 @@ mod tests {
             chats: false,
             turns: Turns::Quiet,
             said: false,
+            replies: false,
             stays: 12.0,
             second: false,
             swipe: false,
@@ -1698,7 +1714,7 @@ mod tests {
             left_out: vec![Tab::Clock, Tab::Busy],
             gauges: Gauges::Terminal,
             guided: true,
-            extras: Extras([true, false, true, false, false, true, false, false]),
+            extras: Extras([true, false, true, false, false, true, false, false, true]),
             follows: false,
             size: 1.25,
             place: 0.0,
@@ -1817,7 +1833,7 @@ mod tests {
         assert_eq!(Settings::parse("timers = 0, 4, x, 9999, 7").timers, [4, 7]);
         assert_eq!(Settings::parse("player =").extras, Extras::NONE);
         let some = Settings::parse("player = volume,icon, sparkles").extras;
-        assert_eq!(some.write(), "volume, icon, stats, big");
+        assert_eq!(some.write(), "volume, icon, stats, big, like");
         assert_eq!(Settings::parse("timers = none").timers, [1, 5, 10, 25]);
     }
 }

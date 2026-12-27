@@ -16,9 +16,20 @@ and typing works like everywhere else.
 - **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
   mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
   settings.
+- **Answer Claude's app from the island.** The question below Claude's last answer comes with its
+  buttons, and a click presses the one you chose in the app. If the chat isn't the one that's open
+  there, a button brings you to it.
+- **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
+  one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
+  *Connect* once more under *Settings › Music › Songs*.
 
 ### Improved
 
+- **The page of a chat makes use of the big island.** Next to what you asked and the answer are Claude's
+  or Codex's plan, every file with its changed lines, and more of the steps. A click on the pull request
+  opens it.
+- **Chats in Claude's app have their own name.** It's on their page and under *Going on*, in place of
+  the folder.
 - **Claude and Codex are easier to notice.** When one asks you something that you can only answer in
   its own window, such as a plan or a question with several answers, the island says so at the top.
   Click *Claude can do more now* once, or *Connect* under *Settings › Apps*, to get all of it.
@@ -33,6 +44,8 @@ and typing works like everywhere else.
 
 - **Questions from Claude no longer go unnoticed.** They did when one of its helpers was still at work,
   or a window of Claude was open.
+- **The page of a chat only shows what you wrote.** Notes that Claude's app adds to your message, such
+  as `<system-reminder>`, are left out, and tables in an answer can be read.
 - **Downloads that are done no longer say they're waiting.** They did when the browser left its
   unfinished copy in the folder.
 

@@ -18,7 +18,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::Networking::WinHttp::*;
 use windows::Win32::Security::Cryptography::*;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
-use windows::core::{HRESULT, HSTRING, Result, w};
+use windows::core::{HRESULT, HSTRING, PCWSTR, Result, w};
 
 use super::others::Web;
 use super::window::UPDATE_MESSAGE;
@@ -245,8 +245,21 @@ pub fn ask(
     most: usize,
     tell: impl FnMut(usize),
 ) -> Result<(u32, Vec<u8>)> {
+    let how = if form.is_some() { w!("POST") } else { w!("GET") };
+    ask_to(how, address, headers, form, most, tell)
+}
+
+/// The same for sites that also want to hear `PUT` or `DELETE`.
+pub fn ask_to(
+    how: PCWSTR,
+    address: &str,
+    headers: &str,
+    form: Option<&str>,
+    most: usize,
+    tell: impl FnMut(usize),
+) -> Result<(u32, Vec<u8>)> {
     let since = Instant::now();
-    let answer = ask_quietly(address, headers, form, most, tell);
+    let answer = ask_quietly(how, address, headers, form, most, tell);
     crash::detail(|| {
         let host = address.split("://").nth(1).unwrap_or_default();
         let host = log::site(host.split(['/', ':']).next().unwrap_or_default());
@@ -260,6 +273,7 @@ pub fn ask(
 }
 
 fn ask_quietly(
+    how: PCWSTR,
     address: &str,
     headers: &str,
     form: Option<&str>,
@@ -275,14 +289,13 @@ fn ask_quietly(
         None => (host, if secure { 443 } else { 80 }),
     };
     unsafe {
-        let how = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
+        let proxy = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
         let name = introduction(address);
-        let all = Web::new(WinHttpOpen(&HSTRING::from(name), how, None, None, 0))?;
+        let all = Web::new(WinHttpOpen(&HSTRING::from(name), proxy, None, None, 0))?;
         WinHttpSetTimeouts(all.0, 10_000, 10_000, 10_000, 30_000)?;
         let site = Web::new(WinHttpConnect(all.0, &HSTRING::from(host), port, 0))?;
         let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
         let (path, none) = (HSTRING::from(path), std::ptr::null());
-        let how = if form.is_some() { w!("POST") } else { w!("GET") };
         let page = Web::new(WinHttpOpenRequest(site.0, how, &path, None, None, none, flags))?;
         if !headers.is_empty() {
             let wide: Vec<u16> = headers.encode_utf16().collect();
