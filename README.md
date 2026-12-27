@@ -82,7 +82,8 @@ around* in the settings does that again.
   whichever has more of the song.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
-  rude words can turn into stars.
+  rude words can turn into stars. If they come too early or too late, set all of them right, or
+  only the song that plays, which the island remembers.
 - **The big player**, for when you want to lean back: a large cover on the left, and all of the
   lyrics on the right, which move along with the song. Adlibs have a small line of their own.
   Click a line to start from there, scroll to read ahead, and it stays open while you do
@@ -344,7 +345,7 @@ with a password in it is too.
 | `gives`       | Songs with adlibs have no bars beside their lyrics: `on` or `off` | on  |
 | `censor`      | Stars for rude words: `off`, `full`, `partial` (f\*\*\*) or `lean` (f\*\*k) | off |
 | `lyrics`      | Where they come from: `lrclib`, `lastwave` or `both`     | both         |
-| `early`       | Seconds they come earlier, or later below 0, from -2 to 2 | 0.0         |
+| `early`       | Seconds all of them come earlier, or later below 0, from -2 to 2 | 0.0         |
 | `from`        | The colours behind a song are those of its `cover`, or your `accent` | cover |
 | `big`         | The big player opens with its `button`, or `always` instead of the small one | button |
 | `big closes`  | What closes the big player, and any other page that's big: the `pointer` leaving, a `click` elsewhere, a `timer` or `never` | never, click |

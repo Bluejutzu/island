@@ -24,6 +24,8 @@ and typing works like everywhere else.
   *Connect* once more under *Settings › Music › Songs*.
 - **Buttons say what they do.** Rest the pointer on one that's only an icon, on the island or in the
   settings, and its name comes up. *Settings › General* turns that off.
+- **Set the lyrics of one song right.** If only that one is too early or too late, change it with *Timing
+  for this song* under *Settings › Music › Lyrics* while it plays. The island remembers it for each song.
 
 ### Improved
 

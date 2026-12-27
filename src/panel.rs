@@ -1610,6 +1610,8 @@ pub enum Dial {
     Wide,
     /// Seconds the words of a song come earlier or later.
     Early,
+    /// The same, only for the song that plays.
+    SongEarly,
     /// How many bars there are.
     Bars,
     /// Seconds before the end of a song.
@@ -1627,7 +1629,7 @@ pub enum Dial {
 }
 
 impl Dial {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Bounce,
         Self::Pace,
         Self::Strength,
@@ -1643,6 +1645,7 @@ impl Dial {
         Self::Notes,
         Self::Wide,
         Self::Early,
+        Self::SongEarly,
         Self::Bars,
         Self::Soon,
         Self::Letters,
@@ -1679,9 +1682,14 @@ impl Dial {
             Self::Size => percent(s.size),
             Self::Wide => format!("{:.0}", s.wide),
             Self::Bars => s.bars.count.to_string(),
-            Self::Early if s.early > 0.0 => format!("{:.1} s earlier", s.early),
-            Self::Early if s.early < 0.0 => format!("{:.1} s later", -s.early),
-            Self::Early => "On time".into(),
+            Self::Early | Self::SongEarly => {
+                let own = s.song_early.unwrap_or_default();
+                match if self == Self::Early { s.early } else { own } {
+                    e if e > 0.0 => format!("{e:.1} s earlier"),
+                    e if e < 0.0 => format!("{:.1} s later", -e),
+                    _ => "On time".into(),
+                }
+            }
             Self::Place if s.place == 0.5 => "Middle".into(),
             _ => percent(self.of(s)),
         }
@@ -1710,7 +1718,7 @@ impl Dial {
             Self::After => 0.1 / (AFTER.1 - AFTER.0),
             Self::Notes => 0.5 / (NOTES.1 - NOTES.0),
             Self::Every => 5.0 / (OFTEN.1 - OFTEN.0),
-            Self::Early => 0.1 / (2.0 * EARLY),
+            Self::Early | Self::SongEarly => 0.1 / (2.0 * EARLY),
             Self::Soon => 5.0 / (SOON.1 - SOON.0),
             Self::Letters => 0.05 / (LETTERS.1 - LETTERS.0),
             Self::Ahead => 5.0 / AHEAD,
@@ -1748,6 +1756,7 @@ impl Dial {
             Self::Notes => along(s.notes, NOTES),
             Self::Wide => along(s.wide, WIDE),
             Self::Early => along(s.early, (-EARLY, EARLY)),
+            Self::SongEarly => along(s.song_early.unwrap_or_default(), (-EARLY, EARLY)),
             Self::Soon => along(s.soon, SOON),
             Self::Letters => along(s.letters, LETTERS),
             Self::Ahead => s.ahead / AHEAD,
@@ -1784,6 +1793,9 @@ impl Dial {
             Self::Wide => s.wide = along(WIDE).round(),
             // in tenths, so 0 is easy to find again
             Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
+            Self::SongEarly => {
+                s.song_early = Some((along((-EARLY, EARLY)) * 10.0).round() / 10.0);
+            }
             Self::Soon => s.soon = along(SOON).round(),
             Self::Letters => s.letters = (along(LETTERS) * 20.0).round() / 20.0,
             Self::Ahead => s.ahead = (part * AHEAD).round(),
@@ -2205,6 +2217,7 @@ impl Line {
             Self::Pick(Pick::Sung, ..) => "karaoke word line sync style",
             Self::Pick(Pick::Censor, ..) => "censor explicit swear slurs stars",
             Self::Count(Dial::Early, ..) => "delay offset sync late early bluetooth",
+            Self::Count(Dial::SongEarly, ..) => "delay offset sync late early track",
             Self::Pick(Pick::Lines, ..) => "source provider lrclib lastwave",
             Self::Pick(Pick::Colours | Pick::From, ..) => "colors gradient background cover glow",
             Self::Pick(Pick::Black, ..) => "gradient direction turn flip black top bottom",
@@ -2862,11 +2875,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Line by line, if a song has no time for each word",
             ),
             pick(Pick::Censor, "Stars for rude words", ""),
-            Count(
-                Dial::Early,
-                "Timing of the lyrics",
-                "If they don’t fit the sound, as with some headphones",
-            ),
             toggle(
                 Toggle::Intro,
                 "Show the title beside them first",
@@ -2884,6 +2892,17 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "The lyrics have the room until something is called out",
             ),
             toggle(Toggle::Calls, "Adlibs in the open player", "In their line, in brackets"),
+            Head("Timing"),
+            Count(
+                Dial::Early,
+                "Timing of all lyrics",
+                "If they never fit the sound, as with some headphones",
+            ),
+            Count(
+                Dial::SongEarly,
+                "Timing for this song",
+                "On top of that, and it’s remembered for each song",
+            ),
             Head("Big player"),
             dial(Dial::Letters, "Lyrics size in the big player", ""),
             toggle(
@@ -3572,6 +3591,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         }
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
             (words, "Needs lyrics to show somewhere")
+        }
+        Line::Count(Dial::SongEarly, ..) => {
+            (s.song_early.is_some(), "Only while a song with lyrics plays")
         }
         _ => return None,
     };
@@ -4498,7 +4520,7 @@ mod tests {
 
     #[test]
     fn buttons_go_in_steps_from_end_to_end() {
-        let all = [Dial::After, Dial::Notes, Dial::Every, Dial::Early, Dial::Bars, Dial::Stays];
+        let all = [Dial::After, Dial::Notes, Dial::Early, Dial::SongEarly, Dial::Bars];
         for d in all {
             let mut s = Settings::default();
             d.set(&mut s, 0.0);
