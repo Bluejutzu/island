@@ -4926,3 +4926,120 @@ Cartes
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Seulement si tu les actives : quand tu regardes un événement avec un lieu, des images de cette zone viennent de tile.openstreetmap.org en HTTPS. OpenStreetMap voit ton adresse IP et de quelle zone il s’agit, mais pas l’adresse ni le sujet de l’événement. Si ton calendrier n’a qu’une adresse, ton PC trouve la ville lui-même. Les images restent une semaine sur ce PC. Le bouton pour ouvrir un lieu donne son adresse au site que tu as choisi pour ça, dans ton navigateur.
+
+Say what buttons do
+Dire ce que font les boutons
+
+Once the pointer rests on one that has no words
+Quand le pointeur reste sur un bouton sans texte
+
+This is what it looks like
+Voilà à quoi ça ressemble
+
+Play it now
+Écouter maintenant
+
+Open on Genius
+Ouvrir sur Genius
+
+About this song
+À propos de ce titre
+
+Go to the app that plays
+Aller à l’app qui joue
+
+Bigger player
+Grand lecteur
+
+Make it small again
+Réduire à nouveau
+
+Unmute
+Rétablir le son
+
+Mute the microphone
+Couper le micro
+
+Unmute the microphone
+Réactiver le micro
+
+Close
+Fermer
+
+Pick a colour from the screen
+Choisir une couleur à l’écran
+
+Drag this to take all files
+Faire glisser pour prendre tous les fichiers
+
+Take it off the shelf
+Retirer de l’étagère
+
+Take it off the list
+Retirer de la liste
+
+Keep it for good
+Garder pour de bon
+
+Don’t keep it for good
+Ne plus garder pour de bon
+
+Put it on the shelf
+Mettre sur l’étagère
+
+It’s on the shelf
+Sur l’étagère
+
+Forget it
+Oublier
+
+Previous place
+Lieu précédent
+
+Next place
+Lieu suivant
+
+Previous page
+Page précédente
+
+Next page
+Page suivante
+
+Earlier
+Avant
+
+Later
+Après
+
+Add an event
+Ajouter un événement
+
+Open in the browser
+Ouvrir dans le navigateur
+
+Who made it
+Qui l’a fait
+
+Show the description
+Afficher la description
+
+Hide the description
+Masquer la description
+
+Show or hide the names
+Afficher ou masquer les noms
+
+Back to how it came
+Revenir au réglage d’origine
+
+Remove these keys
+Retirer ces touches
+
+Drag it to another line
+Faire glisser sur une autre ligne
+
+Another colour
+Autre couleur
+
+Play the song
+Lire le titre

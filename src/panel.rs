@@ -560,6 +560,8 @@ pub enum Toggle {
     Details,
     Reads,
     Smileys,
+    /// What a button without words does, next to it.
+    Tips,
     Centred,
     /// About GitHub: what one does there oneself, what bots do, and running checks.
     Doings,
@@ -581,7 +583,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 53;
+    const EXTRAS: usize = 54;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -630,6 +632,7 @@ impl Toggle {
             Self::Details => s.details,
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
+            Self::Tips => s.tips,
             Self::Centred => s.centred,
             Self::Doings => s.doings,
             Self::Bots => s.bots,
@@ -683,6 +686,7 @@ impl Toggle {
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
+            Self::Tips => &mut s.tips,
             Self::Centred => &mut s.centred,
             Self::Doings => &mut s.doings,
             Self::Bots => &mut s.bots,
@@ -769,6 +773,7 @@ impl Toggle {
             Self::Agenda,
             Self::Maps,
             Self::Outputs,
+            Self::Tips,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -828,6 +833,7 @@ impl Toggle {
             Self::Agenda => 50,
             Self::Maps => 51,
             Self::Outputs => 52,
+            Self::Tips => 53,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2245,6 +2251,7 @@ impl Line {
             }
             Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
             Self::Toggle(Toggle::Smileys, ..) => "emoji emoticons faces happy sad",
+            Self::Toggle(Toggle::Tips, ..) => "tooltips hints help labels icons hover meaning",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
             Self::Toggle(Toggle::Faces, ..) => "wrapped covers photos images deezer artists",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
@@ -3162,6 +3169,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::Texts,
                 "As large as text in Windows",
                 "If you made that larger under Accessibility",
+            ),
+            toggle(
+                Toggle::Tips,
+                "Say what buttons do",
+                "Once the pointer rests on one that has no words",
             ),
             Head("Short notes"),
             toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),

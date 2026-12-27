@@ -415,6 +415,7 @@ with a password in it is too.
 | `kept`        | Days that list goes back: `7`, `30`, `90` or `all`       | all          |
 | `motion`      | Animations like in `windows`, `full` or `less`           | windows      |
 | `texts`       | As large as `windows` makes text for you, or `usual`     | windows      |
+| `tips`        | Say what a button does when the pointer rests on it, `on` or `off` | on |
 | `profile`     | `none`, `by app`, or the name of one                     | none         |
 | `profile …`   | One of them: its apps, a `\|`, and what's different with it, as in `profile Work = Code.exe \| clock=show` | three to start with |
 | `sidebar`     | The settings show the `names` of their pages, or only `icons` | names   |

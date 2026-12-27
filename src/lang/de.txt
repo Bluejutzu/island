@@ -4926,3 +4926,120 @@ Karten
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Nur wenn du sie einschaltest: Sobald du dir einen Termin mit einem Ort ansiehst, kommen Bilder dieser Gegend über HTTPS von tile.openstreetmap.org. OpenStreetMap sieht deine IP-Adresse und welche Gegend es ist, aber nicht die Adresse oder worum es geht. Steht im Kalender nur eine Adresse, sucht dein PC die Stadt selbst heraus. Die Bilder bleiben eine Woche auf diesem PC. Der Knopf zum Öffnen eines Ortes gibt seine Adresse an die Seite, die du dafür gewählt hast, in deinem Browser.
+
+Say what buttons do
+Sagen, was Knöpfe tun
+
+Once the pointer rests on one that has no words
+Sobald der Zeiger auf einem ohne Text ruht
+
+This is what it looks like
+So sieht das aus
+
+Play it now
+Jetzt abspielen
+
+Open on Genius
+Auf Genius öffnen
+
+About this song
+Über diesen Song
+
+Go to the app that plays
+Zur App, die spielt
+
+Bigger player
+Größerer Player
+
+Make it small again
+Wieder klein machen
+
+Unmute
+Ton an
+
+Mute the microphone
+Mikrofon stummschalten
+
+Unmute the microphone
+Mikrofon wieder einschalten
+
+Close
+Schließen
+
+Pick a colour from the screen
+Farbe vom Bildschirm aufnehmen
+
+Drag this to take all files
+Ziehen, um alle Dateien zu nehmen
+
+Take it off the shelf
+Von der Ablage nehmen
+
+Take it off the list
+Von der Liste nehmen
+
+Keep it for good
+Für immer behalten
+
+Don’t keep it for good
+Nicht mehr für immer behalten
+
+Put it on the shelf
+Auf die Ablage legen
+
+It’s on the shelf
+Liegt auf der Ablage
+
+Forget it
+Vergessen
+
+Previous place
+Voriger Ort
+
+Next place
+Nächster Ort
+
+Previous page
+Vorige Seite
+
+Next page
+Nächste Seite
+
+Earlier
+Früher
+
+Later
+Später
+
+Add an event
+Termin eintragen
+
+Open in the browser
+Im Browser öffnen
+
+Who made it
+Wer das war
+
+Show the description
+Beschreibung zeigen
+
+Hide the description
+Beschreibung verbergen
+
+Show or hide the names
+Namen zeigen oder verbergen
+
+Back to how it came
+Zurück zum Anfang
+
+Remove these keys
+Diese Tasten entfernen
+
+Drag it to another line
+In eine andere Zeile ziehen
+
+Another colour
+Andere Farbe
+
+Play the song
+Song abspielen

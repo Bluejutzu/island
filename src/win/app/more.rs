@@ -449,6 +449,13 @@ impl App {
         face.unwrap_or_default()
     }
 
+    /// Whether that line of the list is kept, or on the shelf already.
+    pub(super) fn row_is_on(&self, i: usize) -> bool {
+        let Some(pane) = self.board().map(|b| b.pane) else { return false };
+        let row = self.row_face(pane, self.first_line(pane) + i);
+        row.pinned || row.end == "done"
+    }
+
     /// The files whose pictures are about to be seen.
     pub(super) fn wants_thumbs(&self) -> Vec<PathBuf> {
         let pane = Pane::Loads;
@@ -1402,7 +1409,7 @@ impl App {
         true
     }
 
-    fn call_muted(&self) -> bool {
+    pub(super) fn call_muted(&self) -> bool {
         self.more.calls.now.as_ref().is_some_and(|c| c.muted)
     }
 

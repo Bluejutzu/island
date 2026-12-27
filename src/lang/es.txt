@@ -4926,3 +4926,120 @@ Mapas
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Solo si los activas: cuando miras un evento con un lugar, las imágenes de esa zona vienen de tile.openstreetmap.org por HTTPS. OpenStreetMap ve tu dirección IP y qué zona es, pero no la dirección ni de qué trata el evento. Si tu calendario solo tiene una dirección, tu PC busca la ciudad por sí mismo. Las imágenes se quedan una semana en este PC. El botón para abrir un lugar da su dirección al sitio que elegiste para eso, en tu navegador.
+
+Say what buttons do
+Decir qué hacen los botones
+
+Once the pointer rests on one that has no words
+Cuando el puntero se detiene en uno sin texto
+
+This is what it looks like
+Así se ve
+
+Play it now
+Reproducir ahora
+
+Open on Genius
+Abrir en Genius
+
+About this song
+Sobre esta canción
+
+Go to the app that plays
+Ir a la app que suena
+
+Bigger player
+Reproductor grande
+
+Make it small again
+Volver a hacerlo pequeño
+
+Unmute
+Activar sonido
+
+Mute the microphone
+Silenciar el micrófono
+
+Unmute the microphone
+Activar el micrófono
+
+Close
+Cerrar
+
+Pick a colour from the screen
+Elegir un color de la pantalla
+
+Drag this to take all files
+Arrastra para llevarte todos los archivos
+
+Take it off the shelf
+Quitar del estante
+
+Take it off the list
+Quitar de la lista
+
+Keep it for good
+Conservar para siempre
+
+Don’t keep it for good
+No conservar para siempre
+
+Put it on the shelf
+Poner en el estante
+
+It’s on the shelf
+Está en el estante
+
+Forget it
+Olvidar
+
+Previous place
+Lugar anterior
+
+Next place
+Lugar siguiente
+
+Previous page
+Página anterior
+
+Next page
+Página siguiente
+
+Earlier
+Antes
+
+Later
+Después
+
+Add an event
+Añadir un evento
+
+Open in the browser
+Abrir en el navegador
+
+Who made it
+Quién lo hizo
+
+Show the description
+Mostrar la descripción
+
+Hide the description
+Ocultar la descripción
+
+Show or hide the names
+Mostrar u ocultar los nombres
+
+Back to how it came
+Como venía al principio
+
+Remove these keys
+Quitar estas teclas
+
+Drag it to another line
+Arrastrar a otra línea
+
+Another colour
+Otro color
+
+Play the song
+Reproducir la canción

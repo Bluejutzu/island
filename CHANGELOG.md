@@ -16,6 +16,8 @@ and typing works like everywhere else.
 - **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
   mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
   settings.
+- **Buttons say what they do.** Rest the pointer on one that's only an icon, on the island or in the
+  settings, and its name comes up. *Settings › General* turns that off.
 
 ### Improved
 
