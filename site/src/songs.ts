@@ -1,4 +1,4 @@
-// Three made-up songs: their covers, colours, words, and what sound.ts plays for them.
+// Two made-up songs: their covers, colours and words.
 
 import type { Colour, Palette } from "./flow";
 
@@ -15,11 +15,6 @@ export interface Song {
   palette: Palette;
   accent: Colour;
   lines: Line[];
-  bpm: number;
-  chords: number[][];
-  /** One for each sixteenth: which note of the chord is plucked, or a dot. */
-  pluck: string;
-  drums: { kick: string; hat: string; snap: string };
 }
 
 const rgb = (hex: string): Colour =>
@@ -64,15 +59,6 @@ export const SONGS: Song[] = [
       { at: 28, words: "One of these days it’s going to rain" },
       { at: 32, words: "" },
     ],
-    bpm: 76,
-    chords: [
-      [50, 57, 61, 64, 66],
-      [47, 54, 57, 62, 66],
-      [43, 50, 54, 59, 62],
-      [45, 52, 55, 59, 64],
-    ],
-    pluck: "0..2..4...3.1...",
-    drums: { kick: "x.......x.x.....", hat: "..x...x...x...x.", snap: "....x.......x..." },
   },
   {
     title: "Night Bus",
@@ -92,35 +78,6 @@ export const SONGS: Song[] = [
       { at: 25, words: "Count the lamps until they run together" },
       { at: 30, words: "" },
     ],
-    bpm: 92,
-    chords: [
-      [45, 52, 55, 60, 64],
-      [41, 48, 52, 57, 60],
-      [48, 55, 59, 64, 67],
-      [43, 50, 53, 59, 62],
-    ],
-    pluck: "0.3.4.2.1.3.4.3.",
-    drums: { kick: "x.....x.x.......", hat: "x.x.x.x.x.x.x.xx", snap: "....x.......x..." },
-  },
-  {
-    title: "Greenhouse",
-    artist: "Paper Fern",
-    length: 241,
-    cover: cover(
-      `<path fill="#cfe8a0" d="M0 0h300v300H0z"/><path fill="#7ed6a0" d="M150 40c70 60 90 150 0 260C60 190 80 100 150 40z"/><path fill="#18705a" d="M40 120c80 10 120 80 110 180C60 290 20 210 40 120zM260 120c-80 10-120 80-110 180 90-10 130-90 110-180z"/><circle cx="150" cy="96" r="24" fill="#f08296"/>`,
-    ),
-    palette: palette("#7ed6a0", "#18705a", "#f08296", "#cfe8a0"),
-    accent: rgb("#9fe8b8"),
-    lines: [],
-    bpm: 68,
-    chords: [
-      [48, 55, 59, 62, 67],
-      [52, 55, 59, 62, 66],
-      [41, 48, 52, 57, 64],
-      [43, 50, 57, 60, 64],
-    ],
-    pluck: "4...2...3..1..0.",
-    drums: { kick: "x.........x.....", hat: "......x.......x.", snap: "........x......." },
   },
 ];
 
