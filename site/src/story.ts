@@ -1,10 +1,9 @@
-// What happens once you step away from the desktop. A scroll goes to the next shot, and the shot
+// What the page shows. It opens on a screen in a room. A scroll goes to the next shot, and the shot
 // plays by itself. The camera and the pointer are on springs, so you can go on at any moment.
 
 import type { Ask, Note, Shelved, Want } from "./island";
 import { EMPH, Spring, calm, ease, mix, part } from "./motion";
 import { SONGS } from "./songs";
-import { answer } from "./sums";
 
 export interface Camera {
   /** How large the island is, if it fits. */
@@ -14,7 +13,7 @@ export interface Camera {
   y: number;
   /** How wide the island gets in this shot. */
   wide: number;
-  /** From the lit desktop, 0, to only a pool of light around the island, 1. */
+  /** From the lit screen, 0, to only a pool of light around the island, 1. */
   dark: number;
   /** How far the room has opened up, with the real pictures in it. */
   room?: number;
@@ -39,7 +38,7 @@ interface Shot {
   want: (p: number, time: number, stop: number) => Want;
 }
 
-const base = { volume: 0.6, light: 0.7, playing: true };
+const base = { volume: 0.6 };
 const [TIDE, BUS] = SONGS;
 
 const FILES: Shelved[] = [
@@ -54,7 +53,6 @@ const ASK: Ask = {
   title: "Claude wants to run, in shop",
   detail: "npm test -- --coverage && npm run build",
   answers: ["Allow", "Deny", "In the terminal"],
-  claude: true,
 };
 
 /** What the wheel of words stops at, and what the island shows then. */
@@ -78,7 +76,8 @@ export const WHEEL: [string, (p: number) => Partial<Want> & { note?: Note }][] =
     "sums",
     (p) => {
       const typed = "12*8".slice(0, Math.ceil(p * 6));
-      return { view: "quick", quick: { typed, ...answer(typed.length > 3 ? typed : "") } };
+      const done = typed.length > 3;
+      return { view: "quick", quick: { typed, answer: done ? "96" : "", hint: done ? "Enter copies it" : "" } };
     },
   ],
   ["your headphones", () => ({ note: { icon: "headphones", text: "Headphones, 80%" } })],
@@ -93,7 +92,7 @@ export const SHOTS: Shot[] = [
     plays: 1,
     still: 1,
     camera: { zoom: 0.56, x: 0.5, y: 0.09, wide: 700, dark: 0 },
-    narrow: { zoom: 0.62, y: 0.1 },
+    narrow: { zoom: 0.58, y: 0.1 },
     want: () => ({ ...base, view: "rest" }),
   },
   {
@@ -256,10 +255,9 @@ export const SHOTS: Shot[] = [
   },
 ];
 
-/** Every place a scroll stops at. The first is the desktop. */
-export const STOPS = [null, ...SHOTS.flatMap((shot) => Array.from({ length: shot.stops ?? 1 }, (_, stop) => ({ shot, stop })))];
+/** Every place a scroll stops at. */
+export const STOPS = SHOTS.flatMap((shot) => Array.from({ length: shot.stops ?? 1 }, (_, stop) => ({ shot, stop })));
 
-const HOME: Camera = { zoom: 1, x: 0.5, y: 0, wide: 0, dark: 0 };
 /** Seconds a shot rests before it plays again. */
 const RESTS = 2.6;
 
@@ -277,7 +275,6 @@ export class Story {
   stop = 0;
   /** Seconds since it got here, however often the shot has played since. */
   here = 0;
-  away = new Spring(0);
   room = new Spring(0);
   readonly hand = { x: 0, y: 0, seen: 0, down: false };
   private at = 0;
@@ -285,10 +282,10 @@ export class Story {
   private cam = {
     // sizes feel even when they're multiplied rather than added
     zoom: new Spring(0),
-    x: new Spring(HOME.x),
-    y: new Spring(HOME.y),
-    wide: new Spring(HOME.wide),
-    dark: new Spring(HOME.dark),
+    x: new Spring(0),
+    y: new Spring(0),
+    wide: new Spring(0),
+    dark: new Spring(0),
   };
   private seen = new Spring(0);
   /** What's left of where the pointer was when a shot began. */
@@ -304,12 +301,11 @@ export class Story {
     this.off.y.at = from.y - start.y;
   }
 
-  /** `at` counts the stops from the desktop. */
+  /** `at` counts the stops. The `first` time, the camera is there already. */
   step(dt: number, at: number, narrow: boolean, first: boolean) {
     if (at !== this.at) {
       this.at = at;
-      const s = STOPS[at];
-      if (s) [this.shot, this.stop] = [s.shot, s.stop];
+      ({ shot: this.shot, stop: this.stop } = STOPS[at]);
       this.here = 0;
       this.play();
     }
@@ -318,20 +314,19 @@ export class Story {
     const { plays, still, hand: keys } = this.shot;
     if (this.time > plays + RESTS && !calm()) this.play();
 
-    const c: Camera = at ? { ...this.shot.camera, ...(narrow ? { x: 0.5, ...this.shot.narrow } : {}) } : HOME;
+    const c: Camera = { ...this.shot.camera, ...(narrow ? { x: 0.5, ...this.shot.narrow } : {}) };
     this.cam.zoom.to = Math.log(c.zoom);
     for (const k of ["x", "y", "wide", "dark"] as const) this.cam[k].to = c[k];
-    this.away.to = at ? 1 : 0;
     this.room.to = c.room ?? 0;
-    // leaving the screen and opening the room are the long ways
-    const slow = this.away.at < 0.9 || !at || Math.abs(this.room.to - this.room.at) > 0.02;
-    for (const s of [...Object.values(this.cam), this.away, this.room]) {
+    // opening the room is the long way
+    const slow = Math.abs(this.room.to - this.room.at) > 0.02;
+    for (const s of [...Object.values(this.cam), this.room]) {
       if (calm() || first) s.jump();
       s.step(dt, 0, slow ? 1.5 : 1.05, 0.0004);
     }
 
     const p = this.p;
-    this.seen.to = at && keys && (this.seen.at > 0.5 || p >= keys[0][0] - 0.06 || calm()) ? 1 : 0;
+    this.seen.to = keys && (this.seen.at > 0.5 || p >= keys[0][0] - 0.06 || calm()) ? 1 : 0;
     this.seen.step(dt, 0, 0.4, 0.002);
     for (const o of [this.off.x, this.off.y]) o.step(dt, 0, 0.8, 0.05);
     if (keys) {
