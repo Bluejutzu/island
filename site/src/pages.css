@@ -358,6 +358,15 @@
 
 /* what's new */
 
+.page main:has(.versions) {
+  max-width: 1560px;
+}
+.split.versions {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+.versions section + section {
+  margin-top: 140px;
+}
 .versions header {
   display: flex;
   flex-wrap: wrap;
@@ -394,25 +403,49 @@
   text-wrap: balance;
 }
 .sort {
-  display: grid;
-  grid-template-columns: 104px 1fr;
-  gap: 14px 30px;
-  padding: 26px 0;
+  padding: 30px 0 56px;
   border-top: 1px solid rgb(255 255 255 / 0.1);
 }
-.sort > h3 {
-  position: sticky;
-  top: 40px;
-  align-self: start;
-}
-.sort li + li {
+.sort ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px 64px;
   margin-top: 26px;
 }
+/* what has a picture gets all of the width */
+.sort .seen {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  margin-bottom: 22px;
+}
+.versions .seen h4 {
+  font-size: clamp(24px, 2.2vw, 32px);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.versions .seen p {
+  margin-top: 4px;
+}
 .sort img {
+  grid-column: 1 / -1;
   width: 100%;
   height: auto;
-  margin: 18px 0 10px;
-  border-radius: 22px;
+  margin-top: 30px;
+  border-radius: 28px;
+}
+/* a smaller one would only get blurry */
+.sort .beside {
+  grid-template-columns: 1fr 2fr;
+  grid-template-rows: auto 1fr;
+  column-gap: 48px;
+}
+.versions .beside p {
+  margin-top: 10px;
+}
+.beside img {
+  grid-area: 1 / 2 / 3 / 3;
+  margin-top: 0;
 }
 
 /* privacy, licence and credits */
@@ -843,11 +876,16 @@
   .versions header p {
     flex-basis: 100%;
   }
-  .sort {
-    grid-template-columns: 1fr;
+  .sort ul,
+  .sort .seen {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .sort > h3 {
-    position: static;
+  /* from one edge of the phone to the other */
+  .sort img {
+    grid-area: auto;
+    width: 100vw;
+    margin: 20px -5vw 0;
+    border-radius: 0;
   }
   .older li a {
     grid-template-columns: 1fr auto;
@@ -867,5 +905,16 @@
   }
   .plays small {
     font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plays:active,
+  .card:hover::before,
+  .walls a:hover img,
+  .terms-of {
+    scale: none;
+  }
+  .plays:hover .end .i:first-child {
+    translate: none;
   }
 }

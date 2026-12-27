@@ -32,12 +32,14 @@ export class Footer {
   }
 
   frame(dt: number) {
-    this.time += dt;
+    // all of it is lit then, whatever you do
+    const still = calm();
+    if (!still) this.time += dt;
     const box = this.el.getBoundingClientRect();
     const end = document.documentElement.scrollHeight - innerHeight;
     // from when the name comes into sight until there's nothing left to scroll
     const from = end - Math.min(box.height * 1.25, innerHeight * 0.8);
-    const p = part(scrollY, from, end - 2);
+    const p = still ? 1 : part(scrollY, from, end - 2);
     const step = box.height * 0.085;
     const n = this.letters.length;
     const set = this.time / STAYS;
@@ -48,12 +50,12 @@ export class Footer {
     this.letters.forEach(({ el, up, fill }, i) => {
       const mid = box.left + el.offsetLeft + el.offsetWidth / 2;
       const by = Math.hypot(this.pointer.x - mid, (this.pointer.y - box.top - box.height / 2) * 0.8);
-      const near = clamp(1 - by / (box.height * 0.8)) ** 2;
+      const near = still ? 0 : clamp(1 - by / (box.height * 0.8)) ** 2;
       // each one waits for the one before
       const mine = part(p, (i / n) * 0.45, 0.55 + (i / n) * 0.45);
       up.to = CLIMBS[i] ? step * (CLIMBS[i] * mine + near) : 0;
       fill.to = Math.max(mine, near);
-      if (calm()) up.jump(), fill.jump();
+      if (still) up.jump(), fill.jump();
       up.step(dt, 0.35, 0.5);
       fill.step(dt, 0, 0.45, 0.001);
       el.style.transform = `translateY(${-up.at.toFixed(2)}px)`;

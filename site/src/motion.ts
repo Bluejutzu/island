@@ -11,7 +11,10 @@ export const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const asked = matchMedia("(prefers-reduced-motion: reduce)");
+/** Whether someone would rather not see things move. Then they fade instead. */
+export const calm = () => asked.matches;
+export const fade = (el: Element) => void el.animate({ opacity: [0, 1] }, { duration: 350, easing: "ease-out" });
 
 type Curve = [number, number, number, number];
 export const EMPH: Curve = [0.2, 0, 0, 1];

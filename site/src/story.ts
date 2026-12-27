@@ -328,7 +328,10 @@ export class Story {
     const p = this.p;
     this.seen.to = keys && (this.seen.at > 0.5 || p >= keys[0][0] - 0.06 || calm()) ? 1 : 0;
     this.seen.step(dt, 0, 0.4, 0.002);
-    for (const o of [this.off.x, this.off.y]) o.step(dt, 0, 0.8, 0.05);
+    for (const o of [this.off.x, this.off.y]) {
+      if (calm()) o.jump();
+      o.step(dt, 0, 0.8, 0.05);
+    }
     if (keys) {
       const on = points(keys, calm() ? still : p);
       this.hand.x = on.x + this.off.x.at;
