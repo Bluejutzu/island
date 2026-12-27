@@ -1,0 +1,3 @@
+{
+  "redirects": [{ "source": "/legal/license", "destination": "/legal/licence", "permanent": true }]
+}

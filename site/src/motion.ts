@@ -3,6 +3,8 @@
 const TAU = Math.PI * 2;
 
 export const clamp = (v: number, low = 0, high = 1) => Math.min(high, Math.max(low, v));
+/** Any number in between. */
+export const some = (a: number, b: number) => a + Math.random() * (b - a);
 export const mix = (a: number, b: number, part: number) => a + (b - a) * part;
 /** How far `v` is on its way from `a` to `b`, from 0 to 1. */
 export const part = (v: number, a: number, b: number) => clamp((v - a) / (b - a));
