@@ -4926,3 +4926,33 @@ Cartes
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Seulement si tu les actives : quand tu regardes un événement avec un lieu, des images de cette zone viennent de tile.openstreetmap.org en HTTPS. OpenStreetMap voit ton adresse IP et de quelle zone il s’agit, mais pas l’adresse ni le sujet de l’événement. Si ton calendrier n’a qu’une adresse, ton PC trouve la ville lui-même. Les images restent une semaine sur ce PC. Le bouton pour ouvrir un lieu donne son adresse au site que tu as choisi pour ça, dans ton navigateur.
+
+{} days
+{} jours
+
+1 day
+1 jour
+
+Sums
+Calculs
+
+Currencies in the quick bar
+Devises dans la barre rapide
+
+Type 20 usd in eur. The rates of the day come from the internet
+Écris 20 usd en eur. Les taux du jour viennent d’internet
+
+Rate of {}, European Central Bank
+Taux du {}, Banque centrale européenne
+
+Looking up the rate
+Recherche du taux
+
+No rates right now
+Pas de taux pour l’instant
+
+Currencies
+Devises
+
+Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Shelf.
+Seulement quand tu convertis de l’argent dans la barre rapide, comme 20 usd en eur : la liste des taux du jour vient de www.ecb.europa.eu par HTTPS. C’est la même pour tout le monde, donc la Banque centrale européenne ne voit pas ce que tu as écrit, seulement ton adresse IP, comme n’importe quel site. La liste disparaît quand l’île se ferme, et tu peux couper cela sous Étagère.

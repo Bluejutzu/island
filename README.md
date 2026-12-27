@@ -107,7 +107,8 @@ around* in the settings does that again.
   song is on the small island, that is the big player. Both stay until you close them, until you
   click elsewhere, or for as many seconds as you like: pick that for each of them.
 - **A quick bar** from anywhere with <kbd>Ctrl</kbd> + <kbd>K</kbd>. Type `12*8`, `5 km in miles`,
-  `time in Tokyo` or a colour and see the answer while you type; Enter copies it. `tea 5 min`
+  `time in Tokyo` or a colour and see the answer while you type; Enter copies it. It counts days as
+  well, as in `days until 1 March` or `today + 6 weeks`, and turns `20 usd in eur`. `tea 5 min`
   starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
   shortcut runs. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
   typed as one. If an app of yours needs these keys, pick others under *Settings › Shortcuts*.
@@ -368,6 +369,7 @@ with a password in it is too.
 | `focus`       | Minutes of work and of a break                           | 25, 5        |
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `notebook`    | `show` notes on the shelf, or `hide`                     | show         |
+| `currencies`  | `show` what money typed in the quick bar is in others, or `hide` | show |
 | `clipboard`   | `keep` what you copied until the island quits, or `off`  | off          |
 | `downloads`   | `show` them, or `hide`                                   | show         |
 | `downloaded`  | Finished ones go on the `shelf` as well, or stay in their `folder` | folder |
@@ -576,6 +578,9 @@ The weather is from [Open-Meteo](https://open-meteo.com), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and the names of towns are from a
 list by [GeoNames](https://www.geonames.org), under the same licence, which is part of the
 program. So nobody hears which towns you look for.
+
+Exchange rates are the [reference rates of the European Central Bank](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html),
+which it writes down once each working day. They're for a rough idea: your bank has others.
 
 The next song is from [Spotify's Web API](https://developer.spotify.com/documentation/web-api),
 if you [connect it](#the-next-song), or from the list of songs on the album at Deezer.

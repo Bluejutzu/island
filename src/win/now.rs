@@ -81,6 +81,18 @@ pub fn long_day(t: &SYSTEMTIME) -> String {
     format!("{}, {}", day_name(t, true), date(t, DATE_MONTHDAY, PCWSTR::null()))
 }
 
+/// `Friday, 25 December 2026`, the way Windows writes it.
+pub fn full_day(t: &SYSTEMTIME) -> String {
+    date(t, DATE_LONGDATE, PCWSTR::null())
+}
+
+/// People here write 12/24 and not 24/12.
+pub fn writes_month_first() -> bool {
+    let mut out = [0u16; 80];
+    unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SSHORTDATE, Some(&mut out)) };
+    out[0] == u16::from(b'M')
+}
+
 /// The day a week starts on here, Monday being 0.
 pub fn first_weekday() -> i64 {
     let mut out = [0u16; 4];

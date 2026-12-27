@@ -37,7 +37,7 @@ pub fn answer(text: &str, comma: bool) -> Option<Answer> {
 }
 
 /// With so many digits that count, and none that say nothing.
-fn number(v: f64, digits: i32) -> Option<String> {
+pub(crate) fn number(v: f64, digits: i32) -> Option<String> {
     if !v.is_finite() || v.abs() >= 1e15 {
         return None;
     }
@@ -115,7 +115,7 @@ fn read(text: &str, comma: bool) -> Option<Vec<Token>> {
 
 /// A number and what's behind it. A sign in front of three digits only parts them
 /// if it isn't the one people write before what's less than one.
-fn digits(text: &str, comma: bool) -> Option<(f64, &str)> {
+pub(crate) fn digits(text: &str, comma: bool) -> Option<(f64, &str)> {
     let end = text.find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',');
     let (mut own, mut rest) = text.split_at(end.unwrap_or(text.len()));
     // the end of a sentence
@@ -363,7 +363,8 @@ fn unit(word: &str) -> Option<&'static Unit> {
 }
 
 /// What's between the two units, in the languages of the island.
-const INTO: [&str; 11] = ["in", "to", "as", "into", "nach", "en", "a", "à", "vers", "=", "->"];
+pub(crate) const INTO: [&str; 11] =
+    ["in", "to", "as", "into", "nach", "en", "a", "à", "vers", "=", "->"];
 
 /// `5 km in miles`, or `6 ft 2 in cm`.
 fn convert(text: &str, comma: bool) -> Option<(f64, &'static str)> {

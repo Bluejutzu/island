@@ -23,6 +23,7 @@ use super::super::images;
 use super::super::ink::{BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFace, WrapWords};
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::super::pipette::Found;
+use super::super::rates::Teller;
 use super::super::reads::Read;
 use super::copied::Copied;
 use super::*;
@@ -72,6 +73,7 @@ pub(super) struct More {
     pub(super) notes: Notes,
     /// A comma is what's in front of less than one here, and not a point.
     pub(super) comma: bool,
+    pub(super) teller: Teller,
     pub(super) copied: Copied,
     /// Colours from the screen, the newest first. They stay when the rest goes.
     pub(super) picks: Vec<String>,
@@ -142,6 +144,7 @@ impl More {
             notes: Notes::parse(&store.read(NOTES)),
             snippets: Snippets::parse(&store.read(SNIPPETS)),
             comma: now::writes_commas(),
+            teller: Teller::default(),
             copied: Copied::new(window, store),
             picks: {
                 let known = store.read(PICKED);

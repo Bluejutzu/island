@@ -2666,6 +2666,50 @@ mod tests {
                 ),
             ),
             (
+                "quick-days",
+                quick(
+                    "days until 1 march",
+                    true,
+                    &[(ItemIcon::Day, "65 days", "Monday, 1 March 2027", "Copy"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-day",
+                quick(
+                    "in 9 months",
+                    true,
+                    &[(ItemIcon::Day, "Wednesday, 29 September 2027", "in 9 months", "Copy"), keep],
+                    0,
+                ),
+            ),
+            (
+                "quick-money",
+                quick(
+                    "20 usd in eur",
+                    true,
+                    &[
+                        (
+                            ItemIcon::Sum,
+                            "18.70 EUR",
+                            &say("Rate of {}, European Central Bank").replace("{}", "24 Dec"),
+                            "Copy",
+                        ),
+                        keep,
+                    ],
+                    0,
+                ),
+            ),
+            (
+                "quick-no-rates",
+                quick(
+                    "20 usd in eur",
+                    true,
+                    &[(ItemIcon::Sum, "No rates right now", "20 usd in eur", ""), keep],
+                    0,
+                ),
+            ),
+            (
                 "quick-time",
                 quick(
                     "time in tokyo",

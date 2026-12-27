@@ -40,3 +40,4 @@ help guide tutorial introduction hilfe anleitung einführung ayuda guía aide
 fullscreen game gaming vollbild spiel juego jeu
 history log past verlauf historial historique
 pause stop anhalten pausieren pausa detener arrêter
+currency money exchange währung geld wechselkurs moneda dinero divisa devise argent monnaie

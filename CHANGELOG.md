@@ -16,6 +16,8 @@ and typing works like everywhere else.
 - **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
   mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
   settings.
+- **Count days and turn money in the quick bar.** Type `days until 1 March`, `today + 6 weeks` or
+  `20 usd in eur`, and Enter copies the answer. The rates are those of the European Central Bank.
 
 ### Improved
 

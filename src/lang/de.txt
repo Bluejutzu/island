@@ -4926,3 +4926,33 @@ Karten
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Nur wenn du sie einschaltest: Sobald du dir einen Termin mit einem Ort ansiehst, kommen Bilder dieser Gegend über HTTPS von tile.openstreetmap.org. OpenStreetMap sieht deine IP-Adresse und welche Gegend es ist, aber nicht die Adresse oder worum es geht. Steht im Kalender nur eine Adresse, sucht dein PC die Stadt selbst heraus. Die Bilder bleiben eine Woche auf diesem PC. Der Knopf zum Öffnen eines Ortes gibt seine Adresse an die Seite, die du dafür gewählt hast, in deinem Browser.
+
+{} days
+{} Tage
+
+1 day
+1 Tag
+
+Sums
+Rechnen
+
+Currencies in the quick bar
+Währungen in der Schnellleiste
+
+Type 20 usd in eur. The rates of the day come from the internet
+Tippe 20 usd in eur. Die Kurse des Tages kommen aus dem Internet
+
+Rate of {}, European Central Bank
+Kurs vom {}, Europäische Zentralbank
+
+Looking up the rate
+Der Kurs wird geholt
+
+No rates right now
+Gerade gibt es keine Kurse
+
+Currencies
+Währungen
+
+Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Shelf.
+Nur wenn du in der Schnellleiste Geld in anderes umrechnest, etwa 20 usd in eur: Die Liste mit den Kursen des Tages kommt über HTTPS von www.ecb.europa.eu. Sie ist für alle dieselbe, also sieht die Europäische Zentralbank nicht, was du getippt hast, nur deine IP-Adresse, wie jede Seite. Die Liste ist weg, sobald die Insel beendet wird, und unter Ablage kannst du das ausschalten.

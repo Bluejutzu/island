@@ -27,6 +27,7 @@ mod package;
 mod panel;
 mod pipe;
 mod pipette;
+mod rates;
 mod reads;
 mod screens;
 mod shots;

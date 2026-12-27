@@ -575,13 +575,15 @@ pub enum Toggle {
     Maps,
     /// What sound comes out of can be switched.
     Outputs,
+    /// The quick bar turns money into other money.
+    Rates,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 53;
+    const EXTRAS: usize = 54;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -641,6 +643,7 @@ impl Toggle {
             Self::Agenda => s.agenda,
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
+            Self::Rates => s.rates,
             Self::Extra(e) => s.extras.has(e),
             Self::Page(t) => !s.left_out.contains(&t),
         }
@@ -694,6 +697,7 @@ impl Toggle {
             Self::Agenda => &mut s.agenda,
             Self::Maps => &mut s.maps,
             Self::Outputs => &mut s.outputs,
+            Self::Rates => &mut s.rates,
             Self::Said => &mut s.said,
             Self::Comes => &mut s.comes,
             Self::Throws => &mut s.throws,
@@ -769,6 +773,7 @@ impl Toggle {
             Self::Agenda,
             Self::Maps,
             Self::Outputs,
+            Self::Rates,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -828,6 +833,7 @@ impl Toggle {
             Self::Agenda => 50,
             Self::Maps => 51,
             Self::Outputs => 52,
+            Self::Rates => 53,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2198,6 +2204,7 @@ impl Line {
             Self::Count(Dial::Notes, ..) => "notification popup duration usb battery",
             Self::Toggle(Toggle::Mixer, ..) => "sound apps mixer",
             Self::Toggle(Toggle::Outputs, ..) => "speakers headphones headset audio device",
+            Self::Toggle(Toggle::Rates, ..) => "money exchange rate convert dollar euro calculator",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
             Self::Pick(Pick::Own, ..) => "wheel scroll sound mouse",
@@ -2949,6 +2956,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             list.extend([
                 Note("Type ;mail = and your address in the quick bar to save it, and ;mail to copy it."),
                 Note("With only ;mail, it saves what you copied last, if there’s no snippet yet."),
+                Head("Sums"),
+                toggle(
+                    Toggle::Rates,
+                    "Currencies in the quick bar",
+                    "Type 20 usd in eur. The rates of the day come from the internet",
+                ),
             ]);
             list
         }
@@ -3302,6 +3315,7 @@ impl Sample {
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,
             (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
             // these are easier to try than to show
+            (_, _, Some(Part::Toggle(Toggle::Rates))) => return None,
             (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
             (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {
                 return None;
@@ -4384,6 +4398,7 @@ mod tests {
             ("calendario", Section::Calendar),
             ("kopfhörer", Section::Sound),
             ("mixer", Section::Sound),
+            ("exchange", Section::Shelf),
             ("wrapped", Section::Wraps),
             ("debug", Section::Updates),
             ("sprache", Section::General),

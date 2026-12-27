@@ -211,6 +211,15 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             ),
             item(
                 Sign::Globe,
+                "Currencies",
+                "Only when you type money to turn into other money in the quick bar, such as 20 \
+                 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu \
+                 over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t \
+                 see what you typed, only your IP address, as any site does. The list is gone \
+                 once the island quits, and you can switch this off under Shelf.",
+            ),
+            item(
+                Sign::Globe,
                 "Calendars",
                 "Only if you add one: the island asks the site its link leads to for it every \
                  15 minutes, over HTTPS. That site sees your IP address, and that someone reads \
@@ -318,6 +327,8 @@ mod tests {
         for site in [crate::next::TOKENS, crate::next::QUEUE] {
             assert!(site.starts_with("https://"));
         }
+        let bank = crate::money::LIST.strip_prefix("https://").and_then(|l| l.split('/').next());
+        assert!(all.contains(bank.unwrap()));
         assert!(crate::update::RELEASES.starts_with("https://"));
         assert!(crate::genius::search("a", "b").starts_with("https://genius.com/"));
     }

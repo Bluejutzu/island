@@ -522,6 +522,8 @@ pub struct Settings {
     pub copied: bool,
     /// A page to write lines down on.
     pub notebook: bool,
+    /// Rates for money typed in the quick bar come from the internet.
+    pub rates: bool,
     /// The last few things that were copied are on the shelf.
     pub clipboard: bool,
     /// What browsers download shows, lands on the shelf, and what happens to one
@@ -746,6 +748,7 @@ impl Default for Settings {
             screenshots: true,
             copied: true,
             notebook: true,
+            rates: true,
             clipboard: false,
             loads: true,
             keeps_loads: false,
@@ -1022,6 +1025,7 @@ impl Settings {
                 "copied" if value == "show" => s.copied = true,
                 "copied" if value == "hide" => s.copied = false,
                 "notebook" => s.notebook = value != "hide",
+                "currencies" => s.rates = value != "hide",
                 "clipboard" => s.clipboard = value == "keep",
                 "downloads" => s.loads = value != "hide",
                 "downloaded" => s.keeps_loads = value == "shelf",
@@ -1236,6 +1240,7 @@ impl Settings {
         let gauges = self.gauges.word();
         let copied = shows(self.copied);
         let (notebook, loads) = (shows(self.notebook), shows(self.loads));
+        let rates = shows(self.rates);
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
@@ -1356,6 +1361,7 @@ impl Settings {
              # pc: the page about it looks like windows, or like a terminal\npc = {gauges}\n\n\
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # notebook: show a page for quick notes on the shelf, or hide\nnotebook = {notebook}\n\n\
+             # currencies: show what money typed in the quick bar is in others, or hide\ncurrencies = {rates}\n\n\
              # clipboard: keep the last few copied things there while it runs, or off\nclipboard = {clipboard}\n\n\
              # downloads: show what browsers download, or hide\ndownloads = {loads}\n\n\
              # downloaded: only in its folder, or on the shelf as well\ndownloaded = {downloaded}\n\n\
@@ -1677,6 +1683,7 @@ mod tests {
             screenshots: false,
             copied: false,
             notebook: false,
+            rates: false,
             clipboard: true,
             loads: false,
             keeps_loads: true,

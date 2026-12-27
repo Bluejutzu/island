@@ -531,6 +531,7 @@ pub struct ItemFace {
 pub enum ItemIcon {
     Sum,
     Clock,
+    Day,
     /// Whether the sun is up.
     Sky(bool),
     Swatch([u8; 3]),
@@ -4934,6 +4935,7 @@ impl<'a> Pen<'a> {
         match item.icon {
             ItemIcon::Sum => self.sign(sign::SUM, true, ink, x, y),
             ItemIcon::Clock => self.sign(sign::CLOCK, true, ink, x, y),
+            ItemIcon::Day => self.sign(sign::CALENDAR, true, ink, x, y),
             ItemIcon::Sky(day) => {
                 let tile = if picked { 1.7 } else { 1.0 };
                 self.sky(Sky::Clear, day, (x, y), 1.4, tile);
@@ -4951,7 +4953,7 @@ impl<'a> Pen<'a> {
         let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
         let right = a.right - 14.0;
-        let end = if large && picked {
+        let end = if large && picked && !item.does.is_empty() {
             // what Enter does with it
             let r = rect(right - wide - 22.0, y - 14.0, right, y + 14.0);
             self.rounded(self.tint(), r, 14.0);

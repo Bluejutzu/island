@@ -4926,3 +4926,33 @@ Mapas
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Solo si los activas: cuando miras un evento con un lugar, las imágenes de esa zona vienen de tile.openstreetmap.org por HTTPS. OpenStreetMap ve tu dirección IP y qué zona es, pero no la dirección ni de qué trata el evento. Si tu calendario solo tiene una dirección, tu PC busca la ciudad por sí mismo. Las imágenes se quedan una semana en este PC. El botón para abrir un lugar da su dirección al sitio que elegiste para eso, en tu navegador.
+
+{} days
+{} días
+
+1 day
+1 día
+
+Sums
+Cálculos
+
+Currencies in the quick bar
+Divisas en la barra rápida
+
+Type 20 usd in eur. The rates of the day come from the internet
+Escribe 20 usd en eur. Los cambios del día vienen de internet
+
+Rate of {}, European Central Bank
+Cambio del {}, Banco Central Europeo
+
+Looking up the rate
+Buscando el cambio
+
+No rates right now
+Ahora no hay cambios
+
+Currencies
+Divisas
+
+Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Shelf.
+Solo cuando conviertes dinero en la barra rápida, como 20 usd en eur: la lista con los cambios del día viene de www.ecb.europa.eu por HTTPS. Es la misma para todos, así que el Banco Central Europeo no ve lo que has escrito, solo tu dirección IP, como cualquier sitio. La lista desaparece al cerrar la isla, y puedes desactivarlo en Estante.
