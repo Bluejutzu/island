@@ -12,6 +12,8 @@ const LONGEST: usize = 300;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Offer {
+    /// The answer it's below.
+    pub after: String,
     /// What the chat is called, which is on its window while it's the open one.
     pub title: String,
     pub asks: String,
@@ -49,7 +51,8 @@ impl Offer {
         }
         let title = all["title"].as_str().unwrap_or_default().to_owned();
         let any = !asks.is_empty() && !buttons.is_empty();
-        any.then_some(Self { title, asks, answers, there: false })
+        let after = last.to_owned();
+        any.then_some(Self { after, title, asks, answers, there: false })
     }
 
     /// Whether the chat is the one that's open in a window with this title.
@@ -97,6 +100,7 @@ mod tests {
         let both = r#"[{"label":"List them"},{"label":"Not now"}]"#;
         let o = Offer::read(&file("null", "x", both)).unwrap();
         assert_eq!((o.title.as_str(), o.asks.as_str()), ("Cart", "Shall I list them?"));
+        assert_eq!(o.after, "x");
         assert_eq!(o.answers, ["List them", "Not now"]);
         assert!(!o.there);
         assert_eq!(Offer::read(&file("17", "x", both)), None);

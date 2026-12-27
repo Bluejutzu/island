@@ -73,6 +73,8 @@ impl Offers {
 struct Wait {
     chat: String,
     window: isize,
+    /// What it asked before. The file keeps that until there's something new.
+    old: Option<Offer>,
     until: Instant,
     /// When the file was last written, as of the last look.
     seen: Option<SystemTime>,
@@ -98,9 +100,10 @@ fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
                 }
                 waits.retain(|w| w.chat != chat);
                 // a chat in a terminal has none
-                if files.contains_key(&chat) {
+                if let Some(f) = files.get(&chat) {
+                    let old = read(f);
                     let until = Instant::now() + WAITS;
-                    waits.push(Wait { chat, window, until, seen: None });
+                    waits.push(Wait { chat, window, old, until, seen: None });
                 }
             }
             Ok(Want::Look(chat, window, offer)) => {
@@ -108,10 +111,10 @@ fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
                 tell(Told::There(chat, there));
             }
             Ok(Want::Press(chat, window, offer, i)) => {
-                let file = files.get(&chat).and_then(|f| fs::read_to_string(f).ok());
-                let now = file.and_then(|f| Offer::read(&f));
+                let now = files.get(&chat).and_then(|f| read(f));
                 // whoever answered there meanwhile is asked something else by now
-                let same = now.is_some_and(|n| n.asks == offer.asks && n.answers == offer.answers);
+                let same =
+                    now.is_some_and(|n| n.after == offer.after && n.answers == offer.answers);
                 if !same || !press(&mut asks, window, &offer, i) {
                     tell(Told::Failed(chat, offer));
                 }
@@ -122,8 +125,8 @@ fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
             let written = fs::metadata(file).and_then(|m| m.modified()).ok();
             if written != w.seen {
                 w.seen = written;
-                let offer = fs::read_to_string(file).ok().and_then(|f| Offer::read(&f));
-                if let Some(mut offer) = offer {
+                let new = read(file).filter(|o| w.old.as_ref().is_none_or(|w| w.after != o.after));
+                if let Some(mut offer) = new {
                     offer.there = find(&mut asks, w.window, &offer).is_some();
                     tell(Told::Asks(w.chat.clone(), offer));
                     return false;
@@ -132,6 +135,10 @@ fn run(asked: &Receiver<Want>, tell: impl Fn(Told)) {
             Instant::now() < w.until
         });
     }
+}
+
+fn read(file: &Path) -> Option<Offer> {
+    Offer::read(&fs::read_to_string(file).ok()?)
 }
 
 fn folder() -> Option<PathBuf> {
@@ -247,7 +254,7 @@ mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
-    /// Waits until the chat `CHAT` asks something, and says whether its buttons are found in
+    /// Waits until the chat `CHAT` asks something new, and says whether its buttons are found in
     /// the window `WINDOW`. It presses none of them.
     #[test]
     #[ignore]
@@ -257,9 +264,9 @@ mod tests {
         let window: isize = std::env::var("WINDOW").unwrap().parse().unwrap();
         let file = file_of(&folder().unwrap(), &chat).expect("no file of that chat");
         let until = Instant::now() + Duration::from_secs(900);
+        let old = read(&file).map(|o| o.after);
         let offer = loop {
-            let offer = fs::read_to_string(&file).ok().and_then(|f| Offer::read(&f));
-            if let Some(o) = offer {
+            if let Some(o) = read(&file).filter(|o| Some(&o.after) != old.as_ref()) {
                 break o;
             }
             assert!(Instant::now() < until, "it asked nothing");

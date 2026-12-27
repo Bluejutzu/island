@@ -1533,7 +1533,7 @@ mod tests {
         };
         let below = |words: &str, answers: &[&str], there| {
             let answers = answers.iter().map(|a| a.to_string()).collect();
-            Some(Offer { title: "shop".into(), asks: words.into(), answers, there })
+            Some(Offer { asks: words.into(), answers, there, ..Offer::default() })
         };
         let done = "Found it: applyCoupon ran before the shipping was taken off, so the coupon \
                     counted twice. • The total is now worked out in one place • Two tests cover \
