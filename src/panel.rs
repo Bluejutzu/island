@@ -2109,7 +2109,7 @@ impl Line {
             Self::Do(Part::SaveLook) => ("Save your look as a file", ""),
             Self::Do(Part::OpenLook) => ("Use a look from a file", ""),
             Self::Do(Part::Browse) => ("Stay visible over a full-screen app", ""),
-            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next"),
+            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next, and likes songs"),
             Self::Do(Part::Dashboard | Part::Address) => ("Your own Spotify app", ""),
             Self::Do(Part::Origin(_)) => ("Where stats come from", ""),
             Self::Do(Part::Site(_)) => ("Where lyrics come from", ""),
@@ -2189,7 +2189,7 @@ impl Line {
             Self::Pick(Pick::Next, ..) | Self::Count(Dial::Soon, ..) => {
                 "queue upcoming up next coming"
             }
-            Self::Do(Part::Spotify) => "queue login account premium",
+            Self::Do(Part::Spotify) => "queue login account premium heart playlist",
             Self::Pick(Pick::Sung, ..) => "karaoke word line sync style",
             Self::Pick(Pick::Censor, ..) => "censor explicit swear slurs stars",
             Self::Count(Dial::Early, ..) => "delay offset sync late early bluetooth",
@@ -2293,6 +2293,9 @@ impl Line {
             Self::Toggle(Toggle::Extra(Extra::Genius), ..) => "lyrics meaning annotations website",
             Self::Toggle(Toggle::Extra(Extra::Stats), ..) => {
                 "statistics plays streams numbers popularity chart kworb"
+            }
+            Self::Toggle(Toggle::Extra(Extra::Like), ..) => {
+                "heart favourite favorite love playlist spotify"
             }
             Self::Toggle(Toggle::Extra(Extra::Icon), ..) => "logo badge spotify source player",
             Self::Do(Part::Origin(_)) => "source provider statistics streams website credits",
@@ -2750,6 +2753,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
                 extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
+                extra(Extra::Like, "Like button", "For songs from Spotify, once it’s connected"),
                 Head("Big player"),
                 extra(
                     Extra::Large,
@@ -2793,12 +2797,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Beside the island and in the big player. Click it to go there",
             ),
             Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
-            Head("Connect Spotify to know what’s next"),
+            Head("Connect Spotify for the next song, likes and playlists"),
             Do(Part::Spotify),
             Do(Part::Dashboard),
             Do(Part::Address),
             Note(
-                "Without that it’s only there while you play an album in order, thanks to Deezer.",
+                "Without that, the next song is only there while you play an album in order, thanks to Deezer.",
             ),
         ],
         Section::Wraps => vec![
@@ -3479,7 +3483,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.next == Next::End, "Only if the next song shows near the end")
         }
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
-            (s.next != Next::Never, "Only if the next song shows")
+            let does = s.next != Next::Never || s.extras.has(Extra::Like);
+            (does, "Only if the next song or the like button shows")
         }
         Line::Pick(Pick::Dye | Pick::Beside, ..) | Line::Toggle(Toggle::Syntax, ..) => {
             (s.inside, "Only if changes open on the island")

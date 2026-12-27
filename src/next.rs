@@ -18,7 +18,16 @@ pub const DASHBOARD: &str = "https://developer.spotify.com/dashboard";
 /// Where what's signed in is exchanged, and what's next.
 pub const TOKENS: &str = "https://accounts.spotify.com/api/token";
 pub const QUEUE: &str = "https://api.spotify.com/v1/me/player/queue";
+/// Whether songs are liked, and someone's playlists.
+const SAVED: &str = "https://api.spotify.com/v1/me/library";
+pub const PLAYLISTS: &str = "https://api.spotify.com/v1/me/playlists";
+pub const ME: &str = "https://api.spotify.com/v1/me";
 const SCOPE: &str = "user-read-playback-state";
+/// Only asked for with the like button.
+const LIKES: &str = "user-library-read user-library-modify playlist-read-private \
+                     playlist-modify-public playlist-modify-private";
+/// As many as Spotify lists at once.
+pub const LISTED: usize = 50;
 /// A cover needs no more than this.
 const SIDE: u64 = 300;
 
@@ -35,6 +44,43 @@ pub struct Track {
     pub artist: String,
     /// Where its cover is. Empty if it's that of the song before.
     pub picture: String,
+}
+
+/// What Spotify says it plays.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Now {
+    pub title: String,
+    artists: Vec<String>,
+    /// What it's called there, if it's a song that can be liked.
+    pub uri: Option<String>,
+}
+
+impl Now {
+    /// Whether it's this song, and not another one with the same title.
+    pub fn is(&self, song: &Song) -> bool {
+        let by = song.artist.to_lowercase();
+        let fits = |a: &String| !a.is_empty() && by.contains(&a.to_lowercase());
+        same(&self.title, &song.title) && self.artists.iter().any(fits)
+    }
+}
+
+/// The heart in the player.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Heart {
+    /// Nothing that could be liked plays.
+    #[default]
+    Gone,
+    /// Spotify hasn't said yet.
+    Asks,
+    Off,
+    On,
+}
+
+/// One that songs can be added to.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Playlist {
+    pub id: String,
+    pub name: String,
 }
 
 /// Watches whether songs come in the order of their album.
@@ -93,9 +139,16 @@ pub fn after(song: &Song, get: &mut dyn FnMut(Source, &str) -> Option<Vec<u8>>) 
 }
 
 /// What Spotify plays right now, and what after that.
-pub fn queue(answer: &[u8]) -> Option<(String, Option<Track>)> {
+pub fn queue(answer: &[u8]) -> Option<(Now, Option<Track>)> {
     let v: Value = serde_json::from_slice(answer).ok()?;
-    let now = text(v.get("currently_playing")?.get("name")?);
+    let plays = v.get("currently_playing")?;
+    let artists = plays["artists"].as_array().map_or(&[][..], |a| a);
+    let now = Now {
+        title: text(plays.get("name")?),
+        artists: artists.iter().map(|a| text(&a["name"])).collect(),
+        // not an episode, or a file of someone's own
+        uri: Some(text(&plays["uri"])).filter(|u| u.starts_with("spotify:track:")),
+    };
     let next = v["queue"].as_array().and_then(|q| q.first()).map(|t| {
         // an episode has no artists, but a show
         let names = t["artists"].as_array().map_or(&[][..], |a| a);
@@ -112,6 +165,62 @@ pub fn queue(answer: &[u8]) -> Option<(String, Option<Track>)> {
         Track { title: text(&t["name"]), artist, picture }
     });
     Some((now, next.filter(|t| !t.title.is_empty())))
+}
+
+/// Where to ask whether a song is liked, and where to change that.
+pub fn asks_liked(uri: &str) -> String {
+    format!("{SAVED}/contains?uris={}", encoded(uri))
+}
+
+pub fn likes(uri: &str) -> String {
+    format!("{SAVED}?uris={}", encoded(uri))
+}
+
+pub fn liked(answer: &[u8]) -> Option<bool> {
+    serde_json::from_slice::<Vec<bool>>(answer).ok()?.first().copied()
+}
+
+/// Who is signed in.
+pub fn me(answer: &[u8]) -> Option<String> {
+    let v: Value = serde_json::from_slice(answer).ok()?;
+    Some(text(&v["id"])).filter(|id| !id.is_empty())
+}
+
+/// The playlists on a page that are `mine` or made together, and whether there are more.
+/// Nobody else's can be changed.
+pub fn playlists(answer: &[u8], mine: &str) -> Option<(Vec<Playlist>, bool)> {
+    let v: Value = serde_json::from_slice(answer).ok()?;
+    let all = v["items"].as_array()?;
+    let can = |p: &&Value| {
+        p["owner"]["id"].as_str() == Some(mine) || p["collaborative"].as_bool() == Some(true)
+    };
+    let read = |p: &Value| Playlist { id: text(&p["id"]), name: text(&p["name"]) };
+    // the id becomes part of an address
+    let fine = |p: &Playlist| {
+        let id = &p.id;
+        !p.name.is_empty() && !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric())
+    };
+    Some((all.iter().filter(can).map(read).filter(fine).collect(), !v["next"].is_null()))
+}
+
+/// Where songs are added to a playlist, and what's sent there.
+pub fn adds(list: &Playlist, uri: &str) -> (String, String) {
+    let address = format!("https://api.spotify.com/v1/playlists/{}/items", list.id);
+    (address, serde_json::json!({ "uris": [uri] }).to_string())
+}
+
+/// Those with all of the typed words in their name.
+pub fn named<'a>(all: &'a [Playlist], typed: &str) -> impl Iterator<Item = &'a Playlist> {
+    let typed = typed.to_lowercase();
+    all.iter().filter(move |p| {
+        let name = p.name.to_lowercase();
+        typed.split_whitespace().all(|w| name.contains(w))
+    })
+}
+
+/// Whether that's Spotify, by what Windows calls an app.
+pub fn is_spotify(app: &str) -> bool {
+    app.to_lowercase().contains("spotify")
 }
 
 /// Whether these are two names for the same song.
@@ -152,9 +261,11 @@ pub fn base64(bytes: &[u8]) -> String {
 }
 
 /// Where someone tells Spotify that the island may look. `challenge` is the hash of a
-/// secret only the island knows, and `state` comes back with the answer.
-pub fn asks(client: &str, challenge: &str, state: &str) -> String {
-    let (back, scope) = (encoded(BACK), encoded(SCOPE));
+/// secret only the island knows, and `state` comes back with the answer. With `likes` it
+/// may also like songs and add them to playlists.
+pub fn asks(client: &str, challenge: &str, state: &str, likes: bool) -> String {
+    let scope = if likes { format!("{SCOPE} {LIKES}") } else { SCOPE.into() };
+    let (back, scope) = (encoded(BACK), encoded(&scope));
     format!(
         "https://accounts.spotify.com/authorize?client_id={client}&response_type=code\
          &redirect_uri={back}&state={state}&scope={scope}\
@@ -197,13 +308,19 @@ pub struct Keys {
     pub access: String,
     pub refresh: Option<String>,
     pub seconds: u64,
+    /// Whether they're good for liking songs, if Spotify says so.
+    pub likes: Option<bool>,
 }
 
 pub fn keys(answer: &[u8]) -> Option<Keys> {
     let v: Value = serde_json::from_slice(answer).ok()?;
     let access = v["access_token"].as_str().filter(|a| !a.is_empty())?.to_owned();
     let refresh = v["refresh_token"].as_str().map(str::to_owned);
-    Some(Keys { access, refresh, seconds: v["expires_in"].as_u64().unwrap_or(3600) })
+    let likes = v["scope"].as_str().map(|s| {
+        let may: Vec<_> = s.split_whitespace().collect();
+        LIKES.split_whitespace().all(|l| may.contains(&l))
+    });
+    Some(Keys { access, refresh, seconds: v["expires_in"].as_u64().unwrap_or(3600), likes })
 }
 
 #[cfg(test)]
@@ -276,7 +393,7 @@ mod tests {
             {"url":"https://i/64","width":64}]}},{"name":"Three"}]}"#;
         let (now, next) = queue(answer.as_bytes()).unwrap();
         let picture = "https://i/300".into();
-        assert_eq!(now, "One");
+        assert_eq!((now.title.as_str(), now.uri), ("One", None));
         assert_eq!(next, Some(Track { title: "Two".into(), artist: "Low, High".into(), picture }));
         let episode = r#"{"currently_playing":{"name":"One"},"queue":[
             {"name":"Talk","images":[{"url":"https://i/x","width":null}],"show":{"name":"Us"}}]}"#;
@@ -302,7 +419,10 @@ mod tests {
         );
         let id = "0123456789abcdef0123456789abcdef";
         assert!(is_client(id) && !is_client(&id[1..]) && !is_client(&id.replace('a', "&")));
-        let to = asks(id, "hash", "word");
+        let to = asks(id, "hash", "word", false);
+        assert!(!to.contains("library") && !to.contains("playlist"), "{to}");
+        let to = asks(id, "hash", "word", true);
+        assert!(to.contains("user-library-modify") && to.contains("playlist-modify-private"));
         assert!(to.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A8898%2Fisland&"), "{to}");
         assert!(BACK.contains(&PORT.to_string()) && is_client(CLIENT));
         // it only blames the list of people if that's what Spotify says
@@ -333,5 +453,59 @@ mod tests {
         assert_eq!((k.access.as_str(), k.refresh.as_deref(), k.seconds), ("a", Some("r"), 3600));
         assert_eq!(keys(br#"{"access_token":"a"}"#).unwrap().refresh, None);
         assert_eq!(keys(br#"{"error":"invalid_grant"}"#), None);
+        // a key from before songs could be liked
+        let likes = |scope: &str| {
+            let said = format!(r#"{{"access_token":"a","scope":"{scope}"}}"#);
+            keys(said.as_bytes()).unwrap().likes
+        };
+        assert_eq!((k.likes, likes(SCOPE)), (None, Some(false)));
+        assert_eq!(likes(&format!("{LIKES} {SCOPE}")), Some(true));
+    }
+
+    #[test]
+    fn likes_only_the_song_that_plays() {
+        let plays = |uri: &str| {
+            let said = format!(
+                r#"{{"currently_playing":{{"name":"Two","uri":"{uri}","artists":[{{"name":"High"}}]}},
+                "queue":[]}}"#
+            );
+            queue(said.as_bytes()).unwrap().0
+        };
+        let now = plays("spotify:track:4uLU6h");
+        assert!(now.is(&song("Two", 2)) && !now.is(&song("Three", 3)));
+        // the same title by someone else
+        assert!(!now.is(&Song { artist: "Oda".into(), ..song("Two", 2) }));
+        assert_eq!(now.uri.as_deref(), Some("spotify:track:4uLU6h"));
+        assert_eq!(plays("spotify:local:High:::214").uri, None);
+        assert_eq!(plays("spotify:episode:4uLU6h").uri, None);
+        assert!(likes("spotify:track:4uLU6h").ends_with("/library?uris=spotify%3Atrack%3A4uLU6h"));
+        assert_eq!(
+            (liked(b"[true]"), liked(b"[false]"), liked(b"[]")),
+            (Some(true), Some(false), None)
+        );
+        assert!(is_spotify("Spotify.exe") && !is_spotify("vlc.exe"));
+    }
+
+    #[test]
+    fn lists_only_playlists_that_can_be_changed() {
+        let page = r#"{"next":"https://more","items":[
+            {"id":"a1","name":"Harbour","owner":{"id":"me"},"collaborative":false},
+            {"id":"b2","name":"Of someone else","owner":{"id":"oda"},"collaborative":false},
+            {"id":"c3","name":"Late at night","owner":{"id":"oda"},"collaborative":true},
+            {"id":"../d","name":"Odd","owner":{"id":"me"}},
+            {"id":"e5","name":"","owner":{"id":"me"}}]}"#;
+        let (all, more) = playlists(page.as_bytes(), "me").unwrap();
+        assert_eq!(all.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a1", "c3"]);
+        assert!(more && !playlists(br#"{"next":null,"items":[]}"#, "me").unwrap().1);
+        assert_eq!(playlists(b"no", "me"), None);
+        let found = |typed| named(&all, typed).map(|p| p.id.as_str()).collect::<Vec<_>>();
+        assert_eq!(
+            (found(""), found("NIGHT la"), found("x")),
+            (vec!["a1", "c3"], vec!["c3"], vec![])
+        );
+        let (address, body) = adds(&all[0], "spotify:track:4uLU6h");
+        assert!(address.ends_with("/playlists/a1/items"));
+        assert_eq!(body, r#"{"uris":["spotify:track:4uLU6h"]}"#);
+        assert_eq!((me(br#"{"id":"me"}"#), me(b"{}")), (Some("me".into()), None));
     }
 }

@@ -593,6 +593,7 @@ mod tests {
     use island::load::{App, Close, LOOKS, Load, Past};
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
+    use island::next::Heart;
     use island::offer::Offer;
     use island::outputs::Kind as Out;
     use island::places::{
@@ -1738,6 +1739,11 @@ mod tests {
         };
         let by_stats =
             Scene { hover: over(Button::Stats), ..player(edge, song.clone(), volume(62, false)) };
+        let hearted = |heart, b| Scene {
+            heart,
+            hover: over(b),
+            ..player(edge, song.clone(), volume(62, false))
+        };
         let sky = || Some(SkyFace { code: 2, day: false, warm: "14°".into() });
         let weather = |knows, soon| {
             let forecast = Forecast { soon, ..Forecast::sample() };
@@ -1920,6 +1926,11 @@ mod tests {
             let volume = Some(Volume { percent: 60, muted: false });
             let s = Scene { playing, volume, large: Some(face), ..empty(LIP) };
             coloured(settle(look, Some(Tab::Music), None, s), cover().palette())
+        };
+        let big_heart = |heart, b| Scene {
+            heart,
+            hover: over(b),
+            ..large(edge, 5.0, 1.0, |f| f.layout.heart = true)
         };
         let next = |look, title: &str, own: bool| {
             // a picture with other colours
@@ -2472,8 +2483,16 @@ mod tests {
             let lines = canvas(1.0).measure_typed(&typed);
             let size = places::Quick { lines, large, items: all.len() };
             let items = all.iter().map(item).collect();
-            let face = QuickFace { size, typed, items, picked };
+            let face = QuickFace { size, typed, items, picked, hints: QuickFace::HINTS };
             settle(edge, None, None, Scene { quick: Some(face), ..empty(LIP) })
+        };
+        let lists = |typed: &str, all: &[&str], below| {
+            let all: Vec<_> = all.iter().map(|n| (ItemIcon::List, *n, "", "Add")).collect();
+            let mut s = quick(typed, false, &all, 0);
+            if let Some(q) = &mut s.quick {
+                q.hints = ["Which playlist?", below];
+            }
+            s
         };
         let played = |many: i64| {
             let songs = [
@@ -2760,6 +2779,9 @@ mod tests {
                     0,
                 ),
             ),
+            ("quick-lists", lists("", &["Harbour nights", "Music", "For the train"], "")),
+            ("quick-lists-typed", lists("ni", &["Harbour nights"], "")),
+            ("quick-lists-asks", lists("", &[], "Looking for your playlists")),
             ("quick-note", quick(long, false, &only, 0)),
             ("quick-note-marked", quick(&format!("{long}\u{1}"), false, &only, 0)),
             ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
@@ -2923,6 +2945,11 @@ mod tests {
             ("idle-only-sky", settle(float, None, None, Scene { sky: sky(), ..empty(LIP) })),
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
             ("idle-float", settle(float, None, None, Scene { now: now(), ..empty(LIP) })),
+            ("large-heart", big_heart(Heart::Off, Button::Playlists)),
+            ("large-heart-on", big_heart(Heart::On, Button::Toggle)),
+            ("heart-on", hearted(Heart::On, Button::Toggle)),
+            ("heart-off", hearted(Heart::Off, Button::Like)),
+            ("heart-asks", hearted(Heart::Asks, Button::Like)),
             ("ring", ringed(player(edge, song.clone(), volume(62, false)), Button::Next)),
             ("ring-clock", ringed(clock(None, false), Button::Focus)),
             ("compact", compact(edge, song.clone())),

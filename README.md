@@ -91,6 +91,9 @@ around* in the settings does that again.
   or shortly before the end. Joined to the first, the colours of both songs run into each
   other. Click it to go there. It needs [Spotify connected](#the-next-song), or an album you
   play in order.
+- **Like songs and fill playlists** without opening Spotify: the heart in the player likes the song, and
+  the plus in the big one lists your playlists, where you type a few letters to find one. Both can have
+  [shortcuts](#shortcuts), and need [Spotify connected](#the-next-song).
 - **Weather**, once you turn it on under *Settings › Weather*: now, by the hour and for the
   next days. Add places by typing a town, name them and drag them into order. *Where you are*
   comes from Windows. The island finds the town on your PC and tells
@@ -327,7 +330,7 @@ with a password in it is too.
 | `speed`       | How fast they flow, from 0 to 5                          | 1.00         |
 | `waves`       | How much their edge moves, from 0 to 1                   | 0.60         |
 | `black`       | Where they fade into black: `top` or `bottom`            | top          |
-| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, and `big` or `no big` | all |
+| `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, `big` or `no big`, and `like` or `no like` | all |
 | `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |
 | `roomy`       | How much wider it gets while someone sings, up to 200    | 0            |
@@ -460,6 +463,8 @@ or were told.
 
 Windows doesn't tell apps what plays next, but Spotify does if you connect it: turn on *Show
 the next song* under *Settings › Music › Songs*, click *Connect* and say yes in your browser.
+With that you can like songs and add them to playlists too. If you connected it before that was
+possible, click *Connect* there once more.
 
 Until Spotify has allowed the island for everyone, that only works for a few people who were
 added by hand. If it doesn't let you in, make an app of your own there. That takes Spotify
@@ -470,8 +475,9 @@ Premium and about two minutes:
    `http://127.0.0.1:8898/island`.
 2. Copy the *Client ID* of that app and click *Connect* in the settings again.
 
-The island may only see what plays and what's next. The key to that stays on your PC,
-encrypted for your account, and *Disconnect* deletes it.
+The island may see what plays and what's next, like songs, and add them to playlists. If you switch
+off *Like button* under *Settings › Music › Player* before you connect, it may only see what plays. The
+key to that stays on your PC, encrypted for your account, and *Disconnect* deletes it.
 
 For every other player, and without all this, it finds the next song only while you play an
 album in order: it asks Deezer for the songs on that album.
@@ -556,7 +562,7 @@ with a shortcut, so nobody allows something by accident.
 In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
-- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
+- Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `like`, `playlist`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
 - Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `quick`
@@ -579,7 +585,8 @@ list by [GeoNames](https://www.geonames.org), under the same licence, which is p
 program. So nobody hears which towns you look for.
 
 The next song is from [Spotify's Web API](https://developer.spotify.com/documentation/web-api),
-if you [connect it](#the-next-song), or from the list of songs on the album at Deezer.
+if you [connect it](#the-next-song), or from the list of songs on the album at Deezer. Likes and
+playlists are only from Spotify.
 
 Lyrics come from [lrclib.net](https://lrclib.net) and
 [Lastwave Lyrics](https://clashgram.org). The island isn't affiliated with any of them, nor with

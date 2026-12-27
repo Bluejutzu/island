@@ -16,11 +16,12 @@ use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
 use island::github::{Run, Stand};
 use island::lang::say;
-use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
+use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS, names};
 use island::load::{Load, percent, speed};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
+use island::next::Heart;
 use island::outputs::Kind as Plays;
 use island::places::{
     self, ABOVE, ARROW, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL,
@@ -205,6 +206,8 @@ mod sign {
     pub const PIN: char = '\u{E7B7}';
     pub const BIN: char = '\u{E74D}';
     pub const CROSS: char = '\u{E711}';
+    pub const HEART: char = '\u{EB51}';
+    pub const HEART_FULL: char = '\u{EB52}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -226,6 +229,7 @@ pub struct Scene {
     pub tint: f32,
     pub playing: Option<Playing>,
     pub extras: Extras,
+    pub heart: Heart,
     /// How the bars look.
     pub bars: Bars,
     pub accent: Colour,
@@ -331,6 +335,7 @@ impl Scene {
             tint: 0.0,
             playing: None,
             extras: Extras::default(),
+            heart: Heart::Gone,
             bars: Bars::default(),
             accent: PEACH,
             pair: Pair::Apart,
@@ -398,7 +403,8 @@ impl Scene {
         let length = p.what.timeline.map(|t| t.length);
         let layout = Layout::new(length, self.volume.is_some(), self.extras);
         let Layout { corner, foot, hand, .. } = self.player;
-        Layout { words: self.words.player.is_some(), corner, foot, hand, ..layout }
+        let (words, heart) = (self.words.player.is_some(), self.heart != Heart::Gone);
+        Layout { words, heart, corner, foot, hand, ..layout }
     }
 
     /// How far aside the small view in this slot is.
@@ -516,6 +522,13 @@ pub struct QuickFace {
     pub typed: Typed,
     pub items: Vec<ItemFace>,
     pub picked: usize,
+    /// What it says before anything is typed, and while nothing comes of it.
+    pub hints: [&'static str; 2],
+}
+
+impl QuickFace {
+    pub const HINTS: [&'static str; 2] =
+        ["Type anything", "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6"];
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -539,6 +552,8 @@ pub enum ItemIcon {
     /// Its words are someone's own.
     Snippet,
     Save,
+    /// The same, as it's the name of a playlist.
+    List,
 }
 
 /// One of its lines.
@@ -4898,7 +4913,7 @@ impl<'a> Pen<'a> {
         let format = if many { &texts.long } else { &texts.title };
         if q.typed.is_empty() {
             let r = rect(left + 6.0, 10.0, left + TYPED, 46.0);
-            self.text("Type anything", &texts.title, thin(WHITE, 0.35), r);
+            self.text(q.hints[0], &texts.title, thin(WHITE, 0.35), r);
         }
         if many {
             self.typed_lines(&q.typed, format, rect(left, 18.0, left + TYPED, foot))?;
@@ -4907,8 +4922,7 @@ impl<'a> Pen<'a> {
         }
         if q.items.is_empty() {
             let r = rect(left, foot - 4.0, WIDTH - 20.0, foot + 18.0);
-            let hint = "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6";
-            self.text(hint, &texts.time, GREY, r);
+            self.text(q.hints[1], &texts.time, GREY, r);
         }
         let view = View::Quick(q.size);
         for (i, item) in q.items.iter().enumerate() {
@@ -4947,6 +4961,7 @@ impl<'a> Pen<'a> {
             ItemIcon::Note => self.sign(sign::PEN, true, ink, x, y),
             ItemIcon::Snippet => self.sign(sign::TEXT, true, ink, x, y),
             ItemIcon::Save => self.sign(sign::SAVE, true, ink, x, y),
+            ItemIcon::List => self.sign(sign::MUSIC, true, ink, x, y),
         }
         let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
@@ -4980,7 +4995,11 @@ impl<'a> Pen<'a> {
             }
         } else {
             let r = rect(a.left + 36.0, a.top, end, a.bottom);
-            self.text(&item.title, &texts.small_title, c, r);
+            if item.icon == ItemIcon::List {
+                self.own(&item.title, &texts.small_title, c, r);
+            } else {
+                self.text(&item.title, &texts.small_title, c, r);
+            }
         }
     }
 
@@ -6182,6 +6201,26 @@ impl<'a> Pen<'a> {
                 self.line((x, y + 6.0 * by), (x, y + (7.0 - high) * by), 2.6 * by, c);
             }
         }
+        if let Some(a) = area(view, Button::Like) {
+            let ((x, y), known) = (a.middle(), scene.heart != Heart::Asks);
+            if known && scene.over(Button::Like) {
+                self.pill(GROOVE, of(a));
+            }
+            let (sign, c) = match scene.heart {
+                Heart::On => (sign::HEART_FULL, accent),
+                Heart::Off => (sign::HEART, GREY),
+                _ => (sign::HEART, FAINT),
+            };
+            // the big one has less room for it
+            self.sign(sign, a.bottom - a.top > 24.0, c, x, y);
+        }
+        if let Some(a) = area(view, Button::Playlists) {
+            let (x, y) = a.middle();
+            if scene.over(Button::Playlists) {
+                self.pill(GROOVE, of(a));
+            }
+            self.sign(sign::PLUS, false, GREY, x, y);
+        }
         let repeat = p.what.repeat;
         let again = if repeat == Some(Repeat::One) { sign::REPEAT_ONE } else { sign::REPEAT };
         for (button, sign, on) in [
@@ -6209,8 +6248,9 @@ impl<'a> Pen<'a> {
         let (left, right) = (COVER.left, COVER.right);
         self.see = self.seen * p.fresh;
         let [_, title, artist] = p.slides;
-        self.name(&p.what.title, &texts.title, WHITE, rect(left, 242.0, right, 266.0), title)?;
-        self.name(&p.what.artist, &texts.artist, SOFTER, rect(left, 266.0, right, 287.0), artist)?;
+        let end = names(area(view, Button::Like).is_some());
+        self.name(&p.what.title, &texts.title, WHITE, rect(left, 242.0, end, 266.0), title)?;
+        self.name(&p.what.artist, &texts.artist, SOFTER, rect(left, 266.0, end, 287.0), artist)?;
         self.see = self.seen;
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);

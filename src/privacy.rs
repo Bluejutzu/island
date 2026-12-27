@@ -196,11 +196,22 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  Spotify, the island asks api.spotify.com what’s next, and its cover comes from \
                  scdn.co, which is Spotify’s. You allow that in your browser, at \
                  accounts.spotify.com, for the island’s app there or one of your own. It \
-                 only lets the island see what plays. The key for it stays on this PC, encrypted \
+                 lets the island see what plays, and with the like button on also your liked \
+                 songs and playlists, and change them. The key for it stays on this PC, encrypted \
                  for your Windows account, and Disconnect deletes it. Without Spotify, while an \
                  album plays in order, the name of that album and of its artist go to \
                  api.deezer.com, but not which song plays. All of that uses HTTPS, and they see \
                  your IP address, as any site does.",
+            ),
+            item(
+                Sign::Words,
+                "Likes and playlists",
+                "Only with Spotify connected and the like button on: once you open the player, the \
+                 island asks api.spotify.com whether you like the song that plays. If you like it \
+                 or take that back there, or add it to a playlist, that goes to Spotify too. The \
+                 names of your playlists only come when you want to add a song to one, and none of \
+                 it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, \
+                 as any site does.",
             ),
             item(
                 Sign::Globe,

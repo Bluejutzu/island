@@ -373,8 +373,8 @@ Stay visible over a full-screen app
 Connect Spotify
 Spotify verbinden
 
-Tells what’s next
-Sagt, was als Nächstes kommt
+Tells what’s next, and likes songs
+Sagt, was kommt, und liked Songs
 
 Your own Spotify app
 Deine eigene Spotify-App
@@ -859,11 +859,11 @@ Deine Songs zählen
 For a list of the week. It never leaves this PC
 Für eine Liste der Woche. Sie verlässt diesen PC nie
 
-Connect Spotify to know what’s next
-Verbinde Spotify, um zu wissen, was kommt
+Connect Spotify for the next song, likes and playlists
+Verbinde Spotify für den nächsten Song, Likes und Playlists
 
-Without that it’s only there while you play an album in order, thanks to Deezer.
-Ohne das ist er nur da, wenn du ein Album der Reihe nach hörst, dank Deezer.
+Without that, the next song is only there while you play an album in order, thanks to Deezer.
+Ohne das ist der nächste Song nur da, während du ein Album der Reihe nach hörst, dank Deezer.
 
 Where you see them
 Wo du sie siehst
@@ -1360,8 +1360,8 @@ Nur für Titel, die immer wieder durchlaufen
 Only if the next song shows near the end
 Nur wenn der nächste Song kurz vor Schluss erscheint
 
-Only if the next song shows
-Nur wenn der nächste Song gezeigt wird
+Only if the next song or the like button shows
+Nur, wenn der nächste Song oder der Like-Knopf zu sehen ist
 
 Needs downloads to show
 Downloads müssen gezeigt werden
@@ -3748,8 +3748,8 @@ Nur wenn du sie auf die Insel holst, oder solange der große Player offen ist: T
 Only when you open one: the title and who sings it go to api.deezer.com over HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to en.wikipedia.org for a description. From kworb.net the island gets lists of streams on Spotify, which shows it whose songs you look at. All three see your IP address, as any site does. Only the pictures are kept, for a day, and each page links to where it’s from.
 Nur wenn du eine öffnest: Titel und Künstler gehen über HTTPS an api.deezer.com, und Bilder kommen von dzcdn.net, das zu Deezer gehört. Für eine Beschreibung gehen Namen an en.wikipedia.org. Von kworb.net holt die Insel Listen mit Streams auf Spotify, und dort ist zu sehen, wessen Songs du ansiehst. Alle drei sehen deine IP-Adresse, wie jede Seite. Nur die Bilder bleiben, für einen Tag, und jede Seite verlinkt, woher sie ihre Daten hat.
 
-Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It only lets the island see what plays. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
-Nur wenn du es einschaltest, und höchstens ein paarmal für jeden Song. Sobald du Spotify verbindest, fragt die Insel api.spotify.com, was als Nächstes kommt, und das Cover kommt von scdn.co, das zu Spotify gehört. Das erlaubst du in deinem Browser, bei accounts.spotify.com, für die App der Insel dort oder eine eigene. Die Insel sieht damit nur, was läuft. Der Schlüssel dafür bleibt auf diesem PC, verschlüsselt für dein Windows-Konto, und „Trennen“ löscht ihn. Ohne Spotify gehen, während ein Album der Reihe nach läuft, der Name des Albums und seines Künstlers an api.deezer.com, aber nicht, welcher Song läuft. All das nutzt HTTPS, und sie sehen deine IP-Adresse, wie jede Seite.
+Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It lets the island see what plays, and with the like button on also your liked songs and playlists, and change them. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
+Nur wenn du es einschaltest, und höchstens ein paarmal für jeden Song. Sobald du Spotify verbindest, fragt die Insel api.spotify.com, was als Nächstes kommt, und das Cover kommt von scdn.co, das zu Spotify gehört. Das erlaubst du in deinem Browser, bei accounts.spotify.com, für die App der Insel dort oder eine eigene. Die Insel sieht damit, was läuft, und mit dem Like-Knopf auch deine Lieblingssongs und Playlists, und kann sie ändern. Der Schlüssel dafür bleibt auf diesem PC, verschlüsselt für dein Windows-Konto, und „Trennen“ löscht ihn. Ohne Spotify gehen, während ein Album der Reihe nach läuft, der Name des Albums und seines Künstlers an api.deezer.com, aber nicht, welcher Song läuft. All das nutzt HTTPS, und sie sehen deine IP-Adresse, wie jede Seite.
 
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Nur wenn du es einschaltest: Die Orte, die du gewählt hast, gehen über HTTPS an api.open-meteo.com, als zwei Zahlen ohne ihre Namen. Wo du bist, kommt von Windows, wenn du es erlaubst. Dein PC schlägt die Stadt selbst nach, und nur die Mitte dieser Stadt wird gesendet. Mit „Genau“ ist es dein Standort auf etwa einen Kilometer. Die Insel speichert nie, wo das war. Open-Meteo sieht deine IP-Adresse, wie jede Seite. Städte, nach denen du suchst, werden in einer Liste auf deinem PC gefunden.
@@ -4938,3 +4938,66 @@ Zeigt die Knöpfe unter ihrer letzten Antwort und drückt dort den, den du wähl
 
 Only if what they answer shows
 Nur wenn gezeigt wird, was sie antworten
+
+Like button
+Like-Knopf
+
+For songs from Spotify, once it’s connected
+Für Songs von Spotify, sobald es verbunden ist
+
+Like this song
+Diesen Song liken
+
+On Spotify, and again to take it back
+Auf Spotify, und noch einmal, um es zurückzunehmen
+
+Add to a playlist
+Zu einer Playlist hinzufügen
+
+One of yours on Spotify
+Eine von deinen auf Spotify
+
+Which playlist?
+Welche Playlist?
+
+Looking for your playlists
+Sucht deine Playlists
+
+No playlist with that name
+Keine Playlist mit diesem Namen
+
+There’s no playlist of yours yet
+Du hast noch keine eigene Playlist
+
+On your liked songs
+Bei deinen Lieblingssongs
+
+Not on your liked songs any more
+Nicht mehr bei deinen Lieblingssongs
+
+Added to {}
+Zu {} hinzugefügt
+
+That only works with songs on Spotify
+Das geht nur mit Songs auf Spotify
+
+Connect Spotify in the settings first
+Verbinde zuerst Spotify in den Einstellungen
+
+Connect Spotify again in the settings first
+Verbinde Spotify zuerst neu in den Einstellungen
+
+Spotify turned that down
+Spotify hat das abgelehnt
+
+Connected. It tells what’s next, and likes songs
+Verbunden. Es sagt, was kommt, und liked Songs
+
+Connect it again to like songs too
+Verbinde es neu, um auch Songs zu liken
+
+Likes and playlists
+Likes und Playlists
+
+Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
+Nur wenn Spotify verbunden und der Like-Knopf an ist: Sobald du den Player öffnest, fragt die Insel api.spotify.com, ob dir der laufende Song gefällt. Wenn du ihn dort likest, das zurücknimmst oder ihn zu einer Playlist hinzufügst, geht auch das an Spotify. Die Namen deiner Playlists kommen nur, wenn du einen Song zu einer hinzufügen willst, und nichts davon bleibt auf diesem PC. All das nutzt HTTPS, und Spotify sieht deine IP-Adresse, wie jede Seite.
