@@ -502,6 +502,8 @@ pub struct Settings {
     pub caps: bool,
     /// Short notes and the like end with one, such as :) or :(.
     pub smileys: bool,
+    /// Say what a button without words does once the pointer rests on it.
+    pub tips: bool,
     /// Minutes to choose from in the menu.
     pub timers: Vec<u32>,
     pub colours: Colours,
@@ -739,6 +741,7 @@ impl Default for Settings {
             silent: Vec::new(),
             caps: true,
             smileys: true,
+            tips: true,
             timers: vec![1, 5, 10, 25],
             colours: Colours::Flow,
             strength: 0.85,
@@ -1107,6 +1110,7 @@ impl Settings {
                 "paint" => s.bars.paint = Paint::read(value).unwrap_or(s.bars.paint),
                 "notes" => s.notes = number(NOTES.0, NOTES.1).unwrap_or(s.notes),
                 "smileys" => s.smileys = value != "off",
+                "tips" => s.tips = value != "off",
                 "focus" => {
                     let both = value.split_once(',').and_then(|(work, rest)| {
                         Some([work.trim().parse().ok()?, rest.trim().parse().ok()?])
@@ -1263,7 +1267,7 @@ impl Settings {
         let big = if self.big { "always" } else { "button" };
         let [aside, chimes] = [self.aside, self.chimes].map(on);
         let (reads, smileys) = (shows(self.reads), on(self.smileys));
-        let centred = on(self.centred);
+        let (centred, tips) = (on(self.centred), on(self.tips));
         let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let [badges, syntax] = [self.badges, self.syntax].map(on);
@@ -1347,6 +1351,7 @@ impl Settings {
              no sound on = {silent}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
+             # tips: say what a button does when the pointer rests on it, on or off\ntips = {tips}\n\n\
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
              # strength: of those colours, 0 to 1\nstrength = {:.2}\n\n\
              # speed: 1 is calm, up to 5\nspeed = {:.2}\n\n\
@@ -1684,6 +1689,7 @@ mod tests {
             hears: Hears::Everything,
             caps: false,
             smileys: false,
+            tips: false,
             timers: vec![3, 45],
             colours: Colours::Still,
             strength: 0.3,

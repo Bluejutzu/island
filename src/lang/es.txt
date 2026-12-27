@@ -5004,3 +5004,123 @@ Me gusta y listas
 
 Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
 Solo con Spotify conectado y el botón de me gusta activado: al abrir el reproductor, la isla pregunta a api.spotify.com si te gusta la canción que suena. Si la marcas ahí, lo quitas o la añades a una lista, eso también va a Spotify. Los nombres de tus listas solo llegan cuando quieres añadir una canción a una, y nada de eso se guarda en este PC. Todo usa HTTPS, y Spotify ve tu dirección IP, como cualquier sitio.
+
+Say what buttons do
+Decir qué hacen los botones
+
+Once the pointer rests on one that has no words
+Cuando el puntero se detiene en uno sin texto
+
+This is what it looks like
+Así se ve
+
+Play it now
+Reproducir ahora
+
+Open on Genius
+Abrir en Genius
+
+About this song
+Sobre esta canción
+
+Go to the app that plays
+Ir a la app que suena
+
+Bigger player
+Reproductor grande
+
+Make it small again
+Volver a hacerlo pequeño
+
+Unmute
+Activar sonido
+
+Mute the microphone
+Silenciar el micrófono
+
+Unmute the microphone
+Activar el micrófono
+
+Close
+Cerrar
+
+Pick a colour from the screen
+Elegir un color de la pantalla
+
+Drag this to take all files
+Arrastra para llevarte todos los archivos
+
+Take it off the shelf
+Quitar del estante
+
+Take it off the list
+Quitar de la lista
+
+Keep it for good
+Conservar para siempre
+
+Don’t keep it for good
+No conservar para siempre
+
+Put it on the shelf
+Poner en el estante
+
+It’s on the shelf
+Está en el estante
+
+Forget it
+Olvidar
+
+Previous place
+Lugar anterior
+
+Next place
+Lugar siguiente
+
+Previous page
+Página anterior
+
+Next page
+Página siguiente
+
+Earlier
+Antes
+
+Later
+Después
+
+Add an event
+Añadir un evento
+
+Open in the browser
+Abrir en el navegador
+
+Who made it
+Quién lo hizo
+
+Show the description
+Mostrar la descripción
+
+Hide the description
+Ocultar la descripción
+
+Show or hide the names
+Mostrar u ocultar los nombres
+
+Back to how it came
+Como venía al principio
+
+Remove these keys
+Quitar estas teclas
+
+Drag it to another line
+Arrastrar a otra línea
+
+Another colour
+Otro color
+
+Play the song
+Reproducir la canción
+
+Take the like back
+Quitar el me gusta
