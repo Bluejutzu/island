@@ -39,6 +39,7 @@ pub mod marks;
 pub mod motion;
 pub mod next;
 pub mod notes;
+pub mod offer;
 pub mod outline;
 pub mod outputs;
 pub mod panel;

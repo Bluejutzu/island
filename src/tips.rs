@@ -68,7 +68,7 @@ fn page(t: Tab) -> &'static str {
 }
 
 /// What a button on the island does, unless it says so itself. `on` is whether it
-/// plays, is muted, kept or on the shelf already, or a timer.
+/// plays, is muted, liked, kept or on the shelf already, or a timer.
 pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
     let open = if let View::Open(p) = view { Some(p) } else { None };
     let either = |yes, no| if on { yes } else { no };
@@ -80,6 +80,8 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Then => "Play it now",
         Button::Shuffle => "Shuffle",
         Button::Repeat => "Repeat",
+        Button::Like => either("Take the like back", "Like this song"),
+        Button::Playlists => "Add to a playlist",
         Button::Genius => "Open on Genius",
         Button::Stats => "About this song",
         Button::Cover => "Go to the app that plays",
@@ -154,6 +156,8 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         | Button::Pick(_)
         | Button::Switch(_)
         | Button::Answer(_)
+        | Button::Reply(_)
+        | Button::Request
         | Button::Pane(_)
         | Button::Row(_)
         | Button::Folder
@@ -283,6 +287,8 @@ mod tests {
             Button::Then,
             Button::Shuffle,
             Button::Repeat,
+            Button::Like,
+            Button::Playlists,
             Button::Genius,
             Button::Stats,
             Button::Cover,

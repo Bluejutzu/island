@@ -373,8 +373,8 @@ Seguir visible sobre una app a pantalla completa
 Connect Spotify
 Conectar Spotify
 
-Tells what’s next
-Dice lo que viene después
+Tells what’s next, and likes songs
+Dice qué viene, y marca canciones que te gustan
 
 Your own Spotify app
 Tu propia app de Spotify
@@ -859,11 +859,11 @@ Contar tus canciones
 For a list of the week. It never leaves this PC
 Para una lista de la semana. Nunca sale de este PC
 
-Connect Spotify to know what’s next
-Conecta Spotify para saber qué viene después
+Connect Spotify for the next song, likes and playlists
+Conecta Spotify para la siguiente canción, los me gusta y las listas
 
-Without that it’s only there while you play an album in order, thanks to Deezer.
-Sin eso solo aparece si escuchas un álbum en orden, gracias a Deezer.
+Without that, the next song is only there while you play an album in order, thanks to Deezer.
+Sin eso, la siguiente canción solo está mientras escuchas un álbum en orden, gracias a Deezer.
 
 Where you see them
 Dónde las ves
@@ -1360,8 +1360,8 @@ Solo para títulos que pasan una y otra vez
 Only if the next song shows near the end
 Solo si la siguiente canción aparece cerca del final
 
-Only if the next song shows
-Solo si se muestra la siguiente canción
+Only if the next song or the like button shows
+Solo si se ve la siguiente canción o el botón de me gusta
 
 Needs downloads to show
 Hay que mostrar las descargas
@@ -3718,8 +3718,8 @@ ayer
 Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
 Título, artista, portada y app, de los controles multimedia de Windows. Mientras las barras se mueven, también escucha esa app, o todo lo que suena en este PC si lo eliges o si Windows es demasiado antiguo para separarlas. Nunca tu micrófono, y no guarda nada de ello. En la ventana de Spotify usa el control de volumen, y nada más de allí.
 
-Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
-Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla.
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
+Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, su plan, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla. Si allí se muestra lo que responden, también la rama en la que está la carpeta, y cómo llama la app de Claude al chat y a su pull request, del archivo donde guarda ese chat. Salvo que lo desactives, también lo que pregunta la app debajo de su última respuesta, del mismo archivo, y si los botones para ello están en su ventana. Un clic en uno aquí lo pulsa allí.
 
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Los nombres y tamaños de los archivos de tu carpeta de descargas, para mostrar las que están en marcha y las últimas, con el sitio que Windows apuntó para cada una. Nunca mira dentro de los archivos, ni en tu navegador. Puedes desactivarlo en Estante y tiempos.
@@ -3748,8 +3748,8 @@ Solo si las pones en la isla, o mientras el reproductor grande está abierto: el
 Only when you open one: the title and who sings it go to api.deezer.com over HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to en.wikipedia.org for a description. From kworb.net the island gets lists of streams on Spotify, which shows it whose songs you look at. All three see your IP address, as any site does. Only the pictures are kept, for a day, and each page links to where it’s from.
 Solo cuando abres una: el título y el artista van a api.deezer.com por HTTPS, y las imágenes vienen de dzcdn.net, que es de Deezer. Para una descripción, los nombres van a en.wikipedia.org. De kworb.net la isla toma listas de reproducciones en Spotify, y allí se ve de quién son las canciones que miras. Los tres ven tu dirección IP, como cualquier sitio. Solo se guardan las imágenes, durante un día, y cada página enlaza de dónde salen sus datos.
 
-Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It only lets the island see what plays. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
-Solo si lo activas, y como mucho unas pocas veces por canción. Cuando conectas Spotify, la isla pregunta a api.spotify.com qué viene después, y la portada viene de scdn.co, que es de Spotify. Lo permites en tu navegador, en accounts.spotify.com, para la app de la isla allí o una tuya. Con eso la isla solo ve lo que suena. La clave se queda en este PC, cifrada para tu cuenta de Windows, y «Desconectar» la borra. Sin Spotify, mientras suena un álbum en orden, el nombre del álbum y de su artista van a api.deezer.com, pero no qué canción suena. Todo usa HTTPS, y ellos ven tu dirección IP, como cualquier sitio.
+Only if you turn it on, and at most a few times for each song. Once you connect Spotify, the island asks api.spotify.com what’s next, and its cover comes from scdn.co, which is Spotify’s. You allow that in your browser, at accounts.spotify.com, for the island’s app there or one of your own. It lets the island see what plays, and with the like button on also your liked songs and playlists, and change them. The key for it stays on this PC, encrypted for your Windows account, and Disconnect deletes it. Without Spotify, while an album plays in order, the name of that album and of its artist go to api.deezer.com, but not which song plays. All of that uses HTTPS, and they see your IP address, as any site does.
+Solo si lo activas, y como mucho unas pocas veces por canción. Cuando conectas Spotify, la isla pregunta a api.spotify.com qué viene después, y la portada viene de scdn.co, que es de Spotify. Lo permites en tu navegador, en accounts.spotify.com, para la app de la isla allí o una tuya. Con eso la isla ve lo que suena y, con el botón de me gusta, también tus canciones que te gustan y tus listas, y puede cambiarlas. La clave se queda en este PC, cifrada para tu cuenta de Windows, y «Desconectar» la borra. Sin Spotify, mientras suena un álbum en orden, el nombre del álbum y de su artista van a api.deezer.com, pero no qué canción suena. Todo usa HTTPS, y ellos ven tu dirección IP, como cualquier sitio.
 
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Solo si lo activas: los lugares que elegiste van a api.open-meteo.com por HTTPS, como dos números sin sus nombres. Dónde estás viene de Windows, si lo permites. Tu propio PC busca la ciudad, y solo se envía el centro de esa ciudad. Con «Precisa» es tu ubicación con un kilómetro de margen. La isla nunca guarda dónde fue. Open-Meteo ve tu dirección IP, como cualquier sitio. Las ciudades que buscas se encuentran en una lista en tu PC.
@@ -4927,6 +4927,84 @@ Mapas
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Solo si los activas: cuando miras un evento con un lugar, las imágenes de esa zona vienen de tile.openstreetmap.org por HTTPS. OpenStreetMap ve tu dirección IP y qué zona es, pero no la dirección ni de qué trata el evento. Si tu calendario solo tiene una dirección, tu PC busca la ciudad por sí mismo. Las imágenes se quedan una semana en este PC. El botón para abrir un lugar da su dirección al sitio que elegiste para eso, en tu navegador.
 
+Answer in Claude
+Responder en Claude
+
+Answer Claude’s app from the island
+Responder a la app de Claude desde la isla
+
+Shows the buttons below its last answer, and presses the one you choose there
+Muestra los botones debajo de su última respuesta y pulsa allí el que elijas
+
+Only if what they answer shows
+Solo si se muestra lo que responden
+
+Plan
+Plan
+
+Like button
+Botón de me gusta
+
+For songs from Spotify, once it’s connected
+Para canciones de Spotify, cuando esté conectado
+
+Like this song
+Me gusta esta canción
+
+On Spotify, and again to take it back
+En Spotify, y otra vez para quitarlo
+
+Add to a playlist
+Añadir a una lista
+
+One of yours on Spotify
+Una de las tuyas en Spotify
+
+Which playlist?
+¿Qué lista?
+
+Looking for your playlists
+Buscando tus listas
+
+No playlist with that name
+Ninguna lista con ese nombre
+
+There’s no playlist of yours yet
+Aún no tienes ninguna lista propia
+
+On your liked songs
+En tus canciones que te gustan
+
+Not on your liked songs any more
+Ya no está en tus canciones que te gustan
+
+Added to {}
+Añadida a {}
+
+That only works with songs on Spotify
+Eso solo funciona con canciones de Spotify
+
+Connect Spotify in the settings first
+Conecta primero Spotify en los ajustes
+
+Connect Spotify again in the settings first
+Vuelve a conectar primero Spotify en los ajustes
+
+Spotify turned that down
+Spotify lo ha rechazado
+
+Connected. It tells what’s next, and likes songs
+Conectado. Dice qué viene, y marca canciones que te gustan
+
+Connect it again to like songs too
+Vuelve a conectarlo para marcar también canciones
+
+Likes and playlists
+Me gusta y listas
+
+Only with Spotify connected and the like button on: once you open the player, the island asks api.spotify.com whether you like the song that plays. If you like it or take that back there, or add it to a playlist, that goes to Spotify too. The names of your playlists only come when you want to add a song to one, and none of it is kept on this PC. All of that uses HTTPS, and Spotify sees your IP address, as any site does.
+Solo con Spotify conectado y el botón de me gusta activado: al abrir el reproductor, la isla pregunta a api.spotify.com si te gusta la canción que suena. Si la marcas ahí, lo quitas o la añades a una lista, eso también va a Spotify. Los nombres de tus listas solo llegan cuando quieres añadir una canción a una, y nada de eso se guarda en este PC. Todo usa HTTPS, y Spotify ve tu dirección IP, como cualquier sitio.
+
 Say what buttons do
 Decir qué hacen los botones
 
@@ -5043,3 +5121,6 @@ Otro color
 
 Play the song
 Reproducir la canción
+
+Take the like back
+Quitar el me gusta

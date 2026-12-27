@@ -284,8 +284,8 @@ impl Canvas {
         self.ink.measure_task(task)
     }
 
-    pub fn measure_chat(&self, turn: &TurnFace) -> (usize, usize) {
-        self.ink.measure_chat(turn)
+    pub fn measure_chat(&self, turn: &TurnFace, large: bool) -> [usize; 3] {
+        self.ink.measure_chat(turn, large)
     }
 
     pub fn measure_block(&self, b: &Block, wide: f32) -> f32 {
@@ -593,6 +593,8 @@ mod tests {
     use island::load::{App, Close, LOOKS, Load, Past};
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
+    use island::next::Heart;
+    use island::offer::{About, Offer, Pull};
     use island::outputs::Kind as Out;
     use island::places::{
         self, Area, Board, Button, Cards, Chat, End, Hit, Inner, Inside, Knows, Layout, Monitor,
@@ -609,7 +611,7 @@ mod tests {
     use island::timer::Timer;
     use island::title::Slide;
     use island::tour::Stop;
-    use island::turn::{Detail, Kind, Turn as Doings};
+    use island::turn::{Change, Detail, Kind, Stand as Far, Turn as Doings};
     use island::typed::Typed;
     use island::weather::Forecast;
     use std::sync::Arc;
@@ -1480,7 +1482,7 @@ mod tests {
             // the song is only beside it
             Scene { playing: Some(song.clone()), acts: (3, 1.0, 1.0), ..s }
         };
-        let turn = |state, mark: &str, answer: &str, steps: usize, hover| {
+        let sized = |state, mark: &str, answer: &str, steps: usize, hover, offer, large| {
             let Second::Task(task, by) = beside(state, mark) else { unreachable!() };
             let mut t = Doings::default();
             let (model, manner) = ("Opus 4.8".into(), "Edits freely".into());
@@ -1500,26 +1502,60 @@ mod tests {
             .enumerate()
             .take(steps)
             {
-                let files: Vec<_> =
-                    Some(file.to_owned()).filter(|f| !f.is_empty()).into_iter().collect();
-                let (added, removed) = if files.is_empty() { (0, 0) } else { (21, 4) };
-                let d = Detail { step: Some(kind), files, added, removed, ..Detail::default() };
+                let file = Change { path: file.into(), added: 21, removed: 4 };
+                let files = Some(file).filter(|f| !f.path.is_empty()).into_iter().collect();
+                let d = Detail { step: Some(kind), files, ..Detail::default() };
                 t.hear(words, d, 10.0 * i as f64);
             }
             if steps > 5 {
                 let d = Detail { failed: true, step: Some(Kind::Run), ..Detail::default() };
                 t.hear("Run the tests of the cart and show what fails", d, 48.0);
             }
+            if steps > 2 {
+                let plan = [
+                    "Find out why the total is wrong",
+                    "Work it out in one place",
+                    "Test a coupon with and without free shipping",
+                    "Look at the old orders",
+                ];
+                let stand = |i| match i {
+                    0 | 1 => Far::Done,
+                    2 if state != State::Done => Far::Busy,
+                    2 => Far::Done,
+                    _ => Far::Open,
+                };
+                let plan = plan.iter().enumerate().map(|(i, p)| (stand(i), p.to_string()));
+                let d =
+                    Detail { step: Some(Kind::Plan), plan: plan.collect(), ..Detail::default() };
+                t.hear("Making a plan", d, 55.0);
+            }
             t.hear("", Detail { answer: answer.into(), runs, ..Detail::default() }, 60.0);
-            let turn = t.face(83.0, 62.0, state.is_over(), true);
-            let (asked, long) = canvas(1.0).measure_chat(&turn);
-            let (answer, files) = (long.min(places::ANSWERED), !turn.files.is_empty());
+            t.offer = offer;
+            let turn = t.face(83.0, 62.0, state.is_over(), true, large);
+            let lines = canvas(1.0).measure_chat(&turn, large);
             let window = state != State::Failed;
-            let size = Chat { asked, answer, steps: turn.steps.len(), files, window };
-            let scrolled = if long > answer { 1.0 } else { 0.0 };
+            let pull = Pull { number: 128, url: String::new(), state: "Merged" };
+            let known = About {
+                title: String::new(),
+                branch: "fix-the-coupon".into(),
+                pull: window.then_some(pull),
+            };
+            let size = Chat::of(&turn, lines, window, large, window);
+            let scrolled = if lines[1] > size.answer { 1.0 } else { 0.0 };
             let home = window.then(|| "Windows Terminal".to_owned());
-            let chat = Some(ChatFace { task, by, home, turn, size, long, scrolled });
-            settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) })
+            let chat = Some(ChatFace { task, by, home, known, turn, size, lines, scrolled });
+            let s = settle(edge, Some(Tab::Going), None, Scene { chat, hover, ..empty(LIP) });
+            if large { enlarged(s) } else { s }
+        };
+        let offered = |state, mark: &str, answer: &str, steps, hover, offer| {
+            sized(state, mark, answer, steps, hover, offer, false)
+        };
+        let turn = |state, mark: &str, answer: &str, steps, hover| {
+            offered(state, mark, answer, steps, hover, None)
+        };
+        let below = |words: &str, answers: &[&str], there| {
+            let answers = answers.iter().map(|a| a.to_string()).collect();
+            Some(Offer { asks: words.into(), answers, there, ..Offer::default() })
         };
         let done = "Found it: applyCoupon ran before the shipping was taken off, so the coupon \
                     counted twice. • The total is now worked out in one place • Two tests cover \
@@ -1724,6 +1760,11 @@ mod tests {
         };
         let by_stats =
             Scene { hover: over(Button::Stats), ..player(edge, song.clone(), volume(62, false)) };
+        let hearted = |heart, b| Scene {
+            heart,
+            hover: over(b),
+            ..player(edge, song.clone(), volume(62, false))
+        };
         let sky = || Some(SkyFace { code: 2, day: false, warm: "14°".into() });
         let weather = |knows, soon| {
             let forecast = Forecast { soon, ..Forecast::sample() };
@@ -1906,6 +1947,11 @@ mod tests {
             let volume = Some(Volume { percent: 60, muted: false });
             let s = Scene { playing, volume, large: Some(face), ..empty(LIP) };
             coloured(settle(look, Some(Tab::Music), None, s), cover().palette())
+        };
+        let big_heart = |heart, b| Scene {
+            heart,
+            hover: over(b),
+            ..large(edge, 5.0, 1.0, |f| f.layout.heart = true)
         };
         let next = |look, title: &str, own: bool| {
             // a picture with other colours
@@ -2458,8 +2504,16 @@ mod tests {
             let lines = canvas(1.0).measure_typed(&typed);
             let size = places::Quick { lines, large, items: all.len() };
             let items = all.iter().map(item).collect();
-            let face = QuickFace { size, typed, items, picked };
+            let face = QuickFace { size, typed, items, picked, hints: QuickFace::HINTS };
             settle(edge, None, None, Scene { quick: Some(face), ..empty(LIP) })
+        };
+        let lists = |typed: &str, all: &[&str], below| {
+            let all: Vec<_> = all.iter().map(|n| (ItemIcon::List, *n, "", "Add")).collect();
+            let mut s = quick(typed, false, &all, 0);
+            if let Some(q) = &mut s.quick {
+                q.hints = ["Which playlist?", below];
+            }
+            s
         };
         let played = |many: i64| {
             let songs = [
@@ -2746,6 +2800,9 @@ mod tests {
                     0,
                 ),
             ),
+            ("quick-lists", lists("", &["Harbour nights", "Music", "For the train"], "")),
+            ("quick-lists-typed", lists("ni", &["Harbour nights"], "")),
+            ("quick-lists-asks", lists("", &[], "Looking for your playlists")),
             ("quick-note", quick(long, false, &only, 0)),
             ("quick-note-marked", quick(&format!("{long}\u{1}"), false, &only, 0)),
             ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
@@ -2909,6 +2966,11 @@ mod tests {
             ("idle-only-sky", settle(float, None, None, Scene { sky: sky(), ..empty(LIP) })),
             ("idle", settle(edge, None, None, Scene { now: now(), ..empty(LIP) })),
             ("idle-float", settle(float, None, None, Scene { now: now(), ..empty(LIP) })),
+            ("large-heart", big_heart(Heart::Off, Button::Playlists)),
+            ("large-heart-on", big_heart(Heart::On, Button::Toggle)),
+            ("heart-on", hearted(Heart::On, Button::Toggle)),
+            ("heart-off", hearted(Heart::Off, Button::Like)),
+            ("heart-asks", hearted(Heart::Asks, Button::Like)),
             ("ring", ringed(player(edge, song.clone(), volume(62, false)), Button::Next)),
             ("ring-clock", ringed(clock(None, false), Button::Focus)),
             ("compact", compact(edge, song.clone())),
@@ -3046,7 +3108,71 @@ mod tests {
             ("turn-new", turn(State::Busy, "chatgpt", "", 0, None)),
             ("turn-done", turn(State::Done, "claude", done, 6, over(Button::Window))),
             ("turn-short", turn(State::Done, "chatgpt", "Done, all tests pass.", 5, None)),
+            (
+                "big-turn-busy",
+                sized(State::Busy, "claude", "", 6, over(Button::Request), None, true),
+            ),
+            ("big-turn-done", sized(State::Done, "claude", done, 6, None, None, true)),
+            (
+                "big-turn-offer",
+                sized(
+                    State::Done,
+                    "claude",
+                    done,
+                    5,
+                    None,
+                    below(
+                        "Shall I write a script that lists them?",
+                        &["Write it", "Not now"],
+                        true,
+                    ),
+                    true,
+                ),
+            ),
+            ("big-turn-little", sized(State::Failed, "claude", "", 1, None, None, true)),
             ("turn-asks", turn(State::Waiting, "claude", "Which one? Postgres / SQLite", 2, None)),
+            (
+                "turn-offer",
+                offered(
+                    State::Done,
+                    "claude",
+                    done,
+                    6,
+                    over(Button::Reply(1)),
+                    below(
+                        "Shall I write a script that lists them?",
+                        &["Write it", "Not now"],
+                        true,
+                    ),
+                ),
+            ),
+            (
+                "turn-offer-long",
+                offered(
+                    State::Done,
+                    "claude",
+                    "The coupon counted twice. All 48 tests pass.",
+                    0,
+                    None,
+                    below(
+                        "Which of these should come next, now that the total is right and the \
+                         tests for it pass?",
+                        &["List the old orders", "Tidy up the cart", "Commit it"],
+                        true,
+                    ),
+                ),
+            ),
+            (
+                "turn-offer-away",
+                offered(
+                    State::Done,
+                    "claude",
+                    done,
+                    6,
+                    None,
+                    below("Shall I list them?", &[], false),
+                ),
+            ),
             (
                 "turn-failed",
                 turn(State::Failed, "claude", "API Error: Rate limit reached", 3, None),

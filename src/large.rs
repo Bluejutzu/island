@@ -20,6 +20,15 @@ const GAP: f32 = 15.0;
 /// Adlibs this much before a line belong to it already.
 const EARLY: f64 = 0.35;
 
+/// The heart and the playlists, at the end of the title and of who sings it.
+pub const HEART: Area = Area { left: 214.0, top: 243.0, right: 236.0, bottom: 265.0 };
+pub const LISTS: Area = Area { left: 214.0, top: 265.0, right: 236.0, bottom: 287.0 };
+
+/// Where both of those end.
+pub fn names(heart: bool) -> f32 {
+    if heart { HEART.left - 6.0 } else { COVER.right }
+}
+
 /// Where the name of the next song is.
 pub const THEN: Area = Area { left: 284.0, top: 350.0, right: 492.0, bottom: 374.0 };
 

@@ -7,7 +7,7 @@ use crate::history::IN_TERMINAL;
 use crate::marks::{Logo, Mark};
 use crate::talk::{ANSWER, ANSWERS, DETAIL, Origin, Question, Said, clean, hidden};
 use crate::tasks::{News, State};
-use crate::turn::{self, Detail, Kind};
+use crate::turn::{self, Change, Detail, Kind, Moves, Stand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agent {
@@ -132,12 +132,6 @@ fn used(tool: &str) -> String {
     }
 }
 
-/// The app writes to a chat too, such as when a check failed. That's nothing you asked.
-fn by_app(prompt: &str) -> bool {
-    let name = prompt.trim_start().strip_prefix('<').and_then(|p| p.split(['>', ' ']).next());
-    name.is_some_and(|n| n.ends_with("-event") || n.ends_with("-notification"))
-}
-
 /// What it's doing with one of its tools, in a few words.
 fn doing(tool: &str, inputs: &Inputs) -> String {
     let (_, with, _) = wants(tool, inputs);
@@ -175,40 +169,67 @@ fn plans(tool: &str) -> bool {
 fn step(tool: &str, input: &Value) -> Detail {
     let word = |v: &Value, name: &str| v[name].as_str().unwrap_or_default().to_owned();
     let mut d = Detail::default();
-    let swap = |d: &mut Detail, old: &str, new: &str| {
-        let (added, removed) = turn::changed(old, new);
-        d.added += added;
-        d.removed += removed;
-    };
     let kind = match tool {
         "Bash" | "PowerShell" => Kind::Run,
         "Read" => Kind::Read,
         "Glob" | "Grep" => Kind::Look,
         "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
-            let file = ["file_path", "notebook_path"].map(|n| word(input, n)).concat();
-            d.files.extend(Some(file).filter(|f| !f.is_empty()));
+            let path = ["file_path", "notebook_path"].map(|n| word(input, n)).concat();
+            let mut file = Change { path, ..Change::default() };
             let one = [input.clone()];
             for e in input["edits"].as_array().map_or(&one[..], Vec::as_slice) {
                 let new = ["new_string", "content", "new_source"].map(|n| word(e, n)).concat();
-                swap(&mut d, &word(e, "old_string"), &new);
+                let (added, removed) = turn::changed(&word(e, "old_string"), &new);
+                file.added += added;
+                file.removed += removed;
             }
+            d.files.extend(Some(file).filter(|f| !f.path.is_empty()));
             Kind::Change
         }
         "apply_patch" => {
             for l in input["command"].as_str().unwrap_or_default().lines() {
                 let file = PATCHES.iter().find_map(|p| l.strip_prefix(p));
-                d.files.extend(file.map(|f| f.trim().to_owned()));
-                d.added += l.starts_with('+') as u32;
-                d.removed += l.starts_with('-') as u32;
+                let file = file.map(|f| Change { path: f.trim().into(), ..Change::default() });
+                d.files.extend(file);
+                if let Some(f) = d.files.last_mut() {
+                    f.added += l.starts_with('+') as u32;
+                    f.removed += l.starts_with('-') as u32;
+                }
             }
             Kind::Change
         }
         "WebFetch" | "WebSearch" => Kind::Web,
         "Task" | "Agent" => Kind::Helper,
-        t if plans(t) => Kind::Plan,
+        t if plans(t) => {
+            d = planned(input);
+            // the list below a message in Claude's app
+            d.ends = t.ends_with("ccd_turn__update_plan");
+            Kind::Plan
+        }
         _ => Kind::Other,
     };
     Detail { step: Some(kind), ..d }
+}
+
+/// Its plan, which each tool calls something else, or what changed about it.
+fn planned(input: &Value) -> Detail {
+    let list = ["items", "todos", "plan"].iter().find_map(|n| input[*n].as_array());
+    let point = |p: &Value| {
+        let words = ["content", "step"].iter().find_map(|n| p[*n].as_str())?;
+        let stand = p["status"].as_str().and_then(Stand::named).unwrap_or_default();
+        Some((stand, turn::plain(words)))
+    };
+    let place = |v: &Value| v.as_u64().map(|i| i as usize);
+    let moves = Moves {
+        done: input["done"].as_array().into_iter().flatten().filter_map(place).collect(),
+        start: place(&input["start"]),
+    };
+    let moved = input["advance"] == true || moves != Moves::default();
+    Detail {
+        plan: list.into_iter().flatten().filter_map(point).collect(),
+        moves: moved.then_some(moves),
+        ..Detail::default()
+    }
 }
 
 /// The tool it asks you with.
@@ -458,8 +479,8 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
             let about = clean(word("session_title"), 60);
-            let asked = Some(word("prompt")).filter(|p| !by_app(p)).unwrap_or_default();
-            let detail = Detail { asked: turn::plain(asked), ..known() };
+            let asked = turn::plain(&turn::typed(word("prompt")));
+            let detail = Detail { asked, ..known() };
             Said::Task(Box::new(News { about, known: false, detail, ..news() }))
         }
         ASKS_THERE => match waiting(tool, &hook["tool_input"]) {
@@ -476,7 +497,11 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
             Some((does, text)) => turn(State::Waiting, does, text),
             None => {
                 let (d, about) = (step(tool, &hook["tool_input"]), doing(tool, &inputs()));
-                let detail = Detail { model: known().model, manner: known().manner, ..d };
+                let mut detail = Detail { model: known().model, manner: known().manner, ..d };
+                // a helper has a plan of its own
+                if !word("agent_id").is_empty() {
+                    (detail.plan, detail.moves) = (Vec::new(), None);
+                }
                 Said::Task(Box::new(News { about, detail, ..news() }))
             }
         },
@@ -746,12 +771,32 @@ mod tests {
         }
         let edit = json!({ "file_path": "a.ts", "old_string": "a\nb", "new_string": "a\nc\nd" });
         let d = task("PreToolUse", "Edit", edit).detail;
-        assert_eq!((d.step, d.added, d.removed), (Some(Kind::Change), 2, 1));
-        assert_eq!(d.files, ["a.ts"]);
+        let file = |path: &str, added, removed| Change { path: path.into(), added, removed };
+        assert_eq!((d.step, d.files), (Some(Kind::Change), vec![file("a.ts", 2, 1)]));
+        let patch = "*** Update File: a.ts\n+x\n-y\n+z\n*** Add File: b.ts\n+x";
+        let d = task("PreToolUse", "apply_patch", json!({ "command": patch })).detail;
+        assert_eq!(d.files, [file("a.ts", 2, 1), file("b.ts", 1, 0)]);
+        for (tool, input) in [
+            ("TodoWrite", json!({ "todos": [{ "content": "Fix it", "status": "in_progress" }] })),
+            ("update_plan", json!({ "plan": [{ "step": "Fix it", "status": "in_progress" }] })),
+            (
+                "mcp__ccd_turn__update_plan",
+                json!({ "items": [{ "content": "Fix it", "status": "in_progress" }] }),
+            ),
+        ] {
+            let d = task("PreToolUse", tool, input).detail;
+            assert_eq!(d.plan, [(Stand::Busy, "Fix it".into())]);
+            assert_eq!((d.ends, d.moves), (tool.starts_with("mcp"), None));
+        }
+        let moves = |input| task("PreToolUse", "mcp__ccd_turn__update_plan", input).detail.moves;
+        assert_eq!(moves(json!({ "advance": true })), Some(Moves::default()));
+        let to = Moves { done: vec![1], start: Some(3) };
+        assert_eq!(moves(json!({ "done": [1], "start": 3 })), Some(to));
+        assert_eq!(task("PreToolUse", "TaskCreate", json!({ "subject": "x" })).detail.moves, None);
         let edits =
             json!({ "file_path": "a", "edits": [{ "new_string": "x" }, { "old_string": "y" }] });
         let d = task("PreToolUse", "MultiEdit", edits).detail;
-        assert_eq!((d.added, d.removed), (1, 1));
+        assert_eq!(d.files, [file("a", 1, 1)]);
         let n = task("PostToolUseFailure", "Bash", json!({ "command": "npm test" }));
         assert!(n.detail.failed && n.about == "Running npm test" && n.words.is_empty());
         let asks = json!({ "questions": [{ "question": "Which one?",
@@ -786,8 +831,11 @@ mod tests {
         assert_eq!(hear("SessionStart", "", Value::Null), None);
         assert_eq!(super::hear(Agent::Codex, &json!({ "hook_event_name": "PreToolUse" })), None);
         // what the app writes isn't what you asked
-        assert!(by_app("<ci-monitor-event>A check failed") && by_app("<task-notification>\nx"));
-        assert!(!by_app("<div> isn't closed") && !by_app("Fix the event"));
+        let prompt = "<system-reminder>\nBe brief.\n</system-reminder>\nFix **it**";
+        let asks = json!({ "hook_event_name": "UserPromptSubmit", "session_id": "7f",
+            "cwd": "/code/shop", "prompt": prompt });
+        let Some((Said::Task(n), _)) = super::hear(Agent::Claude, &asks) else { panic!() };
+        assert_eq!(n.detail.asked, "Fix it");
         // whoever calls without one can still be done
         let bare = super::hear(Agent::Codex, &json!({ "hook_event_name": "Stop" }));
         assert!(matches!(bare, Some((Said::Task(n), _)) if n.words == "Codex is done"));

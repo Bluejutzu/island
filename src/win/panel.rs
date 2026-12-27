@@ -16,6 +16,7 @@ use island::keys::{Deed, Shortcut, Wrong};
 use island::lang::say;
 use island::lyrics::Lyrics;
 use island::motion::Pose;
+use island::next::Heart;
 use island::outputs;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
@@ -23,7 +24,7 @@ use island::privacy::{self, Item, Sign};
 use island::profiles::{APPS, Profile, Uses};
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Black, Censor, Colours, Drawn, From, Lines, Look, Settings, same_app,
+    Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, same_app,
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -732,6 +733,8 @@ pub struct Facts {
     pub here: Option<String>,
     /// Whether Spotify tells what's next.
     pub spotify: next::Link,
+    /// And whether songs can be liked there, once it said so.
+    pub likes: Option<bool>,
     /// The programs the island stays over, and others that run: their files and
     /// what they're called.
     ///
@@ -2628,7 +2631,8 @@ impl Frame<'_> {
             let words = self.sung(f);
             let (extras, bars) = (set.extras, set.bars);
             let rest = Scene::empty(NO_POSE);
-            let scene = Scene { playing, volume, extras, bars, player, words, ..rest };
+            let heart = if extras.has(Extra::Like) { Heart::On } else { Heart::Gone };
+            let scene = Scene { playing, volume, extras, heart, bars, player, words, ..rest };
             let high =
                 scene.playing.as_ref().map_or(0.0, |p| Page::Player(scene.layout(p)).height());
             // also when there is more to it
@@ -3370,6 +3374,12 @@ impl Frame<'_> {
                 ("Location in Windows", about, "Open")
             }
             Part::Spotify => match f.spotify {
+                next::Link::On if f.likes == Some(true) => {
+                    ("Spotify", "Connected. It tells what’s next, and likes songs", "Disconnect")
+                }
+                next::Link::On if f.likes.is_some() && f.settings.extras.has(Extra::Like) => {
+                    ("Spotify", "Connect it again to like songs too", "Connect")
+                }
                 next::Link::On => ("Spotify", "Connected. It tells what’s next", "Disconnect"),
                 next::Link::Waits => ("Spotify", "Say yes in your browser", "Cancel"),
                 next::Link::No(why) => ("Spotify", why, "Connect"),
@@ -4213,6 +4223,7 @@ mod tests {
             hub: HubFacts::default(),
             tells: Tell::USUAL,
             spotify: next::Link::Off,
+            likes: None,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
             accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
