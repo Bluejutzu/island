@@ -5125,6 +5125,12 @@ Song abspielen
 Take the like back
 Like zurücknehmen
 
+Only count music
+Nur Musik zählen
+
+Videos in a browser count once it’s clear that they’re songs
+Videos im Browser zählen, sobald klar ist, dass es Songs sind
+
 Timing
 Zeitpunkt
 

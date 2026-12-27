@@ -232,6 +232,8 @@ pub struct Song {
     pub app: String,
     /// Where it is on its album, if the player says.
     pub spot: Spot,
+    /// The player says it's a video. Browsers never do.
+    pub video: bool,
 }
 
 impl Song {
@@ -252,6 +254,7 @@ impl Song {
             repeat: None,
             app: String::new(),
             spot: Spot::default(),
+            video: false,
         }
     }
 
@@ -477,6 +480,7 @@ mod tests {
             repeat: Some(Repeat::Off),
             app: String::new(),
             spot: Spot::default(),
+            video: false,
         }
     }
 

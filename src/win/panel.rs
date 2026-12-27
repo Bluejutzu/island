@@ -4040,6 +4040,7 @@ fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
         shape: set.cover,
         turned: 0.0,
         what: Song {
+            video: false,
             title: say("Your song").into(),
             artist: say("And who sings it").into(),
             playing: true,

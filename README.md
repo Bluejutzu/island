@@ -385,6 +385,7 @@ with a password in it is too.
 | `listening`   | `count` what you listen to, or `off`                     | off          |
 | `wraps`       | `on` for a look back at each week and month, or `off`    | off          |
 | `wrap pictures` | `on` for covers and artists in it, which come from Deezer, or `off` | on    |
+| `only music`  | `on` so that videos in a browser only count there and in your week if they're surely songs, or `off` | on |
 | `pictures kept` | `on` keeps covers and artists from the internet for a day, or `off` | on |
 | `lyrics kept` | keep lyrics on this PC for 30 days, `on` or `off`        | on           |
 | `log`         | `detailed` writes down what the island does, to find out what goes wrong | short |
