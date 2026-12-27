@@ -31,6 +31,7 @@ use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
 use island::next::{CLIENT, Heart, Order, is_client, is_spotify};
+use island::offer::Offer;
 use island::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, minutes, name_of, stepped,
     stepped_round,
@@ -99,6 +100,7 @@ use super::media::{Ask, Media};
 use super::meter::Meter;
 use super::next::{self, Coming, Scout};
 use super::now;
+use super::offers::{self, Offers};
 use super::others::{self, Bmux};
 use super::over::{self, For, Picker};
 use super::package;
@@ -209,6 +211,10 @@ const QUESTIONS: usize = 8;
 /// A question that just came up takes no clicks for this long. They were meant
 /// for what was there before.
 const TOO_SOON: Duration = Duration::from_millis(600);
+/// How often it's checked whether the buttons of a chat can be pressed, and when an answer
+/// to that isn't waited for any more.
+const OFFER_LOOKS: Duration = Duration::from_millis(1500);
+const OFFER_LOST: Duration = Duration::from_secs(10);
 /// Seconds until the words of the big player go back to the line that's sung.
 const BROWSES: Duration = Duration::from_secs(4);
 /// The next song is asked for this many seconds before it shows.
@@ -657,6 +663,9 @@ struct App {
     lookout: Lookout,
     picker: Picker,
     pipette: Pipette,
+    offers: Offers,
+    /// When it was last asked for the buttons in Claude's window, while that isn't answered.
+    offers_at: (Instant, bool),
     meter: Meter,
     /// A page that's in the row although it's left out.
     also: Option<Tab>,
@@ -1045,6 +1054,8 @@ impl App {
             lookout: Lookout::new(window),
             picker: Picker::new(window),
             pipette: Pipette::new(window),
+            offers: Offers::new(window),
+            offers_at: (started, false),
             meter: Meter::new(),
             also: None,
             running: (Vec::new(), None),
@@ -1823,9 +1834,11 @@ impl App {
             return;
         };
         let now = self.now();
-        let (task, turn) = (t.face(now), t.page(now, self.settings.said));
+        let (task, mut turn) = (t.face(now), t.page(now, self.settings.said));
         let home = self.homes.get(&t.id).filter(|h| h.window != 0).map(|h| h.name.clone());
         let window = home.is_some();
+        // without a window there's nowhere to answer
+        turn.offer = turn.offer.filter(|_| window && self.wants_offers());
         let by = self.emblem(task.logo.as_ref());
         let before = self
             .chat_face
@@ -1836,11 +1849,77 @@ impl App {
             Some(c) => (c.size.asked, c.long),
             None => self.canvas.measure_chat(&turn),
         };
-        let answer = long.min(places::ANSWERED);
+        let offer = turn.offer.as_ref();
+        let answer = long.min(if offer.is_some() { places::BRIEF } else { places::ANSWERED });
         let files = !turn.files.is_empty();
-        let size = places::Chat { asked, answer, steps: turn.steps.len(), files, window };
+        let asks = offer.map_or(0, |o| self.canvas.measure_lines(&o.asks).clamp(1, places::ASKS));
+        let (replies, across) = offer.map_or((0, 0), |o| o.buttons());
+        let steps = turn.steps.len();
+        let size = places::Chat { asked, answer, steps, files, window, asks, replies, across };
         self.chat_from = self.chat_from.min(long - answer);
         self.chat_face = Some(ChatFace { task, by, home, turn, size, long, scrolled: 0.0 });
+    }
+
+    fn wants_offers(&self) -> bool {
+        self.settings.chats && self.settings.said && self.settings.replies
+    }
+
+    fn hear_offers(&mut self) {
+        for told in self.offers.told.try_iter().collect::<Vec<_>>() {
+            match told {
+                offers::Told::Asks(id, offer) => {
+                    crash::detail(|| {
+                        let n = offer.answers.len();
+                        format!("{} asks below its answer, {n} buttons", log::chat(&id))
+                    });
+                    self.tasks.offer(&id, Some(offer));
+                    self.offers_at = (Instant::now(), false);
+                    self.asked_at = Instant::now();
+                }
+                offers::Told::There(id, there) => {
+                    self.offers_at.1 = false;
+                    if self.tasks.can_answer(&id, there) {
+                        crash::detail(|| {
+                            let can = if there { "can" } else { "can't" };
+                            format!("{}: its buttons {can} be pressed", log::chat(&id))
+                        });
+                        // a click on what was there before isn't for these
+                        self.asked_at = Instant::now();
+                        self.held = None;
+                    }
+                }
+                offers::Told::Failed(id, offer) => {
+                    crash::detail(|| format!("{}: pressing that didn't work", log::chat(&id)));
+                    self.tasks.offer(&id, Some(Offer { there: false, ..offer }));
+                    self.bring_window(&id);
+                }
+            }
+        }
+        self.see_chat();
+    }
+
+    fn look_for_buttons(&mut self, id: &str) {
+        let home = self.homes.get(id).map_or(0, |h| h.window);
+        let offer = self.tasks.get(id).and_then(|t| t.page(0.0, true).offer);
+        if let Some(offer) = offer.filter(|o| home != 0 && !o.answers.is_empty()) {
+            self.offers_at = (Instant::now(), true);
+            self.offers.ask(offers::Want::Look(id.into(), home, offer));
+        }
+    }
+
+    /// Answers what a chat asks, or goes there to do that.
+    fn reply(&mut self, i: usize) {
+        let Some(id) = self.chat.clone() else { return };
+        let home = self.homes.get(&id).map_or(0, |h| h.window);
+        let offer = self.chat_face.as_ref().and_then(|c| c.turn.offer.clone());
+        match offer.filter(|o| o.there && i < o.answers.len()) {
+            Some(offer) => {
+                self.tasks.offer(&id, None);
+                self.offers.ask(offers::Want::Press(id, home, offer, i));
+                self.brain.close();
+            }
+            None => _ = self.bring_window(&id),
+        }
     }
 
     /// A chat is done or needs you. Its page opens by itself, unless you're busy
@@ -3747,6 +3826,9 @@ impl App {
             self.hand = Some((Hand::new(top), Instant::now()));
         }
         match view {
+            View::Open(_)
+                if matches!(hit, Some(Hit::Button(Button::Reply(_))))
+                    && self.asked_at.elapsed() < TOO_SOON => {}
             // a click that just misses a button shouldn't close anything
             View::Open(_) | View::Rang | View::Guide(_) | View::Quick(_) => self.held = hit,
             View::Level(_) | View::Call(..) if hit.is_some() => self.held = hit,
@@ -4179,6 +4261,7 @@ impl App {
                     self.go_to(a);
                 }
             }
+            Button::Reply(i) => self.reply(i),
             Button::List => self.look_at(None),
             Button::Window => {
                 if let Some(id) = self.chat.clone() {
@@ -4915,7 +4998,8 @@ impl App {
             }
             VK_RETURN | VK_SPACE => {
                 match at {
-                    Some(Hit::Button(Button::Answer(_))) if self.asked_at.elapsed() < TOO_SOON => {}
+                    Some(Hit::Button(Button::Answer(_) | Button::Reply(_)))
+                        if self.asked_at.elapsed() < TOO_SOON => {}
                     Some(Hit::Button(b)) => self.click(b),
                     _ if key == VK_SPACE => self.toggle(),
                     _ => {}
@@ -5428,6 +5512,10 @@ impl App {
                 }
                 self.tasks.hear((*news).clone(), now);
                 self.see_tasks();
+                if news.chat && news.state == State::Done && self.wants_offers() {
+                    let home = self.homes.get(&news.id).map_or(0, |h| h.window);
+                    self.offers.ask(offers::Want::Soon(news.id.clone(), home));
+                }
                 if !news.words.is_empty() {
                     self.announce(&news);
                 }
@@ -5882,6 +5970,14 @@ impl App {
             self.homes.iter().filter(|(_, h)| gone(h)).map(|(id, _)| id.clone()).collect();
         let now = self.now();
         gone.iter().for_each(|id| self.tasks.lose(id, now));
+        // another chat may have been opened there
+        let (at, waits) = self.offers_at;
+        if at.elapsed() > if waits { OFFER_LOST } else { OFFER_LOOKS }
+            && let Some(id) = self.chat.clone()
+            && self.chat_face.as_ref().is_some_and(|c| c.turn.offer.is_some())
+        {
+            self.look_for_buttons(&id);
+        }
         self.tell_of_old_links();
         self.see_tasks();
         self.forget_lines();
@@ -6170,6 +6266,7 @@ impl App {
             Event::Calendar => self.hear_calendars(),
             Event::Map => self.hear_maps(),
             Event::Hub => self.hear_hub(),
+            Event::Offer => self.hear_offers(),
             Event::Colour => self.hear_picked(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {

@@ -561,6 +561,8 @@ pub struct Settings {
     pub turns: Turns,
     /// What you and they wrote may show on their page.
     pub said: bool,
+    /// What Claude's app asks below an answer can be answered on that page.
+    pub replies: bool,
     /// Minutes a chat stays when it's done.
     pub stays: f32,
     /// A second thing going on gets an island of its own beside the first.
@@ -771,6 +773,7 @@ impl Default for Settings {
             chats: true,
             turns: Turns::Open,
             said: true,
+            replies: true,
             stays: 5.0,
             second: true,
             swipe: true,
@@ -951,6 +954,8 @@ impl Settings {
                 "turns" if value == "quiet" => s.turns = Turns::Quiet,
                 "said" if value == "show" => s.said = true,
                 "said" if value == "hide" => s.said = false,
+                "replies" if value == "show" => s.replies = true,
+                "replies" if value == "hide" => s.replies = false,
                 "stays" => s.stays = number(0.0, STAYS).unwrap_or(s.stays),
                 "second" if value == "show" => s.second = true,
                 "second" if value == "hide" => s.second = false,
@@ -1190,6 +1195,7 @@ impl Settings {
         };
         let commands = if self.commands { "on" } else { "off" };
         let (chats, second, said) = (shows(self.chats), shows(self.second), shows(self.said));
+        let replies = shows(self.replies);
         let turns = match self.turns {
             Turns::Open => "open",
             Turns::Note => "note",
@@ -1380,6 +1386,8 @@ impl Settings {
              # turns: when one is done or needs you, open its page for a while, note, or quiet\n\
              turns = {turns}\n\n\
              # said: show what you and they wrote on that page, or hide\nsaid = {said}\n\n\
+             # replies: show the buttons of Claude's app below its answer there, or hide\n\
+             replies = {replies}\n\n\
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
@@ -1665,6 +1673,7 @@ mod tests {
             chats: false,
             turns: Turns::Quiet,
             said: false,
+            replies: false,
             stays: 12.0,
             second: false,
             swipe: false,

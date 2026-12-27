@@ -16,6 +16,9 @@ and typing works like everywhere else.
 - **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
   mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
   settings.
+- **Answer Claude's app from the island.** The question below Claude's last answer comes with its
+  buttons, and a click presses the one you chose in the app. If the chat isn't the one that's open
+  there, a button brings you to it.
 - **Like songs and add them to playlists.** With Spotify connected, the player has a heart, and the big
   one a plus that lists your playlists. Both can have a shortcut. If you connected Spotify before, click
   *Connect* once more under *Settings › Music › Songs*.

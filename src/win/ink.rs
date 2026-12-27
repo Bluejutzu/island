@@ -5356,6 +5356,22 @@ impl<'a> Pen<'a> {
             let r = rect(48.0, y - 9.0, WIDTH - 20.0, y + 9.0);
             self.text(&turn.files, &self.ink.texts.time, GREY, r);
         }
+        if let Some(o) = &turn.offer {
+            self.arrive(10);
+            let (top, high) = (size.asks_at(), LINE * size.asks as f32);
+            let r = rect(20.0, top, WIDTH - 20.0, top + high + 1.0);
+            self.own(&o.asks, &self.ink.texts.long, WHITE, r);
+            for i in 0..size.replies {
+                let b = Button::Reply(i);
+                let Some(a) = area(view, b) else { continue };
+                let (back, ink) = if i == 0 { (self.tint(), DARK) } else { (GROOVE, WHITE) };
+                let r = self.back(b, a, back, scene);
+                match o.answers.get(i).filter(|_| o.there) {
+                    Some(words) => self.own(words, &self.ink.texts.label, ink, r),
+                    None => self.text("Answer in Claude", &self.ink.texts.label, ink, r),
+                }
+            }
+        }
         self.settle();
         // what the arrow does
         if let Some(a) = area(view, Button::Window).filter(|_| scene.over(Button::Window)) {

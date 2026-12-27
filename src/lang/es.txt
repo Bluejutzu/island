@@ -3718,8 +3718,8 @@ ayer
 Title, artist, cover and app, from Windows’ own media controls. While the bars move it also hears that app, or everything this PC plays if you choose that or Windows is too old to tell them apart. Never your microphone, and it keeps none of it. In Spotify’s window it uses the volume slider, and nothing else there.
 Título, artista, portada y app, de los controles multimedia de Windows. Mientras las barras se mueven, también escucha esa app, o todo lo que suena en este PC si lo eliges o si Windows es demasiado antiguo para separarlas. Nunca tu micrófono, y no guarda nada de ello. En la ventana de Spotify usa el control de volumen, y nada más de allí.
 
-Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island.
-Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla.
+Only once you connect them or use the island command: the folder, what they’re doing or want to do, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. Unless you switch that off, also what Claude’s app asks below its last answer, from the file where it keeps that chat, and whether the buttons for it are in its window. A click on one here presses it there.
+Solo cuando los conectas o usas el comando island: la carpeta, lo que hacen o quieren hacer, lo que preguntas y lo que responden. Es para la página de un chat, y se olvida en cuanto deja la isla. Salvo que lo desactives, también lo que pregunta la app de Claude debajo de su última respuesta, del archivo donde guarda ese chat, y si los botones para ello están en su ventana. Un clic en uno aquí lo pulsa allí.
 
 The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
 Los nombres y tamaños de los archivos de tu carpeta de descargas, para mostrar las que están en marcha y las últimas, con el sitio que Windows apuntó para cada una. Nunca mira dentro de los archivos, ni en tu navegador. Puedes desactivarlo en Estante y tiempos.
@@ -4926,6 +4926,18 @@ Mapas
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Solo si los activas: cuando miras un evento con un lugar, las imágenes de esa zona vienen de tile.openstreetmap.org por HTTPS. OpenStreetMap ve tu dirección IP y qué zona es, pero no la dirección ni de qué trata el evento. Si tu calendario solo tiene una dirección, tu PC busca la ciudad por sí mismo. Las imágenes se quedan una semana en este PC. El botón para abrir un lugar da su dirección al sitio que elegiste para eso, en tu navegador.
+
+Answer in Claude
+Responder en Claude
+
+Answer Claude’s app from the island
+Responder a la app de Claude desde la isla
+
+Shows the buttons below its last answer, and presses the one you choose there
+Muestra los botones debajo de su última respuesta y pulsa allí el que elijas
+
+Only if what they answer shows
+Solo si se muestra lo que responden
 
 Like button
 Botón de me gusta

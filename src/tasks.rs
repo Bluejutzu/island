@@ -2,6 +2,7 @@
 //! or whose turn it is in a chat with Claude.
 
 use crate::marks::Logo;
+use crate::offer::Offer;
 use crate::song::clock;
 use crate::turn::{Detail, Turn, TurnFace};
 
@@ -284,6 +285,21 @@ impl Tasks {
         }
     }
 
+    /// What a chat that's done asks below its answer.
+    pub fn offer(&mut self, id: &str, offer: Option<Offer>) {
+        let done = |t: &&mut Task| t.id == id && t.state == State::Done;
+        if let Some(t) = self.list.iter_mut().find(done) {
+            t.doings.offer = offer;
+        }
+    }
+
+    /// Whether that can be answered from here. Returns if that's news.
+    pub fn can_answer(&mut self, id: &str, there: bool) -> bool {
+        let t = self.list.iter_mut().find(|t| t.id == id);
+        t.and_then(|t| t.doings.offer.as_mut())
+            .is_some_and(|o| std::mem::replace(&mut o.there, there) != there)
+    }
+
     /// Returns whose it was.
     pub fn end(&mut self, id: &str) -> Option<Logo> {
         self.closed.retain(|t| t.id != id);
@@ -484,6 +500,26 @@ mod tests {
         assert!(t.has("c"));
         t.forget(291.0);
         assert!(!t.has("c"));
+    }
+
+    #[test]
+    fn what_it_asks_goes_with_the_turn() {
+        let mut t = Tasks { stays: 120.0, ..Tasks::default() };
+        let asks = || Some(Offer { asks: "Shall I?".into(), ..Offer::default() });
+        let shown = |t: &Tasks, said| t.get("c").unwrap().page(9.0, said).offer;
+        t.hear(chat(State::Busy, "", false), 0.0);
+        // it isn't done yet
+        t.offer("c", asks());
+        assert_eq!(shown(&t, true), None);
+        t.hear(chat(State::Done, "", true), 1.0);
+        t.offer("c", asks());
+        assert_eq!((shown(&t, true), shown(&t, false)), (asks(), None));
+        assert!(t.can_answer("c", true) && !t.can_answer("c", true));
+        assert!(!t.can_answer("d", true));
+        assert!(shown(&t, true).unwrap().there);
+        t.hear(chat(State::Busy, "", false), 2.0);
+        t.hear(chat(State::Done, "", true), 3.0);
+        assert_eq!(shown(&t, true), None);
     }
 
     #[test]
