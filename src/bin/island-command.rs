@@ -14,7 +14,8 @@ fn main() {
 #[cfg(windows)]
 mod command {
     use std::env;
-    use std::io::Read;
+    use std::fs::File;
+    use std::io::{Read, Seek, SeekFrom};
     use std::path::{Path, PathBuf};
     use std::process::Command as Program;
 
@@ -108,7 +109,18 @@ mod command {
         all.into_iter().find(|f| f.is_file()).unwrap_or_else(|| path.into())
     }
 
-    /// Answers a hook of Claude Code or Codex. Without any output they ask in the
+    /// The end of the file is enough, as those of long chats are large.
+    fn answer_in(file: &str) -> Option<String> {
+        const END: u64 = 2 << 20;
+        let mut file = File::open(file).ok()?;
+        let from = file.metadata().ok()?.len().saturating_sub(END);
+        file.seek(SeekFrom::Start(from)).ok()?;
+        let mut text = Vec::new();
+        file.take(END).read_to_end(&mut text).ok()?;
+        agents::last_answer(&String::from_utf8_lossy(&text))
+    }
+
+    /// Answers a hook of Claude Code, Codex or Copilot. Without any output they ask in the
     /// terminal, as they do without the hook, so that's what happens whenever in
     /// doubt.
     fn hook(agent: Agent) {
@@ -116,7 +128,11 @@ mod command {
         if std::io::stdin().take(4 << 20).read_to_string(&mut text).is_err() {
             return;
         }
-        let Ok(hook) = serde_json::from_str::<Value>(&text) else { return };
+        let Ok(mut hook) = serde_json::from_str::<Value>(&text) else { return };
+        if agent == Agent::Copilot && hook["hook_event_name"] == "Stop" {
+            let answer = hook["transcript_path"].as_str().and_then(answer_in);
+            hook["last_assistant_message"] = json!(answer);
+        }
         let Some((said, from)) = agents::hear(agent, &hook) else { return };
         let Ok(mut call) = Call::new() else { return };
         let (mut said, mut answers) = (said, Vec::new());

@@ -714,7 +714,7 @@ pub struct Facts {
     /// Since 1970, because times are told from now.
     pub minute: u64,
     /// In the order of `Agent::ALL`.
-    pub links: [Link; 2],
+    pub links: [Link; Agent::ALL.len()],
     pub palette: [Colour; 4],
     /// Of switches and marks, and what Windows' and the song's would be.
     pub accent: Colour,
@@ -3739,11 +3739,16 @@ impl Frame<'_> {
             pen.rounded(TILE, rect(left, a.top - 7.0, right, a.bottom + 7.0), 13.0);
             let Some(agent) = f.agent(c) else { return Ok(()) };
             let name = agent.program();
-            let codex = agent == Agent::Codex;
+            let (codex, copilot) = (agent == Agent::Codex, agent == Agent::Copilot);
             let (words, about, go) = match f.link(agent) {
                 Link::On if codex => (
                     "Connected".into(),
                     "Allow it once in Codex as well, with /hooks",
+                    "Disconnect",
+                ),
+                Link::On if copilot => (
+                    "Connected".into(),
+                    "Shows whose turn it is, from the next time you start it",
                     "Disconnect",
                 ),
                 Link::On => {
@@ -3753,6 +3758,11 @@ impl Frame<'_> {
                     format!("{name} can do more now"),
                     "Adds a few more hooks, which show whose turn it is",
                     "Update",
+                ),
+                Link::Off if copilot => (
+                    format!("Connect {name}"),
+                    "Adds a file with hooks to its folder. It still asks in the terminal",
+                    "Connect",
                 ),
                 Link::Off => (
                     format!("Connect {name}"),
@@ -4212,7 +4222,7 @@ mod tests {
             pictures: Vec::new(),
             history: Rc::new((1..).zip(entries()).collect()),
             minute: NOW / 60,
-            links: [Link::On, Link::Off],
+            links: [Link::On, Link::Off, Link::On],
             playing: None,
             voices: None,
             volume: None,
@@ -4489,12 +4499,14 @@ mod tests {
         s.scroll_by(-1e6);
         let claude = Lists { card: Some(("Claude".into(), Kind::Tool)), ..Lists::default() };
         let codex = Lists { card: Some(("ChatGPT".into(), Kind::Tool)), ..Lists::default() };
+        let copilot = Lists { card: Some(("Copilot".into(), Kind::Tool)), ..Lists::default() };
         let one = Lists { entry: Some(1), ..Lists::default() };
         let some = Lists { words: "music".into(), ..Lists::default() };
         s.hover = None;
         for (name, section, lists) in [
             ("app", Section::Apps, claude),
             ("app-codex", Section::Apps, codex),
+            ("app-copilot", Section::Apps, copilot),
             ("entry", Section::History, one),
             ("found", Section::Apps, some),
         ] {

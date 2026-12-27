@@ -26,6 +26,9 @@ and typing works like everywhere else.
   settings, and its name comes up. *Settings › General* turns that off.
 - **Set the lyrics of one song right.** If only that one is too early or too late, change it with *Timing
   for this song* under *Settings › Music › Lyrics* while it plays. The island remembers it for each song.
+- **See whose turn it is in Copilot.** Copilot CLI has a page like Claude Code and Codex, with what you
+  asked, the answer, its steps and the files it changed. *Connect* it on its page under
+  *Settings › Apps*. It still asks you in the terminal.
 
 ### Improved
 

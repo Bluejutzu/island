@@ -170,6 +170,8 @@ around* in the settings does that again.
   stopped by an error. Then a page opens with what you asked, the answer, the time it
   took, the steps, and how many files and lines changed. While they work it shows what
   they do right now. They can also [ask on the island](#claude-code-and-codex).
+- **Copilot CLI** has the same page once you connect it. It keeps asking [in the terminal](#copilot-cli),
+  and the island tells you when it does.
 - **Tasks and questions** from your own scripts: see [the command](#the-island-command).
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
   name to mute it), what sound comes out of, muting the microphone for every app, keeping
@@ -278,11 +280,11 @@ cover=record #1a2b`, so you see that nothing about you is in it. It also works a
 
 **Apps** is a directory of what works with the island. Type to search it, and add or
 take off an app with the button on its card. A click on the card shows what that app
-may do and what it did lately. Claude Code and Codex are connected there too, or while
+may do and what it did lately. Claude Code, Codex and Copilot CLI are connected there too, or while
 it shows you around.
 
 **Privacy** says what the island looks at, what it saves and what goes over the internet,
-always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code and Codex and removes everything
+always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code, Codex and Copilot CLI and removes everything
 the island ever saved, except for your own files. Whatever it saves about you is encrypted for
 your Windows account, so another account, or someone with a copy of the files, can't read it.
 
@@ -393,7 +395,7 @@ with a password in it is too.
 | `commands`    | Whether it listens to the `island` command: `on` or `off` | on          |
 | `quiet`       | Programs that may not use it, such as `Claude, npm`. They go by the icon they give | none |
 | `over`        | Programs it stays over in full screen, such as `vlc.exe; chrome.exe` | none |
-| `chats`       | `show` whose turn it is in Claude Code and Codex, or `hide` | show      |
+| `chats`       | `show` whose turn it is in Claude Code, Codex and Copilot CLI, or `hide` | show      |
 | `turns`       | When one is done or needs you: `open` its page, `note` or `quiet` | open |
 | `said`        | `show` what you ask and what they answer on that page, or `hide` | show  |
 | `replies`     | `show` the buttons below the last answer in Claude's app on that page, or `hide` | show |
@@ -656,6 +658,18 @@ next to it.
 To do it by hand, call `island claude` or `island codex` from the hooks
 `PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
 `Stop` and `SessionEnd`.
+
+### Copilot CLI
+
+Click *Connect* on the page of Copilot under *Apps* in the settings, and start Copilot again. That puts a
+file called `island.json` into `~/.copilot/hooks`, and *Disconnect* deletes it. The island then shows when
+Copilot works, waits for you or is done, with what you asked, the answer, the steps and the files.
+
+- It asks in the terminal only. Copilot would ask the island about everything it does, also what you
+  allowed long ago.
+- A step shows once it's over, as Copilot would wait for the island before each one otherwise.
+- It doesn't say when you interrupt it. Click the cross next to the chat then.
+- This is for Copilot in the terminal, not for the one in VS Code.
 
 ## Building
 

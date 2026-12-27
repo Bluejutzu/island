@@ -1,4 +1,4 @@
-//! What Claude Code or Codex did since you wrote to it, for the page of its chat.
+//! What a coding agent did since you wrote to it, for the page of its chat.
 //! It's only kept while the chat is on the island, and never written down.
 
 use std::borrow::Cow;
@@ -101,6 +101,8 @@ pub struct Detail {
     pub step: Option<Kind>,
     /// The step didn't work.
     pub failed: bool,
+    /// It's over already, and wasn't told of before.
+    pub past: bool,
     pub files: Vec<Change>,
     /// Its whole plan, or only what changed about it.
     pub plan: Vec<(Stand, String)>,
@@ -125,7 +127,7 @@ const POINT: usize = 120;
 impl Detail {
     pub fn lines(&self) -> Vec<(&'static str, String)> {
         #[rustfmt::skip]
-        let Self { asked, answer, step, failed, files, plan, moves, ends, model, manner, runs } = self;
+        let Self { asked, answer, step, failed, past, files, plan, moves, ends, model, manner, runs } = self;
         let yes = |on: bool| if on { "yes".into() } else { String::new() };
         let mut list = vec![
             ("asked", asked.clone()),
@@ -134,6 +136,7 @@ impl Detail {
             ("manner", manner.clone()),
             ("step", step.map_or("", Kind::name).into()),
             ("failed", yes(*failed)),
+            ("past", yes(*past)),
             ("ends", yes(*ends)),
             ("runs", if *runs > 0 { runs.to_string() } else { String::new() }),
         ];
@@ -173,6 +176,7 @@ impl Detail {
             answer: clean(&one("answer"), ANSWER),
             step: Kind::named(&one("step")),
             failed: one("failed") == "yes",
+            past: one("past") == "yes",
             files: all("changes").into_iter().filter_map(change).take(FILES).collect(),
             plan: all("plan").into_iter().filter_map(point).take(PLANNED).collect(),
             moves: (one("moves") == "yes").then_some(moves),
@@ -190,6 +194,7 @@ struct Step {
     words: String,
     at: f64,
     failed: bool,
+    past: bool,
 }
 
 /// How many of the last steps are remembered, and how many show.
@@ -226,8 +231,8 @@ impl Turn {
                 *old = new;
             }
         };
-        if d.failed {
-            self.failed += 1;
+        self.failed += d.failed as u32;
+        if d.failed && !d.past {
             if let Some(s) = self.steps.iter_mut().rev().find(|s| s.words == words) {
                 s.failed = true;
             }
@@ -236,7 +241,8 @@ impl Turn {
             self.answer.clear();
             self.offer = None;
             self.count += 1;
-            self.steps.push(Step { kind, words: words.into(), at: now, failed: false });
+            let (failed, past) = (d.failed, d.past);
+            self.steps.push(Step { kind, words: words.into(), at: now, failed, past });
             if self.steps.len() > KEPT {
                 self.steps.remove(0);
             }
@@ -319,7 +325,7 @@ impl Turn {
             kind: s.kind,
             words: s.words.clone(),
             // how long the one that's going on has taken
-            text: if i == 0 && !over {
+            text: if i == 0 && !over && !s.past {
                 clock((now - s.at).max(0.0).floor() as f32)
             } else {
                 String::new()
@@ -478,7 +484,7 @@ fn unlinked(text: &str) -> String {
 }
 
 /// How everything begins that the island says of a chat by itself.
-const OURS: [&str; 13] = [
+const OURS: [&str; 22] = [
     "Running",
     "Reading ",
     "Looking for ",
@@ -488,6 +494,15 @@ const OURS: [&str; 13] = [
     "Sending out a helper",
     "Making a plan",
     "Using ",
+    "Ran ",
+    "Read ",
+    "Looked for ",
+    "Edited ",
+    "Opened ",
+    "Searched for ",
+    "Sent out a helper",
+    "Made a plan",
+    "Used ",
     "Working",
     "Needs you",
     "It’s your turn",
@@ -586,6 +601,18 @@ mod tests {
     }
 
     #[test]
+    fn what_is_over_has_no_clock() {
+        let mut t = Turn::default();
+        let past = |failed| Detail { past: true, failed, ..step(Kind::Run) };
+        t.hear("Ran a", past(true), 0.0);
+        t.hear("Ran b", past(false), 1.0);
+        let face = t.face(5.0, 5.0, false, true, false);
+        let steps: Vec<_> = face.steps.iter().map(|s| (&*s.words, &*s.text, s.failed)).collect();
+        assert_eq!(steps, [("Ran b", "", false), ("Ran a", "", true)]);
+        assert_eq!((face.count, face.failed), (2, 1));
+    }
+
+    #[test]
     fn many_files_are_summed_up() {
         let mut t = Turn::default();
         let files = ["a", "b", "c", "d", "e"];
@@ -636,6 +663,7 @@ mod tests {
             answer: "I did".into(),
             step: Some(Kind::Web),
             failed: true,
+            past: true,
             files: vec![
                 Change { path: "my shop/a.rs".into(), added: 4, removed: 2 },
                 Change { path: "b.rs".into(), ..Change::default() },

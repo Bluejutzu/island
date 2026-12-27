@@ -68,10 +68,11 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             ),
             item(
                 Sign::Chat,
-                "Claude Code, Codex and your terminal",
+                "Claude Code, Codex, Copilot and your terminal",
                 "Only once you connect them or use the island command: the folder, what they’re \
                  doing or want to do, their plan, what you ask and what they answer. That’s for \
-                 the page of a chat, and forgotten when it leaves the island. If what they answer \
+                 the page of a chat, and forgotten when it leaves the island. Copilot doesn’t say \
+                 what it answers, so that comes from the file where it keeps the chat. If what they answer \
                  shows there, also the branch its folder is on, and what Claude’s app calls the \
                  chat and its pull request, from the file where it keeps that chat. Unless you \
                  switch that off, also what the app asks below its last answer, from the same \
@@ -139,7 +140,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Elsewhere",
                 "The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
-                 the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its \
+                 the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its \
                  hooks in their settings, next to a copy of how those were.",
             ),
         ],

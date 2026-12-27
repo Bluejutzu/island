@@ -612,9 +612,9 @@ struct App {
     history: History,
     /// The same for the settings window, which looks at it often.
     past: Rc<Vec<(Id, Entry)>>,
-    links: [Link; 2],
+    links: [Link; Agent::ALL.len()],
     /// It said about these that they're from an older version.
-    told_links: [bool; 2],
+    told_links: [bool; Agent::ALL.len()],
     /// The icons of apps by name or file, once they're there.
     icons: HashMap<String, Option<Arc<Picture>>>,
     last_dance: Option<Instant>,
@@ -1031,7 +1031,7 @@ impl App {
             // there from the start, and not only once something new happens
             past: Rc::new(history.listed()),
             links: Agent::ALL.map(store::link),
-            told_links: [false; 2],
+            told_links: [false; Agent::ALL.len()],
             history,
             hover: None,
             icons: HashMap::new(),
@@ -3447,7 +3447,7 @@ impl App {
     /// Which of the guide's apps are connected.
     fn links_on(&self) -> [bool; LINKS] {
         let s = &self.settings;
-        let [claude, codex] = self.links.map(|l| l == Link::On && s.commands);
+        let [claude, codex, _] = self.links.map(|l| l == Link::On && s.commands);
         [claude, codex, s.apps.who == Who::All, s.commands]
     }
 
@@ -3468,7 +3468,7 @@ impl App {
             name: names[i],
             about: abouts[i],
             on: self.glides.links[i].now(),
-            can: self.links.get(i).is_none_or(|l| !matches!(l, Link::Missing | Link::Broken)),
+            can: self.links[..2].get(i).is_none_or(|l| !matches!(l, Link::Missing | Link::Broken)),
         })
     }
 
@@ -4357,7 +4357,8 @@ impl App {
                 self.tasks.reopen(now);
                 self.see_tasks();
             }
-            Button::Link(i) => match Agent::ALL.get(i) {
+            // the guide only has room for the first two
+            Button::Link(i) => match Agent::ALL[..2].get(i) {
                 Some(agent) => self.connect(*agent, !self.links_on()[i]),
                 None if i == 2 => {
                     let known = self.apps.clone();
