@@ -58,6 +58,17 @@ impl Offer {
         rest.is_some_and(|r| r.is_empty() || r.starts_with(" — ") || r.starts_with(" - "))
     }
 
+    /// Where its buttons begin among all of those in the window. They're one after the other,
+    /// and only there once. A single one could be any that's called the same.
+    pub fn place(&self, all: &[String]) -> Option<usize> {
+        let n = self.answers.len();
+        if n < 2 {
+            return None;
+        }
+        let mut places = (0..all.len()).filter(|i| all[*i..].starts_with(&self.answers));
+        places.next().filter(|_| places.next().is_none())
+    }
+
     /// How many buttons there are, and how many fit beside each other. If they can't be
     /// pressed from here, it's one to go there.
     pub fn buttons(&self) -> (usize, usize) {
@@ -119,6 +130,20 @@ mod tests {
         assert!(o.is_open_in("Cart — Claude") && o.is_open_in("Cart"));
         assert!(!o.is_open_in("Cart total — Claude") && !o.is_open_in("Claude"));
         assert!(!Offer::default().is_open_in(" — Claude"));
+    }
+
+    #[test]
+    fn its_buttons_are_the_ones_side_by_side() {
+        let words = |all: &[&str]| all.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        let of = |all: &[&str]| Offer { answers: words(all), ..Offer::default() };
+        let o = of(&["Commit", "Not now"]);
+        assert_eq!(o.place(&words(&["Commit", "Send", "Commit", "Not now", "Close"])), Some(2));
+        assert_eq!(o.place(&words(&["Commit", "Send", "Not now"])), None);
+        assert_eq!(o.place(&words(&["Not now", "Commit"])), None);
+        let twice = words(&["Commit", "Not now", "Commit", "Not now"]);
+        assert_eq!(o.place(&twice), None);
+        assert_eq!(of(&["Commit"]).place(&words(&["Commit"])), None);
+        assert_eq!(of(&[]).place(&words(&["Commit"])), None);
     }
 
     #[test]

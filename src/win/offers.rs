@@ -157,7 +157,7 @@ fn file_of(folder: &Path, chat: &str) -> Option<PathBuf> {
     })
 }
 
-/// Its buttons, if all of them are on show right now, each only once, with what's asked.
+/// Its buttons, if all of them are on show right now.
 fn find(
     asks: &mut Option<IUIAutomation>,
     window: isize,
@@ -182,26 +182,22 @@ fn look(
     offer: &Offer,
 ) -> Result<Option<Vec<IUIAutomationElement>>> {
     unsafe {
-        let all = asks.ElementFromHandle(window)?;
-        let named =
-            |words: &str| asks.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from(words));
         let kind = VARIANT::from(UIA_ButtonControlTypeId.0);
-        let button = asks.CreatePropertyCondition(UIA_ControlTypePropertyId, &kind)?;
-        if all.FindFirst(TreeScope_Descendants, &named(&offer.asks)?).is_err() {
-            return Ok(None);
-        }
-        let mut found = Vec::new();
-        for words in &offer.answers {
-            let is = asks.CreateAndCondition(&button, &named(words)?)?;
-            let these = all.FindAll(TreeScope_Descendants, &is)?;
-            if these.Length()? != 1 {
+        let is = asks.CreatePropertyCondition(UIA_ControlTypePropertyId, &kind)?;
+        // all the names at once, as asking for each takes long
+        let with = asks.CreateCacheRequest()?;
+        with.AddProperty(UIA_NamePropertyId)?;
+        let window = asks.ElementFromHandle(window)?;
+        let all = window.FindAllBuildCache(TreeScope_Descendants, &is, &with)?;
+        let all = (0..all.Length()?).map(|i| all.GetElement(i)).collect::<Result<Vec<_>>>()?;
+        let name = |b: &IUIAutomationElement| Ok(String::from_utf16_lossy(&b.CachedName()?));
+        let names = all.iter().map(name).collect::<Result<Vec<_>>>()?;
+        let Some(first) = offer.place(&names) else { return Ok(None) };
+        let found = all[first..first + offer.answers.len()].to_vec();
+        for b in &found {
+            if !b.CurrentIsEnabled()?.as_bool() {
                 return Ok(None);
             }
-            let one = these.GetElement(0)?;
-            if !one.CurrentIsEnabled()?.as_bool() {
-                return Ok(None);
-            }
-            found.push(one);
         }
         Ok(Some(found))
     }
