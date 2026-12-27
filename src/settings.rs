@@ -878,6 +878,21 @@ fn personal(line: &str) -> Option<&str> {
     (PERSONAL.contains(&name) || name.starts_with("profile ")).then_some(name)
 }
 
+/// The lines of the settings that aren't the same any more. Of what's personal it's only
+/// what they're about.
+pub fn changes(old: &Settings, new: &Settings) -> Vec<String> {
+    let (old, new) = (old.write(), new.write());
+    let before: Vec<_> = old.lines().collect();
+    let other = new.lines().filter(|l| !l.starts_with('#') && !before.contains(l));
+    let said = |l: &str| match personal(l) {
+        Some(name) if name.starts_with("profile ") => "a profile".into(),
+        None if l.starts_with("profile =") => "the profile in use".into(),
+        Some(name) => name.into(),
+        None => l.trim().into(),
+    };
+    other.filter(|l| l.contains('=')).map(said).collect()
+}
+
 /// Parts the lines of the settings into those for the file, and the personal ones.
 pub fn part(text: &str) -> (String, String) {
     let (own, rest): (Vec<_>, Vec<_>) =
@@ -1600,6 +1615,10 @@ mod tests {
         assert_eq!(own.lines().count(), PERSONAL.len() + 1);
         assert!(Settings::parse(&join(&text, &own)) == all);
         assert!(join(&text, "").trim_end() == text.trim_end());
+        let told = changes(&Settings { size: 1.2, ..Settings::default() }, &all).join("\n");
+        assert!(told.contains("size = 1.00") && told.contains("\nplaces\n"), "{told}");
+        assert!(!["Somewhere", "mine.exe", "Work"].iter().any(|w| told.contains(w)), "{told}");
+        assert!(changes(&all, &all).is_empty());
         // whoever writes one of them into the file means it
         let typed = Settings::parse(&join(&format!("{text}over = theirs.exe\n"), &own));
         assert_eq!((typed.over, typed.places), (vec!["theirs.exe".to_string()], all.places));

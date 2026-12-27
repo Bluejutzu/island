@@ -179,6 +179,13 @@ impl Turn {
         self.runs = d.runs;
     }
 
+    /// The same for what goes on beside it, which doesn't settle anything.
+    pub fn hear_aside(&mut self, words: &str, d: Detail, now: f64) {
+        let (answer, runs) = (std::mem::take(&mut self.answer), self.runs);
+        self.hear(words, d, now);
+        (self.answer, self.runs) = (answer, runs);
+    }
+
     /// `took` is how long the turn has been going, or was.
     pub fn face(&self, took: f64, now: f64, over: bool, said: bool) -> TurnFace {
         let last = |path: &str| path.rsplit(['/', '\\']).next().unwrap_or_default().to_owned();

@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use super::store;
 use super::update::{TOO_MANY, get};
 use super::window::WORDS_MESSAGE;
+use super::{crash, store};
 
 /// More than any answer needs.
 const MOST: usize = 8 << 20;
@@ -114,6 +114,19 @@ impl Lookup {
                     answer.ok()
                 };
                 let words = before.or_else(|| song.find(ask));
+                crash::detail(|| match &words {
+                    Some(w) => format!(
+                        "lyrics: {} lines, {}, {}",
+                        w.lines.len(),
+                        if w.has_beats() {
+                            "each word has its time"
+                        } else {
+                            "only lines have times"
+                        },
+                        if known { "kept from before" } else { "found just now" }
+                    ),
+                    None => "lyrics: none found".into(),
+                });
                 if let Some(words) = words.as_ref().filter(|_| !known) {
                     // someone may have switched it off while this was looked up
                     let on = is_on(&keep);

@@ -3,6 +3,7 @@
 use island::agenda::Block;
 use island::calendar::Comes;
 use island::places::{Agenda, Chart, Event, Sight};
+use island::typed::Typed;
 
 use super::*;
 
@@ -18,7 +19,7 @@ pub struct AgendaFace {
     /// Whether there's time.
     pub caption: String,
     /// What's being written, and what comes of that.
-    pub typed: Option<String>,
+    pub typed: Option<Typed>,
     pub wrong: bool,
     pub comes: String,
     pub days: Vec<DayFace>,
@@ -260,7 +261,7 @@ impl Pen<'_> {
                 end = at.left - 2.0;
             }
         }
-        self.field(f.typed.as_deref(), "Lunch tomorrow at 1", rect(r.left, r.top, end, r.bottom));
+        self.field(f.typed.as_ref(), "Lunch tomorrow at 1", rect(r.left, r.top, end, r.bottom));
     }
 
     /// The days of a week.

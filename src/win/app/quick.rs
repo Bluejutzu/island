@@ -75,7 +75,7 @@ impl App {
         }
         if self.keys.is_some() {
             let before = unsafe { GetForegroundWindow() };
-            self.typing = Some(Typing { text: String::new(), wrong: false, before });
+            self.typing = Some(Typing { text: Default::default(), wrong: false, before });
             self.bar = Some(Bar::default());
         }
         Ok(())
@@ -294,7 +294,7 @@ impl App {
 
     pub(super) fn quick_face(&self) -> Option<QuickFace> {
         let bar = self.bar.as_ref()?;
-        let typed = self.typing.as_ref().map(|t| t.text.clone()).unwrap_or_default();
+        let typed = self.typing.as_ref().map(|t| t.text.face()).unwrap_or_default();
         let items = bar.found.iter().enumerate().map(|(i, f)| self.item_face(f, i, &typed));
         Some(QuickFace { size: bar.size, items: items.collect(), typed, picked: bar.picked })
     }

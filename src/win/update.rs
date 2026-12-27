@@ -11,6 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
+use island::log;
 use island::lyrics::introduction;
 use island::update::{self, Able, KEY, Newest, SETUP, Status, Version, read, unhex};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
@@ -20,8 +21,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{HRESULT, HSTRING, Result, w};
 
 use super::others::Web;
-use super::package;
 use super::window::UPDATE_MESSAGE;
+use super::{crash, package};
 
 const AFTER_START: Duration = Duration::from_secs(15);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -126,6 +127,15 @@ impl Updater {
 
     /// True once, when the installer is there.
     pub fn hear(&mut self) -> bool {
+        let was = std::mem::discriminant(&self.status);
+        let ready = self.hear_all();
+        if std::mem::discriminant(&self.status) != was {
+            crash::detail(|| format!("update: {}", log::bare(&format!("{:?}", self.status))));
+        }
+        ready
+    }
+
+    fn hear_all(&mut self) -> bool {
         if let Status::Loading(_, part) = &mut self.status {
             *part = self.part.load(Relaxed);
         }
@@ -229,6 +239,27 @@ fn get_and_tell(address: &str, most: usize, tell: impl FnMut(usize)) -> Result<V
 /// Asks for a page with more headers, and sends a form if there is one. Also gives the
 /// number the site answers with, and nothing of the page if that's 429.
 pub fn ask(
+    address: &str,
+    headers: &str,
+    form: Option<&str>,
+    most: usize,
+    tell: impl FnMut(usize),
+) -> Result<(u32, Vec<u8>)> {
+    let since = Instant::now();
+    let answer = ask_quietly(address, headers, form, most, tell);
+    crash::detail(|| {
+        let host = address.split("://").nth(1).unwrap_or_default();
+        let host = log::site(host.split(['/', ':']).next().unwrap_or_default());
+        let said = match &answer {
+            Ok((number, page)) => format!("answered {number} with {} bytes", page.len()),
+            Err(e) => format!("didn't answer ({})", e.code()),
+        };
+        format!("internet: {host} {said} after {} ms", since.elapsed().as_millis())
+    });
+    answer
+}
+
+fn ask_quietly(
     address: &str,
     headers: &str,
     form: Option<&str>,

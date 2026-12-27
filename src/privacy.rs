@@ -134,7 +134,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Elsewhere",
                 "The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. \
                  One entry to start with Windows. If the island ever has to stop, the reason and \
-                 the time are written to island.log, which stays there. So is what it does, such as opening a page, if you switch the detailed log on. And if you connect Claude Code or Codex, its \
+                 the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its \
                  hooks in their settings, next to a copy of how those were.",
             ),
         ],
@@ -162,7 +162,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Lyrics",
                 "Only if you put them on the island, or while the big player is open: the title \
                  of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
-                 Lyrics lives, if the first doesn’t know when each word is sung. Nothing else \
+                 Lyrics lives, to see who has more of them. Nothing else \
                  goes along, but both see your IP address, as any site does. You can choose only \
                  one of them under Music › Lyrics. The words stay on this PC for 30 days, unless you switch \
                  that off.",
@@ -184,7 +184,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  five songs, a song of each of your top five artists, and who sings them go to \
                  api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is \
                  Deezer’s. How often you played them isn’t sent, but they see your IP address, as \
-                 any site does. You can switch that off under Music › Songs.",
+                 any site does. You can switch that off under Music › Wraps.",
             ),
             item(
                 Sign::Words,

@@ -10,7 +10,7 @@ use crate::tasks::{News, State};
 use crate::turn::Detail;
 
 /// The most answers a question can have.
-pub const ANSWERS: usize = 4;
+pub const ANSWERS: usize = 5;
 /// Longer than this isn't a message any more.
 pub const LONGEST: usize = 16 << 10;
 
@@ -23,7 +23,7 @@ pub enum Said {
     },
     /// Something is going on, and from 0 to 1 how far it is, if anyone knows.
     /// One that's `held` goes away when whoever said it does.
-    Task(News),
+    Task(Box<News>),
     /// It's over, and whether that went well.
     End {
         id: String,
@@ -156,7 +156,7 @@ pub fn clean(text: &str, longest: usize) -> String {
 const TITLE: usize = 80;
 /// What fits below the title of a question.
 pub const DETAIL: usize = 400;
-pub const ANSWER: usize = 48;
+pub const ANSWER: usize = 56;
 
 impl Said {
     /// With where it comes from.
@@ -172,9 +172,8 @@ impl Said {
 
     pub fn logo(&self) -> Option<&Logo> {
         match self {
-            Self::Note { logo, .. } | Self::Task(News { logo, .. }) | Self::End { logo, .. } => {
-                logo.as_ref()
-            }
+            Self::Note { logo, .. } | Self::End { logo, .. } => logo.as_ref(),
+            Self::Task(news) => news.logo.as_ref(),
             Self::Ask(q) | Self::Left(q) => q.logo.as_ref(),
             _ => None,
         }
@@ -190,21 +189,13 @@ impl Said {
         };
         match self {
             Self::Note { words, .. } => line("note", words),
-            Self::Task(News {
-                id,
-                title,
-                about,
-                state,
-                chat,
-                known,
-                words,
-                part,
-                held,
-                detail,
-                ..
-            }) => {
+            Self::Task(news) => {
+                let News { id, title, about, state, chat, known, words, .. } = &**news;
+                let News { part, held, helper, detail, .. } = &**news;
                 line("task", id);
-                for (name, value) in [("title", title), ("about", about), ("words", words)] {
+                for (name, value) in
+                    [("title", title), ("about", about), ("words", words), ("helper", helper)]
+                {
                     if !value.is_empty() {
                         line(name, value);
                     }
@@ -272,7 +263,7 @@ impl Said {
                 if title.is_empty() && !known {
                     return None;
                 }
-                Self::Task(News {
+                Self::Task(Box::new(News {
                     id: clean(value, TITLE),
                     title,
                     about: clean(&one("about"), TITLE),
@@ -283,9 +274,10 @@ impl Said {
                     part: part.map(|p| p.clamp(0.0, 1.0)),
                     count: None,
                     held: one("held") == "yes",
+                    helper: clean(&one("helper"), TITLE),
                     logo,
                     detail: Detail::read(all),
-                })
+                }))
             }
             "end" => Self::End {
                 id: clean(value, TITLE),
@@ -425,7 +417,7 @@ fn push(words: &[String]) -> Result<Command, String> {
     let id = id.unwrap_or_else(|| title.clone());
     Ok(Command::Say(match (end, part) {
         (Some(well), _) => Said::End { id, words: ended(&title, well), well, logo },
-        (None, Some(_)) => Said::Task(News { id, title, part, logo, ..News::default() }),
+        (None, Some(_)) => Said::Task(Box::new(News { id, title, part, logo, ..News::default() })),
         (None, None) => Said::Note { words: title, logo },
     }))
 }
@@ -501,17 +493,23 @@ mod tests {
             News { held: true, logo: Logo::read(&file.to_string_lossy()), ..News::default() };
         for said in [
             Said::Note { words: "a = b".into(), logo: Agent::Claude.logo() },
-            Said::Task(News { id: "x".into(), title: "y".into(), part: Some(0.4), ..held.clone() }),
-            Said::Task(News { id: "x".into(), title: "y".into(), ..News::default() }),
-            Said::Task(News {
+            Said::Task(Box::new(News {
+                id: "x".into(),
+                title: "y".into(),
+                part: Some(0.4),
+                ..held.clone()
+            })),
+            Said::Task(Box::new(News { id: "x".into(), title: "y".into(), ..News::default() })),
+            Said::Task(Box::new(News {
                 id: "x".into(),
                 about: "Runs a=b".into(),
                 state: State::Waiting,
                 words: "Come here".into(),
+                helper: "a1".into(),
                 chat: true,
                 known: true,
                 ..News::default()
-            }),
+            })),
             Said::End { id: "x".into(), words: "Backup failed".into(), well: false, logo: None },
             Said::Drop("x".into()),
             Said::Ask(Question {
@@ -561,7 +559,7 @@ mod tests {
         }
         assert_eq!(Said::read("shelf=\nfile=notes.txt\n"), Some(Said::Shelf(vec![])));
         let far = "task=x\ntitle=x\npart=7\n";
-        assert!(matches!(Said::read(far), Some(Said::Task(News { part: Some(1.0), .. }))));
+        assert!(matches!(Said::read(far), Some(Said::Task(n)) if n.part == Some(1.0)));
     }
 
     #[test]
@@ -573,7 +571,7 @@ mod tests {
         );
         let task = |part| {
             let (id, title) = ("Backup".into(), "Backup".into());
-            Said::Task(News { id, title, part: Some(part), ..News::default() })
+            Said::Task(Box::new(News { id, title, part: Some(part), ..News::default() }))
         };
         assert_eq!(typed("push|Backup|--progress|40%"), say(task(0.4)));
         let end =

@@ -43,6 +43,7 @@ use island::timer::Face;
 use island::title::{GAP, Slide};
 use island::tour::{self, Press};
 use island::turn::{Kind, TurnFace, told};
+use island::typed::Typed;
 use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
 use island::week::{lasted, often};
 use island::wraps::{Sheet as Leaf, Wrap};
@@ -499,7 +500,7 @@ pub struct BoardFace {
     pub board: Board,
     pub rows: Vec<RowFace>,
     /// What's being written.
-    pub typed: Option<String>,
+    pub typed: Option<Typed>,
     /// What comes of that: `= 96`, or when it's said again.
     pub comes: String,
     /// In its upper corner.
@@ -512,7 +513,7 @@ pub struct BoardFace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct QuickFace {
     pub size: Quick,
-    pub typed: String,
+    pub typed: Typed,
     pub items: Vec<ItemFace>,
     pub picked: usize,
 }
@@ -1291,7 +1292,7 @@ pub struct ShelfFace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClockFace {
     /// What's being typed, or `None` when nobody is.
-    pub typed: Option<String>,
+    pub typed: Option<Typed>,
     /// It was entered but makes no sense.
     pub wrong: bool,
     pub presets: Vec<u32>,
@@ -4119,7 +4120,7 @@ impl<'a> Pen<'a> {
                 at.left - 2.0
             };
             self.field(
-                b.typed.as_deref(),
+                b.typed.as_ref(),
                 if board.pane == Pane::Notes { "A note, or call Sam at 6" } else { "Search" },
                 rect(r.left, r.top, end, r.bottom),
             );
@@ -4895,21 +4896,15 @@ impl<'a> Pen<'a> {
         self.sign(sign::SEARCH, true, GREY, 30.0, 28.0);
         let many = q.size.lines > 1;
         let format = if many { &texts.long } else { &texts.title };
-        let (mut x, mut y, high) = (left, 18.0, 20.0);
         if q.typed.is_empty() {
             let r = rect(left + 6.0, 10.0, left + TYPED, 46.0);
             self.text("Type anything", &texts.title, thin(WHITE, 0.35), r);
-        } else if many {
-            let r = rect(left, 18.0, left + TYPED, foot);
-            self.own(&q.typed, format, WHITE, r);
-            let (rows, last) = texts.last_line(&q.typed, format, TYPED)?;
-            x += texts.width(&last, format).unwrap_or(0.0);
-            y += LINE * (rows - 1.0);
-        } else {
-            self.own(&q.typed, format, WHITE, rect(left, 10.0, left + TYPED + 4.0, 46.0));
-            x += texts.width(&q.typed, format).unwrap_or(0.0);
         }
-        self.line((x + 1.5, y), (x + 1.5, y + high), 1.6, self.tint());
+        if many {
+            self.typed_lines(&q.typed, format, rect(left, 18.0, left + TYPED, foot))?;
+        } else {
+            self.typed_line(&q.typed, format, rect(left, 10.0, left + TYPED + 4.0, 46.0), 10.0);
+        }
         if q.items.is_empty() {
             let r = rect(left, foot - 4.0, WIDTH - 20.0, foot + 18.0);
             let hint = "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6";
@@ -4989,28 +4984,62 @@ impl<'a> Pen<'a> {
         }
     }
 
-    /// What's typed, with its end in sight, or a hint.
-    fn field(&self, typed: Option<&str>, hint: &str, r: D2D_RECT_F) {
+    /// What's typed, or a hint.
+    fn field(&self, typed: Option<&Typed>, hint: &str, r: D2D_RECT_F) {
         let texts = &self.ink.texts;
         let inside = rect(r.left + 14.0, r.top, r.right - 14.0, r.bottom);
-        let room = inside.right - inside.left;
-        let Some(all) = typed else {
+        let Some(typed) = typed else {
             return self.text(hint, &texts.artist, GREY, inside);
         };
-        let mut words = all;
-        while self.ink.wide(words) > room {
-            let mut chars = words.chars();
-            chars.next();
-            words = chars.as_str();
-        }
-        if words.is_empty() {
+        if typed.is_empty() {
             let after = rect(inside.left + 5.0, inside.top, inside.right, inside.bottom);
             self.text(hint, &texts.artist, GREY, after);
-        } else {
-            self.own(words, &texts.small_title, WHITE, inside);
         }
-        let x = (inside.left + self.ink.wide(words) + 1.5).min(r.right - 10.0);
-        self.line((x, r.top + 10.0), (x, r.bottom - 10.0), 1.4, self.tint());
+        self.typed_line(typed, &texts.small_title, inside, (r.bottom - r.top) / 2.0 - 10.0);
+    }
+
+    /// What's typed on one line, with the cursor in sight, which goes this far up and
+    /// down, and what's marked.
+    pub fn typed_line(&self, t: &Typed, format: &IDWriteTextFormat, r: D2D_RECT_F, high: f32) {
+        let wide = |words: &str| self.ink.texts.width(words, format).unwrap_or(0.0);
+        let (mut from, room) = (0, r.right - r.left);
+        while wide(&t[from..t.cursor()]) > room {
+            from += t[from..].chars().next().map_or(1, char::len_utf8);
+        }
+        let x = |at: usize| r.left + wide(&t[from..at.max(from)]).min(room);
+        let (y, marks) = ((r.top + r.bottom) / 2.0, t.marks());
+        if !marks.is_empty() {
+            let behind = rect(x(marks.start), y - high, x(marks.end) + 1.0, y + high);
+            self.rounded(thin(self.tint(), MARKED), behind, 3.0);
+        }
+        self.own(&t[from..], format, WHITE, r);
+        let x = x(t.cursor()) + 1.5;
+        self.line((x, y - high), (x, y + high), 1.5, self.tint());
+    }
+
+    /// The same on as many lines as it takes.
+    fn typed_lines(&self, t: &Typed, format: &IDWriteTextFormat, r: D2D_RECT_F) -> Result<()> {
+        let l = self.ink.texts.layout(t, format)?;
+        let at = |i: usize| t[..i].encode_utf16().count() as u32;
+        let marks = t.marks();
+        let (from, to) = (at(marks.start), at(marks.end));
+        let (mut x, mut y, mut m) = (0.0, 0.0, DWRITE_HIT_TEST_METRICS::default());
+        let (mut all, mut many) = ([DWRITE_HIT_TEST_METRICS::default(); 40], 0);
+        unsafe {
+            l.SetMaxWidth(r.right - r.left)?;
+            l.HitTestTextPosition(at(t.cursor()), false, &mut x, &mut y, &mut m)?;
+            if from < to {
+                l.HitTestTextRange(from, to - from, r.left, r.top, Some(&mut all), &mut many)?;
+            }
+        }
+        for m in &all[..many as usize] {
+            let behind = rect(m.left, m.top, m.left + m.width, m.top + LINE);
+            self.rounded(thin(self.tint(), MARKED), behind, 3.0);
+        }
+        self.own(t, format, WHITE, r);
+        let (x, y) = (r.left + x.min(r.right - r.left) + 1.5, r.top + y);
+        self.line((x, y), (x, y + 20.0), 1.5, self.tint());
+        Ok(())
     }
 
     fn cross(&self, (x, y): (f32, f32), c: Paint) {
@@ -5773,7 +5802,6 @@ impl<'a> Pen<'a> {
 
     fn clock(&mut self, c: &ClockFace, scene: &Scene) {
         let view = View::Open(Page::Clock(c.presets.len()));
-        let texts = &self.ink.texts;
         self.arrive(0);
         if let Some(a) = area(view, Button::Field) {
             let r = of(a);
@@ -5784,18 +5812,7 @@ impl<'a> Pen<'a> {
             };
             self.rounded(TILE, r, 12.0);
             self.line_box(r, 12.0, 1.4, edge);
-            let inside = rect(r.left + 14.0, r.top, r.right - 10.0, r.bottom);
-            match c.typed.as_deref() {
-                Some(t) if !t.is_empty() => {
-                    self.own(t, &texts.small_title, WHITE, inside);
-                }
-                _ => self.text("“tea 5”, “90s”, “sleep 30”", &texts.artist, GREY, inside),
-            }
-            if let Some(t) = &c.typed {
-                let wide = self.ink.wide(t).min(inside.right - inside.left);
-                let x = inside.left + wide + 1.5;
-                self.line((x, r.top + 11.0), (x, r.bottom - 11.0), 1.4, self.tint());
-            }
+            self.field(c.typed.as_ref(), "“tea 5”, “90s”, “sleep 30”", r);
         }
         self.arrive(1);
         self.button(Button::Focus, "Focus", GROOVE, WHITE, view, scene);
@@ -7100,6 +7117,9 @@ fn busy(part: Option<u8>) -> Paint {
     if part.is_some_and(|p| p >= BUSY) { AMBER } else { WHITE }
 }
 
+/// How much of the colour is behind what's marked.
+const MARKED: f32 = 0.38;
+
 /// How wide something typed can be.
 const TYPED: f32 = WIDTH - 48.0 - 24.0;
 
@@ -7251,20 +7271,6 @@ impl Texts {
         let mut m = DWRITE_TEXT_METRICS::default();
         unsafe { self.layout(words, format)?.GetMetrics(&mut m)? };
         Ok(m.widthIncludingTrailingWhitespace)
-    }
-
-    /// How many lines it takes in a place this wide, and what's on the last.
-    fn last_line(&self, words: &str, f: &IDWriteTextFormat, wide: f32) -> Result<(f32, String)> {
-        let l = self.layout(words, f)?;
-        let mut lines = [DWRITE_LINE_METRICS::default(); 40];
-        let mut many = 0;
-        unsafe {
-            l.SetMaxWidth(wide)?;
-            l.GetLineMetrics(Some(&mut lines), &mut many)?;
-        }
-        let before = lines[..(many as usize).saturating_sub(1)].iter().map(|l| l.length as usize);
-        let last: Vec<u16> = words.encode_utf16().skip(before.sum()).collect();
-        Ok((many.max(1) as f32, String::from_utf16_lossy(&last)))
     }
 
     /// Where each letter starts, and where the last one ends.

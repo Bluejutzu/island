@@ -13,7 +13,7 @@ use windows::Win32::System::DataExchange::AddClipboardFormatListener;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::SystemServices::MK_SHIFT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, VK_SHIFT,
+    GetKeyState, ReleaseCapture, SetCapture, VIRTUAL_KEY, VK_CONTROL, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
@@ -54,8 +54,8 @@ pub enum Event {
     RightClick(i32, i32),
     /// While the island has the keyboard.
     Key(char),
-    /// Any key by Windows' number for it, and whether Shift is held.
-    Press(u16, bool),
+    /// Any key by Windows' number for it, and whether Ctrl and Shift are held.
+    Press(u16, bool, bool),
     KeysLost,
     /// Keys that do something were pressed, wherever.
     Shortcut(Deed),
@@ -261,8 +261,8 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WM_RBUTTONUP => note(Event::RightClick(x, y)),
         WM_CHAR => note(Event::Key(char::from_u32(w.0 as u32).unwrap_or(' '))),
         WM_KEYDOWN => {
-            let shift = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
-            note(Event::Press(w.0 as u16, shift));
+            let held = |key: VIRTUAL_KEY| unsafe { GetKeyState(key.0 as i32) } < 0;
+            note(Event::Press(w.0 as u16, held(VK_CONTROL), held(VK_SHIFT)));
         }
         // they're numbered from 1
         WM_HOTKEY => {

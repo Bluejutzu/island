@@ -67,6 +67,8 @@ pub struct Task {
     /// Whoever said it is still there, and says so when it's over.
     pub held: bool,
     pub logo: Option<Logo>,
+    /// The helper that waits for you, if it isn't the chat itself.
+    waits: String,
     /// What a chat did in this turn.
     doings: Turn,
     began: f64,
@@ -95,6 +97,8 @@ pub struct News {
     pub part: Option<f32>,
     pub count: Option<String>,
     pub held: bool,
+    /// Which of its helpers says so, if it isn't the chat itself.
+    pub helper: String,
     pub logo: Option<Logo>,
     /// More about a chat.
     pub detail: Detail,
@@ -167,21 +171,23 @@ impl Task {
     }
 
     fn hear(&mut self, news: News, now: f64) {
-        let News { title, about, state, chat, known, part, count, held, logo, detail, .. } = news;
+        #[rustfmt::skip]
+        let News { title, about, state, chat, known, part, count, held, helper, logo, detail, .. } = news;
         self.heard = now;
         let another = !known && chat && state == State::Busy;
+        // a helper goes on while the chat waits for you or is done
+        let helps = !helper.is_empty() && helper != self.waits;
+        let late = now - self.since < LATE;
+        if known && state == State::Busy && self.state != State::Busy && (helps || late) {
+            return self.doings.hear_aside(&about, detail, now);
+        }
         if another {
             self.doings.begin();
-        }
-        self.doings.hear(&about, detail, now);
-        let late = known && state == State::Busy && now - self.since < LATE;
-        if late && self.state != State::Busy {
-            return;
-        }
-        if another {
             self.began = now;
             self.about.clear();
         }
+        self.doings.hear(&about, detail, now);
+        self.waits = if state == State::Waiting { helper } else { String::new() };
         self.turn(state, now);
         // the folder it's in may change on the way
         if !title.is_empty() && !(known && chat) {
@@ -249,7 +255,8 @@ impl Tasks {
             }
             return false;
         }
-        let News { id, title, about, state, chat, part, count, held, logo, detail, .. } = news;
+        #[rustfmt::skip]
+        let News { id, title, about, state, chat, part, count, held, helper: waits, logo, detail, .. } = news;
         if state.is_over() {
             // some of what it did before may still be on its way
             if chat {
@@ -263,7 +270,7 @@ impl Tasks {
         let mut doings = Turn::default();
         doings.hear(&about, detail, now);
         #[rustfmt::skip]
-        let t = Task { id, title, about, state, chat, part, count, held, logo, doings, began, since, heard, back, shut };
+        let t = Task { id, title, about, state, chat, part, count, held, logo, waits, doings, began, since, heard, back, shut };
         self.list.insert(0, t);
         self.list.truncate(MOST);
         true
@@ -477,6 +484,33 @@ mod tests {
         assert!(t.has("c"));
         t.forget(291.0);
         assert!(!t.has("c"));
+    }
+
+    #[test]
+    fn helpers_do_not_speak_for_the_chat() {
+        let mut t = Tasks { stays: 120.0, ..Tasks::default() };
+        let by = |helper: &str, state| News { helper: helper.into(), ..chat(state, "", true) };
+        let state = |t: &Tasks| t.get("c").unwrap().state;
+        t.hear(chat(State::Busy, "", false), 0.0);
+        let answer = |t: &Tasks| t.get("c").unwrap().page(50.0, true).answer;
+        let mut asks = chat(State::Waiting, "", true);
+        asks.detail.answer = "Which one?".into();
+        t.hear(asks, 10.0);
+        let mut step = by("a", State::Busy);
+        step.detail.step = Some(crate::turn::Kind::Read);
+        t.hear(step, 20.0);
+        assert_eq!((state(&t), answer(&t).as_str()), (State::Waiting, "Which one?"));
+        t.hear(chat(State::Busy, "", true), 30.0);
+        assert_eq!(state(&t), State::Busy);
+        // one that asked itself goes on by itself
+        t.hear(by("a", State::Waiting), 40.0);
+        t.hear(by("b", State::Busy), 50.0);
+        assert_eq!(state(&t), State::Waiting);
+        t.hear(by("a", State::Busy), 60.0);
+        assert_eq!(state(&t), State::Busy);
+        t.hear(chat(State::Done, "", true), 70.0);
+        t.hear(by("a", State::Busy), 80.0);
+        assert_eq!(state(&t), State::Done);
     }
 
     #[test]

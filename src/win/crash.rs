@@ -29,8 +29,8 @@ pub const FELL: &str = "--fell";
 /// One that stops sooner than this many seconds after its start would only do so
 /// again.
 const TOO_SOON: u64 = 60;
-/// The file starts anew above this many bytes.
-const LARGEST: u64 = 64 * 1024;
+/// The file starts anew above this many bytes. The one before stays until then.
+const LARGEST: u64 = 1024 * 1024;
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
 /// What starts the next one, ready to use, as nothing can be put together any more then.
@@ -44,25 +44,30 @@ pub fn log() -> PathBuf {
     store::aside().join("island.log")
 }
 
+pub fn log_before() -> PathBuf {
+    store::aside().join("island.before.log")
+}
+
 /// Adds a line to the log.
 pub fn note(what: &str) {
     let path = log();
     let _ = fs::create_dir_all(path.parent().unwrap_or(&path));
     if fs::metadata(&path).is_ok_and(|m| m.len() > LARGEST) {
-        let _ = fs::remove_file(&path);
+        let _ = fs::rename(&path, log_before());
     }
     let t = unsafe { GetLocalTime() };
     let when = format!(
-        "{}-{:02}-{:02} {:02}:{:02}:{:02}",
-        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+        "{}-{:02}-{:02} {:02}:{:02}:{:02}.{:03}",
+        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
     );
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
         let _ = writeln!(f, "{when}  Island {}  {what}\r", Version::this());
     }
 }
 
-pub fn details(on: bool) {
-    DETAILS.store(on, Ordering::Relaxed);
+/// True if they were off until now.
+pub fn details(on: bool) -> bool {
+    !DETAILS.swap(on, Ordering::Relaxed) && on
 }
 
 /// Something it does, for those who want to find out what goes wrong. Never what

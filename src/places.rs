@@ -2447,7 +2447,7 @@ mod tests {
             list.push(View::Open(Page::Running { stopwatch: on }));
         }
         list.extend(Step::ALL.map(View::Guide));
-        for (lines, answers) in [(0, 1), (1, 2), (3, 3), (LINES, 4)] {
+        for (lines, answers) in [(0, 1), (1, 2), (3, 3), (LINES, 4), (LINES, 5)] {
             list.extend([false, true].map(|below| View::Asks(Asking { lines, answers, below })));
         }
         for (lines, large, items) in [(0, false, 0), (1, true, 2), (1, false, 4), (12, false, 1)] {
