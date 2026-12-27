@@ -16,17 +16,19 @@ use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
 use island::github::{Run, Stand};
 use island::lang::say;
-use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS};
+use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS, names};
 use island::load::{Load, percent, speed};
 use island::lyrics::{Lyrics, Moment};
 use island::marks::{Mark, Piece};
 use island::motion::{Art, Pose, Side};
+use island::next::Heart;
+use island::offer::About;
 use island::outputs::Kind as Plays;
 use island::places::{
-    self, ABOVE, ARROW, ASKED, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat, DETAIL,
-    End, Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane, Panel,
-    Panes, Quick, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH, area,
-    track,
+    self, ABOVE, ARROW, ASKED, ASKS, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat,
+    DETAIL, End, Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane,
+    Panel, Panes, Quick, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH,
+    area, track,
 };
 use island::post::{self, Block};
 use island::power::Power;
@@ -42,7 +44,7 @@ use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
 use island::tour::{self, Press};
-use island::turn::{Kind, TurnFace, told};
+use island::turn::{self, Kind, TurnFace, told};
 use island::typed::Typed;
 use island::weather::{DAYS, Forecast, HOURS, Sky, degrees, says};
 use island::week::{lasted, often};
@@ -205,6 +207,8 @@ mod sign {
     pub const PIN: char = '\u{E7B7}';
     pub const BIN: char = '\u{E74D}';
     pub const CROSS: char = '\u{E711}';
+    pub const HEART: char = '\u{EB51}';
+    pub const HEART_FULL: char = '\u{EB52}';
 }
 
 /// Everything there is to see. When it's the same as before, nothing is drawn.
@@ -226,6 +230,7 @@ pub struct Scene {
     pub tint: f32,
     pub playing: Option<Playing>,
     pub extras: Extras,
+    pub heart: Heart,
     /// How the bars look.
     pub bars: Bars,
     pub accent: Colour,
@@ -331,6 +336,7 @@ impl Scene {
             tint: 0.0,
             playing: None,
             extras: Extras::default(),
+            heart: Heart::Gone,
             bars: Bars::default(),
             accent: PEACH,
             pair: Pair::Apart,
@@ -398,7 +404,8 @@ impl Scene {
         let length = p.what.timeline.map(|t| t.length);
         let layout = Layout::new(length, self.volume.is_some(), self.extras);
         let Layout { corner, foot, hand, .. } = self.player;
-        Layout { words: self.words.player.is_some(), corner, foot, hand, ..layout }
+        let (words, heart) = (self.words.player.is_some(), self.heart != Heart::Gone);
+        Layout { words, heart, corner, foot, hand, ..layout }
     }
 
     /// How far aside the small view in this slot is.
@@ -440,10 +447,12 @@ pub struct ChatFace {
     pub by: Option<Emblem>,
     /// What the program with the chat is called, if its window can be found.
     pub home: Option<String>,
+    pub known: About,
     pub turn: TurnFace,
     pub size: Chat,
-    /// How many lines the answer has, and how many of them were scrolled by.
-    pub long: usize,
+    /// How many lines there are of what was asked, of the answer, and of what it asks below
+    /// that. And how many of the answer were scrolled by.
+    pub lines: [usize; 3],
     pub scrolled: f32,
 }
 
@@ -516,6 +525,13 @@ pub struct QuickFace {
     pub typed: Typed,
     pub items: Vec<ItemFace>,
     pub picked: usize,
+    /// What it says before anything is typed, and while nothing comes of it.
+    pub hints: [&'static str; 2],
+}
+
+impl QuickFace {
+    pub const HINTS: [&'static str; 2] =
+        ["Type anything", "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6"];
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -539,6 +555,8 @@ pub enum ItemIcon {
     /// Its words are someone's own.
     Snippet,
     Save,
+    /// The same, as it's the name of a playlist.
+    List,
 }
 
 /// One of its lines.
@@ -1635,9 +1653,13 @@ impl Ink {
 
     /// How many lines the details of a question take.
     pub fn measure_lines(&self, words: &str) -> usize {
+        self.measure_long(words, WIDTH - 44.0)
+    }
+
+    fn measure_long(&self, words: &str, wide: f32) -> usize {
         let long = &self.texts.long;
         let lines = |l: IDWriteTextLayout| unsafe {
-            l.SetMaxWidth(WIDTH - 44.0)?;
+            l.SetMaxWidth(wide)?;
             let mut m = DWRITE_TEXT_METRICS::default();
             l.GetMetrics(&mut m)?;
             Ok(m.lineCount as usize)
@@ -1709,14 +1731,18 @@ impl Ink {
         self.texts.width(&say(words), &self.texts.time).unwrap_or(60.0)
     }
 
-    /// How many lines what was asked and answered in a chat take.
-    pub fn measure_chat(&self, turn: &TurnFace) -> (usize, usize) {
+    /// How many lines what was asked and answered in a chat take, and what it asks below that.
+    pub fn measure_chat(&self, turn: &TurnFace, large: bool) -> [usize; 3] {
+        let (left, right) = Chat { large, ..Chat::default() }.sides();
+        let wide = right - left;
         let asked = if turn.asked.is_empty() {
             0
         } else {
-            self.measure_about(&turn.asked, WIDTH - 52.0).clamp(1, ASKED)
+            self.measure_about(&turn.asked, wide - 12.0).clamp(1, ASKED + large as usize)
         };
-        (asked, self.measure_lines(&turn.answer))
+        let asks = turn.offer.as_ref().map(|o| self.measure_long(&o.asks, wide - 4.0));
+        let asks = asks.map_or(0, |n| n.clamp(1, ASKS));
+        [asked, self.measure_long(&turn.answer, wide - 4.0), asks]
     }
 
     /// How wide a note's words are, in units.
@@ -4911,7 +4937,7 @@ impl<'a> Pen<'a> {
         let format = if many { &texts.long } else { &texts.title };
         if q.typed.is_empty() {
             let r = rect(left + 6.0, 10.0, left + TYPED, 46.0);
-            self.text("Type anything", &texts.title, thin(WHITE, 0.35), r);
+            self.text(q.hints[0], &texts.title, thin(WHITE, 0.35), r);
         }
         if many {
             self.typed_lines(&q.typed, format, rect(left, 18.0, left + TYPED, foot))?;
@@ -4920,8 +4946,7 @@ impl<'a> Pen<'a> {
         }
         if q.items.is_empty() {
             let r = rect(left, foot - 4.0, WIDTH - 20.0, foot + 18.0);
-            let hint = "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6";
-            self.text(hint, &texts.time, GREY, r);
+            self.text(q.hints[1], &texts.time, GREY, r);
         }
         let view = View::Quick(q.size);
         for (i, item) in q.items.iter().enumerate() {
@@ -4960,6 +4985,7 @@ impl<'a> Pen<'a> {
             ItemIcon::Note => self.sign(sign::PEN, true, ink, x, y),
             ItemIcon::Snippet => self.sign(sign::TEXT, true, ink, x, y),
             ItemIcon::Save => self.sign(sign::SAVE, true, ink, x, y),
+            ItemIcon::List => self.sign(sign::MUSIC, true, ink, x, y),
         }
         let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
@@ -4993,7 +5019,11 @@ impl<'a> Pen<'a> {
             }
         } else {
             let r = rect(a.left + 36.0, a.top, end, a.bottom);
-            self.text(&item.title, &texts.small_title, c, r);
+            if item.icon == ItemIcon::List {
+                self.own(&item.title, &texts.small_title, c, r);
+            } else {
+                self.text(&item.title, &texts.small_title, c, r);
+            }
         }
     }
 
@@ -5229,14 +5259,16 @@ impl<'a> Pen<'a> {
 
     /// What one of the agents did since it was asked, and what it says.
     fn chat(&mut self, chat: &ChatFace, scene: &Scene) -> Result<()> {
-        let ChatFace { task, by, turn, size, .. } = chat;
+        let ChatFace { task, by, known, turn, size, .. } = chat;
         let view = View::Open(Page::Chat(*size));
         let c = tone(task.state);
-        let end = if size.window { 344.0 } else { 382.0 };
+        let (left, side) = size.sides();
+        let last = if size.window { Button::Window } else { Button::Forget };
+        let end = area(view, last).map_or(side, |a| a.left - 6.0);
         self.arrive(0);
-        self.ring(task.part, c, 58.0, 31.0, 14.0)?;
+        self.ring(task.part, c, left + 38.0, 31.0, 14.0)?;
         if let Some(by) = by {
-            self.emblem(by, 58.0, 31.0, 15.0)?;
+            self.emblem(by, left + 38.0, 31.0, 15.0)?;
         }
         for b in [Button::List, Button::Window, Button::Forget] {
             let Some(a) = area(view, b) else { continue };
@@ -5272,9 +5304,21 @@ impl<'a> Pen<'a> {
         let r = rect(end - wide, 20.0, end, 42.0);
         self.rounded(thin(c, 0.16), r, 11.0);
         self.text(word, &texts.time_middle, c, r);
-        let right = end - wide - 8.0;
-        self.own(&task.title, &texts.small_title, WHITE, rect(84.0, 12.0, right, 33.0));
-        self.text(&turn.about, &texts.time, GREY, rect(84.0, 31.0, right, 49.0));
+        let request = known.pull.as_ref().zip(area(view, Button::Request));
+        let right = request.as_ref().map_or(end - wide, |(_, a)| a.left) - 8.0;
+        let start = left + 64.0;
+        self.own(&task.title, &texts.small_title, WHITE, rect(start, 12.0, right, 33.0));
+        let mut about = say(&turn.about).into_owned();
+        if size.large && !known.branch.is_empty() {
+            about += if about.is_empty() { "" } else { "  ·  " };
+            about += &known.branch;
+        }
+        self.own(&about, &texts.time, GREY, rect(start, 31.0, right, 49.0));
+        if let Some((p, a)) = request {
+            let r = self.back(Button::Request, a, TILE, scene);
+            let words = format!("#{} · {}", p.number, say(p.state));
+            self.own(&words, &self.ink.texts.time_middle, WHITE, r);
+        }
 
         let failed = format!("{} went wrong", turn.failed);
         let lines = match (turn.added, turn.removed) {
@@ -5283,17 +5327,20 @@ impl<'a> Pen<'a> {
             (0, r) => format!("−{r}"),
             (a, r) => format!("+{a} −{r}"),
         };
-        for (i, (value, name)) in [
+        let (steps, changed) = (turn.count.to_string(), turn.changed.to_string());
+        let mut numbers = vec![
             (turn.took.as_str(), "Took"),
-            (&turn.count.to_string(), if turn.failed > 0 { &failed } else { "Steps" }),
-            (&turn.changed.to_string(), "Files changed"),
+            (&steps, if turn.failed > 0 { &failed } else { "Steps" }),
+            (&changed, "Files changed"),
             (&lines, "Lines"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ];
+        if size.large {
+            // it's above the files there
+            numbers.remove(2);
+        }
+        for (i, (value, name)) in numbers.into_iter().enumerate() {
             self.arrive(1 + i);
-            let a = places::number(i);
+            let a = size.number(i);
             let texts = &self.ink.texts;
             self.rounded(TILE, rect(a.left, a.top, a.right, a.bottom), 13.0);
             let ink = if value == "0" { GREY } else { WHITE };
@@ -5307,41 +5354,33 @@ impl<'a> Pen<'a> {
         self.arrive(5);
         if size.asked > 0 {
             let (top, high) = (size.asked_at(), SMALL * size.asked as f32);
-            let bar = rect(20.0, top + 2.0, 22.5, top + high - 1.0);
+            let bar = rect(left, top + 2.0, left + 2.5, top + high - 1.0);
             self.rounded(thin(c, 0.7), bar, 1.2);
-            let r = rect(32.0, top, WIDTH - 20.0, top + high + 1.0);
+            let r = rect(left + 12.0, top, side, top + high + 1.0);
             self.own(&turn.asked, &self.ink.texts.about, GREY, r);
         }
         if size.answer > 0 {
             let (top, high) = (size.answer_at(), LINE * size.answer as f32);
-            self.clip(rect(0.0, top, WIDTH, top + high));
+            self.clip(rect(left - 20.0, top, side + 20.0, top + high));
             self.arrive(6);
             let y = top - LINE * chat.scrolled;
-            let r = rect(20.0, y, WIDTH - 24.0, y + LINE * chat.long as f32 + 1.0);
+            let all = chat.lines[1] as f32;
+            let r = rect(left, y, side - 4.0, y + LINE * all + 1.0);
             self.own(&turn.answer, &self.ink.texts.long, WHITE, r);
             self.unclip();
-            if chat.long > size.answer {
-                let all = chat.long as f32;
+            if chat.lines[1] > size.answer {
                 let long = high * size.answer as f32 / all;
                 let y = top + high * chat.scrolled / all;
-                self.rounded(GROOVE, rect(WIDTH - 13.0, y, WIDTH - 10.0, y + long), 1.5);
+                self.rounded(GROOVE, rect(side + 7.0, y, side + 10.0, y + long), 1.5);
             }
         }
-        for (i, s) in turn.steps.iter().enumerate() {
+        for (i, s) in turn.steps.iter().take(size.steps).enumerate() {
             self.arrive(6 + i);
             let y = size.steps_at() + STEP * (i as f32 + 0.5);
-            let ink = match i {
-                _ if s.failed => tone(State::Failed),
-                0 => WHITE,
-                _ => GREY,
-            };
-            self.sign(sign_of(s.kind), false, if i == 0 { c } else { ink }, 30.0, y);
-            let texts = &self.ink.texts;
-            let r = rect(48.0, y - 11.0, WIDTH - 76.0, y + 11.0);
-            self.own(&told(&s.words), &texts.artist, ink, r);
-            let words = if s.failed { "Failed" } else { &s.text };
-            let r = rect(WIDTH - 74.0, y - 11.0, WIDTH - 22.0, y + 11.0);
-            self.text(words, &texts.time_right, if s.failed { ink } else { GREY }, r);
+            self.did(s, (i == 0).then_some(c), (left, side), y);
+        }
+        if size.large {
+            self.lists(turn, *size, c);
         }
         if size.files {
             self.arrive(9);
@@ -5349,6 +5388,22 @@ impl<'a> Pen<'a> {
             self.sign(sign_of(Kind::Change), false, GREY, 30.0, y);
             let r = rect(48.0, y - 9.0, WIDTH - 20.0, y + 9.0);
             self.text(&turn.files, &self.ink.texts.time, GREY, r);
+        }
+        if let Some(o) = &turn.offer {
+            self.arrive(10);
+            let (top, high) = (size.asks_at(), LINE * size.asks as f32);
+            let r = rect(left, top, side, top + high + 1.0);
+            self.own(&o.asks, &self.ink.texts.long, WHITE, r);
+            for i in 0..size.replies {
+                let b = Button::Reply(i);
+                let Some(a) = area(view, b) else { continue };
+                let (back, ink) = if i == 0 { (self.tint(), DARK) } else { (GROOVE, WHITE) };
+                let r = self.back(b, a, back, scene);
+                match o.answers.get(i).filter(|_| o.there) {
+                    Some(words) => self.own(words, &self.ink.texts.label, ink, r),
+                    None => self.text("Answer in Claude", &self.ink.texts.label, ink, r),
+                }
+            }
         }
         self.settle();
         // what the arrow does
@@ -5363,6 +5418,89 @@ impl<'a> Pen<'a> {
             self.text(&words, &self.ink.texts.time_middle, WHITE, r);
         }
         Ok(())
+    }
+
+    /// One of its steps. The one it's at has a colour.
+    fn did(&self, s: &turn::StepFace, now: Option<Paint>, (left, right): (f32, f32), y: f32) {
+        let ink = match now {
+            _ if s.failed => tone(State::Failed),
+            Some(_) => WHITE,
+            None => GREY,
+        };
+        self.sign(sign_of(s.kind), false, now.unwrap_or(ink), left + 10.0, y);
+        let texts = &self.ink.texts;
+        let r = rect(left + 28.0, y - 11.0, right - 56.0, y + 11.0);
+        self.own(&told(&s.words), &texts.artist, ink, r);
+        let words = if s.failed { "Failed" } else { &s.text };
+        let r = rect(right - 54.0, y - 11.0, right - 2.0, y + 11.0);
+        self.text(words, &texts.time_right, if s.failed { ink } else { GREY }, r);
+    }
+
+    /// Its plan, the files and the steps, beside what was said on the big island.
+    fn lists(&mut self, turn: &TurnFace, size: Chat, c: Paint) {
+        let (left, right) = Chat::LISTS;
+        let tops = size.lists();
+        let head = |pen: &Self, words: &str, count: &str, top: f32| {
+            let texts = &pen.ink.texts;
+            pen.text(words, &texts.small_title, WHITE, rect(left, top, right - 60.0, top + 20.0));
+            pen.text(count, &texts.time_right, GREY, rect(right - 60.0, top, right, top + 20.0));
+        };
+        let line = |top: f32, i: usize| top + places::HEAD + places::LISTED * (i as f32 + 0.5);
+        if size.plan > 0 {
+            self.arrive(4);
+            let done = turn.plan.iter().filter(|(s, _)| *s == turn::Stand::Done).count();
+            head(self, "Plan", &format!("{done} of {}", turn.plan.len()), tops[0]);
+            // what comes next is in sight, with the last one that's done
+            let next = turn.plan.iter().position(|(s, _)| *s != turn::Stand::Done);
+            let next = next.unwrap_or(turn.plan.len()).saturating_sub(1);
+            let from = next.min(turn.plan.len() - size.plan);
+            for (i, (stand, words)) in turn.plan[from..].iter().take(size.plan).enumerate() {
+                let (x, y) = (left + 7.0, line(tops[0], i));
+                let ink = match stand {
+                    turn::Stand::Done => {
+                        self.line((x - 4.0, y + 0.5), (x - 1.0, y + 3.5), 1.7, GREEN);
+                        self.line((x - 1.0, y + 3.5), (x + 4.5, y - 3.0), 1.7, GREEN);
+                        GREY
+                    }
+                    turn::Stand::Busy => {
+                        self.dot(c, x, y, 4.0);
+                        WHITE
+                    }
+                    turn::Stand::Open => {
+                        let r = rect(x - 4.0, y - 4.0, x + 4.0, y + 4.0);
+                        self.line_box(r, 4.0, 1.3, GREY);
+                        GREY
+                    }
+                };
+                let r = rect(left + 22.0, y - 10.0, right, y + 10.0);
+                self.own(words, &self.ink.texts.artist, ink, r);
+            }
+        }
+        if size.changes > 0 {
+            self.arrive(5);
+            head(self, "Files changed", &turn.changed.to_string(), tops[1]);
+            for (i, f) in turn.changes.iter().take(size.changes).enumerate() {
+                let y = line(tops[1], i);
+                let lines = match (f.added, f.removed) {
+                    (0, 0) => String::new(),
+                    (a, 0) => format!("+{a}"),
+                    (0, r) => format!("−{r}"),
+                    (a, r) => format!("+{a} −{r}"),
+                };
+                let texts = &self.ink.texts;
+                let r = rect(left, y - 10.0, right - 78.0, y + 10.0);
+                self.own(&f.name(), &texts.artist, GREY, r);
+                let r = rect(right - 76.0, y - 10.0, right, y + 10.0);
+                self.own(&lines, &texts.time_right, GREY, r);
+            }
+        }
+        if size.beside > 0 {
+            self.arrive(6);
+            head(self, "Steps", "", tops[2]);
+            for (i, s) in turn.steps.iter().take(size.beside).enumerate() {
+                self.did(s, None, (left - 3.0, right + 2.0), line(tops[2], i));
+            }
+        }
     }
 
     /// Everything known about a song, an album or an artist, and the way back.
@@ -6179,6 +6317,26 @@ impl<'a> Pen<'a> {
                 self.line((x, y + 6.0 * by), (x, y + (7.0 - high) * by), 2.6 * by, c);
             }
         }
+        if let Some(a) = area(view, Button::Like) {
+            let ((x, y), known) = (a.middle(), scene.heart != Heart::Asks);
+            if known && scene.over(Button::Like) {
+                self.pill(GROOVE, of(a));
+            }
+            let (sign, c) = match scene.heart {
+                Heart::On => (sign::HEART_FULL, accent),
+                Heart::Off => (sign::HEART, GREY),
+                _ => (sign::HEART, FAINT),
+            };
+            // the big one has less room for it
+            self.sign(sign, a.bottom - a.top > 24.0, c, x, y);
+        }
+        if let Some(a) = area(view, Button::Playlists) {
+            let (x, y) = a.middle();
+            if scene.over(Button::Playlists) {
+                self.pill(GROOVE, of(a));
+            }
+            self.sign(sign::PLUS, false, GREY, x, y);
+        }
         let repeat = p.what.repeat;
         let again = if repeat == Some(Repeat::One) { sign::REPEAT_ONE } else { sign::REPEAT };
         for (button, sign, on) in [
@@ -6206,8 +6364,9 @@ impl<'a> Pen<'a> {
         let (left, right) = (COVER.left, COVER.right);
         self.see = self.seen * p.fresh;
         let [_, title, artist] = p.slides;
-        self.name(&p.what.title, &texts.title, WHITE, rect(left, 242.0, right, 266.0), title)?;
-        self.name(&p.what.artist, &texts.artist, SOFTER, rect(left, 266.0, right, 287.0), artist)?;
+        let end = names(area(view, Button::Like).is_some());
+        self.name(&p.what.title, &texts.title, WHITE, rect(left, 242.0, end, 266.0), title)?;
+        self.name(&p.what.artist, &texts.artist, SOFTER, rect(left, 266.0, end, 287.0), artist)?;
         self.see = self.seen;
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);

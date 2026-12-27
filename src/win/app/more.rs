@@ -452,6 +452,13 @@ impl App {
         face.unwrap_or_default()
     }
 
+    /// Whether that line of the list is kept, or on the shelf already.
+    pub(super) fn row_is_on(&self, i: usize) -> bool {
+        let Some(pane) = self.board().map(|b| b.pane) else { return false };
+        let row = self.row_face(pane, self.first_line(pane) + i);
+        row.pinned || row.end == "done"
+    }
+
     /// The files whose pictures are about to be seen.
     pub(super) fn wants_thumbs(&self) -> Vec<PathBuf> {
         let pane = Pane::Loads;
@@ -1181,7 +1188,18 @@ impl App {
         if at.is_some_and(|(p, length)| starts_over(was, p, length)) {
             self.starts_song();
         }
+        let only = self.settings.only_songs;
+        if self.more.plays.only_songs != only {
+            self.more.plays.only_songs = only;
+            self.more.see_wraps();
+        }
         let song = self.listening.last().filter(|s| s.playing && !s.title.is_empty());
+        // nobody writes down the words of a video
+        let sung = song.is_some_and(|s| self.has_words(s));
+        let is_song = |s: &&Song| {
+            sung || !s.video && apps::is_song(&s.app, &s.title, &s.artist, &s.spot.album)
+        };
+        let song = song.filter(|s| !only || is_song(s));
         if let Some(s) = song.filter(|_| self.settings.listening) {
             self.more.week.hear(today(), &s.title, &s.artist, gone);
             self.more.unsaved.get_or_insert(now);
@@ -1199,6 +1217,7 @@ impl App {
                 title: s.title.clone(),
                 artist: s.artist.clone(),
                 album: s.spot.album.clone(),
+                song: sung,
             };
             if self.more.plays.hear(play, gone).is_some() {
                 self.more.write_plays();
@@ -1407,7 +1426,7 @@ impl App {
         true
     }
 
-    fn call_muted(&self) -> bool {
+    pub(super) fn call_muted(&self) -> bool {
         self.more.calls.now.as_ref().is_some_and(|c| c.muted)
     }
 

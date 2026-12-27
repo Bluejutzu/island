@@ -1,4 +1,4 @@
-//! The menu and the settings window, drawn with the island's own ink.
+//! The menu, the settings window and what buttons do, drawn with the island's own ink.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -16,6 +16,7 @@ use island::keys::{Deed, Shortcut, Wrong};
 use island::lang::say;
 use island::lyrics::Lyrics;
 use island::motion::Pose;
+use island::next::Heart;
 use island::outputs;
 use island::panel::*;
 use island::places::{Area, Layout, Page, Small, Track, WIDTH};
@@ -23,7 +24,7 @@ use island::privacy::{self, Item, Sign};
 use island::profiles::{APPS, Profile, Uses};
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Black, Censor, Colours, Drawn, From, Lines, Look, Settings, same_app,
+    Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, same_app,
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -58,6 +59,9 @@ use super::store::Link;
 /// What the window is called.
 const TITLE: &str = "Island settings";
 const AROUND: f32 = 26.0;
+/// Room for the shadow of what a button does, and how high that is.
+const EDGE: f32 = 12.0;
+const TIP: f32 = 28.0;
 const OPENS: f32 = 0.22;
 const CLOSES: f32 = 0.11;
 /// Seconds in which one page becomes another.
@@ -571,6 +575,102 @@ impl Drop for MenuWindow {
     }
 }
 
+/// What a button does, below the pointer that rests on it. It takes a while to make,
+/// so there's one for all of them.
+pub struct TipWindow {
+    window: HWND,
+    easel: Easel,
+    words: &'static str,
+    at: POINT,
+    opened: Instant,
+    motion: bool,
+    /// How much of it is there already.
+    part: f32,
+}
+
+impl TipWindow {
+    pub fn new() -> Result<Self> {
+        let easel = Easel::new(1.0, 1.0, 1.0)?;
+        let extra =
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
+        let window = make("Island tip", WS_POPUP, extra, NO_AREA)?;
+        let (at, opened) = (POINT::default(), Instant::now());
+        Ok(Self { window, easel, words: "", at, opened, motion: false, part: 0.0 })
+    }
+
+    /// Says this from now on, or nothing. Returns whether it still comes in.
+    pub fn say(&mut self, words: Option<&'static str>, motion: bool) -> Result<bool> {
+        let words = words.unwrap_or_default();
+        if words != self.words {
+            let _ = unsafe { ShowWindow(self.window, SW_HIDE) };
+            self.words = words;
+            if !words.is_empty() {
+                (self.opened, self.motion, self.part) = (Instant::now(), motion, 0.0);
+                self.place()?;
+                self.draw()?;
+                self.frame()?;
+                // above the island, which is on top of everything too
+                let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
+                unsafe { SetWindowPos(self.window, Some(HWND_TOPMOST), 0, 0, 0, 0, keep)? };
+            }
+        }
+        if words.is_empty() {
+            return Ok(false);
+        }
+        self.frame()
+    }
+
+    /// Below the pointer, or above it where there's no room.
+    fn place(&mut self) -> Result<()> {
+        let (x, y) = screens::pointer().unwrap_or_default();
+        let screen = screens::at(x, y);
+        let (area, scale) = screen.map_or(([0, 0, 1 << 20, 1 << 20], 1.0), |s| (s.area, s.scale));
+        let wide = (self.easel.ink.measure(self.words) + 24.0).ceil();
+        self.easel.scale = scale;
+        self.easel.sheet = Sheet::new(Easel::pixels(wide + 2.0 * EDGE, TIP + 2.0 * EDGE, scale))?;
+        let px = |v: f32| (v * scale).round() as i32;
+        let below = y + px(24.0);
+        let top = if below + px(TIP) > area[3] { y - px(TIP + 8.0) } else { below };
+        let left = (x - px(wide) / 2).min(area[2] - px(wide + 4.0)).max(area[0] + px(4.0));
+        self.at = POINT { x: left - px(EDGE), y: top - px(EDGE) };
+        Ok(())
+    }
+
+    fn frame(&mut self) -> Result<bool> {
+        if self.part < 1.0 {
+            let age = self.opened.elapsed().as_secs_f32();
+            self.part = if self.motion { (age / CLOSES).min(1.0) } else { 1.0 };
+            let seen = ease(DECEL, self.part);
+            self.easel.sheet.give_to(self.window, self.at, None, (seen * 255.0) as u8)?;
+        }
+        Ok(self.part < 1.0)
+    }
+
+    fn draw(&mut self) -> Result<()> {
+        let words = self.words;
+        let wide = self.easel.sheet.size.cx as f32 / self.easel.scale - 2.0 * EDGE;
+        self.easel.draw(|ink, t, scale| {
+            let world = then(stretch(1.0, EDGE, EDGE), stretch(scale, 0.0, 0.0));
+            let pen = Pen::new(ink, t, world, 9.0)?;
+            for i in 1..=4 {
+                let by = i as f32 * 2.0;
+                let r = rect(-by, 2.0 - by, wide + by, TIP + 2.0 + by);
+                pen.rounded([0.0, 0.0, 0.0, 0.06], r, 9.0 + by);
+            }
+            let r = rect(0.0, 0.0, wide, TIP);
+            pen.rounded([0.2, 0.2, 0.22, 1.0], r, 9.0);
+            pen.text(words, &pen.ink.texts.label, WHITE, r);
+            Ok(())
+        })
+    }
+}
+
+impl Drop for TipWindow {
+    fn drop(&mut self) {
+        let _ = unsafe { DestroyWindow(self.window) };
+    }
+}
+
 /// How it's going with GitHub.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HubFacts {
@@ -615,7 +715,7 @@ pub struct Facts {
     /// Since 1970, because times are told from now.
     pub minute: u64,
     /// In the order of `Agent::ALL`.
-    pub links: [Link; 2],
+    pub links: [Link; Agent::ALL.len()],
     pub palette: [Colour; 4],
     /// Of switches and marks, and what Windows' and the song's would be.
     pub accent: Colour,
@@ -634,6 +734,8 @@ pub struct Facts {
     pub here: Option<String>,
     /// Whether Spotify tells what's next.
     pub spotify: next::Link,
+    /// And whether songs can be liked there, once it said so.
+    pub likes: Option<bool>,
     /// The programs the island stays over, and others that run: their files and
     /// what they're called.
     ///
@@ -1126,6 +1228,15 @@ impl SettingsWindow {
 
     pub fn section(&self) -> Section {
         self.section
+    }
+
+    /// What the pointer is on, and whether it holds something.
+    pub fn over(&self) -> (Option<Part>, bool) {
+        let part = match self.hover {
+            Some(Touch::Part(p)) => Some(p),
+            _ => None,
+        };
+        (part, self.held.is_some() || self.grab.is_some())
     }
 
     /// Which profile is folded out.
@@ -2534,7 +2645,8 @@ impl Frame<'_> {
             let words = self.sung(f);
             let (extras, bars) = (set.extras, set.bars);
             let rest = Scene::empty(NO_POSE);
-            let scene = Scene { playing, volume, extras, bars, player, words, ..rest };
+            let heart = if extras.has(Extra::Like) { Heart::On } else { Heart::Gone };
+            let scene = Scene { playing, volume, extras, heart, bars, player, words, ..rest };
             let high =
                 scene.playing.as_ref().map_or(0.0, |p| Page::Player(scene.layout(p)).height());
             // also when there is more to it
@@ -3293,6 +3405,12 @@ impl Frame<'_> {
                 ("Notifications in Windows", about, "Open")
             }
             Part::Spotify => match f.spotify {
+                next::Link::On if f.likes == Some(true) => {
+                    ("Spotify", "Connected. It tells what’s next, and likes songs", "Disconnect")
+                }
+                next::Link::On if f.likes.is_some() && f.settings.extras.has(Extra::Like) => {
+                    ("Spotify", "Connect it again to like songs too", "Connect")
+                }
                 next::Link::On => ("Spotify", "Connected. It tells what’s next", "Disconnect"),
                 next::Link::Waits => ("Spotify", "Say yes in your browser", "Cancel"),
                 next::Link::No(why) => ("Spotify", why, "Connect"),
@@ -3652,11 +3770,16 @@ impl Frame<'_> {
             pen.rounded(TILE, rect(left, a.top - 7.0, right, a.bottom + 7.0), 13.0);
             let Some(agent) = f.agent(c) else { return Ok(()) };
             let name = agent.program();
-            let codex = agent == Agent::Codex;
+            let (codex, copilot) = (agent == Agent::Codex, agent == Agent::Copilot);
             let (words, about, go) = match f.link(agent) {
                 Link::On if codex => (
                     "Connected".into(),
                     "Allow it once in Codex as well, with /hooks",
+                    "Disconnect",
+                ),
+                Link::On if copilot => (
+                    "Connected".into(),
+                    "Shows whose turn it is, from the next time you start it",
                     "Disconnect",
                 ),
                 Link::On => {
@@ -3666,6 +3789,11 @@ impl Frame<'_> {
                     format!("{name} can do more now"),
                     "Adds a few more hooks, which show whose turn it is",
                     "Update",
+                ),
+                Link::Off if copilot => (
+                    format!("Connect {name}"),
+                    "Adds a file with hooks to its folder. It still asks in the terminal",
+                    "Connect",
                 ),
                 Link::Off => (
                     format!("Connect {name}"),
@@ -3953,6 +4081,7 @@ fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
         shape: set.cover,
         turned: 0.0,
         what: Song {
+            video: false,
             title: say("Your song").into(),
             artist: say("And who sings it").into(),
             playing: true,
@@ -4117,7 +4246,7 @@ mod tests {
                 (r"C:\Chrome\chrome.exe".into(), "Google Chrome".into()),
                 (r"C:\Code\Code.exe".into(), "Visual Studio Code".into()),
             ],
-            settings: Settings::default(),
+            settings: Settings { song_early: Some(0.4), ..Settings::default() },
             starts: true,
             screens: vec![screen(true), screen(false)],
             screen: 1,
@@ -4130,7 +4259,7 @@ mod tests {
             pictures: Vec::new(),
             history: Rc::new((1..).zip(entries()).collect()),
             minute: NOW / 60,
-            links: [Link::On, Link::Off],
+            links: [Link::On, Link::Off, Link::On],
             playing: None,
             voices: None,
             volume: None,
@@ -4142,6 +4271,7 @@ mod tests {
             hub: HubFacts::default(),
             tells: Tell::USUAL,
             spotify: next::Link::Off,
+            likes: None,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
             accents: [[0.4, 0.65, 0.95], [0.95, 0.5, 0.6]],
@@ -4253,6 +4383,12 @@ mod tests {
             m.hover = m.menu.after(None, false);
             m.draw(9.0).unwrap();
             save(name, &mut m.easel.sheet);
+        }
+        let mut tip = TipWindow::new().unwrap();
+        for (name, words) in [("tip", "Add an event"), ("tip-long", "Drag this to take all files")]
+        {
+            tip.say(Some(words), false).unwrap();
+            save(name, &mut tip.easel.sheet);
         }
         let f = facts();
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
@@ -4404,12 +4540,14 @@ mod tests {
         s.scroll_by(-1e6);
         let claude = Lists { card: Some(("Claude".into(), Kind::Tool)), ..Lists::default() };
         let codex = Lists { card: Some(("ChatGPT".into(), Kind::Tool)), ..Lists::default() };
+        let copilot = Lists { card: Some(("Copilot".into(), Kind::Tool)), ..Lists::default() };
         let one = Lists { entry: Some(1), ..Lists::default() };
         let some = Lists { words: "music".into(), ..Lists::default() };
         s.hover = None;
         for (name, section, lists) in [
             ("app", Section::Apps, claude),
             ("app-codex", Section::Apps, codex),
+            ("app-copilot", Section::Apps, copilot),
             ("entry", Section::History, one),
             ("found", Section::Apps, some),
         ] {

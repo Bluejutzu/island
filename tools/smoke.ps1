@@ -175,6 +175,8 @@ $hooks = Join-Path $env:CLAUDE_CONFIG_DIR "settings.json"
 $codexs = $env:CODEX_HOME; $env:CODEX_HOME = Join-Path $scratch "codex"
 New-Item -ItemType Directory $env:CODEX_HOME | Out-Null
 $codex = Join-Path $env:CODEX_HOME "hooks.json"
+# nor those of Copilot
+$copilots = $env:COPILOT_HOME; $env:COPILOT_HOME = Join-Path $scratch "copilot"
 $front = [Win]::GetForegroundWindow()
 # test machines have animation effects off, until the end of this it's on
 $animated = [Win]::Animated(); [Win]::Animate($true)
@@ -573,11 +575,11 @@ try {
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
     [Win]::Wheel(-3); Pump 700
     Pick-Setting 290 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Setting 514 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    In-Settings 300 574; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
-    In-Settings 300 574; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
+    Pick-Setting 454 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    In-Settings 300 514; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
+    In-Settings 300 514; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
     [Win]::Wheel(9); Pump 2500; Picture "24g-settings-lyrics-adlibs" 700; [Win]::Wheel(-3); Pump 700
-    Pick-Setting 290 0; Pick-Setting 514 0; [Win]::Wheel(9); Pump 700
+    Pick-Setting 290 0; Pick-Setting 454 0; [Win]::Wheel(9); Pump 700
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 276; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
@@ -1151,7 +1153,7 @@ try {
   if ($music -and -not $music.HasExited) { $music.Kill() }
   if (-not $island.HasExited) { $island.Kill() }
   $behind.Close()
-  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes; $env:CODEX_HOME = $codexs
+  $env:APPDATA = $before; $env:CLAUDE_CONFIG_DIR = $claudes; $env:CODEX_HOME = $codexs; $env:COPILOT_HOME = $copilots
   [Win]::Animate($animated)
 }
 exit $failed

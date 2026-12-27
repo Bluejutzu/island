@@ -1,5 +1,5 @@
-//! What Claude Code and Codex say when they call: what they want to do, and
-//! whose turn it is.
+//! What Claude Code, Codex and Copilot say when they call: what they want to do,
+//! and whose turn it is.
 
 use serde_json::{Map, Value, json};
 
@@ -7,23 +7,27 @@ use crate::history::IN_TERMINAL;
 use crate::marks::{Logo, Mark};
 use crate::talk::{ANSWER, ANSWERS, DETAIL, Origin, Question, Said, clean, hidden};
 use crate::tasks::{News, State};
-use crate::turn::{self, Detail, Kind};
+use crate::turn::{self, Change, Detail, Kind, Moves, Stand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agent {
     Claude,
     /// Of ChatGPT.
     Codex,
+    /// The one for the terminal. It only tells, as it would ask here for what you allowed
+    /// long ago as well.
+    Copilot,
 }
 
 impl Agent {
-    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    pub const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::Copilot];
 
     /// What comes after `island`.
     pub fn word(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -31,6 +35,7 @@ impl Agent {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
+            Self::Copilot => "Copilot",
         }
     }
 
@@ -39,6 +44,7 @@ impl Agent {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
+            Self::Copilot => "Copilot CLI",
         }
     }
 
@@ -47,6 +53,7 @@ impl Agent {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "ChatGPT",
+            Self::Copilot => "Copilot",
         }
     }
 
@@ -54,6 +61,7 @@ impl Agent {
         match self {
             Self::Claude => "claude",
             Self::Codex => "chatgpt",
+            Self::Copilot => "copilot",
         }
     }
 
@@ -63,6 +71,13 @@ impl Agent {
 }
 
 type Inputs = [(String, String)];
+
+/// What a tool is given, as words.
+fn texts(input: &Value) -> Vec<(String, String)> {
+    let as_text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
+    let all = input.as_object().into_iter().flatten().filter(|(_, v)| !v.is_null());
+    all.map(|(n, v)| (n.clone(), as_text(v))).collect()
+}
 
 fn find<'a>(inputs: &'a Inputs, names: &[&str]) -> &'a str {
     let of = |n: &&str| inputs.iter().find(|(m, _)| m == n).map(|(_, v)| v.as_str());
@@ -132,12 +147,6 @@ fn used(tool: &str) -> String {
     }
 }
 
-/// The app writes to a chat too, such as when a check failed. That's nothing you asked.
-fn by_app(prompt: &str) -> bool {
-    let name = prompt.trim_start().strip_prefix('<').and_then(|p| p.split(['>', ' ']).next());
-    name.is_some_and(|n| n.ends_with("-event") || n.ends_with("-notification"))
-}
-
 /// What it's doing with one of its tools, in a few words.
 fn doing(tool: &str, inputs: &Inputs) -> String {
     let (_, with, _) = wants(tool, inputs);
@@ -166,6 +175,23 @@ fn doing(tool: &str, inputs: &Inputs) -> String {
     clean(&words, 80)
 }
 
+/// The same once it's over.
+fn did(words: &str) -> String {
+    const PAST: [(&str, &str); 9] = [
+        ("Running ", "Ran "),
+        ("Reading ", "Read "),
+        ("Looking for ", "Looked for "),
+        ("Editing ", "Edited "),
+        ("Opening ", "Opened "),
+        ("Searching for ", "Searched for "),
+        ("Sending out a helper", "Sent out a helper"),
+        ("Making a plan", "Made a plan"),
+        ("Using ", "Used "),
+    ];
+    let past = |(now, then): &(&str, &str)| Some(format!("{then}{}", words.strip_prefix(now)?));
+    PAST.iter().find_map(past).unwrap_or_else(|| words.into())
+}
+
 fn plans(tool: &str) -> bool {
     matches!(tool, "TodoWrite" | "TaskCreate" | "TaskUpdate" | "update_plan")
         || tool.ends_with("__update_plan")
@@ -175,40 +201,109 @@ fn plans(tool: &str) -> bool {
 fn step(tool: &str, input: &Value) -> Detail {
     let word = |v: &Value, name: &str| v[name].as_str().unwrap_or_default().to_owned();
     let mut d = Detail::default();
-    let swap = |d: &mut Detail, old: &str, new: &str| {
-        let (added, removed) = turn::changed(old, new);
-        d.added += added;
-        d.removed += removed;
-    };
     let kind = match tool {
         "Bash" | "PowerShell" => Kind::Run,
         "Read" => Kind::Read,
         "Glob" | "Grep" => Kind::Look,
         "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
-            let file = ["file_path", "notebook_path"].map(|n| word(input, n)).concat();
-            d.files.extend(Some(file).filter(|f| !f.is_empty()));
+            let path = ["file_path", "notebook_path"].map(|n| word(input, n)).concat();
+            let mut file = Change { path, ..Change::default() };
             let one = [input.clone()];
             for e in input["edits"].as_array().map_or(&one[..], Vec::as_slice) {
                 let new = ["new_string", "content", "new_source"].map(|n| word(e, n)).concat();
-                swap(&mut d, &word(e, "old_string"), &new);
+                let (added, removed) = turn::changed(&word(e, "old_string"), &new);
+                file.added += added;
+                file.removed += removed;
             }
+            d.files.extend(Some(file).filter(|f| !f.path.is_empty()));
             Kind::Change
         }
         "apply_patch" => {
             for l in input["command"].as_str().unwrap_or_default().lines() {
                 let file = PATCHES.iter().find_map(|p| l.strip_prefix(p));
-                d.files.extend(file.map(|f| f.trim().to_owned()));
-                d.added += l.starts_with('+') as u32;
-                d.removed += l.starts_with('-') as u32;
+                let file = file.map(|f| Change { path: f.trim().into(), ..Change::default() });
+                d.files.extend(file);
+                if let Some(f) = d.files.last_mut() {
+                    f.added += l.starts_with('+') as u32;
+                    f.removed += l.starts_with('-') as u32;
+                }
             }
             Kind::Change
         }
         "WebFetch" | "WebSearch" => Kind::Web,
         "Task" | "Agent" => Kind::Helper,
-        t if plans(t) => Kind::Plan,
+        t if plans(t) => {
+            d = planned(input);
+            // the list below a message in Claude's app
+            d.ends = t.ends_with("ccd_turn__update_plan");
+            Kind::Plan
+        }
         _ => Kind::Other,
     };
     Detail { step: Some(kind), ..d }
+}
+
+/// Its plan, which each tool calls something else, or what changed about it.
+fn planned(input: &Value) -> Detail {
+    let list = ["items", "todos", "plan"].iter().find_map(|n| input[*n].as_array());
+    let point = |p: &Value| {
+        let words = ["content", "step"].iter().find_map(|n| p[*n].as_str())?;
+        let stand = p["status"].as_str().and_then(Stand::named).unwrap_or_default();
+        Some((stand, turn::plain(words)))
+    };
+    let place = |v: &Value| v.as_u64().map(|i| i as usize);
+    let moves = Moves {
+        done: input["done"].as_array().into_iter().flatten().filter_map(place).collect(),
+        start: place(&input["start"]),
+    };
+    let moved = input["advance"] == true || moves != Moves::default();
+    Detail {
+        plan: list.into_iter().flatten().filter_map(point).collect(),
+        moves: moved.then_some(moves),
+        ..Detail::default()
+    }
+}
+
+/// One of Copilot's tools the way Claude has it.
+fn translated(tool: &str, input: &Value) -> (String, Value) {
+    if let Some(patch) = input.as_str().filter(|p| p.contains("*** ")) {
+        return ("apply_patch".into(), json!({ "command": patch }));
+    }
+    let tool = match tool {
+        "bash" => "Bash",
+        "powershell" => "PowerShell",
+        "view" => "Read",
+        "create" => "Write",
+        "edit" => "Edit",
+        "grep" | "rg" => "Grep",
+        "glob" => "Glob",
+        "web_fetch" => "WebFetch",
+        "web_search" => "WebSearch",
+        "task" => "Agent",
+        "update_todo" => "TodoWrite",
+        "ask_user" => ASKS,
+        other => other,
+    };
+    let name = |n: &str| match n {
+        "path" => "file_path".into(),
+        "file_text" => "content".into(),
+        "old_str" => "old_string".into(),
+        "new_str" => "new_string".into(),
+        other => String::from(other),
+    };
+    let all = input.as_object().into_iter().flatten();
+    (tool.into(), all.map(|(n, v)| (name(n), v.clone())).collect::<Map<_, _>>().into())
+}
+
+/// The last answer in the file where Copilot keeps a chat, as it doesn't say that itself.
+pub fn last_answer(file: &str) -> Option<String> {
+    let lines = file.lines().rev().filter_map(|l| serde_json::from_str::<Value>(l).ok());
+    let mut turn = lines.take_while(|l| l["type"] != "user.message");
+    turn.find_map(|l| {
+        let own = l["type"] == "assistant.message" && l["data"]["parentToolCallId"].is_null();
+        let words = l["data"]["content"].as_str().filter(|w| own && !w.trim().is_empty())?;
+        Some(words.to_owned())
+    })
 }
 
 /// The tool it asks you with.
@@ -402,16 +497,12 @@ fn place(folder: &str) -> String {
 pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
     let word = |name: &str| hook[name].as_str().unwrap_or_default();
     let (name, folder, tool) = (agent.name(), word("cwd"), word("tool_name"));
-    let chat = match word("session_id") {
+    // Copilot has two names for it
+    let chat = match [word("session_id"), word("sessionId")].concat().as_str() {
         "" => String::new(),
         id => clean(&format!("{}-{id}", agent.word()), 80),
     };
-    let inputs = || -> Vec<(String, String)> {
-        let as_text = |v: &Value| v.as_str().map_or_else(|| v.to_string(), String::from);
-        let some = |v: &&Value| !v.is_null();
-        let all = hook["tool_input"].as_object().into_iter().flatten();
-        all.filter(|(_, v)| some(v)).map(|(n, v)| (n.clone(), as_text(v))).collect()
-    };
+    let inputs = || texts(&hook["tool_input"]);
     // a helper has its own
     let model =
         if word("agent_id").is_empty() { turn::model(word("model")) } else { String::new() };
@@ -445,6 +536,14 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
             let (said, origin) = asks(agent, tool, &inputs(), folder, word("permission_mode"));
             return Some((said, Origin { chat, ..origin }));
         }
+        "Notification" if agent == Agent::Copilot => {
+            let words = turn::plain(word("message"));
+            match word("notification_type") {
+                "permission_prompt" => turn(State::Waiting, "needs your OK", words),
+                "elicitation_dialog" => turn(State::Waiting, "has a question", words),
+                _ => return None,
+            }
+        }
         "Notification" if word("notification_type") != "idle_prompt" => {
             Said::Note { words: clean(word("message"), 80), logo: agent.logo() }
         }
@@ -458,8 +557,8 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         _ if chat.is_empty() => return None,
         "UserPromptSubmit" => {
             let about = clean(word("session_title"), 60);
-            let asked = Some(word("prompt")).filter(|p| !by_app(p)).unwrap_or_default();
-            let detail = Detail { asked: turn::plain(asked), ..known() };
+            let asked = turn::plain(&turn::typed(word("prompt")));
+            let detail = Detail { asked, ..known() };
             Said::Task(Box::new(News { about, known: false, detail, ..news() }))
         }
         ASKS_THERE => match waiting(tool, &hook["tool_input"]) {
@@ -470,13 +569,32 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
                 Said::Task(Box::new(News { state: State::Waiting, words, about, ..news() }))
             }
         },
+        // it only says so afterwards, because it would wait for the island before each step
+        event @ ("PostToolUse" | "PostToolUseFailure") if agent == Agent::Copilot => {
+            let (tool, input) = translated(tool, &hook["tool_input"]);
+            if tool == ASKS {
+                return Some((Said::Task(Box::new(news())), origin));
+            }
+            let about = did(&doing(&tool, &texts(&input)));
+            let failed = event == "PostToolUseFailure";
+            let detail = Detail { failed, past: true, ..step(&tool, &input) };
+            Said::Task(Box::new(News { about, detail, ..news() }))
+        }
+        "ErrorOccurred" if hook["recoverable"] != true => {
+            let why = hook["error"]["message"].as_str().unwrap_or_default();
+            turn(State::Failed, "stopped by an error", turn::plain(why))
+        }
         // you answered, so it goes on
         "PostToolUse" => Said::Task(Box::new(news())),
         "PreToolUse" => match waiting(tool, &hook["tool_input"]) {
             Some((does, text)) => turn(State::Waiting, does, text),
             None => {
                 let (d, about) = (step(tool, &hook["tool_input"]), doing(tool, &inputs()));
-                let detail = Detail { model: known().model, manner: known().manner, ..d };
+                let mut detail = Detail { model: known().model, manner: known().manner, ..d };
+                // a helper has a plan of its own
+                if !word("agent_id").is_empty() {
+                    (detail.plan, detail.moves) = (Vec::new(), None);
+                }
                 Said::Task(Box::new(News { about, detail, ..news() }))
             }
         },
@@ -746,12 +864,32 @@ mod tests {
         }
         let edit = json!({ "file_path": "a.ts", "old_string": "a\nb", "new_string": "a\nc\nd" });
         let d = task("PreToolUse", "Edit", edit).detail;
-        assert_eq!((d.step, d.added, d.removed), (Some(Kind::Change), 2, 1));
-        assert_eq!(d.files, ["a.ts"]);
+        let file = |path: &str, added, removed| Change { path: path.into(), added, removed };
+        assert_eq!((d.step, d.files), (Some(Kind::Change), vec![file("a.ts", 2, 1)]));
+        let patch = "*** Update File: a.ts\n+x\n-y\n+z\n*** Add File: b.ts\n+x";
+        let d = task("PreToolUse", "apply_patch", json!({ "command": patch })).detail;
+        assert_eq!(d.files, [file("a.ts", 2, 1), file("b.ts", 1, 0)]);
+        for (tool, input) in [
+            ("TodoWrite", json!({ "todos": [{ "content": "Fix it", "status": "in_progress" }] })),
+            ("update_plan", json!({ "plan": [{ "step": "Fix it", "status": "in_progress" }] })),
+            (
+                "mcp__ccd_turn__update_plan",
+                json!({ "items": [{ "content": "Fix it", "status": "in_progress" }] }),
+            ),
+        ] {
+            let d = task("PreToolUse", tool, input).detail;
+            assert_eq!(d.plan, [(Stand::Busy, "Fix it".into())]);
+            assert_eq!((d.ends, d.moves), (tool.starts_with("mcp"), None));
+        }
+        let moves = |input| task("PreToolUse", "mcp__ccd_turn__update_plan", input).detail.moves;
+        assert_eq!(moves(json!({ "advance": true })), Some(Moves::default()));
+        let to = Moves { done: vec![1], start: Some(3) };
+        assert_eq!(moves(json!({ "done": [1], "start": 3 })), Some(to));
+        assert_eq!(task("PreToolUse", "TaskCreate", json!({ "subject": "x" })).detail.moves, None);
         let edits =
             json!({ "file_path": "a", "edits": [{ "new_string": "x" }, { "old_string": "y" }] });
         let d = task("PreToolUse", "MultiEdit", edits).detail;
-        assert_eq!((d.added, d.removed), (1, 1));
+        assert_eq!(d.files, [file("a", 1, 1)]);
         let n = task("PostToolUseFailure", "Bash", json!({ "command": "npm test" }));
         assert!(n.detail.failed && n.about == "Running npm test" && n.words.is_empty());
         let asks = json!({ "questions": [{ "question": "Which one?",
@@ -786,10 +924,102 @@ mod tests {
         assert_eq!(hear("SessionStart", "", Value::Null), None);
         assert_eq!(super::hear(Agent::Codex, &json!({ "hook_event_name": "PreToolUse" })), None);
         // what the app writes isn't what you asked
-        assert!(by_app("<ci-monitor-event>A check failed") && by_app("<task-notification>\nx"));
-        assert!(!by_app("<div> isn't closed") && !by_app("Fix the event"));
+        let prompt = "<system-reminder>\nBe brief.\n</system-reminder>\nFix **it**";
+        let asks = json!({ "hook_event_name": "UserPromptSubmit", "session_id": "7f",
+            "cwd": "/code/shop", "prompt": prompt });
+        let Some((Said::Task(n), _)) = super::hear(Agent::Claude, &asks) else { panic!() };
+        assert_eq!(n.detail.asked, "Fix it");
         // whoever calls without one can still be done
         let bare = super::hear(Agent::Codex, &json!({ "hook_event_name": "Stop" }));
         assert!(matches!(bare, Some((Said::Task(n), _)) if n.words == "Codex is done"));
+    }
+
+    #[test]
+    fn copilot_tells_what_it_did() {
+        let hear = |event: &str, more: Value| {
+            let mut hook = json!({ "hook_event_name": event, "session_id": "7f",
+                "timestamp": "2026-12-27T18:00:00Z", "cwd": r"C:\code\shop" });
+            hook.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let (said, from) = super::hear(Agent::Copilot, &hook)?;
+            assert_eq!(Said::read(&said.write_from(&from)), Some(said.clone()));
+            Some(said)
+        };
+        let task = |event: &str, more: Value| match hear(event, more) {
+            Some(Said::Task(n)) if n.id == "copilot-7f" && n.chat => n,
+            other => panic!("{other:?}"),
+        };
+        let n = task("UserPromptSubmit", json!({ "prompt": "Fix the cart" }));
+        assert_eq!((n.detail.asked.as_str(), n.title.as_str()), ("Fix the cart", "shop"));
+        // by its own name or by that of Claude
+        for (tool, input, about, kind) in [
+            ("powershell", json!({ "command": "npm test" }), "Ran npm test", Kind::Run),
+            ("Bash", json!({ "command": "a | b", "description": "Run it" }), "Run it", Kind::Run),
+            ("view", json!({ "path": r"C:\code\shop\cart.ts" }), "Read cart.ts", Kind::Read),
+            ("rg", json!({ "pattern": "total", "paths": "." }), "Looked for total", Kind::Look),
+            ("web_fetch", json!({ "url": "https://docs.rs/x" }), "Opened docs.rs", Kind::Web),
+            ("task", json!({ "prompt": "x" }), "Sent out a helper", Kind::Helper),
+            ("github-list", json!({}), "Used github-list", Kind::Other),
+        ] {
+            let n = task("PostToolUse", json!({ "tool_name": tool, "tool_input": input }));
+            assert_eq!((n.about.as_str(), n.detail.step), (about, Some(kind)));
+            assert!(n.state == State::Busy && n.known && n.detail.past && !n.detail.failed);
+        }
+        let file = |added, removed| Change { path: "a.ts".into(), added, removed };
+        let edit = json!({ "path": "a.ts", "old_str": "a\nb", "new_str": "a\nc\nd" });
+        let patch = json!("*** Begin Patch\n*** Update File: a.ts\n-b\n+c\n+d");
+        for (tool, input) in [("edit", edit), ("Edit", patch)] {
+            let n = task("PostToolUse", json!({ "tool_name": tool, "tool_input": input }));
+            assert_eq!((n.about.as_str(), &n.detail.files[..]), ("Edited a.ts", &[file(2, 1)][..]));
+        }
+        let run = json!({ "tool_name": "bash", "tool_input": { "command": "npm test" } });
+        assert!(task("PostToolUseFailure", run).detail.failed);
+        // you answered
+        let n = task("PostToolUse", json!({ "tool_name": "ask_user", "tool_input": {} }));
+        assert!(n.state == State::Busy && n.about.is_empty() && n.detail.step.is_none());
+        for (kind, words) in [
+            ("permission_prompt", "Copilot needs your OK, in shop"),
+            ("elicitation_dialog", "Copilot has a question, in shop"),
+        ] {
+            let more = json!({ "notification_type": kind, "message": "Really?" });
+            let n = task("Notification", more);
+            assert_eq!((n.words.as_str(), n.state), (words, State::Waiting));
+            assert_eq!(n.detail.answer, "Really?");
+        }
+        let idle = json!({ "notification_type": "agent_idle", "message": "x" });
+        assert_eq!(hear("Notification", idle), None);
+        let n = task("Stop", json!({ "last_assistant_message": "Fixed.\n\nPush it?" }));
+        assert_eq!((n.words.as_str(), n.state), ("Copilot has a question, in shop", State::Done));
+        let error =
+            |again: bool| json!({ "error": { "message": "No quota" }, "recoverable": again });
+        let n = task("ErrorOccurred", error(false));
+        assert_eq!((n.state, n.detail.answer.as_str()), (State::Failed, "No quota"));
+        assert_eq!(hear("ErrorOccurred", error(true)), None);
+        assert_eq!(hear("SessionEnd", json!({})), Some(Said::Drop("copilot-7f".into())));
+        // here it has the other name
+        let other = json!({ "hook_event_name": "Notification", "sessionId": "7f",
+            "notification_type": "permission_prompt" });
+        let Some((Said::Task(n), _)) = super::hear(Agent::Copilot, &other) else { panic!() };
+        assert_eq!(n.id, "copilot-7f");
+    }
+
+    #[test]
+    fn finds_the_last_answer_of_copilot() {
+        let line = |kind: &str, data: Value| json!({ "type": kind, "data": data }).to_string();
+        let says = |words: &str| line("assistant.message", json!({ "content": words }));
+        let helper = json!({ "content": "From a helper", "parentToolCallId": "1" });
+        let mut all = vec![
+            line("user.message", json!({ "content": "One" })),
+            says("First."),
+            line("user.message", json!({ "content": "Two" })),
+            says("Second."),
+            says(""),
+            line("assistant.message", helper),
+            "{ half a li".into(),
+        ];
+        assert_eq!(last_answer(&all.join("\n")).as_deref(), Some("Second."));
+        // an older answer isn't one to this
+        all.push(line("user.message", json!({ "content": "Three" })));
+        assert_eq!(last_answer(&all.join("\n")), None);
+        assert_eq!(last_answer(""), None);
     }
 }

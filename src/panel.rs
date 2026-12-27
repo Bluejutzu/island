@@ -565,6 +565,8 @@ pub enum Toggle {
     Details,
     Reads,
     Smileys,
+    /// What a button without words does, next to it.
+    Tips,
     Centred,
     /// About GitHub: what one does there oneself, what bots do, and running checks.
     Doings,
@@ -580,6 +582,10 @@ pub enum Toggle {
     Maps,
     /// What sound comes out of can be switched.
     Outputs,
+    /// What Claude asks below an answer can be answered on the island.
+    Replies,
+    /// Videos don't count as what someone listened to.
+    OnlySongs,
     /// What other apps tell through Windows shows, with what they say.
     Toasts,
     ToastWords,
@@ -589,7 +595,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 55;
+    const EXTRAS: usize = 58;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -638,6 +644,7 @@ impl Toggle {
             Self::Details => s.details,
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
+            Self::Tips => s.tips,
             Self::Centred => s.centred,
             Self::Doings => s.doings,
             Self::Bots => s.bots,
@@ -649,6 +656,8 @@ impl Toggle {
             Self::Agenda => s.agenda,
             Self::Maps => s.maps,
             Self::Outputs => s.outputs,
+            Self::Replies => s.replies,
+            Self::OnlySongs => s.only_songs,
             Self::Toasts => s.toasts,
             Self::ToastWords => s.toast_words,
             Self::Extra(e) => s.extras.has(e),
@@ -693,6 +702,7 @@ impl Toggle {
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
+            Self::Tips => &mut s.tips,
             Self::Centred => &mut s.centred,
             Self::Doings => &mut s.doings,
             Self::Bots => &mut s.bots,
@@ -704,6 +714,8 @@ impl Toggle {
             Self::Agenda => &mut s.agenda,
             Self::Maps => &mut s.maps,
             Self::Outputs => &mut s.outputs,
+            Self::Replies => &mut s.replies,
+            Self::OnlySongs => &mut s.only_songs,
             Self::Toasts => &mut s.toasts,
             Self::ToastWords => &mut s.toast_words,
             Self::Said => &mut s.said,
@@ -781,6 +793,9 @@ impl Toggle {
             Self::Agenda,
             Self::Maps,
             Self::Outputs,
+            Self::Replies,
+            Self::Tips,
+            Self::OnlySongs,
             Self::Toasts,
             Self::ToastWords,
         ];
@@ -842,8 +857,11 @@ impl Toggle {
             Self::Agenda => 50,
             Self::Maps => 51,
             Self::Outputs => 52,
-            Self::Toasts => 53,
-            Self::ToastWords => 54,
+            Self::Replies => 53,
+            Self::Tips => 54,
+            Self::OnlySongs => 55,
+            Self::Toasts => 56,
+            Self::ToastWords => 57,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -1608,6 +1626,8 @@ pub enum Dial {
     Wide,
     /// Seconds the words of a song come earlier or later.
     Early,
+    /// The same, only for the song that plays.
+    SongEarly,
     /// How many bars there are.
     Bars,
     /// Seconds before the end of a song.
@@ -1625,7 +1645,7 @@ pub enum Dial {
 }
 
 impl Dial {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Bounce,
         Self::Pace,
         Self::Strength,
@@ -1641,6 +1661,7 @@ impl Dial {
         Self::Notes,
         Self::Wide,
         Self::Early,
+        Self::SongEarly,
         Self::Bars,
         Self::Soon,
         Self::Letters,
@@ -1677,9 +1698,14 @@ impl Dial {
             Self::Size => percent(s.size),
             Self::Wide => format!("{:.0}", s.wide),
             Self::Bars => s.bars.count.to_string(),
-            Self::Early if s.early > 0.0 => format!("{:.1} s earlier", s.early),
-            Self::Early if s.early < 0.0 => format!("{:.1} s later", -s.early),
-            Self::Early => "On time".into(),
+            Self::Early | Self::SongEarly => {
+                let own = s.song_early.unwrap_or_default();
+                match if self == Self::Early { s.early } else { own } {
+                    e if e > 0.0 => format!("{e:.1} s earlier"),
+                    e if e < 0.0 => format!("{:.1} s later", -e),
+                    _ => "On time".into(),
+                }
+            }
             Self::Place if s.place == 0.5 => "Middle".into(),
             _ => percent(self.of(s)),
         }
@@ -1708,7 +1734,7 @@ impl Dial {
             Self::After => 0.1 / (AFTER.1 - AFTER.0),
             Self::Notes => 0.5 / (NOTES.1 - NOTES.0),
             Self::Every => 5.0 / (OFTEN.1 - OFTEN.0),
-            Self::Early => 0.1 / (2.0 * EARLY),
+            Self::Early | Self::SongEarly => 0.1 / (2.0 * EARLY),
             Self::Soon => 5.0 / (SOON.1 - SOON.0),
             Self::Letters => 0.05 / (LETTERS.1 - LETTERS.0),
             Self::Ahead => 5.0 / AHEAD,
@@ -1746,6 +1772,7 @@ impl Dial {
             Self::Notes => along(s.notes, NOTES),
             Self::Wide => along(s.wide, WIDE),
             Self::Early => along(s.early, (-EARLY, EARLY)),
+            Self::SongEarly => along(s.song_early.unwrap_or_default(), (-EARLY, EARLY)),
             Self::Soon => along(s.soon, SOON),
             Self::Letters => along(s.letters, LETTERS),
             Self::Ahead => s.ahead / AHEAD,
@@ -1782,6 +1809,9 @@ impl Dial {
             Self::Wide => s.wide = along(WIDE).round(),
             // in tenths, so 0 is easy to find again
             Self::Early => s.early = (along((-EARLY, EARLY)) * 10.0).round() / 10.0,
+            Self::SongEarly => {
+                s.song_early = Some((along((-EARLY, EARLY)) * 10.0).round() / 10.0);
+            }
             Self::Soon => s.soon = along(SOON).round(),
             Self::Letters => s.letters = (along(LETTERS) * 20.0).round() / 20.0,
             Self::Ahead => s.ahead = (part * AHEAD).round(),
@@ -2126,7 +2156,7 @@ impl Line {
             Self::Do(Part::SaveLook) => ("Save your look as a file", ""),
             Self::Do(Part::OpenLook) => ("Use a look from a file", ""),
             Self::Do(Part::Browse) => ("Stay visible over a full-screen app", ""),
-            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next"),
+            Self::Do(Part::Spotify) => ("Connect Spotify", "Tells what’s next, and likes songs"),
             Self::Do(Part::Dashboard | Part::Address) => ("Your own Spotify app", ""),
             Self::Do(Part::Origin(_)) => ("Where stats come from", ""),
             Self::Do(Part::Site(_)) => ("Where lyrics come from", ""),
@@ -2207,16 +2237,17 @@ impl Line {
             Self::Pick(Pick::Next, ..) | Self::Count(Dial::Soon, ..) => {
                 "queue upcoming up next coming"
             }
-            Self::Do(Part::Spotify) => "queue login account premium",
+            Self::Do(Part::Spotify) => "queue login account premium heart playlist",
             Self::Pick(Pick::Sung, ..) => "karaoke word line sync style",
             Self::Pick(Pick::Censor, ..) => "censor explicit swear slurs stars",
             Self::Count(Dial::Early, ..) => "delay offset sync late early bluetooth",
+            Self::Count(Dial::SongEarly, ..) => "delay offset sync late early track",
             Self::Pick(Pick::Lines, ..) => "source provider lrclib lastwave",
             Self::Pick(Pick::Colours | Pick::From, ..) => "colors gradient background cover glow",
             Self::Pick(Pick::Black, ..) => "gradient direction turn flip black top bottom",
             Self::Show(Pick::Drawn, ..) => "visualizer visualiser dots line look",
             Self::Pick(Pick::Hears, ..) => "discord call listen hear audio sound",
-            Self::Toggle(Toggle::Chats, ..) => "claude codex ai agent running",
+            Self::Toggle(Toggle::Chats, ..) => "claude codex copilot ai agent running",
             Self::Pick(Pick::Turns, ..) => "claude codex notify done finished",
             Self::Toggle(Toggle::Start, ..) => "startup boot autostart sign in login",
             Self::Count(Dial::Notes, ..) => "notification popup duration usb battery",
@@ -2276,7 +2307,9 @@ impl Line {
             }
             Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
             Self::Toggle(Toggle::Smileys, ..) => "emoji emoticons faces happy sad",
+            Self::Toggle(Toggle::Tips, ..) => "tooltips hints help labels icons hover meaning",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
+            Self::Toggle(Toggle::OnlySongs, ..) => "wrapped youtube videos podcasts songs",
             Self::Toggle(Toggle::Faces, ..) => "wrapped covers photos images deezer artists",
             Self::Toggle(Toggle::Wraps, ..) | Self::Do(Part::Wrap) => {
                 "wrapped stats statistics review year month week top recap"
@@ -2319,6 +2352,9 @@ impl Line {
             Self::Toggle(Toggle::Extra(Extra::Stats), ..) => {
                 "statistics plays streams numbers popularity chart kworb"
             }
+            Self::Toggle(Toggle::Extra(Extra::Like), ..) => {
+                "heart favourite favorite love playlist spotify"
+            }
             Self::Toggle(Toggle::Extra(Extra::Icon), ..) => "logo badge spotify source player",
             Self::Do(Part::Origin(_)) => "source provider statistics streams website credits",
             Self::Do(Part::Site(_)) => "source provider website credits",
@@ -2342,6 +2378,7 @@ impl Line {
             Self::Pick(Pick::Below, ..) => "visualizer direction up down middle centre center",
             Self::Dial(Dial::Lively, ..) => "visualizer jump sensitivity animation height bounce",
             Self::Toggle(Toggle::Said, ..) => "claude codex prompt question answer message text",
+            Self::Toggle(Toggle::Replies, ..) => "claude buttons reply choose question press",
             Self::Count(Dial::Stays, ..) => "claude codex done duration time hide remove minutes",
             Self::Toggle(Toggle::Weather, ..) => "forecast temperature hourly days page",
             Self::Toggle(Toggle::Sky, ..) => "forecast temperature degrees sun lip idle",
@@ -2774,6 +2811,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
                 extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
+                extra(Extra::Like, "Like button", "For songs from Spotify, once it’s connected"),
                 Head("Big player"),
                 extra(
                     Extra::Large,
@@ -2817,12 +2855,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Beside the island and in the big player. Click it to go there",
             ),
             Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
-            Head("Connect Spotify to know what’s next"),
+            Head("Connect Spotify for the next song, likes and playlists"),
             Do(Part::Spotify),
             Do(Part::Dashboard),
             Do(Part::Address),
             Note(
-                "Without that it’s only there while you play an album in order, thanks to Deezer.",
+                "Without that, the next song is only there while you play an album in order, thanks to Deezer.",
             ),
         ],
         Section::Wraps => vec![
@@ -2842,6 +2880,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::Faces,
                 "Pictures in your wraps",
                 "When you open one, your top songs and artists are looked up at Deezer",
+            ),
+            toggle(
+                Toggle::OnlySongs,
+                "Only count music",
+                "Videos in a browser count once it’s clear that they’re songs",
             ),
             Do(Part::Wrap),
             Do(Part::Unweek),
@@ -2863,11 +2906,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Line by line, if a song has no time for each word",
             ),
             pick(Pick::Censor, "Stars for rude words", ""),
-            Count(
-                Dial::Early,
-                "Timing of the lyrics",
-                "If they don’t fit the sound, as with some headphones",
-            ),
             toggle(
                 Toggle::Intro,
                 "Show the title beside them first",
@@ -2885,6 +2923,17 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "The lyrics have the room until something is called out",
             ),
             toggle(Toggle::Calls, "Adlibs in the open player", "In their line, in brackets"),
+            Head("Timing"),
+            Count(
+                Dial::Early,
+                "Timing of all lyrics",
+                "If they never fit the sound, as with some headphones",
+            ),
+            Count(
+                Dial::SongEarly,
+                "Timing for this song",
+                "On top of that, and it’s remembered for each song",
+            ),
             Head("Big player"),
             dial(Dial::Letters, "Lyrics size in the big player", ""),
             toggle(
@@ -2925,12 +2974,17 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Hears, "Bars listen to", "Only the player leaves out calls and games"),
         ],
         Section::Chats => vec![
-            Head("Claude Code and Codex"),
+            Head("Coding agents"),
             toggle(Toggle::Chats, "Show your chats", "Which ones work, and whose turn it is"),
             toggle(
                 Toggle::Said,
                 "Show what you ask and what they answer",
                 "On the page of a chat. It’s never saved",
+            ),
+            toggle(
+                Toggle::Replies,
+                "Answer Claude’s app from the island",
+                "Shows the buttons below its last answer, and presses the one you choose there",
             ),
             pick(Pick::Turns, "When it’s your turn", "What the island does"),
             Count(Dial::Stays, "Keep finished chats for", "Then they leave the island"),
@@ -2942,7 +2996,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             Note("In Discord, Teams, Zoom, your browser or any other app that calls."),
             Head("More about chats"),
-            Go(Section::Apps, "Connect Claude Code or Codex", "Under Apps, once for each"),
+            Go(Section::Apps, "Connect Claude Code, Codex or Copilot", "Under Apps, once for each"),
             Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),
         ],
         Section::Shelf => {
@@ -3216,6 +3270,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Toggle::Texts,
                 "As large as text in Windows",
                 "If you made that larger under Accessibility",
+            ),
+            toggle(
+                Toggle::Tips,
+                "Say what buttons do",
+                "Once the pointer rests on one that has no words",
             ),
             Head("Short notes"),
             toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
@@ -3521,7 +3580,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.next == Next::End, "Only if the next song shows near the end")
         }
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
-            (s.next != Next::Never, "Only if the next song shows")
+            let does = s.next != Next::Never || s.extras.has(Extra::Like);
+            (does, "Only if the next song or the like button shows")
         }
         Line::Pick(Pick::Dye | Pick::Beside, ..) | Line::Toggle(Toggle::Syntax, ..) => {
             (s.inside, "Only if changes open on the island")
@@ -3543,6 +3603,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Toggle(Toggle::ToastWords, ..) | Line::Sender(_) => {
             (s.toasts, "Needs notifications to show")
         }
+        Line::Toggle(Toggle::OnlySongs, ..) => {
+            (s.listening || s.wraps, "Needs your songs to be counted")
+        }
         Line::Do(Part::Wrap) | Line::Toggle(Toggle::Faces, ..) => {
             (s.wraps, "Needs weekly and monthly wraps")
         }
@@ -3556,7 +3619,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Toggle(Toggle::Slider, ..) => {
             (s.own_volume || s.mixer, "Only if the island changes the volume of apps")
         }
-        Line::Toggle(Toggle::Said, ..)
+        Line::Toggle(Toggle::Replies, ..) if s.chats => (s.said, "Only if what they answer shows"),
+        Line::Toggle(Toggle::Said | Toggle::Replies, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => (s.chats, "Needs your chats to show"),
         Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => (
@@ -3584,6 +3648,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         }
         Line::Pick(Pick::Sung | Pick::Lines | Pick::Censor, ..) | Line::Count(Dial::Early, ..) => {
             (words, "Needs lyrics to show somewhere")
+        }
+        Line::Count(Dial::SongEarly, ..) => {
+            (s.song_early.is_some(), "Only while a song with lyrics plays")
         }
         _ => return None,
     };
@@ -4514,7 +4581,7 @@ mod tests {
 
     #[test]
     fn buttons_go_in_steps_from_end_to_end() {
-        let all = [Dial::After, Dial::Notes, Dial::Every, Dial::Early, Dial::Bars, Dial::Stays];
+        let all = [Dial::After, Dial::Notes, Dial::Early, Dial::SongEarly, Dial::Bars];
         for d in all {
             let mut s = Settings::default();
             d.set(&mut s, 0.0);

@@ -323,7 +323,7 @@ pub enum Command {
         program: Vec<String>,
         logo: Option<Logo>,
     },
-    /// Hears from Claude Code or Codex, which describe what's up on the input,
+    /// Hears from Claude Code, Codex or Copilot, which describe what's up on the input,
     /// and answers for you.
     Hook(Agent),
     Help,
@@ -345,9 +345,9 @@ island timer tea 5
     and \"focus 25 5\" goes from work to a break and back.
 island settings
     Opens the settings.
-island claude, island codex
-    For the hooks of Claude Code and Codex: whose turn it is, and allow or deny
-    with a click.
+island claude, island codex, island copilot
+    For the hooks of Claude Code, Codex and Copilot: whose turn it is, and for the
+    first two also allow or deny with a click.
 island --version
 
 push, ask and run take --icon with a name such as claude, github or docker, or
@@ -370,6 +370,7 @@ pub fn command(words: &[String]) -> Result<Command, String> {
         "timer" => Ok(Command::Say(Said::Timer(rest.join(" ")))),
         "claude" => Ok(Command::Hook(Agent::Claude)),
         "codex" => Ok(Command::Hook(Agent::Codex)),
+        "copilot" => Ok(Command::Hook(Agent::Copilot)),
         "settings" => Ok(Command::Say(Said::Settings { again: false })),
         "quit" => Ok(Command::Say(Said::Quit)),
         "help" | "--help" | "-h" => Ok(Command::Help),

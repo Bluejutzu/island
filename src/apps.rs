@@ -156,7 +156,7 @@ const DIRECTORY: [Known; 54] = {
         app(Browser, "Arc", "arc", "Videos and songs from any of its tabs", &[]),
         app(Browser, "Zen", "zen", "Videos and songs from any of its tabs", &[]),
         app(Tool, "Gemini", "gemini", "How long it takes, and how it went, with island run", &[]),
-        app(Tool, "Copilot", "copilot", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "Copilot", "copilot", "Copilot CLI shows whose turn it is", &[]),
         app(Tool, "Cursor", "cursor", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Ollama", "ollama", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Perplexity", "perplexity", "How long it takes, and how it went, with island run", &[]),
@@ -313,6 +313,33 @@ pub fn is_browser(app: &str) -> bool {
     }
     let mut words = app.split(|c: char| !c.is_alphanumeric());
     is_firefox(&app) || words.any(|w| BROWSERS.contains(&w))
+}
+
+/// Whether it's surely a song, although a browser or an app for films plays it. Windows is
+/// no help there, as browsers call everything music.
+pub fn is_song(app: &str, title: &str, artist: &str, album: &str) -> bool {
+    const SAYS: [&str; 8] = [
+        "official video",
+        "official music video",
+        "music video",
+        "official audio",
+        "audio",
+        "lyric",
+        "visualizer",
+        "visualiser",
+    ];
+    let films = known(&name(app)).is_some_and(|k| k.kind == Kind::Video);
+    let lower = app.to_lowercase();
+    // YouTube as an app of its own, which YouTube Music isn't
+    let page = lower.contains("youtube") && !lower.contains("music");
+    if !films && !page && !is_browser(app) || !album.trim().is_empty() {
+        return true;
+    }
+    // YouTube's own channels for artists
+    let channel = artist.ends_with(" - Topic") || artist.to_lowercase().ends_with("vevo");
+    let title = title.to_lowercase();
+    let aside = title.split(['(', '[']).skip(1).filter_map(|p| p.split([')', ']']).next());
+    channel || aside.map(str::trim).any(|p| SAYS.iter().any(|s| p.starts_with(s)))
 }
 
 /// What people call it.
@@ -482,5 +509,21 @@ mod tests {
         );
         assert_eq!(mark("Spotify.exe").unwrap().name, "spotify");
         assert_eq!(mark("npm").unwrap().name, "npm");
+    }
+
+    #[test]
+    fn a_video_is_no_song_unless_it_says_so() {
+        let is = |app, title, artist, album| is_song(app, title, artist, album);
+        assert!(is("Spotify.exe", "Low Tide", "Harbour Lights", ""));
+        assert!(is("some.player.exe", "Low Tide", "", ""));
+        for app in ["Chrome", "MSEdge", "308046B0AF4A39CB", "vlc.exe", "youtube.com-1234!App"] {
+            assert!(!is(app, "How to fix a tap", "Somebody", ""), "{app}");
+            assert!(!is(app, "I made audio gear (part 2)", "Somebody", ""), "{app}");
+            assert!(is(app, "Low Tide", "Harbour Lights", "Low Tide LP"), "{app}");
+            assert!(is(app, "Low Tide", "Harbour Lights - Topic", ""), "{app}");
+            assert!(is(app, "Low Tide", "HarbourLightsVEVO", ""), "{app}");
+            assert!(is(app, "Low Tide [Official Video]", "Harbour Lights", ""), "{app}");
+            assert!(is(app, "Low Tide (Live) (Lyric Video)", "Harbour Lights", ""), "{app}");
+        }
     }
 }
