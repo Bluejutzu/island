@@ -78,7 +78,8 @@ around* in the settings does that again.
   [where it's from](#where-the-numbers-come-from).
 - **Lyrics** that light up word by word, line by line, or show one big word at a time. Put
   them on the small island or in the player, under *Settings › Music › Lyrics*. They come
-  from [lrclib.net](https://lrclib.net) and [Lastwave Lyrics](https://clashgram.org).
+  from [lrclib.net](https://lrclib.net) or [Lastwave Lyrics](https://clashgram.org),
+  whichever has more of the song.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
   as a whole. Adlibs such as (yeah) can wait beside the line until they're called out, and
   rude words can turn into stars.
@@ -147,7 +148,7 @@ around* in the settings does that again.
   clocks or how busy the PC is. You choose which, and a click on one goes to its page.
 - **How busy your PC is**: the processor with each core, memory, drive, network and the apps that
   need the most, on a page of their own. It looks like Windows or like a terminal (*Settings › Look ›
-  Overview*), and the big island shows more of it.
+  Pages*), and the big island shows more of it.
 - **Always there**: the time, the day, the weather, a battery, or how busy the processor, memory or
   network is can stay on small islands of their own, to the left and right of the main one.
 - **From the keyboard**: <kbd>Win</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd> opens it from
@@ -175,7 +176,7 @@ around* in the settings does that again.
 
 The dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
 dots can go as well, and then the tabs are out of sight until you move there. Leave out the pages
-you never use under *Settings › Look › Overview*. If there are still more than fit, they move along.
+you never use under *Settings › Look › Pages*. If there are still more than fit, they move along.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
@@ -449,7 +450,10 @@ It disappears into the edge while a full-screen game, film or presentation is in
 comes back afterwards, and doesn't animate if animation effects are turned off in Windows.
 
 If it ever has to stop, it starts again by itself and writes down why, in `island.log` in
-`%LOCALAPPDATA%\Island`. *Something's wrong?* under *Updates* opens a page to tell us.
+`%LOCALAPPDATA%\Island`. *Something's wrong?* under *Updates* opens a page to tell us. If it happens
+again and again, switch on *Detailed log* there, do it once more, and click *Open the log*: it says
+what the island did and why, such as why a question didn't come up, but never what you wrote, heard
+or were told.
 
 ### The next song
 
@@ -610,12 +614,13 @@ the file was. Codex wants you to allow new hooks once: type `/hooks` there.
 From then on the island shows whose turn it is, and asks whether they may do something,
 with the whole command and *Allow*, *Deny* and *In the terminal*. What it can't show in
 full, or while the island is hidden, is asked in the terminal as usual, and so are changes
-to files. The history lists those as well.
+to files. The island tells you that something waits there, and the history lists it as well.
 
-When Claude Code asks you something with a few answers to choose from, those are buttons on the
-island too, and a click there is your answer. Several questions at once, or ones with long
-answers, are asked in the terminal or the app. So is a question that's only written at the end of
-an answer: no program may agree to that for you. It comes first on the page of the chat, and the
+When Claude Code asks you something with up to four answers to choose from, those are buttons on
+the island too, and a click there is your answer. Several questions come one after the other. Ones
+with long answers, pictures, or more than one answer to pick are asked in the terminal or the app,
+and the page of the chat opens to tell you. So is a question that's only written at the end of an
+answer: no program may agree to that for you. It comes first on the page of the chat, and the
 arrow brings you there.
 
 A click on a chat opens its page, and the arrow there brings its window to the front. What
@@ -629,8 +634,8 @@ answer, Claude Code only says so from version 2.1.335 on. Before that, click the
 next to it.
 
 To do it by hand, call `island claude` or `island codex` from the hooks
-`PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `PostToolUseFailure`, `Stop` and
-`SessionEnd`.
+`PermissionRequest`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`,
+`Stop` and `SessionEnd`.
 
 ## Building
 

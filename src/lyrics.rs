@@ -1,5 +1,5 @@
 //! The words of a song and when each of them is sung. They come from lrclib.net
-//! or Lastwave, whoever has them. Nothing here is guessed: without times for its
+//! or Lastwave, whoever has more of them. Nothing here is guessed: without times for its
 //! words, a line lights up as a whole.
 
 use serde_json::{Value, json};
@@ -23,6 +23,8 @@ pub fn introduction(address: &str) -> String {
 }
 /// Versions of a song this many seconds longer or shorter have other times.
 const NEAR: f64 = 3.0;
+/// With this many times the letters, a verse or so is missing from the others.
+const MORE: f32 = 1.1;
 /// Seconds the next line takes to roll in, unless it's a fast song.
 const ROLL: f64 = 0.26;
 /// Room for words is made this much before them, and stays over breaks up to that
@@ -179,6 +181,15 @@ impl Lyrics {
         some > 0 && some * 2 >= self.lines.iter().filter(|l| !l.words.is_empty()).count()
     }
 
+    /// How many letters are sung in all. A second line at the same time is often a
+    /// translation, so it doesn't count.
+    fn letters(&self) -> usize {
+        let many = |l: &Line| l.words.chars().filter(|c| c.is_alphanumeric()).count();
+        let again = |i: usize| i > 0 && self.lines[i - 1].at == self.lines[i].at;
+        let lines = (0..self.lines.len()).filter(|i| !again(*i)).map(|i| many(&self.lines[i]));
+        lines.chain(self.echoes.iter().map(|e| many(&e.line))).sum()
+    }
+
     pub fn words(&self, i: usize) -> &str {
         self.lines.get(i).map_or("", |l| &l.words)
     }
@@ -301,7 +312,7 @@ pub struct Wanted {
     pub lines: bool,
 }
 
-/// What to ask for, one after the other, until the words are good enough.
+/// What to ask for, one after the other.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
     /// One song of lrclib.net, or everything it found.
@@ -319,7 +330,9 @@ impl Wanted {
     /// What's written into the file with its words, to tell it from all others.
     pub fn key(&self) -> String {
         let Self { title, artist, length, from, lines } = self;
-        format!("{title}\n{artist}\n{length:.0}\n{}\n{lines}", from.word())
+        // those kept from before both were compared are looked up again
+        let from = if *from == Lines::Both { "the better one" } else { from.word() };
+        format!("{title}\n{artist}\n{length:.0}\n{from}\n{lines}")
     }
 
     /// Whether it's the same version of the same song, whatever was asked for.
@@ -328,29 +341,30 @@ impl Wanted {
         near && self.title == other.title && self.artist == other.artist
     }
 
-    /// Asks one after the other until there's nothing better to find.
+    /// The best there is, of whoever may be asked.
     pub fn find(&self, mut get: impl FnMut(Page, &str) -> Option<Vec<u8>>) -> Option<Lyrics> {
-        let pages: &[Page] = match self.from {
-            Lines::Both => &[Page::One, Page::Lastwave, Page::All],
-            Lines::Lrclib => &[Page::One, Page::All],
-            Lines::Lastwave => &[Page::Lastwave],
+        let mut ask = |page| self.read(page, &get(page, &self.address(page))?);
+        let one = (self.from != Lines::Lastwave).then(|| ask(Page::One)).flatten();
+        let other = (self.from != Lines::Lrclib).then(|| ask(Page::Lastwave)).flatten();
+        // it's a long page, and only worth it if one of them came up short
+        let all = match (&one, &other) {
+            _ if self.from == Lines::Lastwave => None,
+            (Some(_), Some(_)) => None,
+            (Some(l), None) if self.is_enough(l) => None,
+            _ => ask(Page::All),
         };
-        let mut best: Option<Lyrics> = None;
-        // Lastwave knows what's on the last page as well, which is a long one
-        let mut known = false;
-        for page in pages {
-            if best.as_ref().is_some_and(|l| known || self.is_enough(l)) {
-                break;
-            }
-            let found = get(*page, &self.address(*page)).and_then(|p| self.read(*page, &p));
-            known = *page == Page::Lastwave && found.is_some();
-            if let Some(l) = found
-                && (best.is_none() || l.has_beats())
-            {
-                best = Some(l);
-            }
-        }
-        best
+        self.best([one, other, all].into_iter().flatten())
+    }
+
+    /// The first of them, unless another one has clearly more words, or about as many
+    /// and says when each is sung.
+    fn best(&self, all: impl Iterator<Item = Lyrics>) -> Option<Lyrics> {
+        all.reduce(|best, l| {
+            let (new, old) = (l.letters() as f32, best.letters() as f32);
+            let as_many = new * MORE >= old && !self.lines;
+            let beats = l.has_beats() && !best.has_beats();
+            if new > old * MORE || as_many && beats { l } else { best }
+        })
     }
 
     fn address(&self, page: Page) -> String {
@@ -386,7 +400,7 @@ impl Wanted {
                 };
                 let mut all: Vec<_> = all.iter().filter(fits).collect();
                 all.sort_by(|a, b| better(a).total_cmp(&better(b)));
-                all.into_iter().find_map(lrclib)
+                self.best(all.into_iter().filter_map(lrclib))
             }
         }
     }
@@ -657,12 +671,46 @@ mod tests {
             list
         };
         let (one, all, other) = (Page::One, Page::All, Page::Lastwave);
-        assert_eq!(asked(Lines::Both, Sung::Line, Some(lines)), [one]);
+        assert_eq!(asked(Lines::Both, Sung::Line, Some(lines)), [one, other]);
         // Lastwave doesn't know it, so there may be another version
         assert_eq!(asked(Lines::Both, Sung::Word, Some(lines)), [one, other, all]);
         assert_eq!(asked(Lines::Both, Sung::Word, None), [one, other, all]);
         assert_eq!(asked(Lines::Lrclib, Sung::One, Some(lines)), [one, all]);
         assert_eq!(asked(Lines::Lastwave, Sung::Word, Some(lines)), [other]);
+    }
+
+    #[test]
+    fn the_one_with_more_words_wins() {
+        let lrclib = |words: &str| format!(r#"{{"duration":200,"syncedLyrics":"{words}"}}"#);
+        let lastwave = |beats: bool, words: &[&str]| {
+            let line = |(i, w): (usize, &&str)| {
+                let at = 1000 + i * 3000;
+                let word = format!(r#"{{"text":"{w}","start":{at}}}"#);
+                let all = if beats { word.as_str() } else { "" };
+                format!(r#"{{"start":{at},"end":{},"text":"{w}","words":[{all}]}}"#, at + 2000)
+            };
+            let lines = words.iter().enumerate().map(line).collect::<Vec<_>>().join(",");
+            format!(r#"{{"durationMs":200000,"lines":[{lines}]}}"#)
+        };
+        let two = lrclib("[00:01.00] low tide\\n[00:04.00] high tide");
+        let found = |how, one: &str, other: &str| {
+            let l = wanted(Lines::Both, how).find(|p, _| match p {
+                Page::One => Some(one.as_bytes().to_vec()),
+                Page::Lastwave => Some(other.as_bytes().to_vec()),
+                Page::All => panic!("both had something"),
+            });
+            l.map(|l| (l.lines.len(), l.has_beats())).unwrap()
+        };
+        // a verse more is worth more than when each word is sung
+        let (short, same) = (lastwave(true, &["low tide"]), &["low tide", "high tide"]);
+        assert_eq!(found(Sung::Word, &two, &short), (2, false));
+        assert_eq!(found(Sung::Word, &two, &lastwave(true, same)), (2, true));
+        let long = lastwave(false, &["low tide", "high tide", "no tide"]);
+        assert_eq!(found(Sung::Word, &two, &long), (3, false));
+        assert_eq!(found(Sung::Line, &two, &long), (3, false));
+        // the same again in another language isn't more
+        let twice = lrclib("[00:01.00] low tide\\n[00:01.00] marea baja\\n[00:04.00] high tide");
+        assert_eq!(found(Sung::Word, &twice, &lastwave(true, same)), (2, true));
     }
 
     #[test]
@@ -684,7 +732,7 @@ mod tests {
         let all = [
             one(180.0, r#""[00:01.00] short""#),
             one(200.0, "null"),
-            one(201.0, r#""[00:01.00] right""#),
+            one(201.0, r#""[00:01.00] right, or so it was""#),
             beats,
         ];
         let page = format!("[{}]", all.join(","));
@@ -693,9 +741,9 @@ mod tests {
             let l = w.read(Page::All, page.as_bytes())?;
             Some((l.words(0).to_owned(), w.is_enough(&l)))
         };
-        assert_eq!(found(Sung::Line, &page), Some(("right".into(), true)));
+        assert_eq!(found(Sung::Line, &page), Some(("right, or so it was".into(), true)));
         assert_eq!(found(Sung::Word, &page), Some(("Look, it's low".into(), true)));
-        assert_eq!(found(Sung::Word, &all[2]), Some(("right".into(), false)));
+        assert_eq!(found(Sung::Word, &all[2]), Some(("right, or so it was".into(), false)));
         assert_eq!((found(Sung::Word, &all[0]), found(Sung::Word, "[]")), (None, None));
     }
 

@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::agents::Agent;
+use crate::agents::{Agent, WAITS};
 use crate::update::Version;
 
 /// How long they wait for the island, in seconds. It answers right away, except
@@ -36,10 +36,14 @@ fn events(agent: Agent, stops: bool) -> Vec<(&'static str, Value)> {
     }
     if agent == Agent::Claude {
         list.push(("StopFailure", soon()));
-        list.push(("PostToolUseFailure", aside));
+        list.push(("PostToolUseFailure", aside.clone()));
+        list.push((ANSWERED, aside));
     }
     list
 }
+
+/// This one is only for those of its tools that wait for you.
+const ANSWERED: &str = "PostToolUse";
 
 /// Whether this version of Claude Code can say that it was interrupted.
 pub fn knows_stops(version: Version) -> bool {
@@ -134,7 +138,11 @@ pub fn connect(text: &str, agent: Agent, program: &Program, stops: bool) -> Opti
     for (event, how) in events(agent, stops) {
         let groups = hooks.entry(event).or_insert_with(|| json!([]));
         if !has_ours(groups, agent) {
-            groups.as_array_mut()?.push(json!({ "hooks": [program.hook(agent, how)] }));
+            let mut group = json!({ "hooks": [program.hook(agent, how)] });
+            if event == ANSWERED {
+                group["matcher"] = json!(WAITS);
+            }
+            groups.as_array_mut()?.push(group);
         }
     }
     write(all)
@@ -212,6 +220,8 @@ mod tests {
         }
         let with = connect(THEIRS, Agent::Claude, &NAMED, true).unwrap();
         assert!(with.contains("say claude") && with.find("model") < with.find("\"a\""));
+        // it needn't hear of each step twice
+        assert_eq!(with.matches("matcher").count(), 1);
     }
 
     #[test]

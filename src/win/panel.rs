@@ -28,6 +28,7 @@ use island::settings::{
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
+use island::typed::{Did, Typed};
 use island::update::Version;
 use island::weather::{At, NAME, PLACES, Place, land, search, town};
 use island::zones::{CITIES, City};
@@ -808,7 +809,7 @@ struct Hold {
 /// What's looked for on the pages with a list, and what's open there.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Lists {
-    words: String,
+    words: Typed,
     kind: Option<Kind>,
     which: Which,
     card: Option<(String, Kind)>,
@@ -818,7 +819,7 @@ struct Lists {
     found: Vec<(String, &'static str, At, &'static str)>,
     /// Someone clicked where to look for a town.
     finds: bool,
-    names: Option<(usize, String)>,
+    names: Option<(usize, Typed)>,
     pulled: f32,
     /// The profile that's folded out.
     profile: Option<usize>,
@@ -1370,7 +1371,7 @@ impl SettingsWindow {
                 self.turn_page(56.0);
             }
             Part::Back => _ = self.back(),
-            Part::Search => self.look_for(String::new()),
+            Part::Search => self.look_for(Typed::default()),
             Part::Find => {
                 self.lists.words.clear();
                 self.lists.found.clear();
@@ -1445,7 +1446,7 @@ impl SettingsWindow {
             Part::Rename => {
                 let i = self.lists.profile?;
                 let name = f.settings.profiles.get(i)?.name.clone();
-                self.lists.names = Some((i, name));
+                self.lists.names = Some((i, Typed::marked(name)));
                 self.scroll_by(-1e6);
             }
             Part::Unprofile if self.sure.is_none() => self.sure = Some(p),
@@ -1469,7 +1470,7 @@ impl SettingsWindow {
                 let is = |n: &String| f.settings.profiles.iter().any(|p| p.name == *n);
                 let name = (1..).map(|n| format!("Profile {n}")).find(|n| !is(n))?;
                 self.lists.profile = Some(i);
-                self.lists.names = Some((i, name.clone()));
+                self.lists.names = Some((i, Typed::marked(name.clone())));
                 return self.set_profiles(|all, _| {
                     all.push(Profile { name, ..Profile::default() });
                 });
@@ -1505,7 +1506,7 @@ impl SettingsWindow {
             Part::Place(i) => {
                 // wherever the PC is has the name of the town there
                 if let Some(Place::Set { name, .. }) = f.settings.places.get(i) {
-                    self.lists.names = Some((i, name.clone()));
+                    self.lists.names = Some((i, Typed::marked(name.clone())));
                 }
             }
             Part::Grip(_) => {}
@@ -1669,9 +1670,50 @@ impl SettingsWindow {
         self.click(Part::Section(all[(self.section as usize + by) % all.len()]));
     }
 
-    fn look_for(&mut self, words: String) {
+    fn look_for(&mut self, words: Typed) {
         self.lists.words = words;
         self.marks.scroll.aim(0.0);
+    }
+
+    /// What's left to do after a key in a text box. True if there are other words now.
+    fn after_key(&mut self, did: Did, most: usize) -> bool {
+        match did {
+            Did::Nothing | Did::Moved => false,
+            Did::Changed => true,
+            Did::Copied(words, cut) => {
+                others::copy_words(self.window, &words);
+                cut
+            }
+            Did::Pastes => {
+                let text = others::pasted(self.window).unwrap_or_default();
+                let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                if let Some((_, name)) = &mut self.lists.names {
+                    return name.insert(&words, most) == Did::Changed;
+                }
+                match repository(&text).filter(|_| self.section == Section::GitHub) {
+                    // one at a time, so it takes the place of what was there
+                    Some(name) => {
+                        self.lists.words.write('\u{1}', most);
+                        self.lists.words.insert(&name, most) == Did::Changed
+                    }
+                    None => self.lists.words.insert(&words, most) == Did::Changed,
+                }
+            }
+        }
+    }
+
+    /// Other places or repositories fit now, so to where they are.
+    fn see_found(&mut self) {
+        if self.section != Section::GitHub {
+            self.lists.find_places();
+        }
+        if let Some(f) = &self.seen {
+            let n = Counts { scroll: 0.0, ..self.counts(f) };
+            let line = laid(self.section, &n).into_iter().find(|(l, _)| matches!(l, Line::Find(_)));
+            let top = line.map_or(0.0, |(_, a)| a.top - upper(self.section));
+            let now = self.marks.scroll.to();
+            self.marks.scroll.aim(now.clamp((top - 220.0).max(0.0), top));
+        }
     }
 
     /// The best of what was found: an app, or the page a setting is on.
@@ -1714,6 +1756,39 @@ impl SettingsWindow {
                 _ => false,
             };
         let hub = self.section == Section::GitHub;
+        // the names there are longer than those of towns
+        let most = match self.lists.names {
+            Some(_) => NAME,
+            None if hub => 140,
+            None => 40,
+        };
+        // the text box that has the keys, if there's one
+        const SEARCH: Touch = Touch::Part(Part::Search);
+        let typing = match &mut self.lists.names {
+            Some((_, name)) => Some(name),
+            None if finds && self.focus.is_none_or(|t| t == FIND) => Some(&mut self.lists.words),
+            None if lists && self.focus.is_none_or(|t| t == SEARCH) => Some(&mut self.lists.words),
+            None => None,
+        };
+        if let (Event::Key(k, held) | Event::Again(k, held), Some(text)) = (&e, typing)
+            && !held.alt
+        {
+            // that comes as something typed as well
+            if held.ctrl && matches!(VIRTUAL_KEY(*k), VK_Z | VK_Y) && text.has_steps() {
+                return Ok(None);
+            }
+            let did = text.press(*k, held.ctrl, held.shift);
+            if did != Did::Nothing {
+                if self.after_key(did, most) && self.lists.names.is_none() {
+                    if finds {
+                        self.see_found();
+                    } else {
+                        self.marks.scroll.aim(0.0);
+                    }
+                }
+                return Ok(None);
+            }
+        }
         Ok(match e {
             Event::Grab(by) => {
                 let (mut window, mut inside) = (NO_AREA, NO_AREA);
@@ -1757,6 +1832,8 @@ impl SettingsWindow {
             }
             Event::Down(x, y) => {
                 self.focus = None;
+                // from here on, Ctrl and Z is about the settings again
+                self.lists.words.settle();
                 self.held = self.find(x, y);
                 if self.held.is_none() {
                     // next to what's folded out
@@ -1790,11 +1867,8 @@ impl SettingsWindow {
                 None
             }
             Event::Typed(c) if let Some((_, name)) = &mut self.lists.names => {
-                match c {
-                    '\u{8}' => _ = name.pop(),
-                    c if !c.is_control() && name.chars().count() < NAME => name.push(c),
-                    _ => {}
-                }
+                let did = name.write(c, most);
+                self.after_key(did, most);
                 None
             }
             Event::Key(k, _) | Event::Again(k, _)
@@ -1810,45 +1884,19 @@ impl SettingsWindow {
             }
             Event::Behind if self.lists.names.is_some() => self.name_place(),
             Event::Typed(c) if finds && self.focus.is_none_or(|t| t == FIND || c != ' ') => {
-                let words = &mut self.lists.words;
-                // the names there are longer than those of towns
-                let most = if hub { 140 } else { 40 };
-                match c {
-                    '\u{8}' => _ = words.pop(),
-                    // Ctrl and V
-                    '\u{16}' if hub => {
-                        let text = others::pasted(self.window).unwrap_or_default();
-                        *words = repository(&text).unwrap_or(text.trim().into());
-                        *words = words.chars().filter(|c| !c.is_control()).take(most).collect();
-                    }
-                    c if !c.is_control() && words.chars().count() < most => words.push(c),
-                    _ => return Ok(None),
-                }
-                if !hub {
-                    self.lists.find_places();
-                }
-                // to where they are
-                if let Some(f) = &self.seen {
-                    let n = Counts { scroll: 0.0, ..self.counts(f) };
-                    let line = laid(self.section, &n)
-                        .into_iter()
-                        .find(|(l, _)| matches!(l, Line::Find(_)));
-                    let top = line.map_or(0.0, |(_, a)| a.top - upper(self.section));
-                    let now = self.marks.scroll.to();
-                    self.marks.scroll.aim(now.clamp((top - 220.0).max(0.0), top));
+                let did = self.lists.words.write(c, most);
+                if self.after_key(did, most) {
+                    self.see_found();
                 }
                 None
             }
             // a button that has the focus takes the space bar
             Event::Typed(' ') if self.focus.is_some_and(|t| t != Touch::Part(Part::Search)) => None,
             Event::Typed(c) if lists => {
-                let mut words = self.lists.words.clone();
-                match c {
-                    '\u{8}' => _ = words.pop(),
-                    c if !c.is_control() && words.chars().count() < 40 => words.push(c),
-                    _ => return Ok(None),
+                let did = self.lists.words.write(c, most);
+                if self.after_key(did, most) {
+                    self.marks.scroll.aim(0.0);
                 }
-                self.look_for(words);
                 None
             }
             // on every other page, letters look through all of them
@@ -1860,7 +1908,7 @@ impl SettingsWindow {
                     && c != ' ' =>
             {
                 self.click(Part::Section(Section::Find));
-                self.look_for(c.into());
+                self.lists.words.write(c, most);
                 None
             }
             Event::Again(..) if self.records.is_some() => None,
@@ -1924,7 +1972,7 @@ impl SettingsWindow {
                     }
                     VK_ESCAPE if self.fold() || self.back() => {}
                     VK_ESCAPE if lists && !self.lists.words.is_empty() => {
-                        self.look_for(String::new());
+                        self.look_for(Typed::default());
                     }
                     VK_ESCAPE if finds && !self.lists.words.is_empty() => {
                         self.click(Part::Find);
@@ -2281,7 +2329,8 @@ impl Frame<'_> {
             }
             pen.sign(sign::FOLD, false, GREY, a.middle().0, a.middle().1);
         }
-        if self.n.opened == Opened::List && self.section != Section::GitHub {
+        let named = self.section != Section::GitHub && has_heading(self.section, room);
+        if self.n.opened == Opened::List && named {
             let title = rect(start, 14.0, end, 52.0);
             pen.text(home.name(), &texts.heading, WHITE, title);
         }
@@ -2843,10 +2892,8 @@ impl Frame<'_> {
                 let names = self.lists.names.as_ref().filter(|(n, _)| *n == i);
                 if let Some((_, name)) = names {
                     pen.line_box(of(a), 14.0, 1.4, pen.tint());
-                    let r = rect(left, y - 12.0, right, y + 11.0);
-                    pen.own(name, &texts.small_title, WHITE, r);
-                    let x = (left + pen.ink.wide(name) + 1.0).min(right);
-                    pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
+                    let r = rect(left, y - 12.0, right, y + 12.0);
+                    pen.typed_line(name, &texts.small_title, r, 9.0);
                     return;
                 }
                 let (name, about) = match place {
@@ -2916,9 +2963,7 @@ impl Frame<'_> {
                         pen.line((left, y - 9.0), (left, y + 9.0), 1.4, pen.tint());
                     }
                 } else {
-                    pen.own(words, &texts.artist, WHITE, r);
-                    let x = (left + pen.ink.wide(words) + 1.0).min(r.right);
-                    pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
+                    pen.typed_line(words, &texts.artist, r, 9.0);
                     pen.sign(sign::CROSS, false, GREY, a.right - 24.0, y);
                 }
             }
@@ -2932,9 +2977,8 @@ impl Frame<'_> {
                 pen.line((x, y + up), (x + 5.0, y - up), 1.8, c);
                 if let Some((_, name)) = self.lists.names.as_ref().filter(|(n, _)| *n == i) {
                     pen.line_box(of(a), 14.0, 1.4, pen.tint());
-                    pen.own(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
-                    let x = (left + pen.ink.wide(name) + 1.0).min(right);
-                    pen.line((x, y - 9.0), (x, y + 9.0), 1.4, pen.tint());
+                    let r = rect(left, y - 12.0, right, y + 12.0);
+                    pen.typed_line(name, &texts.small_title, r, 9.0);
                     return;
                 }
                 let right = if f.profile == Some(i) {
@@ -3188,6 +3232,11 @@ impl Frame<'_> {
             }
             Part::News => ("What’s new", "Opens the page of this version", "Show"),
             Part::Licences => ("Licences", "It’s open source under the MIT licence", "Open"),
+            Part::Written => (
+                "Open the log",
+                "What went wrong, and more if it’s detailed. Send it along if you tell us",
+                "Open",
+            ),
             Part::Report => (
                 "Something’s wrong?",
                 "Opens a page on GitHub, where you say what happened",
@@ -3328,17 +3377,14 @@ impl Frame<'_> {
         pen.sign(sign::SEARCH, false, GREY, a.left + 21.0, a.middle().1);
         let left = a.left + 40.0;
         let r = rect(left, a.top, a.right - 34.0, a.bottom);
-        let caret = |x: f32| {
-            pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, pen.tint());
-        };
         if words.is_empty() {
             pen.text(hint, &texts.artist, GREY, r);
             if self.section == Section::Find {
-                caret(left - 3.0);
+                let x = left - 3.0;
+                pen.line((x, a.top + 10.0), (x, a.bottom - 10.0), 1.4, pen.tint());
             }
         } else {
-            pen.own(words, &texts.artist, WHITE, r);
-            caret((left + pen.ink.wide(words) + 1.0).min(r.right));
+            pen.typed_line(words, &texts.artist, r, (a.bottom - a.top) / 2.0 - 10.0);
             pen.sign(sign::CROSS, false, GREY, a.right - 19.0, a.middle().1);
         }
     }
@@ -4219,7 +4265,7 @@ mod tests {
             s.scroll_by(-1e6);
         }
         s.sure = None;
-        for section in [Section::Player, Section::Overview, Section::General] {
+        for section in [Section::Player, Section::Pages, Section::Lyrics, Section::General] {
             s.section = section;
             s.scroll_by(1e6);
             show(&mut s, &f, &format!("{section:?}-end").to_lowercase());
@@ -4256,7 +4302,7 @@ mod tests {
         s.lists.words = "spring".into();
         s.lists.find_places();
         show(&mut s, &sky, "weather-found");
-        s.lists = Lists { names: Some((1, "Grandma".into())), ..Lists::default() };
+        s.lists = Lists { names: Some((1, Typed::marked("Grandma".into()))), ..Lists::default() };
         show(&mut s, &sky, "weather-named");
         s.lists = Lists { pulled: 250.0, ..Lists::default() };
         s.held = Some(Touch::Part(Part::Grip(1)));
@@ -4301,7 +4347,7 @@ mod tests {
         show(&mut s, &sings, "small-lyrics");
         // what folds out, also where there's no room below, and rows further down
         for (name, section, p, by) in [
-            ("open-overview", Section::Overview, Pick::Tabs, 0.0),
+            ("open-pages", Section::Pages, Pick::Tabs, 0.0),
             ("open-screen", Section::Look, Pick::Screen, 1e6),
             ("open-player", Section::Player, Pick::Corner, 0.0),
             ("open-small", Section::Small, Pick::Last, 0.0),
@@ -4349,6 +4395,9 @@ mod tests {
             s.scroll_by(by);
             show(&mut s, &f, name);
         }
+        s.scroll_by(-1e6);
+        s.section = Section::Small;
+        show(&mut s, &f, "narrow-tabs");
         // and every mark there is
         let card =
             |m: Mark| Card { name: m.name.into(), logo: m.name.into(), ..f.cards[0].clone() };
@@ -4449,7 +4498,7 @@ mod tests {
             s.handle(Event::Typed(c)).unwrap();
             s.frame(&f).unwrap();
         }
-        assert_eq!((s.section, s.lists.words.as_str()), (Section::Find, "joined"));
+        assert_eq!((s.section, &*s.lists.words), (Section::Find, "joined"));
         let joined = Part::Pick(Pick::Pair, 1);
         let all = parts(s.section, s.counts(&f));
         let (_, a) = all.into_iter().find(|(p, _)| *p == joined).unwrap();
@@ -4459,7 +4508,42 @@ mod tests {
         assert_eq!(s.page_of(None, Some(joined)), Section::Beside);
         // Enter goes to its page, and the words are gone
         assert_eq!(s.handle(press(VK_RETURN.0)).unwrap(), None);
-        assert_eq!((s.section, s.lists.words.as_str()), (Section::Beside, ""));
+        assert_eq!((s.section, &*s.lists.words), (Section::Beside, ""));
+    }
+
+    #[test]
+    fn the_usual_keys_work_in_a_text_box() {
+        let f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.frame(&f).unwrap();
+        let mut keys = |k: VIRTUAL_KEY, ctrl, c: Option<char>| {
+            let held = Shortcut { win: false, ctrl, alt: false, shift: false, key: k.0 };
+            let wish = s.handle(Event::Key(k.0, held)).unwrap();
+            if let Some(c) = c {
+                assert_eq!(s.handle(Event::Typed(c)).unwrap(), None);
+            }
+            s.frame(&f).unwrap();
+            (s.lists.words.to_string(), wish)
+        };
+        for c in "bars".chars() {
+            keys(VK_B, false, Some(c));
+        }
+        assert_eq!(keys(VK_A, true, Some('\u{1}')).0, "bars");
+        assert_eq!(keys(VK_T, false, Some('t')).0, "t");
+        assert_eq!(keys(VK_HOME, false, None).0, "t");
+        assert_eq!(keys(VK_A, false, Some('a')).0, "at");
+        assert_eq!(keys(VK_DELETE, false, None).0, "a");
+        // back to all of what was there
+        for _ in 0..3 {
+            keys(VK_Z, true, Some('\u{1a}'));
+        }
+        assert_eq!(keys(VK_HOME, false, None), ("bars".into(), None));
+        // after a click somewhere it's about the settings again
+        s.handle(Event::Down(1, 1)).unwrap();
+        s.handle(Event::Up(1, 1)).unwrap();
+        let undo = Shortcut { win: false, ctrl: true, alt: false, shift: false, key: VK_Z.0 };
+        let wish = s.handle(Event::Key(VK_Z.0, undo)).unwrap();
+        assert_eq!(wish, Some(Wish::Click(Part::Undo)));
     }
 
     #[test]
@@ -4534,7 +4618,7 @@ mod tests {
         for c in "tokyo".chars() {
             assert_eq!(s.handle(Event::Typed(c)).unwrap(), None);
         }
-        assert_eq!((s.section, s.lists.words.as_str()), (Section::Overview, "tokyo"));
+        assert_eq!((s.section, &*s.lists.words), (Section::Overview, "tokyo"));
         let tokyo = City::list("Tokyo = Tokyo Standard Time");
         assert_eq!(s.click(Part::Found(0)), Some(Wish::Clocks(tokyo.clone())));
         f.settings.clocks = tokyo;
@@ -4564,7 +4648,7 @@ mod tests {
         let part = |p| Some(Touch::Part(p));
         act(&f, &[]);
         assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Tab(Section::Look)));
-        assert_eq!(act(&f, &[(VK_TAB, ""); 5]).2, part(Part::Look(Look::Edge)));
+        assert_eq!(act(&f, &[(VK_TAB, ""); 6]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
         let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
@@ -4573,7 +4657,7 @@ mod tests {
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 9];
+        let back = [(VK_TAB, "shift"); 10];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
@@ -4664,12 +4748,12 @@ mod tests {
         let (_, lists, scroll) = act(&[Event::Wheel(-2.0)]);
         assert_eq!((lists, scroll), (Lists::default(), 220.0));
         let (_, lists, scroll) = act(&"net\u{8}tf".chars().map(Event::Typed).collect::<Vec<_>>());
-        assert_eq!((lists.words.as_str(), scroll), ("netf", 0.0));
+        assert_eq!((&*lists.words, scroll), ("netf", 0.0));
         let (_, lists, _) = act(&[press(VK_RETURN.0)]);
         assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
         // letters are for the list only
         let (_, lists, _) = act(&[Event::Typed('x'), press(VK_ESCAPE.0)]);
-        assert_eq!((lists.card, lists.words.as_str()), (None, "netf"));
+        assert_eq!((lists.card, &*lists.words), (None, "netf"));
         let (wish, lists, _) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((wish, lists), (None, Lists::default()));
         // the same with the Tab key at the search
@@ -4746,10 +4830,18 @@ mod tests {
         s.frame(&f).unwrap();
         // a new one gets its name right away
         assert_eq!(names(&s.click(Part::NewProfile)).0, "Gaming Work Music Profile 1");
+        s.handle(press(VK_END.0)).unwrap();
         s.handle(Event::Typed('\u{8}')).unwrap();
         s.handle(Event::Typed('X')).unwrap();
         let named = s.handle(press(VK_RETURN.0)).unwrap();
         assert_eq!(names(&named).0, "Gaming Work Music Profile X");
+        // all of it is marked, so whoever types starts over
+        s.click(Part::NewProfile);
+        s.handle(Event::Typed('X')).unwrap();
+        assert_eq!(
+            names(&s.handle(press(VK_RETURN.0)).unwrap()).0,
+            "Gaming Work Music Profile X X"
+        );
         // apps come and go, and the one in use stays that
         s.frame(&f).unwrap();
         s.lists.profile = Some(0);

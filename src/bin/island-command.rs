@@ -76,7 +76,7 @@ mod command {
         let logo = logo.or_else(|| Logo::read(&file.to_string_lossy()));
         let news =
             News { id: id.clone(), title: title.clone(), held: true, logo, ..News::default() };
-        let start = Said::Task(news);
+        let start = Said::Task(Box::new(news));
         // it runs just as well without an island
         let mut call = Call::new().ok().and_then(|mut c| c.say(&start, &here()).ok().map(|_| c));
         let code = match Program::new(file).args(&program[1..]).status() {
@@ -118,13 +118,27 @@ mod command {
         }
         let Ok(hook) = serde_json::from_str::<Value>(&text) else { return };
         let Some((said, from)) = agents::hear(agent, &hook) else { return };
-        let reply = Call::new().and_then(|mut c| c.say(&said, &from));
-        let Ok(Reply::Answer(i)) = reply else { return };
-        let Some(decision) = agents::decide(&hook, i) else { return };
-        // nothing else is answered
-        if matches!(said, Said::Ask(_)) {
-            let out = json!({ "hookEventName": "PermissionRequest", "decision": decision });
-            println!("{}", json!({ "hookSpecificOutput": out }));
-        }
+        let Ok(mut call) = Call::new() else { return };
+        let (mut said, mut answers) = (said, Vec::new());
+        let decision = loop {
+            match call.say(&said, &from) {
+                // nothing else is answered
+                Ok(Reply::Answer(i)) if matches!(said, Said::Ask(_)) => answers.push(i),
+                Ok(_) => {
+                    if let Some((news, from)) = agents::waits(agent, &hook) {
+                        let _ = call.say(&news, &from);
+                    }
+                    return;
+                }
+                Err(_) => return,
+            }
+            let Some(decision) = agents::decide(&hook, &answers) else { return };
+            match agents::next(agent, &hook, answers.len()) {
+                Some(more) => said = more,
+                None => break decision,
+            }
+        };
+        let out = json!({ "hookEventName": "PermissionRequest", "decision": decision });
+        println!("{}", json!({ "hookSpecificOutput": out }));
     }
 }

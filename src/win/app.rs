@@ -26,6 +26,7 @@ use island::lang::{Speech, say};
 use island::large::{self, Verses};
 use island::live::User;
 use island::load::LOOKS;
+use island::log;
 use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Wanted};
 use island::marks::{Logo, Mark};
 use island::motion::{Body, Fade};
@@ -59,6 +60,7 @@ use island::timer::Timer;
 use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::turn::told;
+use island::typed::{Did, Typed};
 use island::update::{Able, Newest, Status, Updates, Version};
 use island::weather::{Degrees, Near, Place, SITE, Sky, degrees};
 use island::wraps::Span;
@@ -177,6 +179,8 @@ const NEAR: f32 = 24.0;
 const DOTS_SHOW: f64 = 1.4;
 /// How long the page of a chat shows that opened by itself.
 const SHOWS: f64 = 9.0;
+/// A chat that says it waits for you within this many seconds means the same as before.
+const TWICE: f64 = 3.0;
 /// The view with it.
 const CHAT: usize = 16;
 const STATS: usize = 18;
@@ -198,6 +202,8 @@ const SETTLES: f64 = 20.0;
 /// How hard keys throw it, from 0 to 1.
 const HALF: f32 = 0.5;
 const LONGEST_NAME: usize = 40;
+/// Taking longer than this for one step shows.
+const SLOW: Duration = Duration::from_millis(150);
 /// More questions than this can't wait at once.
 const QUESTIONS: usize = 8;
 /// A question that just came up takes no clicks for this long. They were meant
@@ -322,6 +328,13 @@ fn unasked(q: &Question) -> &'static str {
     if elsewhere { history::IN_TERMINAL } else { history::NO_ANSWER }
 }
 
+/// Which settings aren't the same any more, for the log.
+fn tell_changes(how: &str, old: &Settings, new: &Settings) {
+    if old != new {
+        crash::detail(|| format!("{how}: {}", island::settings::changes(old, new).join(", ")));
+    }
+}
+
 /// Seconds since 1970.
 fn unix() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -349,7 +362,7 @@ struct Keys {
 
 /// Someone is typing a timer.
 struct Typing {
-    text: String,
+    text: Typed,
     wrong: bool,
     /// Gets the keyboard back afterwards.
     before: HWND,
@@ -690,6 +703,8 @@ struct App {
     /// matters.
     hint_until: Option<f64>,
     calls_until: f64,
+    /// The chat that last said it waits for you, and when.
+    waited: (String, f64),
     pictures: Pictures,
     /// `None` until it's ready.
     thumbs: HashMap<PathBuf, Option<Arc<Picture>>>,
@@ -1051,6 +1066,7 @@ impl App {
             near: false,
             hint_until: None,
             calls_until: 0.0,
+            waited: (String::new(), 0.0),
             pictures: Pictures::start(window),
             thumbs: HashMap::new(),
             pointer_close: false,
@@ -1113,6 +1129,7 @@ impl App {
         self.follow_more();
         let mut look_around = Instant::now();
         loop {
+            let since = Instant::now();
             let mut m = MSG::default();
             while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
                 if m.message == WM_QUIT {
@@ -1142,6 +1159,10 @@ impl App {
             self.see_caps();
             let panels = self.panels()?;
             let next = if self.shown { self.frame()? } else { Next::Whenever };
+            if since.elapsed() > SLOW {
+                let (ms, view) = (since.elapsed().as_millis(), format!("{:?}", self.view));
+                crash::detail(|| format!("slow: {ms} ms at once, at {}", log::bare(&view)));
+            }
             if self.leaving && !self.shown {
                 return Ok(());
             }
@@ -1809,7 +1830,10 @@ impl App {
     fn announce(&mut self, news: &tasks::News) {
         let id = &news.id;
         let known = self.settings.chats && self.tasks.has(id);
-        let home = self.homes.get(id).map_or(0, |h| h.window);
+        let waits = news.chat && news.state == State::Waiting;
+        // its app has many chats in one window, so it may be another one you look at
+        let own = |h: &Home| Agent::ALL.iter().any(|a| h.name == a.app());
+        let home = self.homes.get(id).filter(|h| !(waits && own(h))).map_or(0, |h| h.window);
         let there = home != 0 && unsafe { GetForegroundWindow() }.0 as isize == home;
         let alone = self.brain.shows_until().is_some()
             || matches!(
@@ -1822,10 +1846,36 @@ impl App {
                     | View::Note(_)
             );
         let wants = self.settings.turns;
+        if waits {
+            let now = self.now();
+            if known && wants != Turns::Quiet {
+                self.stage.pick(Going::Task(id.clone()));
+            }
+            // it may say so twice, or already ask right here
+            let twice = self.waited.0 == *id && now - self.waited.1 < TWICE;
+            if twice || self.questions.iter().any(|q| q.chat == *id) {
+                return;
+            }
+            self.waited = (id.clone(), now);
+        }
+        let opens =
+            news.chat && known && wants == Turns::Open && alone && !there && self.can_call();
+        crash::detail(|| {
+            let how = match () {
+                _ if news.chat && wants == Turns::Quiet => "says nothing, as the settings want",
+                _ if opens => "opens its page",
+                _ if !self.can_call() => self.why_hidden(),
+                _ if !news.chat || wants != Turns::Open => "says so in a note",
+                _ if !known => "says so in a note, as it isn't on the island",
+                _ if there => "says so in a note, as its window is in front",
+                _ => "says so in a note, as the island is in use",
+            };
+            format!("{}: {how}", log::chat(id))
+        });
         if news.chat && wants == Turns::Quiet {
             return;
         }
-        if news.chat && known && wants == Turns::Open && alone && !there && self.can_call() {
+        if opens {
             self.open(Tab::Going);
             self.brain.show(Tab::Going, self.now() + SHOWS);
             self.look_at(Some(id.clone()));
@@ -2177,6 +2227,7 @@ impl App {
             (a, b) => a.slot() == b.slot(),
         };
         if !same {
+            crash::detail(|| format!("shows {}", log::bare(&format!("{view:?}"))));
             self.view_since = Instant::now();
             if matches!(view, View::Asks(_)) {
                 self.asked_at = Instant::now();
@@ -3089,7 +3140,7 @@ impl App {
                 dropping: self.dropping,
             }),
             clock: clock.then(|| ClockFace {
-                typed: self.typing.as_ref().map(|t| t.text.clone()),
+                typed: self.typing.as_ref().map(|t| t.text.face()),
                 wrong: self.typing.as_ref().is_some_and(|t| t.wrong),
                 presets: set.timers.iter().copied().take(PRESETS).collect(),
             }),
@@ -4111,7 +4162,14 @@ impl App {
     }
 
     fn use_profile(&mut self, profile: Option<usize>) -> Result<()> {
+        let before = self.profile;
         self.profile = profile.filter(|i| *i < self.base.profiles.len());
+        if self.profile != before {
+            crash::detail(|| match self.profile {
+                Some(i) => format!("profile {} is on", i + 1),
+                None => "no profile is on".into(),
+            });
+        }
         self.wanted = (self.profile, 0);
         self.settings = self.base.with(self.profile);
         self.follow_settings();
@@ -4233,7 +4291,7 @@ impl App {
         if self.typing.is_none() {
             let before = unsafe { GetForegroundWindow() };
             let _ = unsafe { SetForegroundWindow(self.windows.island) };
-            self.typing = Some(Typing { text: String::new(), wrong: false, before });
+            self.typing = Some(Typing { text: Typed::default(), wrong: false, before });
         }
     }
 
@@ -4256,9 +4314,26 @@ impl App {
         let Some(words) = others::held(self.windows.island, 2100) else { return };
         let Some(t) = &mut self.typing else { return };
         let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-        let room = longest.saturating_sub(t.text.chars().count());
-        t.text.extend(words.chars().filter(|c| !c.is_control()).take(room));
+        t.text.insert(&words, longest);
         t.wrong = false;
+    }
+
+    /// What's left to do after a key in a text box.
+    fn after_key(&mut self, did: Did) {
+        match did {
+            Did::Nothing | Did::Moved => return,
+            Did::Changed | Did::Copied(_, true) => {
+                if let Some(t) = &mut self.typing {
+                    t.wrong = false;
+                }
+            }
+            Did::Pastes => self.paste(),
+            Did::Copied(..) => {}
+        }
+        if let Did::Copied(words, _) = did {
+            self.more.own_copy = true;
+            others::copy_words(self.windows.island, &words);
+        }
     }
 
     fn key(&mut self, key: char) {
@@ -4269,6 +4344,10 @@ impl App {
             _ => {}
         }
         self.type_key(key);
+        self.see_typed();
+    }
+
+    fn see_typed(&mut self) {
         if self.is_searching() {
             self.more.first_note();
         }
@@ -4281,7 +4360,8 @@ impl App {
         let days = self.is_on_agenda();
         let seeks = self.is_searching();
         let longest = self.longest();
-        if self.keys.is_some() && self.typing.is_none() && key.is_alphanumeric() {
+        let starts = key.is_alphanumeric() || key == '\u{16}';
+        if self.keys.is_some() && self.typing.is_none() && starts {
             if clock || seeks {
                 self.start_typing();
             } else if days {
@@ -4311,24 +4391,10 @@ impl App {
                 }
                 None => t.wrong = true,
             },
-            '\u{8}' => {
-                t.text.pop();
-                t.wrong = false;
+            c => {
+                let did = t.text.write(c, longest);
+                self.after_key(did);
             }
-            // Ctrl and V
-            '\u{16}' => self.paste(),
-            // Ctrl and Backspace, which takes a word
-            '\u{7f}' => {
-                let end = t.text.trim_end();
-                let end = end.rfind(char::is_whitespace).map_or(0, |i| i + 1);
-                t.text.truncate(end);
-                t.wrong = false;
-            }
-            c if !c.is_control() && t.text.chars().count() < longest => {
-                t.text.push(c);
-                t.wrong = false;
-            }
-            _ => {}
         }
     }
 
@@ -4350,6 +4416,7 @@ impl App {
                 self.listens[i] = None;
             }
         }
+        let taken = self.keys_taken;
         for (i, d) in Deed::ALL.iter().enumerate() {
             let keys = wants(d);
             // whoever has them may have gone since
@@ -4364,13 +4431,19 @@ impl App {
                 .fold(once, |all, (_, m)| HOT_KEY_MODIFIERS(all.0 | m.0));
             match unsafe { RegisterHotKey(window, i as i32 + 1, held, k.key as u32) } {
                 Ok(()) => self.listens[i] = Some(k),
-                Err(_) => self.keys_taken[i] = true,
+                Err(e) => {
+                    self.keys_taken[i] = true;
+                    if !taken[i] {
+                        crash::detail(|| format!("Windows won't listen for {d:?}: {}", e.code()));
+                    }
+                }
             }
         }
     }
 
     /// Does what some keys are for, wherever they were pressed.
     fn deed(&mut self, d: Deed) -> Result<()> {
+        crash::detail(|| format!("shortcut {d:?}"));
         let page = match d {
             Deed::Open => return self.call_up(None),
             Deed::Home => Some(Tab::Home),
@@ -4392,12 +4465,8 @@ impl App {
             Deed::Notes => return self.call_pane(places::Pane::Notes),
             Deed::Copied => return self.call_pane(places::Pane::Copied),
             Deed::Loads => return self.call_pane(places::Pane::Loads),
-            Deed::Wrap if !self.settings.wraps => {
-                return self.show_settings(Section::Songs);
-            }
-            Deed::Week if !self.settings.listening => {
-                return self.show_settings(Section::Songs);
-            }
+            Deed::Wrap if !self.settings.wraps => return self.show_settings(Section::Wraps),
+            Deed::Week if !self.settings.listening => return self.show_settings(Section::Wraps),
             _ => None,
         };
         if page.is_some() {
@@ -4661,10 +4730,17 @@ impl App {
         Some(places::Area { left: a.left + aside, right: a.right + aside, ..a })
     }
 
-    fn press_key(&mut self, key: VIRTUAL_KEY, shift: bool) {
+    fn press_key(&mut self, key: VIRTUAL_KEY, ctrl: bool, shift: bool) {
         // while someone types, letters come on their own
-        if self.typing.is_some() {
-            return self.press_bar(key);
+        if let Some(t) = &mut self.typing {
+            return match t.text.press(key.0, ctrl, shift) {
+                Did::Nothing => self.press_bar(key),
+                Did::Moved => {}
+                did => {
+                    self.after_key(did);
+                    self.see_typed();
+                }
+            };
         }
         let Some(at) = self.keys.as_ref().map(|k| k.at) else { return };
         // whoever types isn't gone
@@ -4964,9 +5040,16 @@ impl App {
                     let (chat, home) = (whence.origin.chat.clone(), whence.caller.window);
                     let by = whence.caller.by.as_ref().map(|p| p.to_string_lossy().into_owned());
                     let said = *said;
+                    crash::detail(|| {
+                        let of =
+                            if chat.is_empty() { String::new() } else { log::chat(&chat) + ": " };
+                        let whose = matches!(said, Said::Ask(_) | Said::Left(_)).then_some(of);
+                        format!("heard {}{}", whose.unwrap_or_default(), log::said(&said))
+                    });
                     let mut entry = self.describe(&said, *whence);
                     let quiet = |q: &String| q.eq_ignore_ascii_case(&entry.who);
                     if !self.settings.commands || self.settings.quiet.iter().any(quiet) {
+                        crash::detail(|| "turned that away, as the settings want".into());
                         entry.end = history::TURNED_AWAY.into();
                         self.note_down(entry);
                         let _ = reply.send(Reply::No);
@@ -5016,11 +5099,20 @@ impl App {
         let fits = lines <= places::LINES || !q.whole;
         let sees = self.can_call();
         if !fits || !sees || self.questions.len() >= QUESTIONS {
+            crash::detail(|| {
+                let why = match (fits, sees) {
+                    (false, _) => format!("its {lines} lines don't fit"),
+                    (_, false) => self.why_hidden().into(),
+                    _ => "too many wait already".into(),
+                };
+                format!("can't ask that here: {why}")
+            });
             entry.end = unasked(&q).into();
             self.note_down(entry);
             let _ = reply.send(Reply::No);
             return;
         }
+        crash::detail(|| format!("asks that, {} wait before it", self.questions.len()));
         let entry = self.note_down(entry);
         let lines = lines.min(places::LINES);
         self.questions.push_back(Waiting { question: q, lines, from, reply, entry, chat });
@@ -5201,7 +5293,7 @@ impl App {
                 if news.held && !self.held_tasks.iter().any(|(_, have)| have == id) {
                     self.held_tasks.push((from, id.clone()));
                 }
-                self.tasks.hear(news.clone(), now);
+                self.tasks.hear((*news).clone(), now);
                 self.see_tasks();
                 if !news.words.is_empty() {
                     self.announce(&news);
@@ -5255,6 +5347,7 @@ impl App {
     }
 
     fn answer(&mut self, reply: Reply) {
+        crash::detail(|| format!("a question was answered with {reply:?}"));
         if self.questions.front().is_some_and(|q| q.from == ITSELF) {
             self.questions.pop_front();
             match reply {
@@ -5590,6 +5683,7 @@ impl App {
             self.paused_until = None;
         }
         if let Some(s) = self.store.read_if_changed() {
+            tell_changes("the settings file has", &self.base, &s);
             self.base = s;
             // what came before isn't what someone wrote into the file
             self.undo.clear();
@@ -5660,7 +5754,16 @@ impl App {
         self.forget_lines();
         self.see_next();
         self.see_update();
-        self.taken = self.is_taken();
+        let taken = self.is_taken();
+        if taken != self.taken {
+            crash::detail(|| {
+                format!(
+                    "something fills the screen: {}",
+                    if taken { "yes" } else { "not any more" }
+                )
+            });
+        }
+        self.taken = taken;
         self.follow_screen()?;
         Ok(())
     }
@@ -5705,6 +5808,18 @@ impl App {
         !out
     }
 
+    /// Why nobody sees it, for the log.
+    fn why_hidden(&self) -> &'static str {
+        match () {
+            _ if self.leaving => "it quits",
+            _ if self.paused_until.is_some() => "someone hid it for a while",
+            _ if self.taken => "something fills the screen",
+            _ if self.thrown => "it was thrown away",
+            _ if self.settings.hides => "it hides until the pointer is at the edge",
+            _ => "it's on its way to another screen",
+        }
+    }
+
     /// Whether it could show something that matters, even if it hides now.
     fn can_call(&self) -> bool {
         let comes = (self.settings.hides || self.thrown) && self.settings.comes;
@@ -5736,10 +5851,12 @@ impl App {
             self.body.jump();
         }
         if show && !self.shown {
+            crash::detail(|| "comes out".into());
             self.shown = true;
             self.paint()?;
             self.windows.show();
         } else if !show && self.shown && !self.away {
+            crash::detail(|| format!("hides: {}", self.why_hidden()));
             // comes back closed and still
             self.stop_typing();
             self.let_keys_go();
@@ -5749,6 +5866,7 @@ impl App {
             self.slime.quiet();
             // nobody can see them any more, so they're asked elsewhere
             for q in std::mem::take(&mut self.questions) {
+                crash::detail(|| "a question goes back unanswered".into());
                 self.ended(q.entry, unasked(&q.question));
                 let _ = q.reply.send(Reply::No);
             }
@@ -5769,6 +5887,11 @@ impl App {
     }
 
     fn go_to_screen(&mut self, s: Screen) -> Result<()> {
+        crash::detail(|| {
+            let [left, top, right, bottom] = s.area;
+            let (wide, high) = (right - left, bottom - top);
+            format!("goes to a screen of {wide} x {high} at {left}, {top}, scale {:.2}", s.scale)
+        });
         self.canvas.move_to(s.clone())?;
         self.light.move_to(&s);
         if s.scale != self.screen.scale {
@@ -5826,7 +5949,7 @@ impl App {
                 }
             }
             Event::Key(c) => self.key(c),
-            Event::Press(key, shift) => self.press_key(VIRTUAL_KEY(key), shift),
+            Event::Press(key, ctrl, shift) => self.press_key(VIRTUAL_KEY(key), ctrl, shift),
             Event::Shortcut(d) => self.deed(d)?,
             Event::KeysLost => {
                 self.stop_typing();
@@ -5963,7 +6086,17 @@ impl App {
                 if let Some(song) = self.media.news() {
                     let now = self.now();
                     if self.listening.update(song, now) {
-                        crash::detail(|| "another song".into());
+                        crash::detail(|| {
+                            let s = self.listening.last();
+                            let has = |on, words| if on { words } else { "" };
+                            let plays = s.is_some_and(|s| s.playing);
+                            format!(
+                                "another song: {}{}{}",
+                                if plays { "plays" } else { "paused" },
+                                has(s.is_some_and(|s| s.timeline.is_none()), ", no times"),
+                                has(s.is_some_and(|s| s.artist.is_empty()), ", no artist")
+                            )
+                        });
                         self.fades.fresh.again();
                         self.song_since = now;
                         self.starts_song();
@@ -6581,6 +6714,12 @@ impl App {
                 self.find_screen()?;
             }
             Part::Report => others::report(),
+            Part::Written => {
+                if !crash::log().exists() {
+                    crash::note("nothing went wrong so far");
+                }
+                others::open(&crash::log().to_string_lossy());
+            }
             Part::Check => self.get_update(),
             Part::News if self.updater.able == Able::Source => {
                 others::open(&format!("{}/latest", island::update::RELEASES));
@@ -6743,6 +6882,7 @@ impl App {
 
     fn save(&mut self) {
         let base = self.settings.without(&self.base, self.profile);
+        tell_changes("changed", &self.base, &base);
         self.settings.profiles = base.profiles.clone();
         let words = self.named_change.take();
         if Steps::is_one(&self.base, &base) {

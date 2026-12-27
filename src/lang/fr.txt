@@ -148,8 +148,41 @@ Ce qu’il y a dessus quand elle est fermée, et sa largeur
 A second island, joined or apart, and what’s always beside it
 Une deuxième île, à part ou jointe, et ce qui reste toujours à côté
 
-The cards it opens with, and the buttons of the pages
-Les cartes avec lesquelles elle s’ouvre, et les boutons des pages
+The cards it opens with, and clocks of other cities
+Les cartes avec lesquelles elle s’ouvre, et l’heure d’autres villes
+
+Which ones it has, and the big island
+Lesquelles elle a, et la grande île
+
+Wraps
+Récaps
+
+What you listened to, by the week and the month
+Ce que tu as écouté, par semaine et par mois
+
+Basics
+Essentiel
+
+Sound
+Son
+
+Volume of your apps, and how the island sounds
+Le volume de tes applis, et les sons de l’île
+
+What it keeps
+Ce qu’elle garde
+
+Sound of your PC
+Son de ton PC
+
+If something goes wrong
+Si quelque chose ne va pas
+
+Open the log
+Ouvrir le journal
+
+What went wrong, and more if it’s detailed. Send it along if you tell us
+Ce qui n’a pas marché, et plus s’il est détaillé. Joins-le si tu nous écris
 
 Another look for games, work or music, and sharing yours
 Une autre apparence pour jouer, travailler ou la musique, et partager la tienne
@@ -760,8 +793,8 @@ Taille des paroles dans le grand lecteur
 Adlibs on a line of their own
 Ad-libs sur leur propre ligne
 
-Below the line they belong to
-Sous la ligne à laquelle ils appartiennent
+In the big player, below the line they belong to
+Dans le grand lecteur, sous la ligne à laquelle ils appartiennent
 
 On the small island
 Sur la petite île
@@ -1254,9 +1287,6 @@ Les smileys sont désactivés
 
 For what you plug in, copy, or get done
 Pour ce que tu branches, copies ou termines
-
-Other apps
-Autres apps
 
 Listen to the island command
 Écouter la commande island
@@ -2274,6 +2304,9 @@ Arrêté par une erreur
 
 Needs you
 A besoin de toi
+
+Needs your OK
+A besoin de ton accord
 
 Working
 Au travail
@@ -3652,6 +3685,9 @@ hier
 {} has a question
 {} a une question
 
+{} needs your OK
+{} a besoin de ton accord
+
 {} is done
 {} a fini
 
@@ -3700,14 +3736,14 @@ Les 2000 dernières fois qu’une app a utilisé l’île, ou aussi loin que tu 
 Your quick notes and reminders, until you tick them off. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Tes notes rapides et rappels, jusqu’à ce que tu les coches. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Ce que tu ajoutes toi-même au calendrier et tes extraits, jusqu’à ce que tu les supprimes. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié, images comprises, n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce que tu y épingles reste jusqu’à ce que tu le détaches. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
 
-The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. So is what it does, such as opening a page, if you switch the detailed log on. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
-Les paroles des titres écoutés avec leurs temps, 30 jours, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux et une mise à jour en route, dans tes données d’application locales. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Ce qu’elle fait aussi, comme ouvrir une page, si tu actives le journal détaillé. Et si tu connectes Claude Code ou Codex, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
+The lyrics of songs you played with their times, for 30 days, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux and an update on its way, in your local app data. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code or Codex, its hooks in their settings, next to a copy of how those were.
+Les paroles des titres écoutés avec leurs temps, 30 jours, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux et une mise à jour en route, dans tes données d’application locales. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Si tu actives le journal détaillé, ce qu’elle fait et pourquoi y est aussi, comment tu l’as réglée et lesquels des sites de cette page ont répondu. Jamais ce que tu as écrit, écouté ou ce qu’on t’a dit. Et si tu connectes Claude Code ou Codex, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Une fois par jour, l’île demande à github.com en HTTPS la version la plus récente, et la prend là-bas. GitHub voit ton adresse IP, comme tout site, et rien sur toi ou ton PC. Avant l’installation, la signature est vérifiée. Avec « Ne jamais chercher » sous Mises à jour, elle ne demande que quand tu cliques. La version du Microsoft Store ne demande jamais, car le Store la met à jour.
 
-Only if you put them on the island, or while the big player is open: the title of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave Lyrics lives, if the first doesn’t know when each word is sung. Nothing else goes along, but both see your IP address, as any site does. You can choose only one of them under Music › Lyrics. The words stay on this PC for 30 days, unless you switch that off.
-Seulement si tu les mets sur l’île, ou tant que le grand lecteur est ouvert : le titre, l’artiste et la durée vont à lrclib.net en HTTPS, et à clashgram.org, où vit Lastwave Lyrics, si le premier ne sait pas quand chaque mot est chanté. Rien d’autre ne part, mais les deux voient ton adresse IP, comme tout site. Sous Musique › Paroles tu peux n’en choisir qu’un. Les paroles restent 30 jours sur ce PC, sauf si tu le désactives.
+Only if you put them on the island, or while the big player is open: the title of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave Lyrics lives, to see who has more of them. Nothing else goes along, but both see your IP address, as any site does. You can choose only one of them under Music › Lyrics. The words stay on this PC for 30 days, unless you switch that off.
+Seulement si tu les mets sur l’île, ou tant que le grand lecteur est ouvert : le titre, l’artiste et la durée vont à lrclib.net en HTTPS, et à clashgram.org, où vit Lastwave Lyrics, pour voir qui en a le plus. Rien d’autre ne part, mais les deux voient ton adresse IP, comme tout site. Sous Musique › Paroles tu peux n’en choisir qu’un. Les paroles restent 30 jours sur ce PC, sauf si tu le désactives.
 
 Only when you open one: the title and who sings it go to api.deezer.com over HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to en.wikipedia.org for a description. From kworb.net the island gets lists of streams on Spotify, which shows it whose songs you look at. All three see your IP address, as any site does. Only the pictures are kept, for a day, and each page links to where it’s from.
 Seulement quand tu en ouvres une : le titre et l’artiste vont à api.deezer.com en HTTPS, et les images viennent de dzcdn.net, qui appartient à Deezer. Pour une description, les noms vont à en.wikipedia.org. De kworb.net, l’île prend des listes d’écoutes sur Spotify, et on y voit de qui sont les titres que tu regardes. Les trois voient ton adresse IP, comme tout site. Seules les images sont gardées, un jour, et chaque page indique d’où viennent ses données.
@@ -4561,8 +4597,8 @@ Seulement si tu le connectes : environ une fois par minute, l’île demande en 
 Covers and artists from the internet, so they’re there right away the next time
 Pochettes et artistes d’internet, pour qu’ils soient là tout de suite la prochaine fois
 
-Only if you switched wraps on, and only when you open one: the titles of your top five songs, a song of each of your top five artists, and who sings them go to api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is Deezer’s. How often you played them isn’t sent, but they see your IP address, as any site does. You can switch that off under Music › Songs.
-Seulement si tu as activé les récaps, et seulement quand tu en ouvres un : les titres de tes cinq morceaux préférés, un morceau de chacun de tes cinq artistes préférés et qui les chante vont à api.deezer.com en HTTPS, et les images viennent de dzcdn.net, qui appartient à Deezer. Le nombre d’écoutes n’est pas envoyé, mais ton adresse IP est visible, comme pour tout site. Tu peux le désactiver sous Musique › Titres.
+Only if you switched wraps on, and only when you open one: the titles of your top five songs, a song of each of your top five artists, and who sings them go to api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is Deezer’s. How often you played them isn’t sent, but they see your IP address, as any site does. You can switch that off under Music › Wraps.
+Seulement si tu as activé les récaps, et seulement quand tu en ouvres un : les titres de tes cinq morceaux préférés, un morceau de chacun de tes cinq artistes préférés et qui les chante vont à api.deezer.com en HTTPS, et les images viennent de dzcdn.net, qui appartient à Deezer. Le nombre d’écoutes n’est pas envoyé, mais ton adresse IP est visible, comme pour tout site. Tu peux le désactiver sous Musique › Récaps.
 
 Icons from the repositories
 Icônes des dépôts

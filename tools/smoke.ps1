@@ -496,11 +496,11 @@ try {
     In-Settings 399 127; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
     In-Settings 953 34 1300; Picture "23p-settings-profiles" 700
     Pick-Setting 102 4 1200; Check "a profile can be in use" ((Settings) -match "(?m)^profile = Music") "settings file"
-    In-Settings 513 34 900; In-Settings 777 127 900
+    In-Settings 430 34 900; In-Settings 777 127 900
     Check "what you change then is kept in it" ((Settings) -match "(?m)^profile Music = .*look=floating" -and (Settings) -match "(?m)^look = edge") "settings file"
     In-Settings 953 34 900; Pick-Setting 102 0 1200
     Check "and everything is as it was without it" ((Settings) -match "(?m)^profile = none" -and (Settings) -match "(?m)^look = edge") "settings file"
-    In-Settings 60 183 1300; In-Settings 575 34 1300; Picture "23-settings-songs" 700
+    In-Settings 60 183 1300; In-Settings 535 34 1300; Picture "23-settings-songs" 700
     In-Settings 300 276; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
     In-Settings 300 276; Check "and back" ((Settings) -match "song = show") "settings file"
     In-Settings 828 396 500; Picture "23l-settings-choices" 700
@@ -512,12 +512,12 @@ try {
     Picture "23f-settings-titles-gliding" 700
     Pick-Setting 390 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
     Pick-Setting 390 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
-    In-Settings 795 34 1300; Picture "23a-settings-colours" 700
+    In-Settings 745 34 1300; Picture "23a-settings-colours" 700
     In-Settings 756 493; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
     Pick-Setting 396 1 900; Picture "23aa-settings-colours-turned" 700
     Check "the colours can come from above" ((Settings) -match "black = bottom") "settings file"
     Pick-Setting 396 0; Check "or from below" ((Settings) -match "black = top") "settings file"
-    In-Settings 905 34 1300; Picture "23b-settings-bars" 700
+    In-Settings 850 34 1300; Picture "23b-settings-bars" 700
     In-Settings 932 492; In-Settings 932 492; Pick-Setting 552 1; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
     In-Settings 788 492; In-Settings 788 492; Pick-Setting 552 0
@@ -562,11 +562,11 @@ try {
     Picture "24b-settings-player-moved" 700
     Pick-Setting 366 0; Pick-Setting 426 2
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
-    In-Settings 60 117 1300; In-Settings 623 34 1300; Picture "24c-settings-small" 700
+    In-Settings 60 117 1300; In-Settings 535 34 1300; Picture "24c-settings-small" 700
     Pick-Setting 396 0; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
     Pick-Setting 276 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
-    In-Settings 60 183 1300; In-Settings 685 34 1300; Picture "24e-settings-lyrics" 700
+    In-Settings 60 183 1300; In-Settings 640 34 1300; Picture "24e-settings-lyrics" 700
     Pick-Above 560 2 3 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
     Pick-Above 560 0 3; In-Settings 300 276
@@ -597,7 +597,7 @@ try {
     Check "its title too" ([Win]::Front() -eq "Einstellungen der Insel") ([Win]::Front())
     Picture "26-settings-german" 700
     Pick-Setting 146 0 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
-    [Win]::Wheel(-6); Pump 700; Picture "26z-settings-sounds" 700
+    In-Settings 953 34 1300; Picture "26z-settings-sounds" 700
     In-Settings 60 216 1300; Picture "26a-settings-chats" 700
     In-Settings 300 146; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 146; Check "and come back" ((Settings) -match "chats = show") "settings file"
@@ -618,10 +618,11 @@ try {
     In-Settings 60 533 1300; Picture "26b-settings-privacy" 768
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
-    In-Settings 60 117 1300; In-Settings 843 34 1300; Picture "26i-settings-overview" 700
+    In-Settings 60 117 1300; In-Settings 745 34 1300; Picture "26i-settings-overview" 700
     Pick-Setting 146 3; Check "the overview shows what you like" ((Settings) -match "overview = song, weather, nothing, nothing") "settings file"
     Pick-Setting 146 1; Check "and what it had again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
-    In-Settings 733 34 1300; Picture "26j-settings-side-islands" 700
+    In-Settings 850 34 1300; Picture "26ia-settings-pages" 700
+    In-Settings 640 34 1300; Picture "26j-settings-side-islands" 700
     Pick-Above 526 1 8 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
     Pick-Above 526 0 8 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
     # what people call it finds it, and it works right there

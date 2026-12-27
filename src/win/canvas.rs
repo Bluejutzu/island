@@ -610,11 +610,19 @@ mod tests {
     use island::title::Slide;
     use island::tour::Stop;
     use island::turn::{Detail, Kind, Turn as Doings};
+    use island::typed::Typed;
     use island::weather::Forecast;
     use std::sync::Arc;
 
     const OPEN: Pose = Pose { width: 360.0, height: 120.0, radius: 34.0, shoulder: 22.0, gap: 0.0 };
     const LIP: Pose = Pose { width: 104.0, height: 12.0, radius: 7.0, shoulder: 5.0, gap: 0.0 };
+
+    /// What's in a text box after all of that was typed, also with Ctrl.
+    fn writes(words: &str) -> Typed {
+        let mut t = Typed::default();
+        words.chars().for_each(|c| _ = t.write(c, 500));
+        t
+    }
 
     fn empty(pose: Pose) -> Scene {
         Scene::empty(pose)
@@ -1007,7 +1015,7 @@ mod tests {
                 .into(),
                 day: "Thu, 14 May".into(),
                 caption: if on == 0 { "Free until 13:00" } else { "" }.into(),
-                typed: typed.map(String::from),
+                typed: typed.map(writes),
                 comes: typed.filter(|t| t.contains("at 1")).map_or("", |_| "Fri 15, 13:00").into(),
                 days: days.collect(),
                 rows: here.iter().take(size.rows).enumerate().map(row).collect(),
@@ -1361,7 +1369,7 @@ mod tests {
             settle(edge, Some(Tab::Shelf), None, Scene { shelf, ..empty(LIP) })
         };
         let clock = |typed: Option<&str>, wrong| {
-            let typed = typed.map(String::from);
+            let typed = typed.map(writes);
             let clock = Some(ClockFace { typed, wrong, presets: vec![1, 5, 10, 25] });
             settle(edge, Some(Tab::Clock), None, Scene { clock, ..empty(LIP) })
         };
@@ -2033,7 +2041,7 @@ mod tests {
             let face = BoardFace {
                 board: Board { pane, panes, rows: rows.len(), ends: five },
                 rows,
-                typed: typed.map(String::from),
+                typed: typed.map(writes),
                 comes: match typed {
                     Some(t) if t.contains("at 9") => "Tomorrow, 09:00",
                     _ => "",
@@ -2446,10 +2454,11 @@ mod tests {
                 about: (*about).into(),
                 does: (*does).into(),
             };
-            let lines = canvas(1.0).measure_typed(typed);
+            let typed = writes(typed);
+            let lines = canvas(1.0).measure_typed(&typed);
             let size = places::Quick { lines, large, items: all.len() };
             let items = all.iter().map(item).collect();
-            let face = QuickFace { size, typed: typed.into(), items, picked };
+            let face = QuickFace { size, typed, items, picked };
             settle(edge, None, None, Scene { quick: Some(face), ..empty(LIP) })
         };
         let played = |many: i64| {
@@ -2738,6 +2747,7 @@ mod tests {
                 ),
             ),
             ("quick-note", quick(long, false, &only, 0)),
+            ("quick-note-marked", quick(&format!("{long}\u{1}"), false, &only, 0)),
             ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
             ("player-stats", by_stats),
             ("stats-looks", looks(true)),
@@ -2967,6 +2977,7 @@ mod tests {
             ("clock", clock(None, false)),
             ("clock-typing", clock(Some("tea 5"), false)),
             ("clock-wrong", clock(Some("tea"), true)),
+            ("clock-marked", clock(Some("tea 5\u{1}"), false)),
             ("volume", level(Slider::Volume, volume(62, false), None)),
             ("volume-off", level(Slider::Volume, volume(62, true), None)),
             ("light", level(Slider::Light, None, Some(70))),
@@ -3053,6 +3064,20 @@ mod tests {
                 asks(
                     &["Push both (Recommended)", "Only the first", "Not yet", "In the terminal"],
                     picks,
+                    claude,
+                ),
+            ),
+            (
+                "asks-most",
+                asks(
+                    &[
+                        "Merge all of them once every check is green",
+                        "Only open the pull requests, merge nothing yet",
+                        "Merge the first two and leave the rest for later",
+                        "None of them",
+                        "In the terminal",
+                    ],
+                    &format!("{0} {0} {0} {0} {0} {0}", picks),
                     claude,
                 ),
             ),

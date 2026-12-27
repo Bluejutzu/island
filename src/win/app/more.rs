@@ -9,6 +9,7 @@ use island::loads::{self, Loads, News as LoadNews};
 use island::notes::{LONGEST, Line, Notes};
 use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
+use island::settings;
 use island::snippets::Snippets;
 use island::song::shades;
 use island::stats::Likeness;
@@ -371,7 +372,7 @@ impl App {
         BoardFace {
             board,
             rows: (from..from + board.rows).map(|i| self.row_face(pane, i)).collect(),
-            typed: typed.map(|t| t.text.clone()),
+            typed: typed.map(|t| t.text.face()),
             comes,
             head,
             empty,
@@ -1285,10 +1286,38 @@ impl App {
         }
     }
 
+    /// What someone has to know who reads the log.
+    fn introduce(&self) {
+        let (speech, motion) = (Speech::now().code(), if self.motion { "on" } else { "off" });
+        crash::detail(|| {
+            format!(
+                "detailed log is on: Windows {}, language {speech}, motion {motion}, by {:?}",
+                store::build(),
+                self.updater.able
+            )
+        });
+        for s in screens::all() {
+            let [left, top, right, bottom] = s.area;
+            crash::detail(|| {
+                let on = if s.name == self.screen.name { ", the island is here" } else { "" };
+                let (wide, high) = (right - left, bottom - top);
+                format!("screen: {wide} x {high} at {left}, {top}, scale {:.2}{on}", s.scale)
+            });
+        }
+        let links = Agent::ALL.iter().zip(self.links).map(|(a, l)| format!("{} {l:?}", a.name()));
+        crash::detail(|| format!("links: {}", links.collect::<Vec<_>>().join(", ")));
+        crash::detail(|| {
+            let own = settings::changes(&Settings::default(), &self.settings);
+            format!("not as usual in the settings: {}", own.join(", "))
+        });
+    }
+
     /// What the settings want of all this.
     pub(super) fn follow_more(&mut self) {
+        if crash::details(self.settings.details) {
+            self.introduce();
+        }
         let set = &self.settings;
-        crash::details(set.details);
         if !set.clipboard {
             self.clear_copied();
         }

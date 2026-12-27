@@ -6,6 +6,34 @@ shows all of it with pictures.
 
 ## Next
 
+Questions from Claude Code and Codex come up where you see them, more songs have all of their lyrics,
+and typing works like everywhere else.
+
+### New
+
+- **Answer several questions at once.** If Claude has more than one question, or one with four
+  answers, you answer them on the island one after the other.
+- **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
+  mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
+  settings.
+
+### Improved
+
+- **Claude and Codex are easier to notice.** When one asks you something that you can only answer in
+  its own window, such as a plan or a question with several answers, the island says so at the top.
+  Click *Claude can do more now* once, or *Connect* under *Settings › Apps*, to get all of it.
+- **Lyrics from whoever has more of them.** The island looks at both lrclib.net and Lastwave, and takes
+  the one with more of the song.
+- **Settings are easier to find your way around.** The pages of the island, wraps and sound have pages
+  of their own, and what's about lyrics is all under *Lyrics*.
+- **A detailed log that helps.** It says what the island did and why, and *Open the log* under
+  *Settings › Updates* shows it. What you write, hear or are told is never in it.
+
+### Fixed
+
+- A question from Claude no longer goes unnoticed because a helper of it was still at work, or because
+  a window of Claude was open.
+
 ## 0.4.0, 26 December 2026
 
 A real calendar with your trips on a map, your commits and pull requests in full, and a page that

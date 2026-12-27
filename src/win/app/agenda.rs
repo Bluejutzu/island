@@ -607,7 +607,7 @@ impl App {
             },
             day: now::long_day(&at(day)),
             caption,
-            typed: typed.map(|t| t.text.clone()),
+            typed: typed.map(|t| t.text.face()),
             wrong: typed.is_some_and(|t| t.wrong),
             comes: typed
                 .and_then(|t| plan(&t.text, wall_now, day))

@@ -289,7 +289,8 @@ impl Store {
     /// Deletes everything the island ever wrote for itself.
     pub fn forget(&mut self) {
         self.forget_here();
-        let _ = fs::remove_file(aside().join("island.log"));
+        let _ = fs::remove_file(crash::log());
+        let _ = fs::remove_file(crash::log_before());
         forget_words();
         forget_pictures();
         forget_maps();
@@ -437,6 +438,18 @@ fn command() -> Program {
         return Program::File(beside.to_string_lossy().replace('\\', "/"));
     }
     Program::Named("island")
+}
+
+/// The number of this Windows, such as 26100.
+pub fn build() -> String {
+    let (mut text, mut size) = ([0u16; 16], 32);
+    let out = Some(text.as_mut_ptr().cast());
+    let key = w!("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion");
+    let name = w!("CurrentBuildNumber");
+    let _ = unsafe {
+        RegGetValueW(HKEY_LOCAL_MACHINE, key, name, RRF_RT_REG_SZ, None, out, Some(&mut size))
+    };
+    super::from_wide(&text)
 }
 
 /// The colour someone chose for Windows.
