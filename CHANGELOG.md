@@ -33,6 +33,8 @@ and typing works like everywhere else.
 
 - **Questions from Claude no longer go unnoticed.** They did when one of its helpers was still at work,
   or a window of Claude was open.
+- **Downloads that are done no longer say they're waiting.** They did when the browser left its
+  unfinished copy in the folder.
 
 ## 0.4.0, 26 December 2026
 
