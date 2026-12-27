@@ -26,7 +26,7 @@ use windows::Win32::System::Threading::*;
 use windows::Win32::System::Time::{
     FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
 };
-use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, ShellExecuteW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, Error, HSTRING, PCWSTR, PWSTR, Result, w};
 
@@ -129,6 +129,15 @@ pub fn show_player(app: &str) {
         let _ = EnumWindows(Some(each), LPARAM(&raw mut found as isize));
     }
     to_front(found.1);
+}
+
+/// Opens an app by Windows' name for it. Those without a window of their own only have
+/// a place in Windows' list of notifications.
+pub fn open_app(app: &str) {
+    let place = format!(r"shell:AppsFolder\{app}");
+    let found: Result<IShellItem> =
+        unsafe { SHCreateItemFromParsingName(&HSTRING::from(&place), None) };
+    open(if found.is_ok() && !app.is_empty() { &place } else { "ms-actioncenter:" });
 }
 
 /// Works after a click on the island, which is what allows it.

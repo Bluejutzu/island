@@ -16,6 +16,8 @@ and typing works like everywhere else.
 - **The keys you know work in every text box.** Ctrl and A, C, X, V, Z and Y, Shift with the arrows to
   mark something, and Ctrl with them for whole words, in notes, the quick bar, the calendar and the
   settings.
+- **See the notifications of your apps on the island.** Turn it on under *Settings › General ›
+  Notifications* and choose which apps may. A click opens the app, and you can hide what they say.
 
 ### Improved
 

@@ -498,6 +498,10 @@ pub struct Settings {
     /// What sound comes out of can be switched there, except to these.
     pub outputs: bool,
     pub silent: Vec<String>,
+    /// What other apps tell through Windows shows, with what they say, except of these.
+    pub toasts: bool,
+    pub toast_words: bool,
+    pub toasts_without: Vec<String>,
     /// Say so when Caps Lock goes on or off.
     pub caps: bool,
     /// Short notes and the like end with one, such as :) or :(.
@@ -735,6 +739,9 @@ impl Default for Settings {
             mixer: true,
             outputs: true,
             silent: Vec::new(),
+            toasts: false,
+            toast_words: true,
+            toasts_without: Vec::new(),
             caps: true,
             smileys: true,
             timers: vec![1, 5, 10, 25],
@@ -869,8 +876,18 @@ fn both<T>(value: &str, to: &mut [T; 2], read: impl Fn(&str) -> Option<T>) {
 
 /// What's about someone: where they are, what they work on and which programs they have.
 /// So are the profiles, each on a line of its own.
-const PERSONAL: [&str; 9] =
-    ["places", "clocks", "watches", "quiet", "over", "with", "without", "spotify", "no sound on"];
+const PERSONAL: [&str; 10] = [
+    "places",
+    "clocks",
+    "watches",
+    "quiet",
+    "over",
+    "with",
+    "without",
+    "spotify",
+    "no sound on",
+    "no notifications from",
+];
 
 /// What a line is about, if that's personal.
 fn personal(line: &str) -> Option<&str> {
@@ -1000,6 +1017,12 @@ impl Settings {
                 "no sound on" => {
                     let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
                     s.silent = names.map(String::from).collect();
+                }
+                "notifications" => s.toasts = value == "show",
+                "notification words" => s.toast_words = value != "hide",
+                "no notifications from" => {
+                    let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
+                    s.toasts_without = names.map(String::from).collect();
                 }
                 "caps" if value == "show" => s.caps = true,
                 "caps" if value == "hide" => s.caps = false,
@@ -1222,6 +1245,8 @@ impl Settings {
         let volume = if self.own_volume { "player" } else { "pc" };
         let (mixer, caps) = (shows(self.mixer), shows(self.caps));
         let (outputs, silent) = (shows(self.outputs), self.silent.join("; "));
+        let (toasts, toast_words) = (shows(self.toasts), shows(self.toast_words));
+        let toasts_without = self.toasts_without.join("; ");
         let [colours, tones] = [self.colours, self.tones].map(|c| match c {
             Colours::Flow => "flow",
             Colours::Still => "still",
@@ -1339,6 +1364,11 @@ impl Settings {
              # outputs: switch what sound comes out of there, or hide\noutputs = {outputs}\n\n\
              # no sound on: outputs to leave out, such as Speakers (USB Audio); LG TV\n\
              no sound on = {silent}\n\n\
+             # notifications: show what other apps tell through Windows, or hide\nnotifications = {toasts}\n\n\
+             # notification words: show what they say, or hide to only see who it's from\n\
+             notification words = {toast_words}\n\n\
+             # no notifications from: apps to leave out, such as Mail; Phone Link\n\
+             no notifications from = {toasts_without}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
              # colours: what the song's colours do behind it: flow, still or off\ncolours = {colours}\n\n\
@@ -1655,6 +1685,9 @@ mod tests {
             mixer: false,
             outputs: false,
             silent: vec!["Speakers (USB Audio)".into(), "LG TV".into()],
+            toasts: true,
+            toast_words: false,
+            toasts_without: vec!["Mail".into(), "Phone Link".into()],
             chats: false,
             turns: Turns::Quiet,
             said: false,

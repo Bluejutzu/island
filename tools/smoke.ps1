@@ -598,6 +598,9 @@ try {
     Picture "26-settings-german" 700
     Pick-Setting 146 0 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
     In-Settings 953 34 1300; Picture "26z-settings-sounds" 700
+    In-Settings 843 34 1300; Picture "26y-settings-notifications" 700
+    In-Settings 300 146; Check "notifications of other apps can show" ((Settings) -match "(?m)^notifications = show") "settings file"
+    In-Settings 300 146; Check "and stay away again" ((Settings) -match "(?m)^notifications = hide") "settings file"
     In-Settings 60 216 1300; Picture "26a-settings-chats" 700
     In-Settings 300 146; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
     In-Settings 300 146; Check "and come back" ((Settings) -match "chats = show") "settings file"

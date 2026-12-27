@@ -34,6 +34,7 @@ mod sound;
 mod spotify;
 mod stats;
 mod store;
+mod toasts;
 mod tray;
 mod update;
 mod watch;

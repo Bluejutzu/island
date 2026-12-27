@@ -28,6 +28,7 @@ use island::settings::{
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
+use island::toasts;
 use island::typed::{Did, Typed};
 use island::update::Version;
 use island::weather::{At, NAME, PLACES, Place, land, search, town};
@@ -646,6 +647,10 @@ pub struct Facts {
     pub calendars: Vec<(String, String, [f32; 4])>,
     /// What sound can come out of, whose that is, and whether it may be switched to.
     pub outputs: Vec<(outputs::Kind, String, String, bool)>,
+    /// Apps that sent a notification, Windows' names for them, and whether theirs show.
+    pub senders: Vec<(String, String, bool)>,
+    /// Windows doesn't let the island see those.
+    pub refused: bool,
     /// What each saved text is called and how it begins.
     pub snippets: Vec<(String, String)>,
     pub hub: HubFacts,
@@ -742,6 +747,7 @@ struct Marks {
     scroll: Glide,
     switches: [Glide; Toggle::COUNT],
     outputs: [Glide; outputs::MOST],
+    senders: [Glide; toasts::MOST],
     /// Of the app that's open.
     flip: Glide,
     /// How far what was just changed is out.
@@ -762,6 +768,7 @@ impl Marks {
             scroll,
             switches,
             outputs,
+            senders,
             flip,
             bar,
         } = self;
@@ -770,6 +777,7 @@ impl Marks {
             .chain([kind, which, side, scroll, flip, tab, bar])
             .chain(switches)
             .chain(outputs)
+            .chain(senders)
             .chain(picks)
     }
 
@@ -790,6 +798,9 @@ impl Marks {
             self.switches[t.slot()].aim(on as u8 as f32);
         }
         for (glide, (.., on)) in self.outputs.iter_mut().zip(&f.outputs) {
+            glide.aim(*on as u8 as f32);
+        }
+        for (glide, (.., on)) in self.senders.iter_mut().zip(&f.senders) {
             glide.aim(*on as u8 as f32);
         }
         self.side.aim(s.sidebar as u8 as f32);
@@ -926,6 +937,7 @@ impl Lists {
             branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
             calendars: f.calendars.len(),
             outputs: f.outputs.len(),
+            senders: f.senders.len(),
             snippets: f.snippets.len(),
             clocks: f.settings.clocks.len(),
             words: 0.0,
@@ -1075,6 +1087,7 @@ impl SettingsWindow {
             scroll: rest(0.0),
             switches: [rest(0.0); Toggle::COUNT],
             outputs: [rest(0.0); outputs::MOST],
+            senders: [rest(0.0); toasts::MOST],
             flip: rest(0.0),
             bar: rest(0.0),
         };
@@ -2270,7 +2283,8 @@ impl Frame<'_> {
         } else {
             None
         };
-        if self.section.is_list() || self.section == Section::Hiding {
+        let apps = matches!(self.section, Section::Hiding | Section::Notifications);
+        if self.section.is_list() || apps {
             let all: Vec<_> = f.pictures.iter().map(|(_, e)| Some(e.clone())).collect();
             ink.collect_icons(t, &all)?;
         } else if self.section == Section::GitHub {
@@ -2927,6 +2941,15 @@ impl Frame<'_> {
                 self.says(pen, a, a.left + 46.0, a.right - 70.0, name, about);
                 pen.large_switch(now, a.right - 16.0, y);
             }
+            Line::Sender(i) => {
+                let Some((name, app, on)) = f.senders.get(i) else { return };
+                back(self.over(Part::Sender(i)));
+                let _ = tile(pen, f, app, sign::APPS, a.left + 29.0, y, 32.0);
+                let c = if *on { WHITE } else { GREY };
+                let r = rect(a.left + 58.0, y - 12.0, a.right - 70.0, y + 11.0);
+                pen.own(name, &texts.small_title, c, r);
+                pen.large_switch(self.marks.senders[i].now(), a.right - 16.0, y);
+            }
             Line::Snippet(i) => {
                 let Some((name, text)) = f.snippets.get(i) else { return };
                 back(false);
@@ -3260,6 +3283,14 @@ impl Frame<'_> {
                     "Windows decides who may know it"
                 };
                 ("Location in Windows", about, "Open")
+            }
+            Part::Banners => {
+                let about = if f.refused {
+                    "Windows doesn’t let the island see them. Allow it there"
+                } else {
+                    "It shows its own as well. You can turn its banners off there"
+                };
+                ("Notifications in Windows", about, "Open")
             }
             Part::Spotify => match f.spotify {
                 next::Link::On => ("Spotify", "Connected. It tells what’s next", "Disconnect"),
@@ -4075,6 +4106,12 @@ mod tests {
                     false,
                 ),
             ],
+            senders: vec![
+                ("Discord".into(), "Discord".into(), true),
+                ("Mail".into(), "mail!App".into(), false),
+                ("WhatsApp".into(), "chat!App".into(), true),
+            ],
+            refused: false,
             over: vec![(r"C:\VLC\vlc.exe".into(), "VLC media player".into())],
             running: vec![
                 (r"C:\Chrome\chrome.exe".into(), "Google Chrome".into()),
@@ -4271,6 +4308,10 @@ mod tests {
             show(&mut s, &f, &format!("{section:?}-end").to_lowercase());
             s.scroll_by(-1e6);
         }
+        let mut told = facts();
+        (told.settings.toasts, told.refused) = (true, true);
+        (s.section, s.hover) = (Section::Notifications, None);
+        show(&mut s, &told, "notifications-refused");
         // the song after this one, and where that's from
         let mut then = facts();
         then.settings.next = Upcoming::End;

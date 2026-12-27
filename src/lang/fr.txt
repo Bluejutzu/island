@@ -4926,3 +4926,54 @@ Cartes
 
 Only if you turn them on: once you look at an event with a place, pictures of that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your IP address and which area it is, but not the address or what the event is about. If your calendar only has an address, your PC looks up the town itself. The pictures stay on this PC for a week. A click on the button to open a place gives its address to the site you chose for that, in your browser.
 Seulement si tu les actives : quand tu regardes un événement avec un lieu, des images de cette zone viennent de tile.openstreetmap.org en HTTPS. OpenStreetMap voit ton adresse IP et de quelle zone il s’agit, mais pas l’adresse ni le sujet de l’événement. Si ton calendrier n’a qu’une adresse, ton PC trouve la ville lui-même. Les images restent une semaine sur ce PC. Le bouton pour ouvrir un lieu donne son adresse au site que tu as choisi pour ça, dans ton navigateur.
+
+Notifications
+Notifications
+
+What your other apps tell you, and which of them may
+Ce que disent tes autres applis, et lesquelles ont le droit
+
+Notifications from Windows
+Notifications de Windows
+
+Show notifications
+Montrer les notifications
+
+What your apps send is here for a moment. A click opens the app
+Ce que tes applis envoient est là un instant. Un clic ouvre l’appli
+
+Show what they say
+Montrer ce qu’elles disent
+
+Without it you only see which app it’s from
+Sinon tu vois seulement de quelle appli elle vient
+
+Notifications in Windows
+Notifications dans Windows
+
+It shows its own as well. You can turn its banners off there
+Il montre aussi les siennes. Tu peux y couper les bannières
+
+Windows doesn’t let the island see them. Allow it there
+Windows ne laisse pas l’île les voir. Autorise-la là-bas
+
+Which apps may
+Quelles applis ont le droit
+
+An app is on this list once it has sent you something.
+Une appli est dans cette liste dès qu’elle t’a envoyé quelque chose.
+
+Nothing they say is saved, and none of it shows in Do Not Disturb.
+Rien de ce qu’elles disent n’est gardé, et rien ne s’affiche en mode Ne pas déranger.
+
+Needs notifications to show
+Il faut montrer les notifications
+
+Something new from {}
+Du nouveau de {}
+
+This is what a notification looks like
+Voici à quoi ressemble une notification
+
+Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
+Seulement si tu l’actives : ce que tes autres applis t’envoient par Windows, avec qui l’envoie et ce que ça dit, pour le montrer un instant sur l’île. Rien de tout cela n’est gardé, écrit dans le journal ni envoyé où que ce soit. Seuls les noms des applis que tu as coupées sont gardés, chiffrés.
