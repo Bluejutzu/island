@@ -863,6 +863,9 @@
 .wide::after {
   display: none;
 }
+.page.wide main {
+  max-width: none;
+}
 .wide header {
   position: relative;
   z-index: 1;
@@ -877,9 +880,8 @@
   flex-direction: column;
   justify-content: center;
   min-height: min(78svh, 820px);
-  margin: -87px calc(50% - 50vw) 0;
-  /* in line with what's below it */
-  padding: 130px calc(50vw - 50%) 120px;
+  margin: -87px -5vw 0;
+  padding: 130px 5vw 120px;
 }
 .top canvas {
   position: absolute;
@@ -904,7 +906,7 @@
   pointer-events: none;
 }
 .page .top h1 {
-  font-size: min(230px, calc(min(90vw, 40vw + 590px) / (var(--n) * 0.58)));
+  font-size: min(230px, calc(90vw / (var(--n) * 0.58)));
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.045em;
@@ -1126,6 +1128,9 @@
 }
 .shot {
   position: relative;
+  /* cuts off the bright edge of the picture */
+  translate: 0 -1%;
+  scale: 1.01;
   transform-origin: 0 0;
   transform: translate(var(--x, 0%), var(--y, 0%)) scale(var(--z, 1));
   transition: transform 0.9s var(--emph);
@@ -1133,8 +1138,6 @@
 .shot img {
   width: 100%;
   height: auto;
-  /* cuts off its bright edge */
-  scale: 1.02;
 }
 /* as large as the button it's about */
 .shot i {
@@ -1171,16 +1174,27 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 26px 0 0 -12px;
+  margin: 26px 0 0 -16px;
 }
 .others-too a {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 20px 10px 12px;
-  border-radius: 24px;
+  gap: 12px;
+  padding: 12px 20px 12px 16px;
+  border-radius: 20px;
   font: 600 17px var(--head);
   transition: background 0.2s;
+}
+.others-too .icon {
+  width: 32px;
+  height: 32px;
+  color: var(--c);
+  background: none;
+  box-shadow: none;
+}
+.others-too .icon svg {
+  width: 32px;
+  height: 32px;
 }
 .others-too a:hover {
   background: var(--plate);

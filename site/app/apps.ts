@@ -167,7 +167,7 @@ function tile(name: string, mark: string) {
   const [r, g, b] = rgb(c);
   const light = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
   const look = light > 0.95 ? "--a: #3d3d43; --b: #141416; --i: #fff" : `--a: ${mix(c, "#ffffff", 0.14)}; --b: ${mix(c, "#000000", 0.34)}; --i: ${light > 0.72 ? mix(c, "#000000", 0.82) : "#fff"}`;
-  return `<span class="icon" style="${look}" aria-hidden="true">${ours?.svg ?? (name === "Media Player" ? icon("music") : `<b>${name[0]}</b>`)}</span>`;
+  return `<span class="icon" style="--c: ${c}; ${look}" aria-hidden="true">${ours?.svg ?? (name === "Media Player" ? icon("music") : `<b>${name[0]}</b>`)}</span>`;
 }
 
 const came = (yes: string, no: string) => `<span class="came">${yes}</span><span class="not">${no}</span>`;
