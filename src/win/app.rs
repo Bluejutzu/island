@@ -108,6 +108,7 @@ use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, TipWindow, Wish};
 use super::pipe::{self, News, Whence};
 use super::pipette::{Pipette, Wants};
+use super::rounds;
 use super::screens::{self, Screen};
 use super::sound::{self, Sound, Volume};
 use super::spotify;
@@ -875,7 +876,14 @@ pub fn run(word: &str) -> Result<()> {
     }
     let mut app = App::new(word == "--updated")?;
     app.fell = left.or(again.then(|| "0x0".into()));
-    app.run()
+    let ran = app.run();
+    crash::detail(|| "leaves".into());
+    rounds::begin();
+    rounds::does("puts everything away");
+    drop(app);
+    rounds::rest();
+    crash::detail(|| "is done".into());
+    ran
 }
 
 /// `now` is the one it's on.
@@ -913,6 +921,7 @@ fn wants_motion(settings: &Settings) -> bool {
 
 /// Waits for it. Without a compositor that may not wait at all.
 fn next_refresh(since: Instant) {
+    rounds::does("waits for the screen");
     let _ = unsafe { DwmFlush() };
     if since.elapsed() < Duration::from_millis(2) {
         std::thread::sleep(Duration::from_millis(6));
@@ -1189,28 +1198,34 @@ impl App {
         })
     }
 
-    fn run(mut self) -> Result<()> {
+    fn run(&mut self) -> Result<()> {
         self.listen();
         self.follow_more();
         self.see_motion();
         let mut look_around = Instant::now();
         loop {
+            rounds::begin();
+            rounds::does("takes messages");
             let since = Instant::now();
             let mut m = MSG::default();
             while unsafe { PeekMessageW(&mut m, None, 0, 0, PM_REMOVE) }.as_bool() {
                 if m.message == WM_QUIT {
                     return Ok(());
                 }
+                rounds::does(format_args!("handles message {:#06x}", m.message));
                 unsafe {
                     let _ = TranslateMessage(&m);
                     DispatchMessageW(&m);
                 }
+                rounds::does("takes messages");
             }
             for event in take_events() {
+                rounds::does(format_args!("handles {}", log::bare(&format!("{event:?}"))));
                 if !self.handle(event)? {
                     return Ok(());
                 }
             }
+            rounds::does("handles the menu and the settings");
             if !self.panel_events()? {
                 return Ok(());
             }
@@ -1219,12 +1234,15 @@ impl App {
                 self.look_around()?;
                 look_around = now + LOOK_AROUND;
             }
+            rounds::does("looks at the timer and the keys");
             self.check_timer();
             self.see_keys();
             self.see_shown()?;
             self.see_caps();
+            rounds::does("moves the menu and the settings");
             let panels = self.panels()?;
             let tip = self.say_tip()?;
+            rounds::does("moves the island");
             let next = if self.shown { self.frame()? } else { Next::Whenever };
             if since.elapsed() > SLOW {
                 let (ms, view) = (since.elapsed().as_millis(), format!("{:?}", self.view));
@@ -1256,6 +1274,7 @@ impl App {
             if let Some(left) = self.timer.as_ref().and_then(|t| t.left(self.now())) {
                 rest = rest.min(Duration::from_secs_f64(left));
             }
+            rounds::rest();
             unsafe {
                 let ms = rest.as_millis() as u32 + 1;
                 MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
@@ -6042,6 +6061,7 @@ impl App {
         if self.paused_until.is_some_and(|t| Instant::now() >= t) {
             self.paused_until = None;
         }
+        rounds::does("looks around: settings");
         if let Some(s) = self.store.read_if_changed() {
             tell_changes("the settings file has", &self.base, &s);
             self.base = s;
@@ -6054,6 +6074,7 @@ impl App {
         if self.changed.as_ref().is_some_and(|(_, _, until)| Instant::now() >= *until) {
             self.changed = None;
         }
+        rounds::does("looks around: screens and sound");
         if self.settings_window.is_some() {
             self.screens = screens::all();
         }
@@ -6068,6 +6089,7 @@ impl App {
             }
             _ => {}
         }
+        rounds::does("looks around: battery");
         let power = screens::power();
         if let (Some(new), Some(old)) = (power, self.power)
             && new.is_news(&old)
@@ -6081,6 +6103,7 @@ impl App {
             self.say(words, Icon::Battery(new), Tap::Open(Tab::Controls), None);
         }
         self.power = power;
+        rounds::does("looks around: microphone and camera");
         if let Some(before) = self.privacy.look() {
             let news = self.privacy.live().news(&before);
             // a call has its own place
@@ -6091,8 +6114,10 @@ impl App {
             }
             self.note_listeners();
         }
+        rounds::does("looks around: calls, notes and downloads");
         self.look_at_more();
         self.see_load();
+        rounds::does("looks around: screenshots");
         self.watch_screenshots();
         let shots = self.screenshots.as_mut().map(Screenshots::look).unwrap_or_default();
         if let Some(newest) = shots.first().cloned() {
@@ -6103,6 +6128,7 @@ impl App {
         if self.notice.is_some_and(|(_, until)| self.now() >= until) {
             self.notice = None;
         }
+        rounds::does("looks around: chats and updates");
         // a terminal that was closed doesn't say goodbye
         let gone = |h: &Home| !others::is_open(HWND(h.window as *mut _));
         let gone: Vec<_> =
@@ -6128,6 +6154,7 @@ impl App {
         self.forget_lines();
         self.see_next();
         self.see_update();
+        rounds::does("looks around: windows in full screen");
         let taken = self.is_taken();
         if taken != self.taken {
             crash::detail(|| {
@@ -6867,6 +6894,7 @@ impl App {
             }
             Act::Settings => self.open_settings()?,
             Act::Quit => {
+                crash::detail(|| "asked to quit in the menu".into());
                 self.leaving = true;
                 self.look_around()?;
             }

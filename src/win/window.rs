@@ -18,6 +18,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
+use super::crash;
+
 pub const TRAY_MESSAGE: u32 = WM_APP + 1;
 pub const SONG_MESSAGE: u32 = WM_APP + 2;
 pub const VOLUME_MESSAGE: u32 = WM_APP + 3;
@@ -316,6 +318,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         }
         WM_DISPLAYCHANGE | WM_DPICHANGED => note(Event::ScreensChanged),
         WM_SETTINGCHANGE => note(Event::SettingsChanged),
+        WM_ENDSESSION if w.0 != 0 => crash::detail(|| "Windows ends it".into()),
         WM_DESTROY => unsafe { PostQuitMessage(0) },
         _ if message == TASKBAR_CREATED.with(|m| *m) => note(Event::TrayLost),
         _ => return unsafe { DefWindowProcW(window, message, w, l) },

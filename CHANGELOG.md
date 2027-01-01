@@ -32,6 +32,8 @@ connected again, and a lighter one for when your PC is busy.
 - **Settings are on the page they're about.** You find the switch for the history above the history, the
   sound of a timer with the timers, Caps Lock and other short notes under *Notifications*, and
   animations under *Look*.
+- **The detailed log says when the island hangs.** It also says what it was doing at that moment, and
+  how far it got when it quits.
 
 ## 0.4.1, 27 December 2026
 
