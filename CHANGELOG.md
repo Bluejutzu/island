@@ -6,6 +6,8 @@ shows all of it with pictures.
 
 ## Next
 
+## 0.4.3, 1 January 2027
+
 There are more apps to connect, and it starts where you read about them. The island also understands what
 you type in every language, keeps what you saved and connected safe, and reads better in German, Spanish
 and French.
