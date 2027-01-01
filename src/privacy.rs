@@ -89,6 +89,14 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  presses it there.",
             ),
             item(
+                Sign::Chat,
+                "OBS",
+                "Only if you connect it: how to reach it, with its password, from the settings \
+                 OBS keeps on this PC. Then OBS says whether it records or streams, for how \
+                 long, and where it saved the file. None of that is saved or leaves this PC, and \
+                 the island changes nothing in OBS.",
+            ),
+            item(
                 Sign::Folder,
                 "Downloads",
                 "The names and sizes of the files in your downloads folder, to show the ones on \
@@ -278,9 +286,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Globe,
                 "Once something is connected",
-                "After you connect Spotify or Google Calendar, your browser goes on to \
-                 islandapp.dev, which shows what you can do with it. That site learns which of \
-                 the two it was, but not who you are or what’s in your account. Vercel, who \
+                "After you connect Spotify, Google Calendar or Home Assistant, your browser goes \
+                 on to islandapp.dev, which shows what you can do with it. That site learns which \
+                 of them it was, but not who you are or what’s in your account. Vercel, who \
                  hosts it, sees your IP address, as any site does. Click Stay here on the page \
                  before, and it doesn’t open.",
             ),
@@ -312,6 +320,20 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  swapped for a new one at github.com every few hours, and Disconnect deletes \
                  it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub \
                  sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
+                "ntfy, Home Assistant and GitLab",
+                "Only those you connect. From ntfy.sh, or the server in the address you copied, \
+                 the island gets what’s sent to your topic. Home Assistant is looked for at the \
+                 address you copied and at homeassistant.local. You sign in there in your \
+                 browser, so the island never sees your password, and it gets the notifications \
+                 and what has the label Island. For both, one line stays open. GitLab is asked \
+                 for your to-do list every two minutes, at gitlab.com or your own, with the \
+                 token you made. All of that uses HTTPS, except to something in your own network \
+                 that has none. Each sees your IP address, as any site does. What they say is \
+                 gone once the island quits. Their addresses and keys are encrypted for your \
+                 Windows account, and Disconnect deletes them.",
             ),
             item(
                 Sign::Globe,

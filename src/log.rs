@@ -6,7 +6,7 @@ use crate::talk::Said;
 use crate::tasks::State;
 
 /// Sites it asks for the same things on every PC. Any other could be someone's own.
-const SITES: [&str; 14] = [
+const SITES: [&str; 16] = [
     "bing.com",
     "clashgram.org",
     "deezer.com",
@@ -15,8 +15,10 @@ const SITES: [&str; 14] = [
     "genius.com",
     "github.com",
     "githubusercontent.com",
+    "gitlab.com",
     "kworb.net",
     "lrclib.net",
+    "ntfy.sh",
     "open-meteo.com",
     "openstreetmap.org",
     "spotify.com",

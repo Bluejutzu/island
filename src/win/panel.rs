@@ -9,6 +9,7 @@ use island::agents::Agent;
 use island::apps::{self, Card, Kind, Who};
 use island::censor::censored;
 use island::ease::{ACCEL, DECEL, Glide, ease};
+use island::feeds::Feed;
 use island::flow::Flow;
 use island::github::{self, Tell, Watch, repository};
 use island::history::{self, Entry, Id, Which};
@@ -362,6 +363,7 @@ fn sign_on(s: Section) -> char {
         Section::Chats => sign::CHAT,
         Section::GitHub => '\u{EF90}',
         Section::Changes => sign::CODE,
+        Section::Feeds => '\u{E71B}',
         Section::Notifications => '\u{EA8F}',
         Section::History => sign::HISTORY,
         Section::General => sign::GEAR,
@@ -544,6 +546,10 @@ fn sign_at(row: Line) -> Option<char> {
             Part::Here | Part::Location => '\u{F272}',
             Part::Spotify => '\u{E95A}',
             Part::Google => sign::CALENDAR,
+            Part::Feed(Feed::Obs) => '\u{E714}',
+            Part::Feed(Feed::Ntfy) => '\u{EA8F}',
+            Part::Feed(Feed::Home) => '\u{E80F}',
+            Part::Feed(Feed::GitLab) => '\u{EF90}',
             Part::Dashboard | Part::Towns => sign::GLOBE,
             Part::Address => '\u{E71B}',
             Part::Rename => '\u{E70F}',
@@ -985,6 +991,8 @@ pub struct Facts {
     pub spotify: next::Link,
     /// And whether someone's calendar at Google is here.
     pub google: next::Link,
+    /// The same for those that tell something by themselves, and where they are.
+    pub feeds: [(next::Link, String); Feed::ALL.len()],
     /// And whether songs can be liked there, once it said so.
     pub likes: Option<bool>,
     /// The programs the island stays over, and others that run: their files and
@@ -1028,6 +1036,7 @@ impl Facts {
         match p {
             Part::Spotify => waits(self.spotify),
             Part::Google => waits(self.google),
+            Part::Feed(feed) => waits(self.feeds[feed as usize].0),
             Part::GitHub => waits(self.hub.link),
             Part::Check => self.updating,
             _ => Work::Rests,
@@ -2560,10 +2569,12 @@ impl SettingsWindow {
             Section::Spotify
             | Section::Calendar
             | Section::GitHub
+            | Section::Feeds
             | Section::Updates
             | Section::Find => {
                 let all = [Part::Spotify, Part::Google, Part::GitHub, Part::Check];
-                all.into_iter().any(|p| facts.work(p) == Work::Goes)
+                let feeds = Feed::ALL.map(Part::Feed);
+                all.into_iter().chain(feeds).any(|p| facts.work(p) == Work::Goes)
             }
             _ => false,
         };
@@ -3945,6 +3956,25 @@ impl Frame<'_> {
                 next::Link::No(why) => ("Google Calendar", why, "Connect"),
                 next::Link::Off => ("Google Calendar", "See and change your events", "Connect"),
             },
+            Part::Feed(feed) => {
+                let (link, at) = &f.feeds[feed as usize];
+                let (about, go) = match (link, feed) {
+                    (next::Link::On, Feed::Obs) => {
+                        ("Connected. It shows while you record or stream", "Disconnect")
+                    }
+                    (next::Link::On, _) => ("Connected", "Disconnect"),
+                    (next::Link::Waits, Feed::Home) => ("Say yes in your browser", "Cancel"),
+                    (next::Link::Waits, _) => ("Trying to reach it …", "Cancel"),
+                    (next::Link::No(why), _) => (*why, "Connect"),
+                    (_, Feed::Obs) => ("It finds the one on this PC by itself", "Connect"),
+                    (_, Feed::Ntfy) => ("Copy the address of a topic first, then", "Connect"),
+                    (_, Feed::Home) => ("You sign in in your browser", "Connect"),
+                    (_, Feed::GitLab) => ("With a token that may only read", "Connect"),
+                };
+                let on = *link == next::Link::On && !at.is_empty();
+                let name = if on { format!("{}, {at}", feed.name()) } else { feed.name().into() };
+                return (name, about, go);
+            }
             Part::Dashboard => (
                 "An app of your own there",
                 "If Spotify doesn’t let you in. Copy its Client ID, then connect",
@@ -4861,6 +4891,7 @@ mod tests {
             tells: Tell::USUAL,
             spotify: next::Link::Off,
             google: next::Link::Off,
+            feeds: Default::default(),
             likes: None,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
@@ -5025,6 +5056,14 @@ mod tests {
         works.google = next::Link::On;
         s.section = Section::Calendar;
         show(&mut s, &works, "calendar-google");
+        works.feeds = [
+            (next::Link::On, String::new()),
+            (next::Link::On, "ntfy.sh/front-door".into()),
+            (next::Link::Waits, String::new()),
+            (next::Link::No("GitLab doesn’t take that token. Make another one"), String::new()),
+        ];
+        s.section = Section::Feeds;
+        show(&mut s, &works, "feeds-some");
         s.section = Section::Updates;
         works.updating = Work::Gets(42);
         show(&mut s, &works, "updates-loads");

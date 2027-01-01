@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 use std::{env, fs, io};
 
 use island::agents::Agent;
+use island::feeds::Feed;
 use island::history::History;
 use island::hooks::{self, Connected, Program};
 use island::settings::{self, Settings};
@@ -305,6 +306,9 @@ impl Store {
         let keys = ["spotify.key", "calendars.key", "google.key", "github.key"];
         for name in ["settings.txt", "licences.txt"].into_iter().chain(keys) {
             let _ = fs::remove_file(self.path.with_file_name(name));
+        }
+        for feed in Feed::ALL {
+            let _ = fs::remove_file(self.path.with_file_name(feed.file()));
         }
         for path in LOCKED.map(|name| self.path.with_file_name(name)) {
             for end in ["locked", "txt", "lost"] {

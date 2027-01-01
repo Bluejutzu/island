@@ -43,6 +43,22 @@ export function preview(shows: string, name: string, mark: string, colour: strin
       return one(note("Checks passed"));
     case "github":
       return ["Sam pushed to main", "Kim wants your review", "Checks failed on main"].map((t) => ({ want: note(t), lasts: 2.4 }));
+    case "gitlab":
+      return ["Waits for your review", "You were mentioned", "Checks failed"].map((t) => ({ want: note(`${t} · Winter hours`), lasts: 2.4 }));
+    case "review":
+      return one(note("Waits for your review · Winter hours"));
+    case "records":
+      return one(note("Recording", { end: "12:04" }));
+    case "live":
+      return one(note("You’re live", { end: "1:32:10" }));
+    case "saved":
+      return one(note("Recording saved · trailer.mkv"));
+    case "ntfy":
+      return ["Backup is done", "Door · Someone rang", "Server · The disk is nearly full"].map((t) => ({ want: note(t), lasts: 2.4 }));
+    case "home":
+      return ["Kitchen · 21.5 °C", "Front door · Locked", "Washing machine · 12 min"].map((t) => ({ want: note(t), lasts: 2.4 }));
+    case "washing":
+      return one(note("Washing · It’s done"));
     case "asks":
       return one({
         view: "asks",

@@ -13,6 +13,7 @@ pub enum App {
     /// And whether it may like songs there.
     Spotify(bool),
     Google,
+    Home,
 }
 
 impl App {
@@ -20,6 +21,7 @@ impl App {
         match self {
             Self::Spotify(_) => "Spotify",
             Self::Google => "Google Calendar",
+            Self::Home => "Home Assistant",
         }
     }
 
@@ -27,6 +29,7 @@ impl App {
         Mark::named(match self {
             Self::Spotify(_) => "spotify",
             Self::Google => "googlecalendar",
+            Self::Home => "homeassistant",
         })
     }
 
@@ -35,6 +38,7 @@ impl App {
         match self {
             Self::Spotify(_) => ["#1ed760", "#0fae6c", "#0b6b58"],
             Self::Google => ["#4285f4", "#34a853", "#2b5fd9"],
+            Self::Home => ["#18bcf2", "#1380c4", "#1d4f91"],
         }
     }
 
@@ -45,6 +49,7 @@ impl App {
             Self::Spotify(true) => ("spotify", "&likes"),
             Self::Spotify(false) => ("spotify", ""),
             Self::Google => ("google-calendar", ""),
+            Self::Home => ("home-assistant", ""),
         };
         format!("https://{SITE}/auth/{name}#tint={r:02x}{g:02x}{b:02x}{more}")
     }

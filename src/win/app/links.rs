@@ -14,6 +14,7 @@ fn part(who: Ally) -> Part {
         Ally::Spotify => Part::Spotify,
         Ally::Google => Part::Google,
         Ally::GitHub => Part::GitHub,
+        Ally::Feed(feed) => Part::Feed(feed),
         Ally::Agent(_) => Part::Connect,
     }
 }
@@ -141,6 +142,12 @@ impl App {
                     self.link_hub();
                 }
             }
+            Ally::Feed(feed) => {
+                self.show_settings(Section::Feeds)?;
+                if can(self.more.feeds.link(feed)) {
+                    self.link_feed(feed);
+                }
+            }
             Ally::Agent(agent) if again => {
                 self.connect(agent, true);
                 if self.links[agent as usize] == Link::On {
@@ -162,6 +169,7 @@ impl App {
             Ally::Spotify => self.scout.link == next::Link::On,
             Ally::Google => self.more.google.link == next::Link::On,
             Ally::GitHub => self.hub.link == next::Link::On,
+            Ally::Feed(feed) => self.more.feeds.link(feed) == next::Link::On,
             Ally::Agent(agent) => store::link(agent) == Link::On,
         }
     }

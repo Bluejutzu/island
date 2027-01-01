@@ -5710,5 +5710,185 @@ Nur wenn du ihn verbindest: Alle 5 Minuten, und nachdem du etwas geändert hast,
 Once something is connected
 Sobald etwas verbunden ist
 
-After you connect Spotify or Google Calendar, your browser goes on to islandapp.dev, which shows what you can do with it. That site learns which of the two it was, but not who you are or what’s in your account. Vercel, who hosts it, sees your IP address, as any site does. Click Stay here on the page before, and it doesn’t open.
-Nachdem du Spotify oder Google Kalender verbunden hast, geht dein Browser weiter zu islandapp.dev, wo steht, was du damit machen kannst. Die Seite erfährt, welches von beiden es war, aber nicht, wer du bist oder was in deinem Konto ist. Vercel, wo sie liegt, sieht deine IP-Adresse, wie jede Seite. Klick auf der Seite davor auf Hier bleiben, dann öffnet sie sich nicht.
+After you connect Spotify, Google Calendar or Home Assistant, your browser goes on to islandapp.dev, which shows what you can do with it. That site learns which of them it was, but not who you are or what’s in your account. Vercel, who hosts it, sees your IP address, as any site does. Click Stay here on the page before, and it doesn’t open.
+Nachdem du Spotify, Google Kalender oder Home Assistant verbunden hast, geht dein Browser weiter zu islandapp.dev, wo steht, was du damit machen kannst. Die Seite erfährt, welches davon es war, aber nicht, wer du bist oder was in deinem Konto ist. Vercel, wo sie liegt, sieht deine IP-Adresse, wie jede Seite. Klick auf der Seite davor auf Hier bleiben, dann öffnet sie sich nicht.
+
+More apps
+Weitere Apps
+
+OBS, ntfy, Home Assistant and GitLab
+OBS, ntfy, Home Assistant und GitLab
+
+Connect OBS
+OBS verbinden
+
+While you record or stream
+Während du aufnimmst oder streamst
+
+Connect ntfy
+ntfy verbinden
+
+Messages from your own scripts
+Nachrichten deiner eigenen Skripte
+
+Connect Home Assistant
+Home Assistant verbinden
+
+What goes on at home
+Was zu Hause los ist
+
+Connect GitLab
+GitLab verbinden
+
+Your to-do list there
+Deine To-do-Liste dort
+
+When you record or stream
+Wenn du aufnimmst oder streamst
+
+Switch on the WebSocket server in OBS first. It’s under Tools.
+Schalte zuerst in OBS den WebSocket-Server ein. Er ist unter Werkzeuge.
+
+Messages from scripts and servers
+Nachrichten von Skripten und Servern
+
+A topic has an address, such as ntfy.sh/my-topic. Copy it, then connect.
+Ein Thema hat eine Adresse, etwa ntfy.sh/mein-thema. Kopiere sie und verbinde dann.
+
+Your home
+Dein Zuhause
+
+You get its notifications, and a card with what has the label Island there.
+Du bekommst die Meldungen und eine Karte mit allem, was dort das Label Island hat.
+
+If it isn’t at homeassistant.local, copy its address first.
+Wenn es nicht unter homeassistant.local ist, kopiere zuerst die Adresse.
+
+Your to-do list at GitLab
+Deine To-do-Liste bei GitLab
+
+Reviews, mentions and failed checks. It looks every two minutes.
+Reviews, Erwähnungen und fehlgeschlagene Prüfungen. Es schaut alle zwei Minuten nach.
+
+For a GitLab of your own, copy its address, a space and the token.
+Für ein eigenes GitLab kopiere die Adresse, ein Leerzeichen und das Token.
+
+Connected. It shows while you record or stream
+Verbunden. Zeigt sich, während du aufnimmst oder streamst
+
+Trying to reach it …
+Versuche, es zu erreichen …
+
+It finds the one on this PC by itself
+Findet das auf diesem PC von selbst
+
+Copy the address of a topic first, then
+Kopiere zuerst die Adresse eines Themas, dann
+
+You sign in in your browser
+Du meldest dich im Browser an
+
+With a token that may only read
+Mit einem Token, das nur lesen darf
+
+Copy the address of a topic first, such as ntfy.sh/my-topic
+Kopiere zuerst die Adresse eines Themas, etwa ntfy.sh/mein-thema
+
+Make a token in your browser and copy it, then click again
+Erstelle im Browser ein Token, kopiere es und klicke dann nochmal
+
+There’s no OBS here, or it’s too old. It needs version 28
+Hier gibt es kein OBS, oder es ist zu alt. Es braucht Version 28
+
+Switch on the WebSocket server in OBS, under Tools
+Schalte in OBS unter Werkzeuge den WebSocket-Server ein
+
+Open OBS first
+Öffne zuerst OBS
+
+OBS didn’t take its password
+OBS hat sein Passwort nicht angenommen
+
+There’s no way to that topic right now
+Zu diesem Thema gibt es gerade keinen Weg
+
+That topic isn’t for everyone. Use a link with its key
+Das Thema ist nicht für alle. Nimm einen Link mit dem Schlüssel
+
+That isn’t a topic of ntfy
+Das ist kein Thema von ntfy
+
+There’s no Home Assistant. Copy its address, then connect
+Da ist kein Home Assistant. Kopiere die Adresse und verbinde dann
+
+Home Assistant turned that down
+Home Assistant hat das abgelehnt
+
+There’s no way to Home Assistant right now
+Home Assistant ist gerade nicht erreichbar
+
+Home Assistant doesn’t know the island any more. Connect it again
+Home Assistant kennt die Insel nicht mehr. Verbinde es neu
+
+There’s no way to GitLab right now
+GitLab ist gerade nicht erreichbar
+
+GitLab doesn’t take that token. Make another one
+GitLab nimmt das Token nicht an. Erstelle ein neues
+
+Something went wrong. Try again
+Etwas ist schiefgelaufen. Versuche es nochmal
+
+You’re live
+Du bist live
+
+Recording saved
+Aufnahme gespeichert
+
+Replay saved
+Replay gespeichert
+
+Assigned to you
+Dir zugewiesen
+
+You were mentioned
+Du wurdest erwähnt
+
+Needs your approval
+Braucht deine Zustimmung
+
+Waits for your review
+Wartet auf dein Review
+
+There’s a review
+Es gibt ein Review
+
+Changes requested
+Änderungen gewünscht
+
+Can’t be merged
+Kann nicht gemergt werden
+
+Taken off the merge train
+Vom Merge-Train genommen
+
+New on your to-do list
+Neu auf deiner To-do-Liste
+
+A link asked for this. The island only listens to the OBS on this PC.
+Ein Link wollte das. Die Insel hört nur dem OBS auf diesem PC zu.
+
+A link asked for this. It shows what’s sent to the topic whose address you copied.
+Ein Link wollte das. Es zeigt, was an das Thema geht, dessen Adresse du kopiert hast.
+
+A link asked for this. It uses the token you copied, or helps you make one.
+Ein Link wollte das. Es nimmt das Token, das du kopiert hast, oder hilft dir, eins zu erstellen.
+
+Only if you connect it: how to reach it, with its password, from the settings OBS keeps on this PC. Then OBS says whether it records or streams, for how long, and where it saved the file. None of that is saved or leaves this PC, and the island changes nothing in OBS.
+Nur, wenn du es verbindest: wie es zu erreichen ist, mit seinem Passwort, aus den Einstellungen, die OBS auf diesem PC hat. Dann sagt OBS, ob es aufnimmt oder streamt, wie lange schon, und wo es die Datei gespeichert hat. Nichts davon wird gespeichert oder verlässt diesen PC, und die Insel ändert nichts in OBS.
+
+ntfy, Home Assistant and GitLab
+ntfy, Home Assistant und GitLab
+
+Only those you connect. From ntfy.sh, or the server in the address you copied, the island gets what’s sent to your topic. Home Assistant is looked for at the address you copied and at homeassistant.local. You sign in there in your browser, so the island never sees your password, and it gets the notifications and what has the label Island. For both, one line stays open. GitLab is asked for your to-do list every two minutes, at gitlab.com or your own, with the token you made. All of that uses HTTPS, except to something in your own network that has none. Each sees your IP address, as any site does. What they say is gone once the island quits. Their addresses and keys are encrypted for your Windows account, and Disconnect deletes them.
+Nur die, die du verbindest. Von ntfy.sh oder dem Server in der Adresse, die du kopiert hast, bekommt die Insel, was an dein Thema geht. Home Assistant sucht sie unter der Adresse, die du kopiert hast, und unter homeassistant.local. Du meldest dich dort im Browser an, die Insel sieht dein Passwort also nie, und sie bekommt die Meldungen und was das Label Island hat. Bei beiden bleibt eine Leitung offen. GitLab wird alle zwei Minuten nach deiner To-do-Liste gefragt, bei gitlab.com oder deinem eigenen, mit dem Token, das du erstellt hast. All das nutzt HTTPS, außer zu etwas in deinem eigenen Netzwerk, das keins hat. Jede Seite sieht deine IP-Adresse, wie jede andere auch. Was sie sagen, ist weg, sobald die Insel beendet wird. Ihre Adressen und Schlüssel sind für dein Windows-Konto verschlüsselt, und Trennen löscht sie.

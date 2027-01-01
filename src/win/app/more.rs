@@ -27,6 +27,7 @@ use super::super::pipette::Found;
 use super::super::rates::Teller;
 use super::super::reads::Read;
 use super::copied::Copied;
+use super::feeds::Feeds;
 use super::toasts::Told;
 use super::voice::{VOICE, Voices};
 use super::*;
@@ -95,6 +96,7 @@ pub(super) struct More {
     pub(super) snippets: Snippets,
     pub(super) calendars: Calendars,
     pub(super) google: Google,
+    pub(super) feeds: Feeds,
     pub(super) answers: Vec<Answer>,
     /// The one that's about to start, and the last that was announced.
     pub(super) next: Option<Meeting>,
@@ -170,6 +172,7 @@ impl More {
             offered: Vec::new(),
             calendars: Calendars::new(window, store.path.with_file_name("calendars.key")),
             google: Google::new(window, store.path.with_file_name("google.key")),
+            feeds: Feeds::new(window, store),
             answers: Vec::new(),
             next: None,
             told: None,
@@ -1377,6 +1380,7 @@ impl App {
         }
         self.more.answers.clear();
         self.more.google.unlink();
+        self.forget_feeds();
         self.forget_days();
     }
 
@@ -1389,6 +1393,7 @@ impl App {
         self.see_call();
         self.see_meetings();
         self.tell_of_hub();
+        self.tell_of_feeds();
         self.tell_of_toasts();
         self.look_again_inside();
         images::tidy();
@@ -1455,6 +1460,7 @@ impl App {
         self.see_call();
         self.see_days();
         self.follow_hub();
+        self.follow_feeds();
         self.follow_toasts();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
             self.more.see_week();
@@ -1478,7 +1484,7 @@ impl App {
             others::show_player(file);
             self.brain.close();
         } else {
-            return self.go_to_hub(id);
+            return self.go_to_hub(id) || far && self.go_to_obs(id);
         }
         true
     }
