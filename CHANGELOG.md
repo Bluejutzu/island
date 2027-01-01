@@ -27,6 +27,8 @@ Voice notes you can see, and the time of a song the way you like it.
 - **Find your things from anywhere.** Type a word into the quick bar (Ctrl + K), and it lists your snippets,
   notes, copied text and settings next to what it can do. Enter flips a switch right there, or copies the
   text again. *Settings › Shelf and timers* turns it off.
+- **Put it on any edge.** The island can sit at the top, at the bottom on the taskbar, or at the left or
+  right of your screen, and opens towards the middle from there. Choose the edge in *Settings › Look*.
 
 ### Improved
 

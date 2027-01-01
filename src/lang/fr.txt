@@ -475,8 +475,8 @@ De toute l’île, avec tout ce qu’il y a dessus
 Position
 Position
 
-Along the top edge of the screen
-Le long du bord supérieur de l’écran
+Along that edge
+Le long de ce bord
 
 Screen
 Écran
@@ -667,8 +667,8 @@ Quand tu la vois
 Show the island
 Montrer l’île
 
-On hover means resting at the top edge
-Au survol veut dire attendre au bord supérieur
+On hover means resting at its edge
+Au survol veut dire attendre à son bord
 
 Time until it comes out
 Temps avant qu’elle sorte
@@ -682,11 +682,11 @@ Sortir quand quelque chose a besoin de toi
 A question, your turn, a timer, or something that’s done
 Une question, ton tour, un minuteur, ou une chose terminée
 
-Push it up to hide it
-La pousser vers le haut pour la masquer
+Push it away to hide it
+La pousser pour la masquer
 
-Take the handle that comes out below it, and push it up
-Prends la poignée qui sort en dessous, et pousse-la vers le haut
+Take the handle that comes out of it, and push it into the edge
+Prends la poignée qui en sort, et pousse-la dans le bord
 
 In full screen it hides, except over these apps
 En plein écran elle disparaît, sauf sur ces apps
@@ -697,14 +697,14 @@ Ouvertes en ce moment, clique pour ajouter
 Good to know
 Bon à savoir
 
-To bring it back, rest the pointer at the top edge, where it was.
-Pour la faire revenir, laisse la souris au bord supérieur, où elle était.
+To bring it back, rest the pointer at the edge, where it was.
+Pour la faire revenir, laisse la souris au bord, où elle était.
 
 To hide it for an hour, right-click it.
 Pour la masquer une heure, fais un clic droit dessus.
 
-To always have it there again, pull it down.
-Pour qu’elle soit de nouveau toujours là, tire-la vers le bas.
+To always have it there again, pull it out.
+Pour qu’elle soit de nouveau toujours là, tire-la vers toi.
 
 Some games take the whole screen for themselves, and cover it anyway.
 Certains jeux prennent tout l’écran pour eux, et la couvrent quand même.
@@ -3280,8 +3280,8 @@ Verr. Maj. désactivée
 Screenshot on the shelf
 Capture sur l’étagère
 
-Rest at the top edge to see it
-Attends au bord supérieur pour la voir
+Rest at the edge to see it
+Attends au bord pour la voir
 
 It stays here now
 Elle reste ici maintenant
@@ -5517,3 +5517,15 @@ Trouver aussi tes affaires
 
 Settings, snippets, notes and copied text, as you type a word of them
 Réglages, extraits, notes et texte copié, dès que tu tapes un de leurs mots
+
+Edge of the screen
+Bord de l’écran
+
+At the bottom it sits on the taskbar
+En bas, elle se pose sur la barre des tâches
+
+Top
+En haut
+
+Bottom
+En bas

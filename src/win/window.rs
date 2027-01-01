@@ -120,6 +120,7 @@ thread_local! {
     static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
     static THROUGH: Cell<bool> = const { Cell::new(false) };
     static PULLS: Cell<bool> = const { Cell::new(false) };
+    static SIDEWAYS: Cell<bool> = const { Cell::new(false) };
     static TASKBAR_CREATED: u32 = unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) };
 }
 
@@ -128,8 +129,9 @@ pub fn lets_through(on: bool) {
     THROUGH.set(on);
 }
 
-/// Whether the pointer is on the handle, which goes up and down.
-pub fn pulls(on: bool) {
+/// Whether the pointer is on the handle, which goes up and down, or sideways.
+pub fn pulls(on: bool, sideways: bool) {
+    SIDEWAYS.set(sideways);
     if PULLS.replace(on) != on && on {
         show_pull();
     }
@@ -137,7 +139,8 @@ pub fn pulls(on: bool) {
 
 fn show_pull() {
     unsafe {
-        if let Ok(arrows) = LoadCursorW(None, IDC_SIZENS) {
+        if let Ok(arrows) = LoadCursorW(None, if SIDEWAYS.get() { IDC_SIZEWE } else { IDC_SIZENS })
+        {
             SetCursor(Some(arrows));
         }
     }

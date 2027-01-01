@@ -220,6 +220,15 @@ choice! {
     }
 }
 choice! {
+    /// Which one of the screen it hangs from.
+    Edge {
+        Top = "top", "Top";
+        Bottom = "bottom", "Bottom";
+        Left = "left", "Left";
+        Right = "right", "Right";
+    }
+}
+choice! {
     /// Where the song's colours fade into black.
     Black {
         Top = "top", "At the top";
@@ -653,6 +662,7 @@ pub struct Settings {
     /// How large it is, and where along the edge, from 0 to 1.
     pub size: f32,
     pub place: f32,
+    pub edge: Edge,
     /// The time shows while nothing else does.
     pub clock: bool,
     /// The cards of the overview, and whether it opens even with something going on.
@@ -900,6 +910,7 @@ impl Default for Settings {
             follows: false,
             size: 1.0,
             place: 0.5,
+            edge: Edge::Top,
             clock: false,
             cards: CARDS.to_vec(),
             home: false,
@@ -1266,6 +1277,7 @@ impl Settings {
                 }
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
+                "edge" => s.edge = Edge::read(value).unwrap_or(s.edge),
                 "big" => s.big = value == "always",
                 // what this was before there was more to choose from
                 "keeps" if value == "off" => s.closes[0] = Closes::Pointer,
@@ -1440,7 +1452,7 @@ impl Settings {
         let shortcut = self.keys.of(Deed::Open).map_or("off".into(), Shortcut::write);
         let keys = self.keys.write();
         let texts = if self.texts { "windows" } else { "usual" };
-        let (motion, kept) = (self.motion.word(), self.kept.word());
+        let (motion, kept, edge) = (self.motion.word(), self.kept.word(), self.edge.word());
         let tongue = self.tongue.word();
         let uses = match self.uses {
             Uses::None => "none",
@@ -1455,7 +1467,8 @@ impl Settings {
              # beside this one. Write a line with it in here, and the island moves it there.\n\n\
              # look: edge or floating\nlook = {look}\n\n\
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
-             # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
+             # edge: the one of the screen it's on: top, bottom, left or right\nedge = {edge}\n\n\
+             # place: along that edge, from 0 at the left or top to 1\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
              # overview: its cards, up to eight in four rows, each with wide behind it if it has\n\
              # a row to itself. There are time, weather, song, timer, going, shelf,\n\
@@ -1564,11 +1577,11 @@ impl Settings {
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
-             # shows: always, or only on hover: rest the pointer at the top edge\n\
+             # shows: always, or only on hover: rest the pointer at its edge\n\
              shows = {showing}\n\n\
              # after: how many seconds it has to rest there\nafter = {after:.2}\n\n\
              # comes: on to come out by itself when it needs you, or off\ncomes = {comes}\n\n\
-             # throws: on to throw it at the top edge to get rid of it, or off\nthrows = {throws}\n\n\
+             # throws: on to throw it at its edge to get rid of it, or off\nthrows = {throws}\n\n\
              # hears: what the bars listen to, only the player or everything\nhears = {}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
              # over: programs it stays over in full screen, such as vlc.exe; chrome.exe\nover = {over}\n\n\
@@ -1924,6 +1937,7 @@ mod tests {
             follows: false,
             size: 1.25,
             place: 0.0,
+            edge: Edge::Left,
             clock: true,
             cards: vec![
                 Tile { card: Card::Song, wide: true },

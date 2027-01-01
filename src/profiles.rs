@@ -5,10 +5,11 @@ use crate::settings::{Settings, same_app};
 
 /// What makes up a look, by the words in the settings file. Nothing in here says
 /// anything about whoever chose it, as these also go into a code for others.
-const LOOKS: [&str; 63] = [
+const LOOKS: [&str; 64] = [
     "look",
     "size",
     "place",
+    "edge",
     "clock",
     "overview",
     "opens",

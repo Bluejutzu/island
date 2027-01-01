@@ -11,9 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
-use island::brain::{
-    Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side,
-};
+use island::brain::{Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, distance, side};
 use island::brain::{IDLE, MORE, SKY};
 use island::call::Call;
 use island::clip::Clip;
@@ -904,8 +902,15 @@ fn find_screen(settings: &Settings, now: Option<&Screen>) -> Option<Screen> {
     if settings.texts {
         screen.scale *= screens::text_scale();
     }
-    screen.place = settings.place;
+    (screen.place, screen.edge) = (settings.place, settings.edge);
     Some(screen)
+}
+
+/// What there is before it comes out of the edge.
+fn in_edge(settings: &Settings, brain: &Brain) -> Body {
+    let (look, edge, view, small) = (settings.look, settings.edge, View::Rest, brain.small);
+    let pose = edge.away(look, edge.rests(view, brain.pose(look, view)));
+    Body::new(pose, art(view, pose, small), [side(pose, view, None, small, false, edge); 2])
 }
 
 /// Speaks what these settings say from now on. Returns whether that's another
@@ -979,8 +984,6 @@ impl App {
         let windows = Windows::new()?;
         let window = windows.island;
         let brain = Brain::default();
-        // comes out of the edge
-        let pose = away(settings.look, brain.pose(settings.look, View::Rest));
         let started = Instant::now();
         // a PC without sound still gets its island
         let sound = Sound::new(window).ok();
@@ -1003,14 +1006,7 @@ impl App {
             away: false,
             awake: false,
             bmux: Bmux::find(),
-            body: {
-                let small = brain.small;
-                Body::new(
-                    pose,
-                    art(View::Rest, pose, small),
-                    [side(pose, View::Rest, None, small, false); 2],
-                )
-            },
+            body: in_edge(&settings, &brain),
             brain,
             canvas: Canvas::new(screen.clone())?,
             caps: caps_lock(),
@@ -2498,16 +2494,17 @@ impl App {
         self.see_room(playing);
         self.brain.small = self.small();
         self.brain.hint = if self.tour_tabs() { Tabs::Always } else { self.settings.tabs };
-        let mut pose = self.brain.pose(self.settings.look, view);
+        let edge = self.screen.edge;
+        let mut pose = edge.rests(view, self.brain.pose(self.settings.look, view));
         if self.away {
-            pose = away(self.settings.look, pose);
+            pose = edge.away(self.settings.look, pose);
         }
         self.see_name(view, playing);
         let small = self.brain.small;
         let sides = self.next_to_it().map(|s| {
             let stays = matches!(s, Some(Second::Always(_)));
             let wide = s.map(|s| (self.settings.pair, s.wide())).filter(|_| !self.away);
-            side(pose, view, wide, small, stays)
+            side(pose, view, wide, small, stays, edge)
         });
         self.body.aim(pose, art(view, pose, small), sides);
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
@@ -3382,14 +3379,18 @@ impl App {
             bars: set.bars,
             accent: self.accent(),
             pair: set.pair,
-            shift: self.body.shift() * self.glides.centred.now(),
+            shift: self.body.shift(self.screen.edge) * self.glides.centred.now(),
             words: self.voices(false).filter(|_| song || player).unwrap_or_default(),
             small: self.brain.small,
             player: Layout::of(None, false, set, true),
             bare: set.tabs == Tabs::Hidden,
             handle: self.glides.handle.each_ref().map(|g| g.now()).into(),
             load: self.glides.load.each_ref().map(|g| g.now()).into(),
-            bent: self.slime.splash(self.body.now(), SPREAD),
+            bent: {
+                let edge = self.screen.edge;
+                let room = SPREAD[edge.sideways() as usize];
+                self.slime.splash(edge.hung(self.body.now()), room)
+            },
             level: self.level,
             own: self.own.filter(|_| level || both).and_then(|i| self.face(i)),
             pose: self.body.now(),
@@ -3612,9 +3613,9 @@ impl App {
         Ok(())
     }
 
-    /// The middle of the first island on its screen, once nothing moves.
+    /// The middle of the first island along its edge, once nothing moves.
     fn middle(&self) -> f32 {
-        self.screen.middle() + self.body.shift_target() * self.glides.centred.to()
+        self.screen.middle() + self.body.shift_target(self.screen.edge) * self.glides.centred.to()
     }
 
     fn follow_pointer(&mut self) {
@@ -3623,26 +3624,28 @@ impl App {
         }
         // there's no pointer to find on the lock screen
         let Some((px, py)) = screens::pointer() else { return };
-        let Screen { area, scale, .. } = self.screen;
+        let (edge, scale) = (self.screen.edge, self.screen.scale);
         let units = |v: i32| v as f32 / scale;
-        let middle = self.middle();
-        let (x, y) = (units(px - area[0]), units(py - area[1]));
+        let (along, deep) = self.screen.hung(px, py);
+        let along = along - self.middle();
         // measured to where the shape is going, so its own movement can't confuse it
         let target = self.body.target();
-        let mut d = distance(target, middle, 0.0, x, y);
+        let mut d = distance(edge.hung(target), 0.0, 0.0, along, deep);
         for (side, sign) in self.body.sides_target().into_iter().zip([1.0, -1.0]) {
             if side.out() {
-                d = d.min(distance(side.pose(target), middle + sign * side.x, 0.0, x, y));
+                let p = edge.hung(side.pose(target));
+                d = d.min(distance(p, sign * side.x, 0.0, along, deep));
             }
         }
         // the handle hangs below it, and leads nowhere else
-        self.at_edge =
-            (d <= 0.0 && near_handle(target, y)).then(|| self.at_edge.unwrap_or_else(Instant::now));
-        self.handle = self.reaches(x - middle, y);
+        self.at_edge = (d <= 0.0 && near_handle(edge.hung(target), deep))
+            .then(|| self.at_edge.unwrap_or_else(Instant::now));
+        self.handle = self.reaches(along, deep);
+        let (x, y) = edge.turn(target, (along, deep));
         if self.handle == Reach::On {
             d = 0.0;
         }
-        super::window::pulls(self.handle == Reach::On);
+        super::window::pulls(self.handle == Reach::On, edge.sideways());
         // neither a drag nor typing closes anything, nor does its own menu
         let holds = self.held.is_some() || self.pull.is_some() || self.hand.is_some();
         let busy = holds || self.typing.is_some() || self.menu.is_some() || self.keys.is_some();
@@ -3681,10 +3684,9 @@ impl App {
         let shows = self.brain.shows_until().is_some_and(|t| self.now() >= t);
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds || shows || click;
         self.pointer_close |= self.tours();
-        self.point_at_tour(x - middle, y);
+        self.point_at_tour(x, y);
         self.over = d <= 0.0;
         self.near = d <= NEAR;
-        let top = y;
         // what's below can still be used, so it gets out of the way
         if self.brain.shows_until().is_none() || self.settings_window.is_none() {
             self.lies_over = false;
@@ -3693,11 +3695,11 @@ impl App {
         }
         super::window::lets_through(self.lies_over);
         if !self.lies_over {
-            self.brain.pointer(d, busy, (x - middle, y), self.now());
+            self.brain.pointer(d, busy, edge.steady((along, deep)), self.now());
         } else if self.brain.shows_until().is_some_and(|t| self.now() >= t) {
             self.brain.close();
         }
-        let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
+        let (x, y) = (x + target.width / 2.0, y - target.gap);
         if self.held.is_none() && self.hand.is_none() {
             let page = match self.view() {
                 View::Open(_) if self.brain.big != Big::No => large::HIGH,
@@ -3715,8 +3717,9 @@ impl App {
             }
             self.hover = k.at.or(self.hover);
         }
-        self.follow_pull(px, top);
-        if self.follow_hand(px, top) {
+        let (at, top) = self.hung_at((px, py));
+        self.follow_pull(at, top);
+        if self.follow_hand(at, top) {
             return;
         }
         match self.held {
@@ -3740,6 +3743,12 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// How many pixels along the edge a point is, and how far below it.
+    fn hung_at(&self, (x, y): (i32, i32)) -> (i32, f32) {
+        let (along, deep) = self.screen.hung(x, y);
+        ((along * self.screen.scale).round() as i32, deep)
     }
 
     /// The content comes along, until it's far enough for the next one.
@@ -3787,9 +3796,9 @@ impl App {
         view && self.settings.throws && !self.slime.is_off()
     }
 
-    /// `x` counts from its middle.
+    /// `x` counts from its middle, and `y` from the edge.
     fn reaches(&self, x: f32, y: f32) -> Reach {
-        let p = self.body.target();
+        let p = self.screen.edge.hung(self.body.target());
         let rests = |t: Instant| t.elapsed().as_secs_f64() >= slime::RESTS;
         if self.hand.is_some() {
             Reach::On
@@ -3831,7 +3840,7 @@ impl App {
 
     /// How far down it reaches.
     fn high(&self) -> f32 {
-        let p = self.body.target();
+        let p = self.screen.edge.hung(self.body.target());
         (p.gap + p.height).max(1.0)
     }
 
@@ -3846,7 +3855,7 @@ impl App {
         self.let_keys_go();
         self.tuck.put_away();
         (self.thrown, self.handle) = (true, Reach::Far);
-        super::window::pulls(false);
+        super::window::pulls(false, false);
         if self.motion {
             self.slime.splat((self.now() * 7.3 % std::f64::consts::TAU) as f32, force);
         } else {
@@ -3951,25 +3960,29 @@ impl App {
 
     /// The same for a point in the window, in pixels.
     fn find_pixel(&self, x: i32, y: i32) -> Option<Hit> {
-        let (target, scale) = (self.body.target(), self.screen.scale);
-        let left = self.canvas.middle() - target.width / 2.0;
-        self.find(x as f32 / scale - left, y as f32 / scale - target.gap)
+        let target = self.body.target();
+        let (x, y) = self.screen.edge.turn(target, self.canvas.hung(x, y));
+        self.find(x + target.width / 2.0, y - target.gap)
     }
 
     fn press(&mut self, x: i32, y: i32) {
         let view = self.view();
         let hit = self.find_pixel(x, y).filter(|_| self.handle != Reach::On);
-        let past = x as f32 / self.screen.scale - self.canvas.middle();
-        if self.press_tour(past, y as f32 / self.screen.scale) {
+        let (target, edge) = (self.body.target(), self.screen.edge);
+        let (past, deep) = self.canvas.hung(x, y);
+        let (x, y) = edge.turn(target, (past, deep));
+        if self.press_tour(x, y) {
             return;
         }
         let mut sides = self.body.sides_target().into_iter().zip([1.0, -1.0]);
-        let beside =
-            sides.position(|(s, sign)| s.out() && (past - sign * s.x).abs() <= s.width / 2.0);
+        let beside = sides.position(|(s, sign)| {
+            let half = edge.hung(s.pose(target)).width / 2.0;
+            s.out() && (past - sign * s.x).abs() <= half
+        });
         self.held_at = screens::pointer().unwrap_or_default();
         self.hand = None;
         if self.can_throw(hit) {
-            let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
+            let (_, top) = self.hung_at(self.held_at);
             self.hand = Some((Hand::new(top), Instant::now()));
         }
         match view {
@@ -4005,13 +4018,12 @@ impl App {
                 }
             }
             _ => {
-                let from = self.held_at.0;
-                let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
+                let (from, top) = self.hung_at(self.held_at);
                 // the microphone of a call is a button of its own
                 let lip = self.body.sides_target()[0];
                 let talks = beside == Some(0)
                     && matches!(self.beside[0], Some(Second::Call(_)))
-                    && (TALKS.0..TALKS.1).contains(&(past - lip.x + lip.width / 2.0));
+                    && (TALKS.0..TALKS.1).contains(&(x - edge.beside(target, lip, 1.0).left));
                 self.pull = Some(Pull { from, start: from, top, far: false, beside, talks });
             }
         }
@@ -4117,13 +4129,13 @@ impl App {
         let over = self.find_pixel(x, y);
         // the last look at the pointer can be a while ago
         let at = screens::pointer().unwrap_or(self.held_at);
-        let top = (at.1 - self.screen.area[1]) as f32 / self.screen.scale;
-        if self.hand.is_some() && self.follow_hand(at.0, top) {
+        let (along, top) = self.hung_at(at);
+        if self.hand.is_some() && self.follow_hand(along, top) {
             return;
         }
         let mut shoved = false;
         if let Some((hand, _)) = self.hand.take() {
-            let aside = self.pull.as_ref().map_or(0, |p| at.0 - p.from) as f32;
+            let aside = self.pull.as_ref().map_or(0, |p| along - p.from) as f32;
             let aside = aside.abs() / self.screen.scale;
             if hand.throws(self.high()) && hand.up() >= 2.0 * aside {
                 self.throw(hand.force());
@@ -4134,7 +4146,7 @@ impl App {
         }
         if let Some(p) = self.pull.take() {
             // the last look at the pointer can be a while ago
-            let moved = screens::pointer().map_or(0, |(x, _)| x - p.from) as f32;
+            let moved = screens::pointer().map_or(0, |at| self.hung_at(at).0 - p.from) as f32;
             let far = p.far || moved.abs() / self.screen.scale > DRAG;
             self.glides.pulled.aim(0.0);
             let beside = p.beside.and_then(|i| self.beside[i].clone());
@@ -5342,6 +5354,7 @@ impl App {
                     * self.settings.size
                     * if self.settings.texts { screens::text_scale() } else { 1.0 },
                 place: self.settings.place,
+                edge: self.settings.edge,
                 ..there
             };
             self.go_to_screen(to)?;
@@ -6260,11 +6273,11 @@ impl App {
         if !self.settings.hides && !self.thrown {
             return false;
         }
-        let Screen { area, scale, .. } = self.screen;
         let middle = self.middle();
         // without one, as on the lock screen, it's nowhere near
         let at = screens::pointer().map_or((f32::MAX, f32::MAX), |(x, y)| {
-            ((x - area[0]) as f32 / scale - middle, (y - area[1]) as f32 / scale)
+            let (along, deep) = self.screen.hung(x, y);
+            (along - middle, deep)
         });
         let uses = self.held.is_some()
             || self.pull.is_some()
@@ -6282,7 +6295,7 @@ impl App {
             || self.shown && uses
             || self.settings.comes && (calls || self.brain.shows_until().is_some());
         let near = self.shown && self.near;
-        let n = tuck::Now { at, pressed: presses(), near, needed };
+        let n = tuck::Now { at, soft: self.screen.goes_on(), pressed: presses(), near, needed };
         let out = self.tuck.look(n, self.settings.after as f64, now);
         if self.tuck.was_called() {
             self.thrown = false;
@@ -6315,7 +6328,7 @@ impl App {
             return;
         }
         self.change(|s| s.hides = hides);
-        let words = if hides { "Rest at the top edge to see it" } else { "It stays here now" };
+        let words = if hides { "Rest at the edge to see it" } else { "It stays here now" };
         self.say(words.into(), Icon::Look, Tap::Nothing, None);
         self.hint_until = hides.then(|| self.now() + self.settings.notes as f64);
     }
@@ -6379,6 +6392,10 @@ impl App {
         if s.scale != self.screen.scale {
             self.thumbs.clear();
             self.icons.clear();
+        }
+        if s.edge != self.screen.edge {
+            // the one at the old edge is gone, so it comes out of the new one
+            self.body = in_edge(&self.settings, &self.brain);
         }
         self.screen = s;
         self.drawn = None;
@@ -7111,17 +7128,18 @@ impl App {
         if open == Some(tab) && self.brain.shows_until().is_none() {
             return;
         }
-        let Screen { area, scale, .. } = self.screen;
         // as much room as the largest of them needs
         let (half, high) = match sample {
             Sample::Large | Sample::Days(_) => (large::WIDE / 2.0 + 20.0, large::HIGH + 20.0),
             Sample::Change => (places::WIDTH / 2.0 + 40.0, 330.0),
             _ => (places::WIDTH / 2.0 + 40.0, 250.0),
         };
-        let middle = self.middle();
+        let sideways = self.screen.edge.sideways();
+        let (half, high) = if sideways { (high / 2.0, half * 2.0) } else { (half, high) };
+        let (screen, middle) = (self.screen.clone(), self.middle());
         let over = |x: i32, y: i32| {
-            let x = (x - area[0]) as f32 / scale - middle;
-            x.abs() < half && y >= area[1] && ((y - area[1]) as f32 / scale) < high
+            let (along, deep) = screen.hung(x, y);
+            (along - middle).abs() < half && (0.0..high).contains(&deep)
         };
         // it mustn't come up right where someone is working
         if screens::pointer().is_some_and(|(x, y)| over(x, y)) {
@@ -7141,9 +7159,9 @@ impl App {
         }
         self.brain.show(tab, now + PREVIEW);
         let window = self.settings_window.as_ref().and_then(|s| screens::area_of(s.window));
-        self.lies_over = window.is_some_and(|[left, top, right, _]| {
-            let x = (area[0] as f32 + middle * scale) as i32;
-            over(x.clamp(left, right.max(left)), top)
+        self.lies_over = window.is_some_and(|[left, top, right, bottom]| {
+            let (x, y) = screen.on_edge(middle);
+            over(x.clamp(left, right.max(left)), y.clamp(top, bottom.max(top)))
         });
     }
 
@@ -7262,6 +7280,10 @@ impl App {
                     self.change(|s| (s.screen, s.follows) = (Some(name), false));
                     self.find_screen()?;
                 }
+            }
+            Part::Pick(p @ Pick::Edge, i) => {
+                self.change(|s| p.set(s, i));
+                self.find_screen()?;
             }
             Part::Pick(p @ Pick::Profile, i) => {
                 let before = self.base.clone();

@@ -15,10 +15,10 @@ use crate::profiles::{APPS, PROFILES, Uses};
 use crate::quick::Match;
 use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
-    Dye, EARLY, EVERY, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle,
-    Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES,
-    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tile, Times, Tongue, Turns, WIDE, Wheel,
-    add_card, has_room, has_space,
+    Dye, EARLY, EVERY, Edge, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look,
+    Middle, Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings,
+    SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tile, Times, Tongue, Turns, WIDE,
+    Wheel, add_card, has_room, has_space,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -1080,6 +1080,8 @@ pub enum Pick {
     From,
     /// Where they fade into black.
     Black,
+    /// Which one of the screen the island is on.
+    Edge,
     Drawn,
     Paint,
     Hears,
@@ -1257,6 +1259,11 @@ macro_rules! picked {
             Pick::Lines => {
                 type $kind = Lines;
                 let $at = $s.lines;
+                $do
+            }
+            Pick::Edge => {
+                type $kind = Edge;
+                let $at = $s.edge;
                 $do
             }
             Pick::Black => {
@@ -1440,7 +1447,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 62] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1457,6 +1464,7 @@ impl Pick {
         Self::Lines,
         Self::From,
         Self::Black,
+        Self::Edge,
         Self::Drawn,
         Self::Paint,
         Self::Pair,
@@ -1558,6 +1566,7 @@ impl Pick {
             Self::Lines => s.lines = Lines::ALL[i],
             Self::From => s.from = From::ALL[i],
             Self::Black => s.black = Black::ALL[i],
+            Self::Edge => s.edge = Edge::ALL[i],
             Self::Drawn => s.bars.drawn = Drawn::ALL[i],
             Self::Paint => s.bars.paint = Paint::ALL[i],
             Self::Pair => s.pair = Pair::ALL[i],
@@ -1726,8 +1735,9 @@ impl Dial {
     }
 
     /// What its two ends mean.
-    pub fn ends(self) -> (&'static str, &'static str) {
+    pub fn ends(self, s: &Settings) -> (&'static str, &'static str) {
         match self {
+            Self::Place if s.edge.sideways() => ("Top", "Bottom"),
             Self::Place => ("Left", "Right"),
             Self::Bounce => ("None", "A lot"),
             Self::Strength => ("Faint", "Strong"),
@@ -2266,6 +2276,7 @@ impl Line {
             Self::Count(Dial::SongEarly, ..) => "delay offset sync late early track",
             Self::Pick(Pick::Lines, ..) => "source provider lrclib lastwave",
             Self::Pick(Pick::Colours | Pick::From, ..) => "colors gradient background cover glow",
+            Self::Pick(Pick::Edge, ..) => "place move side taskbar top bottom left right dock",
             Self::Pick(Pick::Black, ..) => "gradient direction turn flip black top bottom",
             Self::Show(Pick::Drawn, ..) => "visualizer visualiser dots line look",
             Self::Pick(Pick::Hears, ..) => "discord call listen hear audio sound",
@@ -2672,7 +2683,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Line::Looks,
                 Head("Size and position"),
                 dial(Dial::Size, "Size", "Of the whole island, with everything on it"),
-                dial(Dial::Place, "Position", "Along the top edge of the screen"),
+                pick(Pick::Edge, "Edge of the screen", "At the bottom it sits on the taskbar"),
+                dial(Dial::Place, "Position", "Along that edge"),
             ];
             if n.screens > 1 {
                 list.push(pick(Pick::Screen, "Screen", "The one the island is on"));
@@ -2814,7 +2826,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
         Section::Hiding => {
             let mut list = vec![
                 Head("When you see it"),
-                pick(Pick::Hides, "Show the island", "On hover means resting at the top edge"),
+                pick(Pick::Hides, "Show the island", "On hover means resting at its edge"),
                 Count(
                     Dial::After,
                     "Time until it comes out",
@@ -2827,8 +2839,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 ),
                 toggle(
                     Toggle::Throws,
-                    "Push it up to hide it",
-                    "Take the handle that comes out below it, and push it up",
+                    "Push it away to hide it",
+                    "Take the handle that comes out of it, and push it into the edge",
                 ),
                 Head("In full screen it hides, except over these apps"),
             ];
@@ -2842,9 +2854,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             }
             list.extend([
                 Head("Good to know"),
-                Note("To bring it back, rest the pointer at the top edge, where it was."),
+                Note("To bring it back, rest the pointer at the edge, where it was."),
                 Note("To hide it for an hour, right-click it."),
-                Note("To always have it there again, pull it down."),
+                Note("To always have it there again, pull it out."),
                 Note("Some games take the whole screen for themselves, and cover it anyway."),
             ]);
             list
@@ -3499,7 +3511,7 @@ impl Sample {
         Some(match (section, dial, part) {
             // a note shows how it moves, and another screen is a sample itself
             (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
-            (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides, _))) => return None,
+            (_, _, Some(Part::Pick(Pick::Screen | Pick::Edge | Pick::Hides, _))) => return None,
             (Section::Beside, ..) => Small,
             (_, Some(Dial::Letters), _) => Self::Large,
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,

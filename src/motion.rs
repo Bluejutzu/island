@@ -4,6 +4,7 @@
 use std::f32::consts::TAU;
 
 use crate::ease::{ACCEL, DECEL, ease};
+use crate::settings::Edge;
 
 /// Steps are this short whatever the frame rate, so 60 Hz and 240 Hz feel alike.
 const STEP: f32 = 1.0 / 480.0;
@@ -66,7 +67,7 @@ pub struct Pose {
     /// Top corners: above 0 they curve outward into the screen edge, below 0
     /// they are ordinary round corners.
     pub shoulder: f32,
-    /// Gap to the top of the screen.
+    /// Gap to the edge of the screen.
     pub gap: f32,
 }
 
@@ -89,9 +90,10 @@ pub struct Side {
 }
 
 impl Side {
-    /// How much of what's on it can be read, as it gets clear of an island this wide.
-    pub fn clear(&self, main: f32) -> f32 {
-        ((self.x - main / 2.0) / (self.width * 0.5)).clamp(0.0, 1.0)
+    /// How much of what's on it can be read, as it gets clear of `main`.
+    pub fn clear(&self, main: Pose, edge: Edge) -> f32 {
+        let (main, own) = (edge.hung(main).width, edge.hung(self.pose(main)).width);
+        ((self.x - main / 2.0) / (own * 0.5)).clamp(0.0, 1.0)
     }
 
     pub fn out(self) -> bool {
@@ -165,12 +167,12 @@ impl Body {
 
     /// How far to move everything, so that the middle of all islands together is
     /// where that of the first one was.
-    pub fn shift(&self) -> f32 {
-        centred(self.now(), self.sides())
+    pub fn shift(&self, edge: Edge) -> f32 {
+        centred(self.now(), self.sides(), edge)
     }
 
-    pub fn shift_target(&self) -> f32 {
-        centred(self.target(), self.sides_target())
+    pub fn shift_target(&self, edge: Edge) -> f32 {
+        centred(self.target(), self.sides_target(), edge)
     }
 
     pub fn aim(&mut self, p: Pose, a: Art, b: [Side; 2]) {
@@ -206,8 +208,9 @@ impl Body {
     }
 }
 
-fn centred(main: Pose, sides: [Side; 2]) -> f32 {
-    let [right, left] = sides.map(|s| (s.x + s.width / 2.0).max(main.width / 2.0));
+fn centred(main: Pose, sides: [Side; 2], edge: Edge) -> f32 {
+    let long = |p| edge.hung(p).width / 2.0;
+    let [right, left] = sides.map(|s| (s.x + long(s.pose(main))).max(long(main)));
     (left - right) / 2.0
 }
 
@@ -305,10 +308,10 @@ mod tests {
         let beside = Side { x: 100.0, width: 60.0, height: 10.0 };
         // from 52 on the left to 130 on the right
         let b = Body::new(SMALL, ART, [beside, IN[1]]);
-        assert_eq!((b.shift(), b.shift_target()), (-39.0, -39.0));
-        assert_eq!(Body::new(SMALL, ART, [IN[0], beside]).shift(), 39.0);
-        assert_eq!(Body::new(SMALL, ART, [beside, beside]).shift(), 0.0);
-        assert_eq!(Body::new(BIG, ART, IN).shift(), 0.0);
+        assert_eq!((b.shift(Edge::Top), b.shift_target(Edge::Top)), (-39.0, -39.0));
+        assert_eq!(Body::new(SMALL, ART, [IN[0], beside]).shift(Edge::Top), 39.0);
+        assert_eq!(Body::new(SMALL, ART, [beside, beside]).shift(Edge::Top), 0.0);
+        assert_eq!(Body::new(BIG, ART, IN).shift(Edge::Top), 0.0);
     }
 
     #[test]

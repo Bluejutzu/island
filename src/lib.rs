@@ -18,6 +18,7 @@ pub mod clips;
 pub mod dates;
 pub mod diff;
 pub mod ease;
+pub mod edge;
 pub mod favicon;
 pub mod fell;
 pub mod flow;

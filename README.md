@@ -28,7 +28,7 @@
   <img src="docs/hero.webp" width="100%" alt="Pages of the island leaning over a sea at sunset: a song, what Claude is doing, a question it asks, the settings and short notes" />
 </p>
 
-It waits as a thin lip on the top edge of the screen, swells as the pointer gets close,
+It waits as a thin lip on the edge of the screen, the top one unless you pick another, swells as the pointer gets close,
 opens when you click it and closes when you leave.
 
 ## What you get
@@ -315,7 +315,8 @@ with a password in it is too.
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
-| `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
+| `edge`        | Which edge of the screen it's on: `top`, `bottom`, `left` or `right` | top    |
+| `place`       | Where on that edge it is, from 0 (left or top) to 1      | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
 | `overview`    | The cards on the first page, in their order: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc`, `yours`. With `wide` behind it, a card has a row to itself. Four rows fit | time, weather |
 | `clocks`      | The towns on that card with their time zones, such as `Tokyo = Tokyo Standard Time`, with `;` between them | none |
@@ -434,7 +435,7 @@ with a password in it is too.
 | `beside`      | What's beside lines that changed: `bars`, `signs` or `nothing` | bars   |
 | `syntax`      | Whether code in there has colours: `on` or `off`         | on           |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
-| `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
+| `shows`       | `always`, or only on `hover`: rest the pointer at the edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
 | `comes`       | Whether it comes out by itself when it needs you: `on` or `off` | on    |
 | `keys …`      | The keys for something else, such as `keys play = Ctrl + Alt + P`: see [shortcuts](#shortcuts) | off |
@@ -470,7 +471,7 @@ it as private.
 If it's in the way, of your browser's tabs for example, throw it away. Rest the
 pointer on its lower edge for a moment and a small handle comes out below. Take that and push it up. It goes as fast as you
 do: thrown hard it splats, pushed gently it sinks into the edge. Let go too early and it
-springs back. Then nothing is left of it, so clicks go to what's below. Rest the pointer at the top edge for a moment, and it pulls itself together.
+springs back. Then nothing is left of it, so clicks go to what's below. Rest the pointer at the edge for a moment, and it pulls itself together.
 To have it always hide like that, right-click it and pick *Only show it on hover*. It still comes out by itself for a question, your turn, a timer
 or something that's done, unless you turn that off under *Hiding* in the settings. To drop
 files on it, bring it back first.

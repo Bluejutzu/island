@@ -33,8 +33,8 @@ use island::places::{
 use island::post::{self, Block};
 use island::power::Power;
 use island::settings::{
-    Bars, Beside, Card, Drawn, Dye, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot,
-    Sung, Thing,
+    Bars, Beside, Card, Drawn, Dye, Edge, Extras, Look, Paint as Paint2, Pair, Settings, Shape,
+    Spot, Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
 use island::slips::Line;
@@ -333,7 +333,7 @@ impl Scene {
         Self {
             pose,
             art: art(View::Rest, pose, Small::default()),
-            sides: [side(pose, View::Rest, None, Small::default(), false); 2],
+            sides: [side(pose, View::Rest, None, Small::default(), false, Edge::Top); 2],
             moving: false,
             view: View::Rest,
             seen: [0.0; View::COUNT],
@@ -1475,13 +1475,15 @@ pub struct TourFace {
 }
 
 impl TourFace {
-    /// How far to each side and down it reaches.
-    pub fn reach(&self) -> (f32, f32) {
-        let r = self.ring;
-        let wide = [-self.tip.0, self.tip.0 + 20.0, -self.says.0, self.says.0 + tour::WIDE];
-        let wide = wide.into_iter().chain([-r.left, r.right]).fold(0.0, f32::max);
-        let down = (self.says.1 + tour::HIGH).max(r.bottom).max(self.tip.1 + 22.0);
-        (wide + 14.0, down + 14.0)
+    /// All of the places it takes up.
+    pub fn reach(&self) -> Area {
+        let (r, tip, says) = (self.ring, self.tip, self.says);
+        Area {
+            left: r.left.min(tip.0).min(says.0) - 14.0,
+            top: r.top.min(tip.1).min(says.1) - 14.0,
+            right: r.right.max(tip.0 + 20.0).max(says.0 + tour::WIDE) + 14.0,
+            bottom: r.bottom.max(tip.1 + 22.0).max(says.1 + tour::HIGH) + 14.0,
+        }
     }
 }
 
@@ -1558,6 +1560,7 @@ pub struct Ink {
 /// What to fill: the first island as it is and as it's bent, the second one, and
 /// both in one once they're joined.
 pub struct Shapes {
+    pub edge: Edge,
     pub mask: ID2D1PathGeometry,
     pub first: ID2D1PathGeometry,
     pub sides: [Option<ID2D1PathGeometry>; 2],
@@ -1978,7 +1981,11 @@ impl Ink {
         world: Matrix3x2,
         middle: f32,
     ) -> Result<()> {
-        let Shapes { mask: shape, first, sides, joined } = shapes;
+        let Shapes { edge, mask: shape, first, sides, joined } = shapes;
+        let (edge, hung) = (*edge, edge.hung(scene.pose));
+        let moved = |a: Area| Area { left: a.left + middle, right: a.right + middle, ..a };
+        // from a place as it hangs from the top
+        let turned = |a: Area| moved(edge.turn_area(scene.pose, a));
         self.accent = scene.accent;
         unsafe {
             let brush = t.CreateSolidColorBrush(&solid(full(BLACK)), None)?;
@@ -1996,8 +2003,8 @@ impl Ink {
                     (Some(flow), Some(colours)) if i == 0 && scene.bent.is_none() => {
                         let s = scene.sides[0];
                         let flow = Flow { colours, time: flow.time + 9.0, ..flow };
-                        let at = (middle + s.x - s.width / 2.0, gap);
-                        let see = scene.tint * s.clear(width);
+                        let a = moved(edge.beside(scene.pose, s, 1.0));
+                        let (at, see) = ((a.left, a.top), scene.tint * s.clear(scene.pose, edge));
                         let brush = self.flow_brush(t, flow, 1, (s.width, s.height), at, see)?;
                         t.FillGeometry(side, &brush, None);
                     }
@@ -2008,30 +2015,33 @@ impl Ink {
             if let Some(mut flow) = colours {
                 // painted only once, or its soft edge would get harder
                 // joined, they flow on into those beside it
+                let long = |s: Side| edge.hung(s.pose(scene.pose)).width / 2.0;
                 let [right, left] = scene.sides.map(|s| match joined {
-                    Some(_) if s.out() => (s.x + s.width / 2.0).max(width / 2.0),
-                    _ => width / 2.0,
+                    Some(_) if s.out() => (s.x + long(s)).max(hung.width / 2.0),
+                    _ => hung.width / 2.0,
                 });
-                let (at, wide) = ((middle - left, gap), left + right);
+                let wide = left + right;
                 if let (Some(colours), Some(_)) = (theirs, joined)
                     && right > width / 2.0
+                    && !edge.sideways()
                 {
                     // in the middle of the neck between them
                     let s = scene.sides[0];
                     let meet = left + (width / 2.0 + s.x - s.width / 2.0) / 2.0;
                     flow.then = Some(Meeting { colours, at: meet / wide, soft: 44.0 / wide });
                 }
-                let (at, size) = match scene.bent {
+                let a = match scene.bent {
                     // they spread along with everything else
                     Some(b) => {
                         let (by, low) = b.size();
-                        let left = b.at(-left, 0.0).0.min(-width / 2.0 * by);
-                        let right = b.at(right, 0.0).0;
-                        let high = (gap + height) * low.max(1.0) + 8.0;
-                        ((middle + left, 0.0), (right - left, high))
+                        let left = b.at(-left, 0.0).0.min(-hung.width / 2.0 * by);
+                        let high = (gap + hung.height) * low.max(1.0) + 8.0;
+                        Area::new(left, 0.0, b.at(right, 0.0).0, high)
                     }
-                    None => (at, (wide, height)),
+                    None => Area::new(-left, gap, right, gap + hung.height),
                 };
+                let a = turned(a);
+                let (at, size) = ((a.left, a.top), (a.right - a.left, a.bottom - a.top));
                 let brush = self.flow_brush(t, flow, 0, size, at, scene.tint)?;
                 t.FillGeometry(whole, &brush, None);
             } else {
@@ -2042,14 +2052,14 @@ impl Ink {
             let strong = strong * (1.0 - (height - 46.0) / 30.0).clamp(0.0, 1.0);
             if strong > 0.0 && scene.bent.is_none() {
                 let out = scene.pose.shoulder.max(0.0);
-                let half = width / 2.0 + out;
-                let all = Area::new(middle - half, 0.0, middle + half, gap + height + 1.0);
+                let half = hung.width / 2.0 + out;
+                let all = turned(Area::new(-half, 0.0, half, gap + hung.height + 1.0));
                 fill_up(t, &first.cast()?, all, part, strong)?;
             }
             let (seen, on) = scene.handle;
             let left = scene.bent.map_or(1.0, |b| b.seen());
             if seen * left > 0.0 {
-                let bottom = gap + height;
+                let bottom = gap + hung.height;
                 let bottom = scene.bent.map_or(bottom, |b| b.at(0.0, bottom).1);
                 let top = bottom + BELOW - 4.0 * (1.0 - seen);
                 let (wide, high) = (HANDLE.0 + 6.0 * on, HANDLE.1);
@@ -2059,8 +2069,10 @@ impl Ink {
                     t.FillRoundedRectangle(&r, &brush);
                     Ok(())
                 };
-                let around =
-                    |x: f32, a: f32, b: f32| rect(middle - x, top + a, middle + x, top + b);
+                let around = |x: f32, a: f32, b: f32| {
+                    let a = turned(Area::new(-x, top + a, x, top + b));
+                    rect(a.left, a.top, a.right, a.bottom)
+                };
                 // too faint to see, but clicks don't fall through it
                 paint([0.0, 0.0, 0.0, 0.012], around(wide / 2.0 + 8.0, -BELOW, high + 5.0), 6.0)?;
                 paint(thin(full(BLACK), seen * left), around(wide / 2.0, 0.0, high), high / 2.0)?;
@@ -2088,13 +2100,20 @@ impl Ink {
             let (world, clear) = match scene.bent {
                 Some(b) => {
                     let ((wide, low), rise) = (b.size(), b.rise());
+                    let squash = |x: f32, y: f32| {
+                        let (along, deep) = edge.back(scene.pose, (x - middle, y));
+                        let to = (along * wide, (deep - rise) * low);
+                        let (x, y) = edge.turn(scene.pose, to);
+                        (x + middle, y)
+                    };
+                    let (o, x, y) = (squash(0.0, 0.0), squash(1.0, 0.0), squash(0.0, 1.0));
                     let to = Matrix3x2 {
-                        m11: wide,
+                        m11: x.0 - o.0,
                         m12: 0.0,
                         m21: 0.0,
-                        m22: low,
-                        m31: middle * (1.0 - wide),
-                        m32: -rise * low,
+                        m22: y.1 - o.1,
+                        m31: o.0,
+                        m32: o.1,
                     };
                     (then(to, world), b.seen())
                 }
@@ -2133,15 +2152,15 @@ impl Ink {
             done?;
             for (i, second) in [&scene.second, &scene.left].into_iter().enumerate() {
                 let (Some(second), true) = (second, sides[i].is_some()) else { continue };
-                let Side { x, width, height } = scene.sides[i];
-                let left = middle + if i == 0 { x } else { -x } - width / 2.0;
-                let bounds = rect(left, gap, left + width, gap + height);
+                let (side, sign) = (scene.sides[i], if i == 0 { 1.0 } else { -1.0 });
+                let (a, width) = (moved(edge.beside(scene.pose, side, sign)), side.width);
+                let bounds = rect(a.left, a.top, a.right, a.bottom);
                 t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
                 let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
                 // arrives as it gets clear of the first one
                 let read = clear;
-                let see = scene.sides[i].clear(scene.pose.width) * read;
-                let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
+                let see = side.clear(scene.pose, edge) * read;
+                let place = then(stretch(1.0, a.left, a.middle().1 - 20.0), world);
                 t.SetTransform(&place);
                 let mut pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
                 let done = match second {

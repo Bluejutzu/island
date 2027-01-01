@@ -475,8 +475,8 @@ Der ganzen Insel, mit allem darauf
 Position
 Position
 
-Along the top edge of the screen
-Entlang des oberen Bildschirmrands
+Along that edge
+Entlang dieses Rands
 
 Screen
 Bildschirm
@@ -667,8 +667,8 @@ Wann du sie siehst
 Show the island
 Insel zeigen
 
-On hover means resting at the top edge
-Bei Berührung heißt, am oberen Rand zu warten
+On hover means resting at its edge
+Bei Berührung heißt, an ihrem Rand zu warten
 
 Time until it comes out
 Zeit, bis sie kommt
@@ -682,11 +682,11 @@ Herauskommen, wenn dich etwas braucht
 A question, your turn, a timer, or something that’s done
 Eine Frage, du bist dran, ein Timer, oder etwas ist fertig
 
-Push it up to hide it
-Nach oben schieben zum Ausblenden
+Push it away to hide it
+Wegschieben zum Ausblenden
 
-Take the handle that comes out below it, and push it up
-Nimm den Griff, der darunter herauskommt, und schieb sie hoch
+Take the handle that comes out of it, and push it into the edge
+Nimm den Griff, der aus ihr herauskommt, und schieb sie in den Rand
 
 In full screen it hides, except over these apps
 Im Vollbild verschwindet sie, außer über diesen Apps
@@ -697,14 +697,14 @@ Läuft gerade, klick zum Hinzufügen
 Good to know
 Gut zu wissen
 
-To bring it back, rest the pointer at the top edge, where it was.
-Um sie zurückzuholen, warte mit der Maus am oberen Rand, wo sie war.
+To bring it back, rest the pointer at the edge, where it was.
+Um sie zurückzuholen, warte mit der Maus am Rand, wo sie war.
 
 To hide it for an hour, right-click it.
 Um sie für eine Stunde auszublenden, klick sie rechts an.
 
-To always have it there again, pull it down.
-Damit sie wieder immer da ist, zieh sie herunter.
+To always have it there again, pull it out.
+Damit sie wieder immer da ist, zieh sie heraus.
 
 Some games take the whole screen for themselves, and cover it anyway.
 Manche Spiele nehmen sich den ganzen Bildschirm und verdecken sie trotzdem.
@@ -3280,8 +3280,8 @@ Feststelltaste ist aus
 Screenshot on the shelf
 Screenshot auf der Ablage
 
-Rest at the top edge to see it
-Warte am oberen Rand, um sie zu sehen
+Rest at the edge to see it
+Warte am Rand, um sie zu sehen
 
 It stays here now
 Sie bleibt jetzt hier
@@ -5517,3 +5517,15 @@ Auch deine Sachen finden
 
 Settings, snippets, notes and copied text, as you type a word of them
 Einstellungen, Textbausteine, Notizen und Kopiertes, sobald du ein Wort davon tippst
+
+Edge of the screen
+Bildschirmrand
+
+At the bottom it sits on the taskbar
+Unten sitzt sie auf der Taskleiste
+
+Top
+Oben
+
+Bottom
+Unten

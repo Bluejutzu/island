@@ -712,6 +712,16 @@ try {
     $left = 250 - $middle; Shows "to the left" $left 4
     Click-At $left 6 1200; Picture "16h-left-open"; Shows "and opens there" $left 60
     Move-To $middle 600 1500; Set-Island "place" "0.5" 2000; Shows "and comes back" 0 4
+    # the other edges, where the taskbar starts at the bottom
+    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea; $half = [int]($screen.Height / 2)
+    Set-Island "edge" "bottom" 2000; Picture "16i-bottom" $screen.Height; Shows "it can be at the bottom" 0 ($work.Bottom - 5)
+    Shows "and isn't at the top then" 0 4 "Behind"
+    Click-At 0 ($work.Bottom - 6) 1200; Picture "16j-bottom-open" $screen.Height; Shows "it opens upwards there" 0 ($work.Bottom - 60)
+    Move-To $middle 300 1500; Set-Island "edge" "left" 2000; Picture "16k-left-edge" $screen.Height
+    Shows "it can be at the left" ($work.Left + 4 - $middle) $half
+    Click-At ($work.Left + 5 - $middle) $half 1200; Picture "16l-left-edge-open" $screen.Height; Shows "it opens to the right there" ($work.Left + 60 - $middle) $half
+    Move-To $middle 300 1500; Set-Island "edge" "right" 2000; Shows "or at the right" ($work.Right - 5 - $middle) $half
+    Move-To $middle 600 1500; Set-Island "edge" "top" 2000; Shows "and back at the top" 0 4
 
     # whoever starts it again looks for it
     $second = Start-Process $Program -PassThru

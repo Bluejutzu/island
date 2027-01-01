@@ -2954,7 +2954,7 @@ impl Frame<'_> {
                     pen.rounded(GREY, rect(x - 1.0, y + 7.0, x + 1.0, y + 12.0), 1.0);
                 }
                 let y = track.y;
-                let (from, to) = d.ends();
+                let (from, to) = d.ends(set);
                 let below = rect(track.left, y + 9.0, track.right, y + 26.0);
                 pen.text(from, &texts.end, QUIET, below);
                 pen.text(to, &texts.end_right, QUIET, below);
@@ -4288,7 +4288,9 @@ mod tests {
         let screen = |main| Screen {
             name: "x".into(),
             area: [0, 0, 1920, 1080],
+            work: [0, 0, 1920, 1080],
             scale: 1.0,
+            edge: Default::default(),
             place: 0.5,
             main,
         };
@@ -4963,13 +4965,13 @@ mod tests {
         assert_eq!(act(&f, &[(VK_TAB, ""); 6]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
-        let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
+        let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
         assert!(matches!(focus, Some(Touch::Dial(Dial::Place, _))), "{focus:?}");
         assert!(
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 10];
+        let back = [(VK_TAB, "shift"); 11];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));

@@ -475,8 +475,8 @@ De toda la isla, con todo lo que tiene
 Position
 Posición
 
-Along the top edge of the screen
-A lo largo del borde superior de la pantalla
+Along that edge
+A lo largo de ese borde
 
 Screen
 Pantalla
@@ -667,8 +667,8 @@ Cuándo la ves
 Show the island
 Mostrar la isla
 
-On hover means resting at the top edge
-Al pasar el ratón significa esperar en el borde superior
+On hover means resting at its edge
+Al pasar el ratón significa esperar en su borde
 
 Time until it comes out
 Tiempo hasta que sale
@@ -682,11 +682,11 @@ Salir cuando algo te necesita
 A question, your turn, a timer, or something that’s done
 Una pregunta, tu turno, un temporizador, o algo terminado
 
-Push it up to hide it
-Empujarla arriba para ocultarla
+Push it away to hide it
+Empujarla para ocultarla
 
-Take the handle that comes out below it, and push it up
-Coge el tirador que sale debajo, y empújala hacia arriba
+Take the handle that comes out of it, and push it into the edge
+Coge el tirador que sale de ella, y empújala hacia el borde
 
 In full screen it hides, except over these apps
 En pantalla completa se oculta, salvo sobre estas apps
@@ -697,14 +697,14 @@ Abiertas ahora, haz clic para añadir
 Good to know
 Bueno saberlo
 
-To bring it back, rest the pointer at the top edge, where it was.
-Para recuperarla, deja el ratón en el borde superior, donde estaba.
+To bring it back, rest the pointer at the edge, where it was.
+Para recuperarla, deja el ratón en el borde, donde estaba.
 
 To hide it for an hour, right-click it.
 Para ocultarla una hora, haz clic derecho en ella.
 
-To always have it there again, pull it down.
-Para que vuelva a estar siempre ahí, tira de ella hacia abajo.
+To always have it there again, pull it out.
+Para que vuelva a estar siempre ahí, tira de ella hacia fuera.
 
 Some games take the whole screen for themselves, and cover it anyway.
 Algunos juegos se quedan con toda la pantalla, y la tapan igualmente.
@@ -3280,8 +3280,8 @@ Bloq Mayús desactivado
 Screenshot on the shelf
 Captura en el estante
 
-Rest at the top edge to see it
-Espera en el borde superior para verla
+Rest at the edge to see it
+Espera en el borde para verla
 
 It stays here now
 Ahora se queda aquí
@@ -5517,3 +5517,15 @@ Encontrar también tus cosas
 
 Settings, snippets, notes and copied text, as you type a word of them
 Ajustes, fragmentos, notas y texto copiado, al escribir una palabra
+
+Edge of the screen
+Borde de la pantalla
+
+At the bottom it sits on the taskbar
+Abajo se apoya en la barra de tareas
+
+Top
+Arriba
+
+Bottom
+Abajo
