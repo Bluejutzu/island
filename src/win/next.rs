@@ -22,9 +22,10 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{PCWSTR, w};
 
 use super::images;
-use super::lock::{lock, random};
+use super::lock::random;
 use super::others;
 use super::stats::read;
+use super::store::{keep_key, take_key};
 use super::update::{ask, ask_to, get, sha256};
 use super::window::NEXT_MESSAGE;
 
@@ -47,6 +48,8 @@ const TOO_OLD: &str = "Connect Spotify again in the settings first";
 const AWAY: &str = "There’s no way to Spotify right now";
 const BUSY: &str = "Spotify is busy";
 const REFUSED: &str = "Spotify turned that down";
+const GONE: &str = "Spotify doesn’t know the island any more. Connect it again";
+const TAKEN: &str = "Something else on this PC is in the way. Try again later";
 pub const SAID_NO: &str = "You said no in the browser";
 
 /// Whether Spotify tells what's next.
@@ -197,7 +200,11 @@ impl Scout {
                             _ if desk.access.is_none() => visitor.no(AWAY),
                             _ => visitor.yes(App::Spotify(desk.likes == Some(true))),
                         }
-                        News::Link(link)
+                        match link {
+                            // that was about the code, and the key from before still works
+                            Link::No(why) if desk.file.exists() => News::Stays(why),
+                            _ => News::Link(link),
+                        }
                     }
                     Ask::Unlink => {
                         let _ = fs::remove_file(&desk.file);
@@ -260,37 +267,47 @@ impl Scout {
         let (Some(secret), Some(state)) = (random::<48>(), random::<16>()) else { return };
         let (secret, state) = (base64(&secret), base64(&state));
         let Some(hash) = sha256(secret.as_bytes()) else { return };
-        // the one before may take a moment to let go of it
-        let door = (0..5).find_map(|i| {
-            thread::sleep(Duration::from_millis(60 * i));
-            TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)).ok()
-        });
-        let Some(door) = door.filter(|d| d.set_nonblocking(true).is_ok()) else {
-            self.link = Link::No("Something else on this PC is in the way. Try again later");
-            return;
-        };
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = stop.clone();
         self.link = Link::Waits;
         let client = client.to_owned();
-        others::open(&asks(&client, &base64(&hash), &state, likes));
+        let page = asks(&client, &base64(&hash), &state, likes);
         let (ask, tell, window) = (self.ask.clone(), self.tell.clone(), self.window);
         let again = self.again;
         let no = move |why| if again { News::Stays(why) } else { News::Link(Link::No(why)) };
         thread::spawn(move || {
-            let why = match hear_browser(&door, &state, &stop, tint) {
-                Some(Ok((code, visitor))) => {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            let door = open_door();
+            if stop.load(Relaxed) {
+                return;
+            }
+            let heard = door.as_ref().map(|d| {
+                others::open(&page);
+                hear_browser(d, &state, &stop, tint)
+            });
+            let why = match heard {
+                None => TAKEN,
+                Some(Some(Ok((code, visitor)))) => {
                     let _ = ask.send(Ask::Code { client, code, secret, visitor });
                     return;
                 }
-                Some(Err(())) => SAID_NO,
-                None if stop.load(Relaxed) => return,
-                None => "Nobody said yes in the browser",
+                Some(Some(Err(()))) => SAID_NO,
+                Some(None) if stop.load(Relaxed) => return,
+                Some(None) => "Nobody said yes in the browser",
             };
             let _ = tell.send(no(why));
             wake(window);
         });
     }
+}
+
+/// Where the browser brings its answer. The one before may take a moment to let go of it.
+fn open_door() -> Option<TcpListener> {
+    let door = (0..5).find_map(|i| {
+        thread::sleep(Duration::from_millis(60 * i));
+        TcpListener::bind((Ipv4Addr::LOCALHOST, PORT)).ok()
+    });
+    door.filter(|d| d.set_nonblocking(true).is_ok())
 }
 
 /// Waits until someone said yes or no in the browser. `None` if that took too long, or
@@ -387,7 +404,7 @@ struct Desk {
 impl Desk {
     /// Whose app it is and what gets the next key.
     fn kept(&self) -> Option<(String, String)> {
-        let all = String::from_utf8(lock(&fs::read(&self.file).ok()?, true)?).ok()?;
+        let all = String::from_utf8(take_key(&self.file).ok()??).ok()?;
         let (client, refresh) = all.split_once('\n')?;
         is_client(client).then(|| (client.to_owned(), refresh.to_owned()))
     }
@@ -398,28 +415,25 @@ impl Desk {
             Ok(a) => a,
             // that's only for now
             Err(_) if self.file.exists() => return Link::On,
-            Err(_) => return Link::No("There’s no way to Spotify right now"),
+            Err(_) => return Link::No(AWAY),
         };
         let Some(k) = keys(&page).filter(|_| said == 200) else {
-            if said >= 500 || said == 429 {
-                self.rests = Some(Instant::now());
-                return if self.file.exists() { Link::On } else { Link::No("Spotify is busy") };
+            if is_refused(said, &page) {
+                self.access = None;
+                return Link::No(GONE);
             }
-            self.access = None;
-            let _ = fs::remove_file(&self.file);
-            return Link::No("Spotify doesn’t know the island any more. Connect it again");
+            self.rests = Some(Instant::now());
+            let why = if said >= 500 || said == 429 { BUSY } else { REFUSED };
+            return if self.file.exists() { Link::On } else { Link::No(why) };
         };
         // a minute early, so it's never too late
         let until = Instant::now() + Duration::from_secs(k.seconds.saturating_sub(60));
         self.likes = k.likes.or(self.likes);
         self.access = Some((k.access, until));
-        if let Some(refresh) = k.refresh {
-            let _ = self.file.parent().map(fs::create_dir_all);
-            let kept = lock(format!("{client}\n{refresh}").as_bytes(), false)
-                .is_some_and(|all| fs::write(&self.file, all).is_ok());
-            if !kept {
-                return Link::No("The key couldn’t be saved");
-            }
+        if let Some(refresh) = k.refresh
+            && !keep_key(&self.file, format!("{client}\n{refresh}").as_bytes())
+        {
+            return Link::No("The key couldn’t be saved");
         }
         Link::On
     }
@@ -432,7 +446,12 @@ impl Desk {
         let (client, refresh) = self.kept().ok_or(None)?;
         match self.exchange(&client, &with_token(&client, &refresh)) {
             Link::On => self.access.as_ref().map(|(key, _)| key.clone()).ok_or(None),
-            other => Err(Some(other)),
+            other => {
+                if other == Link::No(GONE) {
+                    let _ = fs::remove_file(&self.file);
+                }
+                Err(Some(other))
+            }
         }
     }
 

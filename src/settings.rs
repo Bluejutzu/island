@@ -1055,6 +1055,17 @@ pub fn join(text: &str, own: &str) -> String {
     own.fold(format!("{}\n", text.trim_end()), |all, l| all + l + "\n")
 }
 
+/// What's written while nobody knows the profiles. The one in use stays as it was before,
+/// as it only looks like there's none.
+pub fn with_profile(text: &str, before: &str) -> String {
+    let mut lines = before.lines().filter_map(|l| l.split_once('='));
+    let name = lines.rfind(|(n, _)| n.trim() == "profile").map_or("", |(_, v)| v.trim());
+    if ["", "none", "by app"].contains(&name) {
+        return text.into();
+    }
+    text.replacen("\nprofile = none\n", &format!("\nprofile = {name}\n"), 1)
+}
+
 impl Settings {
     pub fn has_card(&self, card: Card) -> bool {
         self.cards.iter().any(|t| t.card == card)
@@ -1843,6 +1854,20 @@ mod tests {
         assert!(has("bars, no stats") && !has("bars, no big"));
         let has = |text| Extras::parse(text).has(Extra::Like);
         assert!(has("bars, no big") && !has("bars, no like"));
+    }
+
+    #[test]
+    fn a_profile_nobody_knows_stays_in_use() {
+        let of = |uses| Settings { uses, profiles: Vec::new(), ..Settings::default() }.write();
+        let (none, by_app) = (of(Uses::None), of(Uses::ByApp));
+        let kept = with_profile(&none, "size = 1.00\r\nprofile = Work\r\n");
+        assert_eq!(kept, none.replace("\nprofile = none\n", "\nprofile = Work\n"));
+        assert!(kept != none && with_profile(&kept, &kept) == kept);
+        // whoever chose something else gets that
+        assert_eq!(with_profile(&by_app, &kept), by_app);
+        for before in [none.as_str(), by_app.as_str(), ""] {
+            assert_eq!(with_profile(&none, before), none);
+        }
     }
 
     #[test]

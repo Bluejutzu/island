@@ -2309,7 +2309,7 @@ Reintentar
 {} usa la cámara
 
 {} is listening
-{} está escuchando
+{} escucha
 
 {} needs you
 {} te necesita
@@ -2585,16 +2585,16 @@ Let go
 Soltar
 
 Off for every app
-Apagado para todas las apps
+Apagado para todas
 
 Nobody is listening
-Nadie está escuchando
+Nadie escucha
 
 The screen stays on
 Pantalla encendida
 
 Sleeps as usual
-Duerme como siempre
+Se duerme solo
 
 Keep awake
 No dormir
@@ -2696,7 +2696,7 @@ Click one, or hold Shift and turn the wheel.
 Haz clic en una, o mantén Mayús y gira la rueda.
 
 Files wait here until you drag them out again. New screenshots can come here too.
-Los archivos esperan aquí hasta que los saques. Las capturas nuevas también pueden llegar.
+Los archivos esperan aquí hasta que los saques. Las capturas nuevas también pueden venir.
 
 Turn the wheel on it
 Gira la rueda encima
@@ -3325,6 +3325,9 @@ El perfil va según la app
 {} is on
 {} está activado
 
+{} failed
+{} ha fallado
+
 It moves like this now
 Ahora se mueve así
 
@@ -3715,6 +3718,9 @@ ayer
 {} has a question
 {} tiene una pregunta
 
+{} has a question ({} of {})
+{} tiene una pregunta ({} de {})
+
 {} needs your OK
 {} necesita tu permiso
 
@@ -3772,8 +3778,8 @@ Las últimas 2000 veces que una app usó la isla, o hasta donde elijas: cuál, q
 Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Tus notas rápidas y recordatorios, hasta que los marques, con el sonido de tus notas de voz. Los últimos 8 colores que elegiste. Los enlaces de tus calendarios, cifrados para tu cuenta de Windows, pero no lo que hay en ellos. Lo que añades tú al calendario y tus fragmentos, hasta que los borras. Y solo si lo activas, qué canciones sonaron cada día y cuánto tiempo, durante un mes. Si activas los resúmenes, cada reproducción durante 100 días: cuándo empezó, cuánto duró, su título, artista y álbum, los colores de su portada y la app. Lo que copiaste, también imágenes, solo se conserva mientras la isla está abierta, y solo si lo activas. Lo que fijas ahí se queda hasta que lo sueltas. Se salta lo que un gestor de contraseñas marca como secreto.
 
-The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
-Las letras de las canciones que escuchaste con sus tiempos, durante 30 días, canciones cuyas letras adelantaste o atrasaste, y portadas y artistas de internet, durante un día, a menos que lo desactives. Las imágenes que conviertes con bmux, los zips que haces y una actualización en camino, en tus datos de aplicación locales. Los zips se quedan ahí mientras estén en el estante, y al menos una semana. Una entrada para iniciarse con Windows. Si la isla tiene que pararse, la razón y la hora están en island.log, que se queda ahí. Si activas el registro detallado, también lo que hace y por qué, cómo la configuraste y cuáles de los sitios de esta página respondieron. Nunca lo que escribiste, escuchaste o te dijeron. Y si conectas Claude Code, Codex o Copilot, sus hooks en sus propios ajustes, junto a una copia de los de antes.
+The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Those pictures and zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
+Las letras de las canciones que escuchaste con sus tiempos, durante 30 días, canciones cuyas letras adelantaste o atrasaste, y portadas y artistas de internet, durante un día, a menos que lo desactives. Las imágenes que conviertes con bmux, los zips que haces y una actualización en camino, en tus datos de aplicación locales. Esas imágenes y zips se quedan ahí mientras estén en el estante, y al menos una semana. Una entrada para iniciarse con Windows. Si la isla tiene que pararse, la razón y la hora están en island.log, que se queda ahí. Si activas el registro detallado, también lo que hace y por qué, cómo la configuraste y cuáles de los sitios de esta página respondieron. Nunca lo que escribiste, escuchaste o te dijeron. Y si conectas Claude Code, Codex o Copilot, sus hooks en sus propios ajustes, junto a una copia de los de antes.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Una vez al día la isla pregunta a github.com por HTTPS por la versión más nueva, y la descarga de ahí. GitHub ve tu dirección IP, como cualquier sitio, y nada sobre ti o tu PC. Antes de instalar se comprueba la firma. Con «No buscar nunca» en Actualizar solo pregunta cuando haces clic. La versión de Microsoft Store no pregunta nunca, porque la tienda la actualiza.
@@ -3979,6 +3985,12 @@ No se ha podido guardar la nota de voz
 The recording is gone
 La grabación ya no está
 
+The recording can’t be read right now
+Ahora mismo no se puede leer la grabación
+
+Some of what you saved can’t be read. Start the island again
+Parte de lo que guardaste no se puede leer. Vuelve a iniciar la isla
+
 Drag a box
 Recuadro
 
@@ -4030,6 +4042,9 @@ Está en tus notas
 There are too many notes
 Hay demasiadas notas
 
+That couldn’t be copied
+Eso no se pudo copiar
+
 The note is copied
 La nota está copiada
 
@@ -4038,6 +4053,12 @@ En una llamada, micrófono apagado
 
 Ctrl + Enter
 Ctrl + Intro
+
+Ctrl
+Ctrl
+
+Shift
+Mayús
 
 Start it
 Iniciar

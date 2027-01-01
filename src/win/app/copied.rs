@@ -110,7 +110,24 @@ impl App {
             Some(Read::Link(..)) => RowIcon::Link,
             None => RowIcon::Words,
         };
+        let about = say(&about).into_owned();
         Some(RowFace { icon, title, about, pinned, ..RowFace::default() })
+    }
+
+    /// Puts words where pasting finds them, or says that it couldn't.
+    pub(super) fn copy(&mut self, words: &str) -> bool {
+        let done = others::copy_words(self.windows.island, words);
+        self.did_copy(done)
+    }
+
+    fn did_copy(&mut self, done: bool) -> bool {
+        if done {
+            self.more.own_copy = true;
+        } else {
+            let words = "That couldn’t be copied".into();
+            self.say(words, Icon::Ended(false), Tap::Nothing, None);
+        }
+        done
     }
 
     /// Something was copied somewhere. False if that was the island itself.
@@ -145,8 +162,10 @@ impl App {
                     self.keep_pins();
                 }
                 Done::Given(png, dib) => {
-                    self.more.own_copy = true;
-                    others::copy_picture(self.windows.island, &png, &dib);
+                    let done = others::copy_picture(self.windows.island, &png, &dib);
+                    if self.did_copy(done) {
+                        self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+                    }
                 }
             }
         }
@@ -169,21 +188,22 @@ impl App {
             Some(Line::Pick(p)) => What::Text((*p).clone()),
             None => return,
         };
-        match &what {
-            What::Text(t) => {
-                self.more.own_copy = true;
-                others::copy_words(self.windows.island, t);
-            }
+        // a picture takes a moment, and it's said once it's there
+        let done = match &what {
+            What::Text(t) => self.copy(t),
             What::Picture(id, ..) => {
                 let Some(s) = self.more.copied.seen.get(id) else { return };
                 self.more.copied.shots.give(s.png.clone());
+                false
             }
-        }
+        };
         if self.settings.clipboard {
             self.more.copied.clips.add(what);
         }
         self.brain.close();
-        self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+        if done {
+            self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+        }
     }
 
     pub(super) fn forget_copy(&mut self, i: usize) {

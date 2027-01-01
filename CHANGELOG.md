@@ -6,6 +6,57 @@ shows all of it with pictures.
 
 ## Next
 
+The island understands what you type in every language, keeps what you saved and connected safe, and reads
+better in German, Spanish and French.
+
+### Improved
+
+- **Answers of a chat keep their lines.** A list stays a list, and each paragraph begins on its own line.
+- **Songs, albums and artists fade out at the bottom** when there's more to scroll to, instead of ending in
+  the middle of a row.
+- **Long voice notes go on right away.** Skipping, pausing and changing the speed no longer make the
+  island wait.
+- **New events reach Google Calendar even if the connection drops for a moment.** The island tries once
+  more, and never adds one twice.
+- **Converted pictures don't pile up any more.** Once one is off the shelf and over a week old, the
+  island deletes its copy. *Delete everything* does so right away. Your originals stay.
+
+### Fixed
+
+- **Your notes, settings and recordings stay when another program is in the way.** When a backup or a
+  virus scanner was using one of the island's files, it could look empty and then be written over.
+  Now the island waits a moment, leaves the file alone if that's not enough, and tells you.
+- **Timers in your language.** `1 Stunde`, `10 minutos pasta` and `1 heure` take as long as they say, and
+  `2,5 min`, `1h30` and `half an hour` work too. `Schlafen 30` and `dormir 30` pause the music like `sleep 30`.
+  Where you type a timer, `pasta 1h30` and `4:30 eggs` are one now and no reminder.
+- **Reminders on a date.** `dentist 5 jan 9:30` reminds you on that day and not today. With a day it doesn't
+  know, such as `on weekends`, it stays a note. `the day after tomorrow` no longer means tomorrow, and
+  `remind me at 6 to call mom` now just says *call mom*.
+- **Repeating meetings end on the right day.** One with an end showed a day too long.
+- **"Copied" is only said when it worked.** If another app is in the way, the island tries again for a
+  moment, and then tells you.
+- **What needs you stays.** Caps Lock or the battery no longer takes the place of a chat that waits, and
+  after you change the volume it comes back. A click meant for what was there before doesn't open a note
+  that just came up.
+- **Nothing is said while you can't see it.** News from GitHub and your week in music wait until you can. When
+  the island had to start again, it asks about that until you answer.
+- **Enter in the quick bar** no longer takes a row you had picked for other words.
+- **No old weather.** Without internet, a forecast that's more than an hour old goes away, and the island
+  asks again sooner.
+- **The shortcut for the stats of a song** brings a hidden island out, and the page stays open.
+- **The island says when there are too many notes**, also when you want to hear of a notification again later.
+- **Spotify stays connected.** The island let go of it when Spotify only had trouble for a moment. It also no
+  longer stands still for a moment when you connect it.
+- **Google Calendar says when it has to be connected again**, also when its key can't be read.
+- **Google lets go of the island too when you delete everything.** Before, that was only so on your PC.
+- **An update whose installer didn't start can be tried again** without quitting the island.
+- **What others wrote stays as it is.** Answers Claude offers, and titles, tasks and cards from your scripts,
+  were half translated if the island speaks German, Spanish or French.
+- **Words that were cut off fit now**: in the controls, the introduction, the tour, and next to the profile in
+  use. The German privacy page shows all of its text again.
+- **Numbers and keys in your language.** 2,4 MB has a comma in German, Spanish and French, and keys are called
+  the same everywhere, such as Strg in German and Maj in French.
+
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in

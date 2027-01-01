@@ -691,8 +691,7 @@ pub fn grouped(n: u64) -> String {
 
 /// 1.73B
 pub fn short(n: u64) -> String {
-    let speech = Speech::now();
-    let units = match speech {
+    let units = match Speech::now() {
         Speech::English => ["K", "M", "B"],
         Speech::German => [" Tsd.", " Mio.", " Mrd."],
         Speech::Spanish => [" mil", " M", " mil M"],
@@ -709,10 +708,7 @@ pub fn short(n: u64) -> String {
     let places = if v < 10.0 { 2 } else { u32::from(v < 100.0) };
     let most = 10f64.powi(places as i32);
     let number = format!("{:.*}", places as usize, (v * most).floor() / most);
-    match speech {
-        Speech::English => number + unit,
-        _ => number.replace('.', ",") + unit,
-    }
+    lang::decimal(&number) + unit
 }
 
 fn long(seconds: u64) -> String {

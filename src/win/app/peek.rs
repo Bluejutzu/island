@@ -134,9 +134,9 @@ impl App {
                 self.say(words, Icon::Shelf, Tap::Open(Tab::Shelf), None);
                 continue;
             };
-            let words = self.smile(&format!("{} is ready", shelf::name(&zip)), ":)");
+            let words = self.smiling(say_with("{} is ready", &shelf::name(&zip)), ":)");
             self.put_on_shelf(vec![zip.clone()]);
-            self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(zip));
+            self.say_own(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(zip));
         }
     }
 }

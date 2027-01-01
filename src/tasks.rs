@@ -1,10 +1,11 @@
 //! What other programs say they're busy with, newest first: how far a backup is,
 //! or whose turn it is in a chat with Claude.
 
+use crate::lang::{say, say_with};
 use crate::marks::Logo;
 use crate::offer::{About, Offer};
 use crate::song::clock;
-use crate::turn::{Detail, Turn, TurnFace};
+use crate::turn::{Detail, Turn, TurnFace, told};
 
 /// A task nobody spoke of for this long is forgotten, in seconds. Whoever
 /// started it may be gone.
@@ -107,7 +108,7 @@ pub struct News {
     pub detail: Detail,
 }
 
-/// What a task looks like at one moment.
+/// What a task looks like at one moment, in the language of the island.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TaskFace {
     pub title: String,
@@ -136,19 +137,19 @@ impl Task {
         let title = self.title.clone();
         let words = match self.state {
             State::Busy => title.clone(),
-            State::Waiting => format!("{title} needs you"),
-            State::Done => format!("Your turn in {title}"),
-            State::Failed => format!("{title} stopped"),
+            State::Waiting => say_with("{} needs you", &title),
+            State::Done => say_with("Your turn in {}", &title),
+            State::Failed => say_with("{} stopped", &title),
         };
         let about = match self.state {
-            State::Done => "It’s your turn",
-            State::Failed => "Stopped by an error",
-            _ if !self.about.is_empty() => &self.about,
-            State::Waiting => "Needs you",
-            State::Busy if self.chat => "Working",
-            State::Busy => "Running",
+            State::Done => say("It’s your turn"),
+            State::Failed => say("Stopped by an error"),
+            _ if !self.about.is_empty() => told(&self.about),
+            State::Waiting => say("Needs you"),
+            State::Busy if self.chat => say("Working"),
+            State::Busy => say("Running"),
         };
-        let about = about.to_owned();
+        let about = about.into_owned();
         TaskFace { title, words, about, state: self.state, text, part, logo: self.logo.clone() }
     }
 

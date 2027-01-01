@@ -110,6 +110,24 @@ pub fn say(words: &str) -> Cow<'_, str> {
     found.map_or(Cow::Borrowed(words), Cow::Owned)
 }
 
+/// A line with a gap, and in it what someone else wrote, just as it is.
+pub fn say_with(words: &str, theirs: &str) -> String {
+    say(words).replacen("{}", theirs, 1)
+}
+
+/// The same for a line that ends with where that is, such as `, in shop`.
+pub fn say_where(words: &str) -> String {
+    match words.rsplit_once(", in ") {
+        Some((what, place)) => format!("{}, {}", say(what), say_with("in {}", place)),
+        None => say(words).into_owned(),
+    }
+}
+
+/// A number with its point, which is a comma everywhere but in English.
+pub fn decimal(number: &str) -> String {
+    if Speech::now() == Speech::English { number.into() } else { number.replace('.', ",") }
+}
+
 /// The day of a month, which is counted from 0.
 pub fn date(day: usize, month: usize) -> String {
     const MONTHS: [&str; 12] =

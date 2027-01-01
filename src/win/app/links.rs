@@ -81,11 +81,13 @@ pub(super) struct Links {
     looked: Instant,
     /// Nothing to speak of, as someone only changed their mind.
     pub(super) quits: bool,
+    /// It was said that something saved can't be read.
+    unread: bool,
 }
 
 impl Default for Links {
     fn default() -> Self {
-        Self { waits: Vec::new(), looked: Instant::now(), quits: false }
+        Self { waits: Vec::new(), looked: Instant::now(), quits: false, unread: false }
     }
 }
 
@@ -186,11 +188,16 @@ impl App {
         if self.more.links.looked.elapsed() > LOOKS {
             self.see_agents();
         }
+        let busy = self.notice.is_some() || self.shows_around() || self.now() < TELLS;
+        if !busy && self.shown && !self.away && !self.more.links.unread && store::has_unread() {
+            self.more.links.unread = true;
+            let words = "Some of what you saved can’t be read. Start the island again".into();
+            return self.say(words, Icon::Ended(false), Tap::Nothing, None);
+        }
         if !self.settings.links {
             self.more.links.waits.clear();
             return;
         }
-        let busy = self.notice.is_some() || self.shows_around() || self.now() < TELLS;
         if busy {
             return;
         }
