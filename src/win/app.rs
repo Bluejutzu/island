@@ -7092,7 +7092,7 @@ impl App {
                 | Part::UsualTimes(_)),
             ) => (None, Some(*p)),
             Wish::Places(_) | Wish::Tiles(_) | Wish::Clocks(_) | Wish::Watches(_) => (None, None),
-            Wish::Click(p @ (Part::UsualPick(_) | Part::NoKeys(_))) => {
+            Wish::Click(p @ (Part::UsualPick(_) | Part::UsualSmall | Part::NoKeys(_))) => {
                 self.named_change = name_of(None, Some(*p)).map(|n| self.names_change(n));
                 return self.fulfil(wish);
             }
@@ -7341,6 +7341,7 @@ impl App {
                 self.undo.note(before);
             }
             Part::UsualPick(Pick::Deal) => self.change(|s| s.cards = settings::CARDS.to_vec()),
+            Part::UsualSmall => self.change(|s| s.small = settings::SMALL),
             Part::UsualPick(p @ Pick::Profile) => {
                 self.fulfil(Wish::Click(Part::Pick(p, 0)))?;
             }

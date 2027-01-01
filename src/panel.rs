@@ -10,7 +10,7 @@ use crate::history::Which;
 use crate::keys::Deed;
 use crate::lang::say;
 use crate::maps::Maps;
-use crate::places::{Area, Sight, Tab, Track};
+use crate::places::{Area, Sight, Small, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
 use crate::quick::Match;
 use crate::settings::{
@@ -1916,6 +1916,8 @@ pub enum Part {
     UsualPick(Pick),
     /// Those of the timers, or with `true` those of the rounds.
     UsualTimes(bool),
+    /// All that's on the small island.
+    UsualSmall,
     /// The keys for one thing, and none for it any more.
     Keys(Deed),
     NoKeys(Deed),
@@ -2085,6 +2087,8 @@ pub struct Counts {
     pub hits: Hits,
     /// What's folded out.
     pub open: Option<Pick>,
+    /// The small island on its page, where what's on it is clicked.
+    pub small: Small,
     pub room: Room,
 }
 
@@ -3534,6 +3538,7 @@ pub fn upper(section: Section) -> f32 {
         Section::Keys => KEYS,
         Section::Find => 116.0,
         Section::Player => 260.0,
+        Section::Small => 280.0,
         // whether it may be there comes first
         Section::GitHub => 134.0,
         _ if section.has_preview() => 210.0,
@@ -3562,7 +3567,34 @@ pub fn laid(section: Section, n: &Counts) -> Vec<(Line, Area)> {
         top = bottom;
         (row, a)
     };
-    rows(section, n).into_iter().map(place).collect()
+    // these are picked on the island above the rows
+    let above = |row: &Line| {
+        section == Section::Small
+            && matches!(row, Line::Pick(Pick::First | Pick::Middlemost | Pick::Last, ..))
+    };
+    rows(section, n).into_iter().filter(|row| !above(row)).map(place).collect()
+}
+
+/// The small island on its page: where its middle is, and how much larger it is there.
+pub fn island(n: &Counts) -> ((f32, f32), f32) {
+    let (left, right) = n.room.page(Section::Small);
+    (((left + right) / 2.0, 166.0), ((right - left - 40.0) / n.small.wide).min(2.0))
+}
+
+/// The three places on it, to click what should be there.
+pub fn spots(n: &Counts) -> [(Pick, Area); 3] {
+    let ((x, y), by) = island(n);
+    let (left, spans) = (x - n.small.wide / 2.0 * by, n.small.spans());
+    std::array::from_fn(|i| {
+        let (from, to) = spans[i];
+        let area = Area {
+            left: left + (from - 4.0) * by,
+            top: y - 16.0 * by,
+            right: left + (to + 4.0) * by,
+            bottom: y + 16.0 * by,
+        };
+        ([Pick::First, Pick::Middlemost, Pick::Last][i], area)
+    })
 }
 
 /// At the right end of a row: what's picked, with the arrow that folds it out.
@@ -3698,6 +3730,9 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
 pub fn name_of(dial: Option<Dial>, part: Option<Part>) -> Option<&'static str> {
     if matches!(part, Some(Part::Pick(Pick::Deal, _) | Part::UsualPick(Pick::Deal))) {
         return Some("Cards on the overview");
+    }
+    if part == Some(Part::UsualSmall) {
+        return Some(Section::Small.name());
     }
     let is = |row: &Line| match (*row, part) {
         (Line::Dial(d, ..) | Line::Count(d, ..), None) => dial == Some(d),
@@ -3908,6 +3943,13 @@ pub fn folded(section: Section, n: &Counts) -> Option<(Pick, Area)> {
     let is = |row: &Line| matches!(row, Line::Pick(p, ..) if *p == open);
     let v = match open {
         Pick::Who => who(n.room),
+        Pick::First | Pick::Middlemost | Pick::Last if section == Section::Small => {
+            // below the place it's for, and as wide as any other list
+            let (_, a) = spots(n).into_iter().find(|(p, _)| *p == open)?;
+            let (start, end) = n.room.page(section);
+            let left = (a.middle().0 - 119.0).clamp(start, end - 238.0);
+            Area { left, right: left + 238.0, ..a }
+        }
         _ => value(laid(section, n).into_iter().find(|(row, _)| is(row))?.1),
     };
     let high = many(open, n) as f32 * CHOICE + 12.0;
@@ -4168,6 +4210,12 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Delete, go(181.0)));
         }
         Section::GitHub => list.push((Part::Flip, row(72.0))),
+        Section::Small => {
+            list.extend(spots(&n).map(|(p, a)| (Part::Open(p), a)));
+            if spots(&n).iter().any(|(p, _)| n.changed.1 >> *p as u32 & 1 == 1) {
+                list.push((Part::UsualSmall, area(end - 42.0, 80.0, end - 10.0, 112.0)));
+            }
+        }
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
             if let Opened::Card { connects, lately } = n.opened {
@@ -4472,6 +4520,7 @@ mod tests {
                                 &Counts::default(),
                             ),
                             open: None,
+                            small: Small::default(),
                             scroll: 0.0,
                             names: longest_names(room) * (1.0 - side),
                             room,
@@ -4612,13 +4661,10 @@ mod tests {
             t.flip(&mut s);
             assert!(t == Toggle::Start || t.of(&s) != before, "{t:?}");
             assert_eq!(Settings::parse(&s.write()), s);
-            // and it's on a page, if only with Google connected
+            // and it's on a page
             let is = |row: &Line| matches!(row, Line::Toggle(o, ..) if *o == t);
-            let on = |p| {
-                [false, true]
-                    .into_iter()
-                    .any(|google| rows(p, &Counts { google, ..Counts::default() }).iter().any(is))
-            };
+            let linked = Counts { google: true, ..Counts::default() };
+            let on = |p| [&Counts::default(), &linked].iter().any(|n| rows(p, n).iter().any(is));
             assert_eq!(Section::ALL.into_iter().filter(|p| on(*p)).count(), 1, "{t:?}");
         }
     }
@@ -4643,6 +4689,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn whats_on_the_small_island_is_clicked_there() {
+        use Thing::{Bars, Cover, Nothing, Time, Title, Words};
+        for things in
+            [[Cover, Title, Bars], [Nothing; 3], [Nothing, Words, Title], [Time, Nothing, Cover]]
+        {
+            for (wide, at) in [(270.0, LEAST), (600.0, LEAST), (270.0, USUAL), (600.0, USUAL)] {
+                let small = Small { things, wide, holes: true, ..Small::default() };
+                let room = Room { wide: at.0, high: at.1, side: 1.0 };
+                let n = Counts { small, room, ..Counts::default() };
+                let (start, end) = room.page(Section::Small);
+                let all = spots(&n);
+                assert!(all.windows(2).all(|w| w[0].1.right < w[1].1.left), "{all:?}");
+                for (p, a) in all {
+                    assert!(a.left >= start && a.right <= end && a.right - a.left > 20.0);
+                    let (x, y) = a.middle();
+                    let hit = touch(Section::Small, n, x, y);
+                    assert_eq!(hit, Some(Touch::Part(Part::Open(p))));
+                    // the list comes out right below it
+                    let (_, list) = folded(Section::Small, &Counts { open: Some(p), ..n }).unwrap();
+                    assert!(list.left <= x && list.right >= x && list.top > a.bottom);
+                }
+            }
+        }
+        // one arrow for all three, once one of them is something else
+        let usual = |s: &Settings| {
+            let n = Counts { changed: changed(s), ..Counts::default() };
+            parts(Section::Small, n).iter().filter(|(p, _)| *p == Part::UsualSmall).count()
+        };
+        let mut s = Settings::default();
+        assert_eq!(usual(&s), 0);
+        Pick::First.set(&mut s, Bars as usize);
+        assert_eq!(usual(&s), 1);
     }
 
     #[test]

@@ -1,13 +1,14 @@
 # Runs the island on a real desktop, checks what Wine can't show, and takes pictures.
 # On your own PC, quit the island first, and use PowerShell 7: tools\smoke.ps1 -Program target\release\island.exe
-# Build the pretend music player first: cargo build --release --example fake_player
+# Build the pretend music player and what knows the settings first: cargo build --release --examples
 param(
   [string]$Program = "target\release\island.exe",
   [string]$Command = "target\release\island-command.exe",
   [string]$Player = "target\release\examples\fake_player.exe",
+  [string]$Places = "target\release\examples\places.exe",
   [string]$Pictures = "pictures",
   # only this one; the build tries all of them at once, each on a machine of its own
-  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more")][string]$Part = ""
+  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more", "crash")][string]$Part = ""
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, System.Security
@@ -27,6 +28,7 @@ public static class Win {
   public static void Wheel(int by) { mouse_event(0x800, 0, 0, unchecked((uint)(by * 120)), UIntPtr.Zero); }
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, int[] r);
   public static int Wide() { var r = new int[4]; GetClientRect(GetForegroundWindow(), r); return r[2]; }
+  public static int High() { var r = new int[4]; GetClientRect(GetForegroundWindow(), r); return r[3]; }
   [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -122,9 +124,9 @@ function Busy($what, $limit) {
 }
 function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $y); Check $what ($at -eq $who) $at }
 function Click-At($x, $y, $ms = 900) { Move-To ($middle + $x) $y 250; Click; Start-Sleep -Milliseconds $ms }
-function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
+function Pump($ms) { $clock = [Diagnostics.Stopwatch]::StartNew(); do { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } while ($clock.ElapsedMilliseconds -lt $ms) }
 # other programs and windows take their time on some days
-function Until($there, $seconds = 20) { for ($i = 0; $i -lt $seconds * 5 -and -not (& $there); $i++) { Pump 200 } }
+function Until($there, $seconds = 30) { for ($i = 0; $i -lt $seconds * 5 -and -not (& $there); $i++) { Pump 200 } }
 $t = "`t"
 # what's in a file the island encrypted: how long the locked key is, that key, 12 bytes that are new each time, 16 to check it, and the text
 function Get-Locked($name) {
@@ -147,36 +149,42 @@ function Set-Island($name, $value, $ms = 1500) {
   [IO.File]::WriteAllText($path, $text); Start-Sleep -Milliseconds $ms
 }
 function Move-To($x, $y, $ms = 700) { [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds $ms }
-function Open-Settings { Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
+function Open-Settings { $script:page, $script:scrolled = "Look", 0; Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
 function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
-# the names at the left of the settings, below their headings and in this order
-$pages = @(
-  @("look", "small", "beside", "overview", "pages", "profiles", "hiding"),
-  @("player", "large", "songs", "lyrics", "colours", "bars", "wraps", "spotify"),
-  @("weather", "calendar", "timers", "shelf", "downloads", "tools"),
-  @("apps", "chats", "github", "changes", "notifications", "history"),
-  @("general", "sound", "keys", "mouse", "updates", "sources", "privacy")
-)
-# goes to one of them, and scrolls down to it first if it's far below
+# where something in the settings is, by the name of its Part in src/panel.rs: how far to roll
+# down, how far down that is, and one or two points to click
+function Find-Setting($what, $words = "") {
+  $free = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom - $corner.Y
+  $said = Settings | & $Places ([Win]::Wide()) ([Win]::High()) $free $page $scrolled $what $words
+  if ($LASTEXITCODE) { Note "can't click it: $said"; return }
+  [int[]]($said -split " ")
+}
+# goes to a page, and scrolls down to its name first if that's far below
 function Open-Page($name, $ms = 1300) {
-  $y = 106
-  foreach ($group in $pages) {
-    $y += 38; $at = $group.IndexOf($name)
-    if ($at -ge 0) { $y += 33 * $at; break }
-    $y += 33 * $group.Count
-  }
+  $script:page, $script:scrolled = $name, 0
   Move-To ($corner.X + 112) ($corner.Y + 400) 250; [Win]::Wheel(20); Pump 600
-  # a notch goes 110 down, and the last name is there after 747
-  $down = [math]::Max(0, [math]::Ceiling(($y - 560) / 110))
-  if ($down) { [Win]::Wheel(-$down); Pump 700 }
-  In-Settings 112 ($y - [math]::Min(747, 110 * $down)) $ms
+  $at = Find-Setting "Section($name)"; if (-not $at) { return }
+  if ($at[0]) { [Win]::Wheel(-$at[0]); Pump 700 }
+  In-Settings $at[2] $at[3] $ms
 }
 # turns the wheel over the page, and not over the names
-function Roll($by, $ms = 700) { Move-To ($corner.X + 600) ($corner.Y + 30) 250; [Win]::Wheel($by); Pump $ms }
-# folds out what there is to pick in the row at $y, and picks the $i-th
-function Pick-Setting($y, $i, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y + 48 + 34 * $i) $ms }
-# the same for one that has no room for its list below, with this many choices
-function Pick-Above($y, $i, $many, $ms = 600) { In-Settings 828 $y 400; In-Settings 828 ($y - 14 - 34 * ($many - $i)) $ms }
+function Roll($by, $ms = 700) {
+  Move-To ($corner.X + 600) ($corner.Y + 30) 250; [Win]::Wheel($by); Pump $ms
+  $script:scrolled = [math]::Max(0, $scrolled - 110 * $by)
+}
+# scrolls to something on the page that's open, and says where it is then
+function Show-Setting($what, $words = "") {
+  $at = Find-Setting $what $words; if (-not $at) { return }
+  if ($at[0]) { Roll (-$at[0]) }
+  $script:scrolled = $at[1]
+  $at[2..($at.Count - 1)]
+}
+# clicks it. For one to pick, such as "Pick(Paused, 2)", it folds out the others first
+function Click-Setting($what, $ms = 600, $words = "") {
+  $at = Show-Setting $what $words; if (-not $at) { return }
+  if ($at.Count -gt 2) { In-Settings $at[0] $at[1] 400 }
+  In-Settings $at[-2] $at[-1] $ms
+}
 function Say { & $Command @args | Out-Null; $LASTEXITCODE }
 # whether so many pictures stay for a day, if Deezer has any just now
 function Kept-Pictures($what, $least) {
@@ -473,9 +481,9 @@ try {
     New-Item $caller -Force | Out-Null
     New-ItemProperty $caller LastUsedTimeStart -PropertyType QWord -Value ([DateTime]::UtcNow.ToFileTimeUtc()) -Force | Out-Null
     New-ItemProperty $caller LastUsedTimeStop -PropertyType QWord -Value 0 -Force | Out-Null
-    Pump 6500; Picture "12g-call"; Shows "a call shows beside the song" 200 20; Shows "which stays" -120 20
+    Until { [Win]::At($middle + 200, 20) -eq "Island" } 15; Pump 1200; Picture "12g-call"; Shows "a call shows beside the song" 200 20; Shows "which stays" -120 20
     New-ItemProperty $caller LastUsedTimeStop -PropertyType QWord -Value ([DateTime]::UtcNow.ToFileTimeUtc()) -Force | Out-Null
-    Until { [Win]::At($middle + 200, 20) -eq "Behind" } 12; Shows "until it's over" 200 20 "Behind"
+    Until { [Win]::At($middle + 200, 20) -eq "Behind" } 20; Shows "until it's over" 200 20 "Behind"
     Remove-Item $caller -Recurse
     $album.Kill(); Start-Sleep -Seconds 3
     Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
@@ -523,57 +531,57 @@ try {
     Check "the settings open in front" ([Win]::Front() -eq "Island settings") ([Win]::Front())
     $corner = [Win]::Corner()
     Picture "22-settings" 700
-    In-Settings 777 127; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
-    In-Settings 773 627; Check "a click takes that back" ((Settings) -match "look = edge") "settings file"
+    Click-Setting "Look(Floating)"; Check "it floats when you say so" ((Settings) -match "look = floating") "settings file"
+    Click-Setting "Undo"; Check "a click takes that back" ((Settings) -match "look = edge") "settings file"
     Chord 0x11, 0x59; Check "and Ctrl and Y does it again" ((Settings) -match "look = floating") "settings file"
-    In-Settings 399 127; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
-    Open-Page "profiles"; Picture "23p-settings-profiles" 700
-    Pick-Setting 105 4 1200; Check "a profile can be in use" ((Settings) -match "(?m)^profile = Music") "settings file"
-    Open-Page "look" 900; In-Settings 777 127 900
+    Click-Setting "Look(Edge)"; Check "and grows from the edge again" ((Settings) -match "look = edge") "settings file"
+    Open-Page "Profiles"; Picture "23p-settings-profiles" 700
+    Click-Setting "Pick(Profile, 4)" 1200; Check "a profile can be in use" ((Settings) -match "(?m)^profile = Music") "settings file"
+    Open-Page "Look" 900; Click-Setting "Look(Floating)" 900
     Check "what you change then is kept in it" ((Settings) -match "(?m)^profile Music = .*look=floating" -and (Settings) -match "(?m)^look = edge") "settings file"
-    Open-Page "profiles" 900; Pick-Setting 105 0 1200
+    Open-Page "Profiles" 900; Click-Setting "Pick(Profile, 0)" 1200
     Check "and everything is as it was without it" ((Settings) -match "(?m)^profile = none" -and (Settings) -match "(?m)^look = edge") "settings file"
-    Open-Page "songs"; Picture "23-settings-songs" 700
-    In-Settings 300 287; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
-    In-Settings 300 287; Check "and back" ((Settings) -match "song = show") "settings file"
-    In-Settings 828 431 500; Picture "23l-settings-choices" 700
+    Open-Page "Songs"; Picture "23-settings-songs" 700
+    Click-Setting "Toggle(Song)"; Check "a switch is kept" ((Settings) -match "song = hide") "settings file"
+    Click-Setting "Toggle(Song)"; Check "and back" ((Settings) -match "song = show") "settings file"
+    Click-Setting "Open(Paused)" 500; Picture "23l-settings-choices" 700
     Press 0x1B; Check "Escape only folds it in again" ([Win]::Front() -eq "Island settings") ([Win]::Front())
-    Pick-Setting 431 2; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
-    Pick-Setting 431 1; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
+    Click-Setting "Pick(Paused, 2)"; Check "a paused song stays if you like" ((Settings) -match "paused = stay") "settings file"
+    Click-Setting "Pick(Paused, 1)"; Check "or lingers" ((Settings) -match "paused = linger") "settings file"
     Roll -1; Picture "23e-settings-titles" 700
-    Pick-Setting 467 2 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
+    Click-Setting "Pick(Titles, 2)" 3500; Check "long titles can come again" ((Settings) -match "titles = repeat") "settings file"
     Picture "23f-settings-titles-gliding" 700
-    Pick-Setting 467 0; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
-    Pick-Setting 467 1; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
-    Open-Page "colours"; Picture "23a-settings-colours" 700
-    In-Settings 755 540; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
-    Pick-Setting 431 1 900; Picture "23aa-settings-colours-turned" 700
+    Click-Setting "Pick(Titles, 0)"; Check "or stay put" ((Settings) -match "titles = cut") "settings file"
+    Click-Setting "Pick(Titles, 1)"; Check "or glide by once" ((Settings) -match "titles = once") "settings file"
+    Open-Page "Colours"; Picture "23a-settings-colours" 700
+    Click-Setting "Dial(Strength)"; Check "a bar is kept" ((Settings) -match "strength = 0\.5") "settings file"
+    Click-Setting "Pick(Black, 1)" 900; Picture "23aa-settings-colours-turned" 700
     Check "the colours can come from above" ((Settings) -match "black = bottom") "settings file"
-    Pick-Setting 431 0; Check "or from below" ((Settings) -match "black = top") "settings file"
-    Open-Page "bars"; Picture "23b-settings-bars" 700
-    In-Settings 930 527; In-Settings 930 527; Pick-Above 599 1 2; Picture "23c-settings-bars-many" 700
+    Click-Setting "Pick(Black, 0)"; Check "or from below" ((Settings) -match "black = top") "settings file"
+    Open-Page "Bars"; Picture "23b-settings-bars" 700
+    Click-Setting "Step(Bars, true)"; Click-Setting "Step(Bars, true)"; Click-Setting "Pick(Below, 1)"; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
-    In-Settings 786 527; In-Settings 786 527; Pick-Above 599 0 2
-    Open-Page "apps"; Picture "23d-settings-apps" 700
-    Pick-Setting 84 1; Check "browsers can stay away" ((Settings) -match "apps = no browsers") "settings file"
-    Pick-Setting 84 0; Check "and come back" ((Settings) -match "apps = all") "settings file"
-    In-Settings 566 230; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
-    In-Settings 566 230; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
+    Click-Setting "Step(Bars, false)"; Click-Setting "Step(Bars, false)"; Click-Setting "Pick(Below, 0)"
+    Open-Page "Apps"; Picture "23d-settings-apps" 700
+    Click-Setting "Pick(Who, 1)"; Check "browsers can stay away" ((Settings) -match "apps = no browsers") "settings file"
+    Click-Setting "Pick(Who, 0)"; Check "and come back" ((Settings) -match "apps = all") "settings file"
+    Click-Setting "Add(0)"; Check "an app can be turned off" ((Settings) -match "without = fake_player\.exe") "settings file"
+    Click-Setting "Add(0)"; Check "and on again" ((Settings) -match "(?m)^without =\s*$") "settings file"
     Roll -4 900; Picture "23g-settings-apps-scrolled" 768; Roll 9
     foreach ($k in 0x43, 0x4C, 0x41, 0x55, 0x44, 0x45) { Press $k }
     Picture "23h-settings-apps-found" 768
     Press 0x0D; Pump 1000; Picture "23i-settings-app" 768
-    In-Settings 899 219 900; $with = [IO.File]::ReadAllText($hooks)
+    Click-Setting "Connect" 900; $with = [IO.File]::ReadAllText($hooks)
     Check "Claude Code can be connected" (($with -match 'PermissionRequest') -and ($with -match 'claude"') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
     Picture "23j-settings-app-connected" 768
-    In-Settings 899 219 900
+    Click-Setting "Connect" 900
     Check "and let go without a trace" ([IO.File]::ReadAllText($hooks) -eq $theirs) "settings of Claude Code"
     $copy = Join-Path $env:CLAUDE_CONFIG_DIR "settings.before-island.json"
     Check "with a copy of how they were" ([IO.File]::ReadAllText($copy) -eq $theirs) "settings.before-island.json"
     Press 0x1B; Press 0x1B; Pump 300
-    In-Settings 32 32 900; Check "the names of the pages fold in" ((Settings) -match "sidebar = icons") "settings file"
+    Click-Setting "Fold" 900; Check "the names of the pages fold in" ((Settings) -match "sidebar = icons") "settings file"
     Picture "23k-settings-folded" 768
-    In-Settings 32 32 900; Check "and out" ((Settings) -match "sidebar = names") "settings file"
+    Click-Setting "Fold" 900; Check "and out" ((Settings) -match "sidebar = names") "settings file"
     function Pull-Edge($by) {
       $wide = [Win]::Wide(); Move-To ($corner.X + $wide + 2) ($corner.Y + 300) 250
       [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
@@ -583,108 +591,107 @@ try {
     }
     $less = Pull-Edge -120; Picture "23m-settings-smaller" 768; $more = Pull-Edge 120
     Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
-    Open-Page "player"; Picture "24-settings-player" 700
-    Roll -5
-    In-Settings 300 691; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
-    In-Settings 300 691; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
-    In-Settings 300 619; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
+    Open-Page "Player"; Picture "24-settings-player" 700
+    Click-Setting "Toggle(Extra(Stats))"; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
+    Click-Setting "Toggle(Extra(Stats))"; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
+    Click-Setting "Toggle(Extra(Genius))"; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
     Picture "24a-settings-player-less" 700
-    In-Settings 300 619; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-    Roll 2; Pick-Setting 291 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
-    Pick-Setting 363 0; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
+    Click-Setting "Toggle(Extra(Genius))"; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+    Click-Setting "Pick(Corner, 1)"; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
+    Click-Setting "Pick(Foot, 0)"; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
     Picture "24b-settings-player-moved" 700
-    Pick-Setting 291 0; Pick-Setting 363 2
+    Click-Setting "Pick(Corner, 0)"; Click-Setting "Pick(Foot, 2)"
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
-    Open-Page "small"; Picture "24c-settings-small" 700
-    Pick-Above 431 0 6; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
+    Open-Page "Small"; Picture "24c-settings-small" 700
+    Click-Setting "Pick(Last, 0)"; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
-    Pick-Setting 287 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
-    Open-Page "lyrics"; Picture "24e-settings-lyrics" 700
-    Roll -3; Pick-Setting 289 2 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
+    Click-Setting "Pick(First, 0)"; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
+    Open-Page "Lyrics"; Picture "24e-settings-lyrics" 700
+    Click-Setting "Pick(Sung, 2)" 1500; Check "one word at a time" ((Settings) -match "sung = one") "settings file"
     Picture "24f-settings-lyrics-one" 700
-    Pick-Setting 289 0; Roll 9; In-Settings 300 287
+    Click-Setting "Pick(Sung, 0)"; Click-Setting "Toggle(Along)"
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
-    Roll -3
-    Pick-Setting 361 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Above 549 1 3; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
-    In-Settings 300 621; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
-    In-Settings 300 621; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
-    Roll 9 2500; Picture "24g-settings-lyrics-adlibs" 700; Roll -3
-    Pick-Setting 361 0; Pick-Above 549 0 3; Roll 9
+    Click-Setting "Pick(Censor, 3)"; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
+    Click-Setting "Pick(Adlibs, 1)"; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    Click-Setting "Toggle(Gives)"; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
+    Click-Setting "Toggle(Gives)"; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
+    Roll 9 2500; Picture "24g-settings-lyrics-adlibs" 700
+    Click-Setting "Pick(Censor, 0)"; Click-Setting "Pick(Adlibs, 0)"
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
-    In-Settings 300 287; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
+    Click-Setting "Toggle(Along)"; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"
-    Open-Page "shelf"; Picture "25-settings-shelf" 700
+    Open-Page "Shelf"; Picture "25-settings-shelf" 700
     # what's changed shows itself for a while, and has a way back
     $before = (Settings) -match "timers = 1, 5, 10, 25"
-    Open-Page "timers"; In-Settings 892 184 900; Picture "25a-settings-shows-timers" 700
+    Open-Page "Timers"; Click-Setting "More(3)" 900; Picture "25a-settings-shows-timers" 700
     Shows "a change shows what it's about" 0 24
     Check "one more minute" ($before -and (Settings) -notmatch "timers = 1, 5, 10, 25") "settings file"
     Pump 4500; Shows "and it goes again after that" 0 24 "Behind"
-    In-Settings 944 98; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5, 10, 25") "settings file"
+    Click-Setting "UsualTimes(false)"; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5, 10, 25") "settings file"
     Pump 4800
-    Open-Page "general"; Picture "26-settings-general" 700
-    $words = Look-At ($corner.X + 300) ($corner.Y + 200) 300 40
-    Pick-Setting 149 2 1200; Check "it speaks German" ((Settings) -match "language = deutsch") "settings file"
-    Check "right away" ([Win]::Differ($words, (Look-At ($corner.X + 300) ($corner.Y + 200) 300 40)) -gt 200) "the row below"
+    Open-Page "General"; Picture "26-settings-general" 700
+    $x, $y = Show-Setting "Toggle(Start)"; $x += $corner.X; $y += $corner.Y - 20
+    $words = Look-At $x $y 300 40
+    Click-Setting "Pick(Tongue, 2)" 1200; Check "it speaks German" ((Settings) -match "language = deutsch") "settings file"
+    Check "right away" ([Win]::Differ($words, (Look-At $x $y 300 40)) -gt 200) "the row below"
     Check "its title too" ([Win]::Front() -eq "Einstellungen der Insel") ([Win]::Front())
     Picture "26-settings-german" 700
-    Pick-Setting 149 0 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
-    Open-Page "sound"; Picture "26z-settings-sounds" 700
-    Open-Page "notifications"; Picture "26y-settings-notifications" 700
-    In-Settings 300 149; Check "notifications of other apps can show" ((Settings) -match "(?m)^notifications = show") "settings file"
-    In-Settings 300 149; Check "and stay away again" ((Settings) -match "(?m)^notifications = hide") "settings file"
-    Open-Page "chats"; Picture "26a-settings-chats" 700
-    In-Settings 300 149; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
-    In-Settings 300 149; Check "and come back" ((Settings) -match "chats = show") "settings file"
-    Open-Page "weather"; In-Settings 300 149; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
+    Click-Setting "Pick(Tongue, 0)" 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
+    Open-Page "Sound"; Picture "26z-settings-sounds" 700
+    Open-Page "Notifications"; Picture "26y-settings-notifications" 700
+    Click-Setting "Toggle(Toasts)"; Check "notifications of other apps can show" ((Settings) -match "(?m)^notifications = show") "settings file"
+    Click-Setting "Toggle(Toasts)"; Check "and stay away again" ((Settings) -match "(?m)^notifications = hide") "settings file"
+    Open-Page "Chats"; Picture "26a-settings-chats" 700
+    Click-Setting "Toggle(Chats)"; Check "chats can stay away" ((Settings) -match "chats = hide") "settings file"
+    Click-Setting "Toggle(Chats)"; Check "and come back" ((Settings) -match "chats = show") "settings file"
+    Open-Page "Weather"; Click-Setting "Toggle(Weather)"; Check "the weather can be turned on" ((Settings) -match "weather = show") "settings file"
     # Windows itself asks whether it may know, which takes the keyboard
     Pump 2500; Picture "26fa-windows-asks" 768
     if ([Win]::Front() -notlike "*Island*") { Press 0x1B; Pump 900 }
     if ([Win]::Front() -notlike "*Island*") { Press 0x0D; Pump 900 }
-    In-Settings 400 316
+    Click-Setting "Find"
     foreach ($k in 0x53, 0x59, 0x44, 0x4E, 0x45) { Press $k }
     Picture "26f-settings-weather-found" 768
     Press 0x0D; Pump 500; Check "a town can be added" ((Settings) -match "places = here; -33\.8\d 151\.2\d Sydney") "settings file"
-    Move-To ($corner.X + 269) ($corner.Y + 319) 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
-    foreach ($y in 305, 290, 275, 260) { Move-To ($corner.X + 269) ($corner.Y + $y) 60 }
+    $x, $y = Show-Setting "Grip(1)"; $x += $corner.X; $y += $corner.Y
+    Move-To $x $y 250; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Pump 100
+    foreach ($up in 14, 29, 44, 59) { Move-To $x ($y - $up) 60 }
     Picture "26g-settings-weather-dragged" 768; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Pump 500
     Check "and dragged to the front" ((Settings) -match "places = -33\.8\d 151\.2\d Sydney; here") "settings file"
     Pump 3000; Picture "26h-settings-weather" 768
-    Open-Page "privacy"; Picture "26b-settings-privacy" 768
+    Open-Page "Privacy"; Picture "26b-settings-privacy" 768
     Roll -9 900; Picture "26c-settings-privacy-end" 768
-    In-Settings 899 89 1300; Picture "26d-settings-privacy-history" 768
-    Open-Page "overview"; Picture "26i-settings-overview" 700
-    # its list covers the row, as there's no room for all of it on either side
-    In-Settings 828 269 400; In-Settings 828 369; Check "a card can be added to the overview" ((Settings) -match "overview = time, weather, song") "settings file"
-    In-Settings 920 263; Check "and be as wide as two" ((Settings) -match "overview = time, weather, song wide") "settings file"; Picture "26ja-settings-overview-wide" 700
-    In-Settings 1000 263; Check "and go again" ((Settings) -match "(?m)^overview = time, weather\s*$") "settings file"
-    Open-Page "pages"; Picture "26ia-settings-pages" 700
-    Open-Page "beside"; Picture "26j-settings-side-islands" 700
-    Pick-Above 577 1 8 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
-    Pick-Above 577 0 8 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
+    Click-Setting "Log" 1300; Picture "26d-settings-privacy-history" 768
+    Open-Page "Overview"; Picture "26i-settings-overview" 700
+    Click-Setting "Pick(Deal, 3)"; Check "a card can be added to the overview" ((Settings) -match "overview = time, weather, song") "settings file"
+    Click-Setting "Wide(2)"; Check "and be as wide as two" ((Settings) -match "overview = time, weather, song wide") "settings file"; Picture "26ja-settings-overview-wide" 700
+    Click-Setting "Untile(2)"; Check "and go again" ((Settings) -match "(?m)^overview = time, weather\s*$") "settings file"
+    Open-Page "Pages"; Picture "26ia-settings-pages" 700
+    Open-Page "Beside"; Picture "26j-settings-side-islands" 700
+    Click-Setting "Pick(Left, 1)" 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
+    Click-Setting "Pick(Left, 0)" 900; Check "or not" ((Settings) -match "(?m)^left = nothing") "settings file"
     # what people call it finds it, and it works right there
     foreach ($k in 0x4A, 0x4F, 0x49, 0x4E, 0x45, 0x44) { Press $k }
-    Pump 500; Picture "26k-settings-find-joined" 700
-    In-Settings 776 267 900; Check "typing finds a setting to change right there" ((Settings) -match "(?m)^pair = joined") "settings file"
-    In-Settings 427 267 900; Check "and to change back" ((Settings) -match "(?m)^pair = apart") "settings file"
-    Press 0x0D; Pump 900; In-Settings 776 295 900; Check "Enter goes to its page" ((Settings) -match "(?m)^pair = joined") "settings file"
-    In-Settings 427 295 900
-    Open-Page "hiding"; Picture "26e-settings-hiding" 700
-    In-Settings 500 591 900; Picture "26ea-settings-stays-over" 700
+    Pump 500; $page, $scrolled = "Find", 0; Picture "26k-settings-find-joined" 700
+    Click-Setting "Pick(Pair, 1)" 900 "joined"; Check "typing finds a setting to change right there" ((Settings) -match "(?m)^pair = joined") "settings file"
+    Click-Setting "Pick(Pair, 0)" 900 "joined"; Check "and to change back" ((Settings) -match "(?m)^pair = apart") "settings file"
+    Press 0x0D; Pump 900; $page = "Beside"; Click-Setting "Pick(Pair, 1)" 900; Check "Enter goes to its page" ((Settings) -match "(?m)^pair = joined") "settings file"
+    Click-Setting "Pick(Pair, 0)" 900
+    Open-Page "Hiding"; Picture "26e-settings-hiding" 700
+    Click-Setting "Stays(0)" 900; Picture "26ea-settings-stays-over" 700
     Check "it can stay over an app that runs" ((Settings) -match "(?m)^over = .+\.exe") "settings file"
-    In-Settings 938 475 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
-    In-Settings 896 481 900; Until { [Win]::Front() -like "Which app*" }; Pump 900; Picture "26eb-settings-browse" 768
+    Click-Setting "Leaves(0)" 900; Check "and leave it again" ((Settings) -notmatch "(?m)^over = .+\.exe") "settings file"
+    Click-Setting "Browse" 900; Until { [Win]::Front() -like "Which app*" }; Pump 900; Picture "26eb-settings-browse" 768
     Check "Windows asks for the file" ([Win]::Front() -like "Which app*") ([Win]::Front())
     Press 0x1B; Pump 700
-    Open-Page "updates"; Picture "27-settings-updates" 700
-    Pick-Setting 249 2; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
-    Pick-Setting 249 1; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
+    Open-Page "Updates"; Picture "27-settings-updates" 700
+    Click-Setting "Pick(Updates, 2)"; Check "it never looks for updates if you like" ((Settings) -match "updates = off") "settings file"
+    Click-Setting "Pick(Updates, 1)"; Check "or tells you" ((Settings) -match "updates = tell") "settings file"
     # nothing's left of it but what you wanted
     $saved = Join-Path $env:APPDATA "Island"; $kept = Get-Content $saved\settings.txt -Raw
-    Open-Page "privacy"; In-Settings 899 197; Picture "27a-settings-sure" 700
+    Open-Page "Privacy"; Click-Setting "Delete"; Picture "27a-settings-sure" 700
     Check "deleting asks once more" (Test-Path $saved\settings.txt) "settings file"
-    In-Settings 899 197; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\personal.locked) -and -not (Test-Path $saved\shelf.locked)) "$(Get-ChildItem $saved | ForEach-Object Name)"
+    Click-Setting "Delete"; Check "then nothing is left" (-not (Test-Path $saved\settings.txt) -and -not (Test-Path $saved\personal.locked) -and -not (Test-Path $saved\shelf.locked)) "$(Get-ChildItem $saved | ForEach-Object Name)"
     Set-Content $saved\settings.txt $kept -NoNewline; Pump 1500
     Move-To ($corner.X + 200) ($corner.Y - 12) 200
     [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100
@@ -772,14 +779,14 @@ try {
     Click-At 357 23 1800; Shows "until its button makes it small" 0 380 "Behind"
     Set-Island "big closes" "never, timer"; Set-Island "big stays" "30, 5"
     & $big; Click-At 0 640 1200; Shows "with a timer a click doesn't matter" 0 380
-    Pump 5000; Shows "but the time does" 0 380 "Behind"
+    Pump 6500; Shows "but the time does" 0 380 "Behind"
     Set-Island "big closes" "never, click"; Set-Island "keys enlarge" "off"
 
     # other keys, and back to how it came
     Set-Island "clock" "show"; Open-Settings; $corner = [Win]::Corner()
-    Open-Page "keys"; In-Settings 810 133; Picture "27a-settings-keys" 700
+    Open-Page "Keys"; Click-Setting "Keys(Open)"; Picture "27a-settings-keys" 700
     Chord 0x11, 0x12, 0x4B; Check "you can choose the keys" ((Settings) -match "shortcut = Ctrl \+ Alt \+ K") "settings file"
-    In-Settings 810 237; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
+    Click-Setting "Keys(Hide)"; Press 0x4B; Check "a letter alone is turned down" ((Settings) -match "keys hide = off") "settings file"
     Chord 0x11, 0x12, 0x4B; Picture "27d-settings-keys-taken" 700
     Check "and what has keys keeps them" ((Settings) -match "keys hide = off" -and (Settings) -match "shortcut = Ctrl") "settings file"
     Chord 0x11, 0x12, 0x4B
@@ -787,9 +794,9 @@ try {
     Pump 500; Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "a shortcut throws it away" 0 4 "Behind"
     Chord 0x11, 0x12, 0x4B; Pump 1800; Shows "and gets it back" 0 4
     Press 0x09; Press 0x09; Picture "27b-settings-tab" 700
-    Open-Page "general"; Roll -9; In-Settings 897 611; Picture "27c-settings-sure" 700
+    Open-Page "General"; Click-Setting "Reset"; Picture "27c-settings-sure" 700
     Check "starting over asks first" ((Settings) -match "clock = show") "settings file"
-    In-Settings 897 611; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
+    Click-Setting "Reset"; Check "and then does" ((Settings) -match "clock = hide" -and (Settings) -match "shortcut = Win \+ Alt \+ I" -and (Settings) -match "guide = seen") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; $front = [Win]::GetForegroundWindow(); Move-To $middle 600 800
 
     [System.Windows.Forms.Clipboard]::SetText("#FF8A5C"); Pump 1200; Picture "17-copied-colour"
@@ -854,7 +861,7 @@ try {
     Check "it hears the command" ((Say push Backup --progress 40) -eq 0) "exit code"
     Pump 900; Picture "28-task"; Shows "a task shows" -60 20
     [void](Say push Backup --done); Pump 900; Picture "29-task-done"; Shows "and when it's done" 0 30
-    Pump 3500; Shows "for a moment only" 0 34 "Behind"
+    Pump 4500; Shows "for a moment only" 0 34 "Behind"
     [void](Say push "Claude is done" --icon claude); Pump 900; Picture "29a-note-claude"
     Pump 3500
     [System.Windows.Forms.Clipboard]::SetText("https://github.com/bluejutzu"); Pump 1200; Picture "29b-link"
@@ -943,9 +950,9 @@ try {
     Check "but never what you or they said" ($history -notmatch "secret|adds up") "history file"
     Note $history
     Open-Settings; $corner = [Win]::Corner()
-    Open-Page "history"; Picture "31a-settings-history" 768
-    In-Settings 406 284 900; Picture "31b-settings-history-asked" 768
-    In-Settings 500 400 1200; Picture "31c-settings-history-one" 768
+    Open-Page "History"; Picture "31a-settings-history" 768
+    Click-Setting "Which(Asked)" 900; Picture "31b-settings-history-asked" 768
+    Click-Setting "Entry(1)" 1200; Picture "31c-settings-history-one" 768
     Press 0x1B; Press 0x1B; Pump 500
     Check "Escape goes back first, then closes it" ([Win]::Front() -ne "Island settings") ([Win]::Front())
     # and it's all there after a restart, such as for an update
@@ -953,9 +960,9 @@ try {
     $island = Start-Process $Program -PassThru; $null = $island.Handle; Pump 4000
     $behind.Activate(); Pump 300
     Open-Settings; $corner = [Win]::Corner()
-    Open-Page "history"; Picture "31d-settings-history-again" 768
+    Open-Page "History"; Picture "31d-settings-history-again" 768
     # the red button to clear it is only there if there's something to clear
-    $seen = Look-At ($corner.X + 860) ($corner.Y + 222) 130 36; $red = 0
+    $x, $y = Show-Setting "Clear"; $seen = Look-At ($corner.X + $x - 59) ($corner.Y + $y - 18) 130 36; $red = 0
     for ($i = 0; $i -lt $seen.Length; $i += 4) { if ($seen[$i + 2] -gt 160 -and $seen[$i + 1] -lt 80 -and $seen[$i] -lt 80) { $red++ } }
     Check "the history shows right after a restart" ($gone -and $red -gt 500 -and (Get-Story) -match "Worked for you") "$red red pixels, left: $gone"
     Press 0x1B; Pump 500
@@ -979,7 +986,7 @@ try {
       # and from the settings, where the pointer is far away from it
       Open-Settings; $corner = [Win]::Corner()
       foreach ($k in 0x59, 0x4F, 0x55, 0x52, 0x20, 0x57, 0x45, 0x45, 0x4B) { Press $k }
-      Pump 500; In-Settings 897 337 3000; Picture "38i-wrap-from-settings" 700
+      Pump 500; $page = "Find"; Click-Setting "Wrap" 3000 "your week"; Picture "38i-wrap-from-settings" 700
       Shows "the button in the settings opens it, and it stays" -150 100
       Move-To $middle 100 800; Move-To ($corner.X + 945) ($corner.Y + 500) 1500
       Shows "until the pointer was there and left" -150 100 "Island settings"
@@ -1063,7 +1070,7 @@ try {
     $edges = Join-Path $scratch "edge"
     Start-Process $edge "--user-data-dir=`"$edges`" --no-first-run --no-default-browser-check --window-size=900,600 --window-position=60,300 http://localhost:8753/film"
     Until { (Get-ChildItem (Split-Path $film) -Filter *.crdownload -ErrorAction SilentlyContinue).Count -gt 0 }
-    Pump 3500; Picture "36-download"; Shows "a download shows on the island" -70 20
+    Until { [Win]::At($middle - 70, 20) -eq "Island" } 15; Pump 1200; Picture "36-download"; Shows "a download shows on the island" -70 20
     Pump 2500; Picture "36a-download-offer"
     $open = Browsers
     $window = (Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
@@ -1074,13 +1081,13 @@ try {
     $all = [Win]::Seen(@(Get-Process msedge).Id)
     Check "and nothing of it stays" ($all -eq 0) "$all windows"
     $size = { (Get-ChildItem (Split-Path $film) -Filter *.crdownload | Measure-Object Length -Sum).Sum }
-    $had = & $size; Pump 3000; $has = & $size
+    $had = & $size; Until { (& $size) -gt $had } 10; $has = & $size
     Check "and goes on downloading" ($has -gt $had) "$had, then $has bytes"
     Press 0x1B; Move-To $middle 600 1200; Picture "36d-download-goes-on"
-    Until { Test-Path $film } 60; Pump 1500; Picture "36e-download-done"
+    Until { Test-Path $film } 90; Pump 1500; Picture "36e-download-done"
     Check "until all of it is there" ((Get-Item $film -ErrorAction SilentlyContinue).Length -eq 200 * 65536) "$((Get-Item $film -ErrorAction SilentlyContinue).Length) bytes"
     # Edge itself goes on without a window, as it likes to
-    Until { -not [Win]::IsWindow($window) } 20
+    Until { -not [Win]::IsWindow($window) }
     Check "then the browser closes" ($window -ne 0 -and -not [Win]::IsWindow($window)) "window $window of $([Win]::All(@(Get-Process msedge -ErrorAction SilentlyContinue).Id))"
     Pump 3000; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36f-downloads-recent"
     Press 0x1B; Move-To $middle 600 800
@@ -1098,12 +1105,12 @@ try {
 
     # and the pages in the settings that are about all that
     Open-Settings; $corner = [Win]::Corner()
-    Open-Page "calendar"; Picture "37-settings-calendar" 700
-    [System.Windows.Forms.Clipboard]::SetText("not a link"); In-Settings 897 149 900
+    Open-Page "Calendar"; Picture "37-settings-calendar" 700
+    [System.Windows.Forms.Clipboard]::SetText("not a link"); Click-Setting "Calendar" 900
     Check "only the link of a calendar is one" (-not (Test-Path (Join-Path $env:APPDATA "Island\calendars.key"))) "calendars file"
-    Open-Page "downloads"; Picture "37a-settings-downloads" 700
-    In-Settings 300 149; Check "downloads can stay away" ((Settings) -match "(?m)^downloads = hide") "settings file"
-    In-Settings 300 149; Check "and show again" ((Settings) -match "(?m)^downloads = show") "settings file"
+    Open-Page "Loads"; Picture "37a-settings-downloads" 700
+    Click-Setting "Toggle(Loads)"; Check "downloads can stay away" ((Settings) -match "(?m)^downloads = hide") "settings file"
+    Click-Setting "Toggle(Loads)"; Check "and show again" ((Settings) -match "(?m)^downloads = show") "settings file"
     Press 0x1B; Pump 500; $behind.Activate(); Pump 300; Move-To $middle 600 800
   }
 
@@ -1180,14 +1187,14 @@ try {
   $wrong = Join-Path $env:LOCALAPPDATA "Island\island.log"
   Check "nothing went wrong on the way" (-not (Test-Path $wrong)) "$(Get-Content $wrong -Tail 5 -ErrorAction SilentlyContinue)"
 
-  if (Trying "more") {
+  if (Trying "crash") {
     # Windows brings it back if it's closed the hard way, once it ran for a minute
     $checks.gone = $null
     $island = Start-Process $Program -PassThru; $null = $island.Handle; Note "it has to run for a minute first"; Pump 65000
     [Win]::Crash($island.Handle); $fell = $island.WaitForExit(20000); $first = $island.Id
     Check "it can be made to crash" ($fell -and $island.ExitCode -eq 0xC0000374) ("exit code 0x{0:X8}" -f $island.ExitCode)
     $name = [IO.Path]::GetFileNameWithoutExtension($Program)
-    Until { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first } 30; Pump 3000
+    Until { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first } 45; Pump 3000
     $next = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first)
     Check "and comes back by itself" ($next.Count -eq 1) "$($next.Count) running"
     Check "and says so in its log" ((Get-Content $wrong -Raw -ErrorAction SilentlyContinue) -match "Windows had to close it") "$(Get-Content $wrong -Tail 1 -ErrorAction SilentlyContinue)"
