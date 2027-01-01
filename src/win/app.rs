@@ -62,7 +62,7 @@ use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
 use island::typed::{Did, Typed};
 use island::update::{Able, Newest, Status, Updates, Version};
-use island::weather::{Degrees, Near, Place, SITE, Sky, Sun, degrees};
+use island::weather::{Degrees, Near, Place, SITE, Sky, Sun, Tries, degrees};
 use island::wraps::Span;
 use island::zones::City;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
@@ -151,14 +151,13 @@ const DANCE: Duration = Duration::from_millis(33);
 const PROGRESS: Duration = Duration::from_millis(100);
 
 /// Long names glide smoother than that.
+const NAMES: Duration = Duration::from_millis(25);
 /// The same for words that light up.
 const SINGS: Duration = Duration::from_millis(16);
-/// The widest island for the name of a song, in units.
 /// How long what was changed in the settings stays open, in seconds.
 const PREVIEW: f64 = 4.0;
 /// How long it can be taken back with a click. Ctrl and Z do later as well.
 const UNDOES: Duration = Duration::from_secs(7);
-const NAMES: Duration = Duration::from_millis(25);
 
 /// How long a new song shows when songs are hidden otherwise, in seconds.
 const PEEK: f64 = 4.0;
@@ -197,9 +196,6 @@ const CHAT: usize = 16;
 const STATS: usize = 18;
 const INSIDE: usize = 27;
 const LARGE: usize = 21;
-/// How old a forecast can get, and how long until the next try without one.
-const FRESH: f64 = 15.0 * 60.0;
-const AGAIN: f64 = 3.0 * 60.0;
 /// Where Windows is told who may know where the PC is.
 const LOCATION: &str = "ms-settings:privacy-location";
 const BANNERS: &str = "ms-settings:notifications";
@@ -219,8 +215,8 @@ const LONGEST_NAME: usize = 40;
 const SLOW: Duration = Duration::from_millis(150);
 /// More questions than this can't wait at once.
 const QUESTIONS: usize = 8;
-/// A question that just came up takes no clicks for this long. They were meant
-/// for what was there before.
+/// A question or a note that just came up takes no clicks for this long. They were
+/// meant for what was there before.
 const TOO_SOON: Duration = Duration::from_millis(600);
 /// How often it's checked whether the buttons of a chat can be pressed, and when an answer
 /// to that isn't waited for any more.
@@ -277,7 +273,7 @@ struct Air {
     outside: bool,
     told: Option<Told>,
     /// When that was asked for, and whether the answer is still to come.
-    asked: f64,
+    tries: Tries,
     waits: bool,
 }
 
@@ -328,6 +324,8 @@ struct Saying {
     file: Option<PathBuf>,
     /// Whose icon it has.
     logo: Option<Logo>,
+    /// Someone has to do something about it. What only informs waits until it's over.
+    needed: bool,
 }
 
 /// A program that makes sound, as it was the last time.
@@ -594,7 +592,7 @@ struct App {
     zipper: Zipper,
     /// Those that could play a song lately.
     apps: Vec<String>,
-    /// The question on show, also while it fades out, and since when.
+    /// The question on show, also while it fades out, and since when. A note has the same.
     asked: Option<Asked>,
     asked_at: Instant,
     awake: bool,
@@ -780,6 +778,8 @@ struct App {
     questions: VecDeque<Waiting>,
     quiet_at: Option<f64>,
     saying: Option<Saying>,
+    /// The last one that has to wait for the one on show.
+    said_next: Option<Saying>,
     screen: Screen,
     /// All of them, for the settings window.
     screens: Vec<Screen>,
@@ -839,7 +839,7 @@ struct App {
     updater: Updater,
     /// It was just updated, and nobody has heard yet.
     updated: bool,
-    /// The same for why the last one had to stop.
+    /// Why the last one had to stop, until someone answered that.
     fell: Option<String>,
     view: View,
     view_since: Instant,
@@ -1160,6 +1160,7 @@ impl App {
             questions: VecDeque::new(),
             quiet_at: None,
             saying: None,
+            said_next: None,
             screen,
             screens: Vec::new(),
             screenshots: settings.screenshots.then(Screenshots::new).flatten(),
@@ -1770,10 +1771,7 @@ impl App {
             _ if i >= self.settings.places.len() => None,
             None => Some(0.0),
             Some(a) if a.waits => None,
-            Some(a) => {
-                let wait = if matches!(a.told, Some(Told::Weather(..))) { FRESH } else { AGAIN };
-                Some((a.asked + wait - self.now()).max(0.0))
-            }
+            Some(a) => Some((a.tries.next() - self.now()).max(0.0)),
         };
         let wants = self.wants_weather().into_iter().flatten().filter(|_| self.settings.weather);
         wants.filter_map(due).min_by(f64::total_cmp)
@@ -1832,14 +1830,15 @@ impl App {
             let Some(place) = self.settings.places.get(i).cloned() else { continue };
             let good = |a: &&mut Air| a.place == place;
             if let Some(a) = self.airs.iter_mut().find(good) {
-                let wait = if matches!(a.told, Some(Told::Weather(..))) { FRESH } else { AGAIN };
-                if a.waits || a.asked + wait > now {
+                if a.waits || a.tries.next() > now {
                     continue;
                 }
-                (a.asked, a.waits) = (now, true);
+                a.tries.ask(now);
+                a.waits = true;
             } else {
                 let place = place.clone();
-                self.airs.push(Air { place, near, outside, told: None, asked: now, waits: true });
+                let tries = Tries::new(now);
+                self.airs.push(Air { place, near, outside, told: None, tries, waits: true });
             }
             self.lookout.ask(place, near, outside);
         }
@@ -1854,8 +1853,10 @@ impl App {
             let Some(a) = self.airs.iter_mut().find(good) else { continue };
             a.waits = false;
             let known = matches!(a.told, Some(Told::Weather(..)));
-            // an old forecast is better than none, for a while
-            if !(known && told == Told::Nothing && now - a.asked < 4.0 * FRESH) {
+            if matches!(told, Told::Weather(..)) {
+                a.tries.came(now);
+            }
+            if !(known && told == Told::Nothing && a.tries.holds(now)) {
                 a.told = Some(told);
             }
             if looks && !known {
@@ -2097,7 +2098,11 @@ impl App {
             State::Busy => "",
         };
         let words = self.smiling(say_where(&news.words), face);
-        self.say_own_for(news.logo.clone(), words, icon, tap);
+        if news.state == State::Waiting {
+            self.say_needed(news.logo.clone(), words, icon, tap);
+        } else {
+            self.say_own_for(news.logo.clone(), words, icon, tap);
+        }
     }
 
     fn layout(&self, song: &Song) -> Layout {
@@ -2464,7 +2469,7 @@ impl App {
         if !same {
             crash::detail(|| format!("shows {}", log::bare(&format!("{view:?}"))));
             self.view_since = Instant::now();
-            if matches!(view, View::Asks(_)) {
+            if matches!(view, View::Asks(_) | View::Note(_)) {
                 self.asked_at = Instant::now();
             }
         }
@@ -3992,8 +3997,8 @@ impl App {
             // a click that just misses a button shouldn't close anything
             View::Open(_) | View::Rang | View::Guide(_) | View::Quick(_) => self.held = hit,
             View::Level(_) | View::Call(..) if hit.is_some() => self.held = hit,
-            View::Asks(_) if self.asked_at.elapsed() > TOO_SOON => self.held = hit,
-            View::Asks(_) => {}
+            View::Asks(_) | View::Note(_) if self.asked_at.elapsed() < TOO_SOON => {}
+            View::Asks(_) => self.held = hit,
             View::Note(_) => {
                 self.notice = None;
                 match self.saying.as_ref().map(|s| s.tap.clone()) {
@@ -4747,9 +4752,13 @@ impl App {
             Did::Pastes => self.paste(),
             Did::Copied(..) => {}
         }
-        if let Did::Copied(words, _) = did {
-            self.more.own_copy = true;
-            others::copy_words(self.windows.island, &words);
+        if let Did::Copied(words, cut) = did
+            && !self.copy(&words)
+            && cut
+            && let Some(t) = &mut self.typing
+        {
+            // Ctrl and Z, so nothing is lost
+            t.text.write('\u{1a}', 0);
         }
     }
 
@@ -4994,8 +5003,17 @@ impl App {
                 note(self, if on { "Lyrics are on" } else { "Lyrics are off" }, Icon::Words);
             }
             Deed::Stats => {
-                self.open(Tab::Music);
-                self.click(Button::Stats);
+                let player = matches!(
+                    self.view(),
+                    View::Open(places::Page::Player(_) | places::Page::Large(_))
+                );
+                // with the keyboard on it already, this would close it
+                if self.keys.is_none() || !player {
+                    self.call_up(Some(Tab::Music))?;
+                }
+                if self.brain.is_open() {
+                    self.click(Button::Stats);
+                }
             }
             Deed::Focus => self.click(Button::Focus),
             Deed::Stopwatch => self.click(Button::Stopwatch),
@@ -5571,7 +5589,7 @@ impl App {
 
     /// Whether that worked.
     fn hear_news(&mut self, said: Said, from: u64, mut entry: Entry) -> bool {
-        // the same goes for a card, which may change every minute
+        // a card may change every minute, so only a new one has a line
         if matches!(&said, Said::Show(s) if self.slips.has(&s.id)) || matches!(said, Said::Hide(_))
         {
             return self.obey(said, from);
@@ -5823,6 +5841,7 @@ impl App {
         crash::detail(|| format!("a question was answered with {reply:?}"));
         if self.questions.front().is_some_and(|q| q.from == ITSELF) {
             self.questions.pop_front();
+            self.fell = None;
             match reply {
                 Reply::Answer(1) => others::open(&crash::log().to_string_lossy()),
                 Reply::Answer(2) => others::report(),
@@ -5846,12 +5865,12 @@ impl App {
 
     /// Says why the last one had to stop, once someone can see it.
     fn tell_why(&mut self) {
-        let seen = self.shown && !self.away && !self.shows_around() && self.can_call();
-        let Some(left) = self.fell.take_if(|_| seen) else { return };
+        let asks = self.questions.iter().any(|q| q.from == ITSELF);
+        let Some(left) = self.fell.as_ref().filter(|_| self.is_seen() && !asks) else { return };
         let question = Question {
             title: self.smile("The island had to start again", ":("),
             // what programs ask is never translated, but this is its own
-            detail: island::lang::say(&island::fell::why(&left)).into_owned(),
+            detail: island::lang::say(&island::fell::why(left)).into_owned(),
             answers: FELL.map(Into::into).into(),
             known: FELL.len(),
             ..Question::default()
@@ -5932,7 +5951,7 @@ impl App {
             self.updater.look();
         }
         self.tell_why();
-        let seen = self.shown && !self.away && !self.shows_around();
+        let seen = self.is_seen();
         if self.updated && seen {
             self.updated = false;
             let v = Version::this();
@@ -5976,6 +5995,7 @@ impl App {
             && self.settings.caps
             && self.shown
             && !self.away
+            && !self.is_needed()
         {
             let words = if on { "Caps Lock is on" } else { "Caps Lock is off" };
             self.say(words.into(), Icon::Caps(on), Tap::Nothing, None);
@@ -5993,34 +6013,51 @@ impl App {
 
     /// Says something for a moment.
     fn say(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        self.say_note(Note { words, icon, by: None, ours: true }, tap, file);
+        let note = Note { words, icon, by: None, ours: true };
+        self.say_note(Saying { note, tap, file, logo: None, needed: false });
     }
 
     /// The same with what someone else wrote, or with that in the middle. It's drawn as it is.
     fn say_own(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        self.say_note(Note { words, icon, by: None, ours: false }, tap, file);
-    }
-
-    fn say_note(&mut self, note: Note, tap: Tap, file: Option<PathBuf>) {
-        let width = self.canvas.measure_note(&note);
-        // whoever just moved a bar is busy, but this is short
-        self.notice = Some((Notice::Note(width), self.now() + self.settings.notes as f64));
-        self.saying = Some(Saying { note, tap, file, logo: None });
+        let note = Note { words, icon, by: None, ours: false };
+        self.say_note(Saying { note, tap, file, logo: None, needed: false });
     }
 
     /// With the icon of whoever it's about, if there is one.
     fn say_for(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        self.say(words, icon, tap, None);
-        if let Some(s) = &mut self.saying {
-            s.logo = logo;
-        }
+        let note = Note { words, icon, by: None, ours: true };
+        self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }
 
     fn say_own_for(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        self.say_own(words, icon, tap, None);
-        if let Some(s) = &mut self.saying {
-            s.logo = logo;
+        let note = Note { words, icon, by: None, ours: false };
+        self.say_note(Saying { note, tap, file: None, logo, needed: false });
+    }
+
+    /// The same for something that someone has to see.
+    fn say_needed(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
+        let note = Note { words, icon, by: None, ours: false };
+        self.say_note(Saying { note, tap, file: None, logo, needed: true });
+    }
+
+    fn say_note(&mut self, s: Saying) {
+        if self.is_needed() && !s.needed {
+            self.said_next = Some(s);
+            return;
         }
+        let width = self.canvas.measure_note(&s.note);
+        // whoever just moved a bar is busy, but this is short
+        self.notice = Some((Notice::Note(width), self.now() + self.settings.notes as f64));
+        self.saying = Some(s);
+        if matches!(self.view(), View::Note(_)) {
+            self.asked_at = Instant::now();
+        }
+    }
+
+    /// The note on show is one that someone has to see.
+    fn is_needed(&self) -> bool {
+        let note = |(n, until)| matches!(n, Notice::Note(_)) && self.now() < until;
+        self.notice.is_some_and(note) && self.saying.as_ref().is_some_and(|s| s.needed)
     }
 
     /// The icons of those who are on show.
@@ -6268,6 +6305,11 @@ impl App {
         if self.notice.is_some_and(|(_, until)| self.now() >= until) {
             self.notice = None;
         }
+        if self.notice.is_none()
+            && let Some(s) = self.said_next.take()
+        {
+            self.say_note(s);
+        }
         rounds::does("looks around: chats and updates");
         // a terminal that was closed doesn't say goodbye
         let gone = |h: &Home| !others::is_open(HWND(h.window as *mut _));
@@ -6359,6 +6401,11 @@ impl App {
             _ if self.settings.hides => "it hides until the pointer is at the edge",
             _ => "it's on its way to another screen",
         }
+    }
+
+    /// Whether someone could read a note now.
+    fn is_seen(&self) -> bool {
+        self.shown && !self.away && !self.shows_around()
     }
 
     /// Whether it could show something that matters, even if it hides now.
@@ -7089,7 +7136,6 @@ impl App {
         Ok(true)
     }
 
-    /// Does what was asked for in the settings window.
     /// Does what someone chose in the settings, and shows what became of it.
     fn grant(&mut self, wish: Wish) -> Result<()> {
         let (dial, part) = match &wish {
@@ -7359,9 +7405,13 @@ impl App {
             Part::Undo => self.step_back(false)?,
             Part::Redo => self.step_back(true)?,
             Part::CopyLook => {
-                others::copy_words(self.windows.island, &code(&self.settings));
-                self.went(part, true);
-                self.tell_of_change("Copied. Paste it wherever you like".into(), None);
+                let done = others::copy_words(self.windows.island, &code(&self.settings));
+                self.went(part, done);
+                let words = match done {
+                    true => "Copied. Paste it wherever you like",
+                    false => "That couldn’t be copied",
+                };
+                self.tell_of_change(words.into(), None);
             }
             Part::PasteLook => {
                 let code = others::pasted(self.windows.island).unwrap_or_default();
@@ -7450,8 +7500,8 @@ impl App {
             Part::Google => self.link_google(),
             Part::Dashboard => others::open(island::next::DASHBOARD),
             Part::Address => {
-                others::copy_words(self.windows.island, island::next::BACK);
-                self.went(part, true);
+                let done = others::copy_words(self.windows.island, island::next::BACK);
+                self.went(part, done);
             }
             Part::Forecasts => others::open(SITE),
             Part::Towns => others::open(island::weather::LIST),

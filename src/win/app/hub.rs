@@ -194,8 +194,7 @@ impl App {
                 Said::Own(own) => self.hub.own = own,
                 Said::Code(code) => {
                     // it's typed right away
-                    self.more.own_copy = true;
-                    others::copy_words(self.windows.island, &code);
+                    self.copy(&code);
                     self.hub.code = code;
                 }
                 Said::Answer(new) if self.has_hub() => {
@@ -217,14 +216,19 @@ impl App {
 
     /// Finds out what happened since the last answer.
     fn compare(&mut self, new: &Answer) {
+        let mut came = Vec::new();
         for r in &new.repos {
             let old = self.hub.answer.repos.iter().find(|o| o.name == r.name);
             let watch = self.settings.watches.iter().find(|w| w.name.eq_ignore_ascii_case(&r.name));
             let (Some(old), Some(w)) = (old, watch) else { continue };
             let all = news(old, r, w, &new.me.name, self.whose());
-            self.hub.waits.extend(all.into_iter().filter(|e| w.tell(e.matter) == Tell::Note));
+            came.extend(all.into_iter().filter(|e| w.tell(e.matter) == Tell::Note));
         }
-        self.hub.waits.truncate(WAITS);
+        came.truncate(WAITS);
+        self.hub.waits.extend(came);
+        // while nobody sees them, newer ones matter more
+        let many = self.hub.waits.len().saturating_sub(WAITS);
+        self.hub.waits.drain(..many);
     }
 
     /// Asks about those someone chose, whenever that changed.
@@ -297,7 +301,7 @@ impl App {
     /// Says what happened, one after the other.
     pub(super) fn tell_of_hub(&mut self) {
         let busy = self.notice.is_some_and(|(_, until)| self.now() < until);
-        if busy || self.hub.waits.is_empty() {
+        if busy || !self.is_seen() || self.hub.waits.is_empty() {
             return;
         }
         let Some(e) = self.hub.waits.pop_front() else { return };

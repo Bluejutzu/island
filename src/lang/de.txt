@@ -4042,6 +4042,9 @@ Steht in deinen Notizen
 There are too many notes
 Es sind zu viele Notizen
 
+That couldn’t be copied
+Das ließ sich nicht kopieren
+
 The note is copied
 Die Notiz ist kopiert
 
