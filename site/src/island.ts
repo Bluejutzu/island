@@ -59,7 +59,9 @@ export interface Want {
   volume?: number;
   timer?: Timer | null;
   /** What's on the second island. */
-  side?: "timer" | null;
+  side?: "timer" | "next" | null;
+  /** The song that comes after this one. */
+  next?: Song;
   note?: Note | null;
   ask?: Ask | null;
   files?: Shelved[];
@@ -212,7 +214,7 @@ export class Island {
     const three = (kind: string) => `<g class="${kind}"><path/><path/><path/></g>`;
     this.el.innerHTML =
       `<svg class="isl-back" viewBox="-500 0 1000 640" width="1000" height="640" aria-hidden="true">${three("shade")}${three("rim")}${three("body")}</svg>` +
-      `<div class="isl-side"><div class="side-in">${ring(22, 20, 8, "timer")}${words("number amber", "left", at(34, 0, 82, 40))}</div></div>` +
+      `<div class="isl-side"><div class="side-in">${ring(22, 20, 8, "timer")}${words("number amber", "left", at(34, 0, 82, 40))}<span class="print" ${at(8, 6, 36, 34)}></span>${words("title small", "coming", at(46, 0, 220, 40))}</div></div>` +
       `<div class="isl-main"><canvas></canvas><div class="views">${Object.entries(VIEWS)
         .map(([k, [w, html]]) => `<div class="v v-${k}" data-v="${k}" style="width:${w}px;margin-left:${-w / 2}px">${html}</div>`)
         .join("")}<div class="cover"><span class="badge"></span></div>` +
@@ -275,7 +277,8 @@ export class Island {
     const art =
       w.view === "large" ? [28, 26, 208] : w.view === "music" ? [20, 20, 72] : [8 + off, 6, 28];
     const out = !!w.side;
-    const side = out ? [135 + 26 + 48, 96, 40] : [0, Math.min(96, p.width * 0.7), p.height * 0.8];
+    const wide = w.side === "next" && w.next ? clamp(measure(w.next.title, "500 14px") + 64, 104, 220) : 96;
+    const side = out ? [135 + 26 + wide / 2, wide, 40] : [0, Math.min(96, p.width * 0.7), p.height * 0.8];
     [p.width, p.height, p.radius, p.shoulder, ...art, ...side].forEach(
       (v, i) => (this.s[i].to = v),
     );
@@ -346,7 +349,8 @@ export class Island {
     if (side) {
       beside.style.clipPath = `path("${path(right(side))}")`;
       const inside = beside.firstElementChild as HTMLElement;
-      inside.style.transform = `translateX(${HALF + v[7] - 48}px)`;
+      inside.style.transform = `translateX(${HALF + v[7] - v[8] / 2}px)`;
+      inside.style.width = `${v[8]}px`;
       inside.style.opacity = String(this.second.now * (splash?.seen ?? 1));
     }
     const views = this.q(".views");
@@ -424,6 +428,14 @@ export class Island {
       this.rings("timer", w.timer.left / w.timer.total);
     }
     if (w.song) this.q(".cover").style.backgroundImage = w.song.cover;
+    // what it was stays while it goes away
+    if (w.side) this.q(".side-in").classList.toggle("next", w.side === "next");
+    if (w.side === "next" && w.next) {
+      this.text("coming", w.next.title);
+      this.q(".print").style.backgroundImage = w.next.cover;
+      const [a, b] = w.next.palette;
+      this.q(".side-in").style.setProperty("--flow", `linear-gradient(100deg, ${css(a)}, ${css(b)})`);
+    }
     if (w.view === "quick" && w.quick) {
       const field = this.q<HTMLInputElement>(".typed");
       if (field.value !== w.quick.typed) field.value = w.quick.typed;

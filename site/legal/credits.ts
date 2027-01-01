@@ -2,6 +2,7 @@
 // THIRD-PARTY.txt, so a new one is on the page by itself.
 
 import { ICONS, icon, type Icon } from "../src/icons.ts";
+import { TRACKS } from "../src/tracks.ts";
 import { WALLS } from "../src/walls.ts";
 import { MARKS } from "./marks.ts";
 import { id, link, read, safe } from "./text.ts";
@@ -137,6 +138,14 @@ const SITES: Credit[] = [
   { name: "GitHub", url: "https://github.com", mark: "github", what: "Updates, and your repositories if you connect it." },
 ];
 
+const MUSIC: Credit[] = TRACKS.map((t) => ({
+  name: t.title,
+  url: t.url,
+  mark: "music",
+  what: `By ${t.by}. Plays on the page about music, smaller and quieter than the original.`,
+  licence: cc(t.licence),
+}));
+
 const TOOLS: Credit[] = [
   { name: "Vite", url: "https://vite.dev", mark: "vite", what: "Puts the pages together.", licence: ["MIT", "https://github.com/vitejs/vite/blob/main/LICENSE"] },
   {
@@ -269,6 +278,7 @@ export function credits() {
         (w, n) => `<a href="${w.url}"><img src="/walls/${n}-m.avif" alt="" width="1920" height="1200" loading="lazy" /><span>${w.by}</span></a>`,
       ).join("")}</div>` +
         samples() +
+        cards(MUSIC) +
         cards(TOOLS),
     ) +
     "</div>";

@@ -4,13 +4,12 @@
 
 import "@fontsource-variable/geist";
 import "@fontsource-variable/parkinsans";
-import "./style.css";
-import "./pages.css";
 import { Flow } from "./flow";
 import { SETUP } from "./get";
-import { Island, type Want } from "./island";
+import { Island } from "./island";
 import { calm, clamp } from "./motion";
-import { preview } from "./previews";
+import { type Scene, preview } from "./previews";
+import { Sound } from "./sound";
 import { SOFT } from "./walls";
 import { SONGS, palette } from "./songs";
 
@@ -33,9 +32,24 @@ const top = q(".top")!;
 const canvas = top.querySelector("canvas")!;
 const [flow, colours] = [new Flow(canvas), palette(...top.dataset.colours!.split(" "))];
 
+const player = q(".sound > div");
+const sound = player && new Sound(player);
+const bars = all(".beat i");
+const heights = bars.map(() => 0.14);
+function dance(dt: number) {
+  bars.forEach((e, i) => {
+    const to = 0.14 + 0.86 * sound!.high(i);
+    // up fast and down slowly, as on the island
+    heights[i] += (to - heights[i]) * (1 - Math.exp(-dt / (to > heights[i] ? 0.05 : 0.2)));
+    e.style.transform = `scaleY(${heights[i].toFixed(3)})`;
+  });
+}
+
 const stage = q(".live");
 const island = stage && new Island();
-let want: Want = { view: "rest" };
+let scenes: Scene[] = [{ want: { view: "rest" }, lasts: Infinity }];
+let [scene, since] = [0, 0];
+const play = (all: Scene[]) => ([scenes, scene, since] = [all, 0, 0]);
 if (stage && island) {
   stage.style.setProperty("--soft", `url("${SOFT[2]}")`);
   stage.firstElementChild!.append(island.el);
@@ -51,7 +65,8 @@ function step(s: HTMLButtonElement) {
   q(".frame")!.classList.toggle("lives", !!shows);
   if (shows) {
     const { name, colour } = q(".try")!.dataset;
-    want = preview(shows, name!, q(".top .name svg")!.outerHTML, colour!);
+    play(preview(shows, name!, q(".top .name svg")!.outerHTML, colour!));
+    stage!.classList.toggle("typed", shows === "keys");
   } else if (shot) {
     // the ring fades where it was if there's no other place for it
     for (const name of ["--x", "--y", "--z", "--u", "--v"]) {
@@ -74,7 +89,7 @@ function pick(i: number) {
   apps.forEach((o) => o.classList.toggle("on", o === e));
   const icon = e.querySelector(".icon")!;
   const { shows, name = "", colour = "" } = e.dataset;
-  want = preview(shows!, name, shows === "song" ? icon.outerHTML : icon.innerHTML, colour, i);
+  play(preview(shows!, name, shows === "song" ? icon.outerHTML : icon.innerHTML, colour, i));
 }
 // until someone does, those with a page take turns, as there's nothing to point with on a phone
 const turns = setInterval(() => !calm() && !document.hidden && pick((on + 1) % apps.length), 3600);
@@ -96,7 +111,7 @@ const seen = (e: Element) => {
 };
 let [before, time] = [performance.now(), 40];
 let drawn = "";
-let zoom = 0;
+let [zoom, aside] = [0, 0];
 function frame(now: number) {
   const dt = Math.min(0.05, (now - before) / 1000);
   before = now;
@@ -106,14 +121,25 @@ function frame(now: number) {
     drawn = size;
     flow.draw(colours, top.offsetWidth, top.offsetHeight, time, 1, dt);
   }
+  sound?.frame(dt, !seen(top));
+  if (!calm() && seen(top)) dance(dt);
   if (stage && island && seen(stage)) {
     if (!calm()) played = (played + dt) % SONGS[1].length;
+    since += dt;
+    if (since > scenes[scene].lasts) [scene, since] = [(scene + 1) % scenes.length, 0];
+    const { want, pressed } = calm() ? scenes[scenes.length - 1] : scenes[scene];
+    stage.classList.toggle("pressed", !!pressed);
     island.want({ ...want, at: played });
     island.frame(dt);
     // what's small gets closer
-    const close = clamp(stage.clientWidth / (want.view === "note" ? 330 : 500), 0.5, want.view === "note" ? 1.7 : 1.3);
-    zoom += (close - zoom) * (calm() || !zoom ? 1 : 1 - Math.exp(-9 * dt));
+    const small = want.view === "note" || want.view === "song";
+    const close = clamp(stage.clientWidth / (scenes.some((s) => s.want.side) ? 500 : small ? 330 : 500), 0.5, small ? 1.7 : 1.3);
+    const soon = calm() || !zoom ? 1 : 1 - Math.exp(-9 * dt);
+    zoom += (close - zoom) * soon;
+    // both in the middle, if there are two
+    aside += ((want.side ? -80 : 0) - aside) * soon;
     island.el.style.scale = String(zoom);
+    island.el.style.translate = `${aside * zoom}px 0`;
   }
   requestAnimationFrame(frame);
 }

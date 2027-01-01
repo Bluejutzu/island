@@ -6,6 +6,7 @@ import { OURS } from "../legal/credits.ts";
 import { read, safe, size } from "../legal/text.ts";
 import { icon } from "../src/icons.ts";
 import { html } from "../src/releases.ts";
+import { BARS } from "../src/tracks.ts";
 
 interface Step {
   title: string;
@@ -46,8 +47,8 @@ const APPS: Record<string, App> = {
     steps: [
       { title: "Like a song", text: "Open the player and click the heart. Click it again to take that back.", at: [610, 506], ring: true, likes: true },
       { title: "Add it to a playlist", text: "The plus in the big player lists your playlists. Type a few letters to find one.", at: [607, 551], ring: true, likes: true },
-      { title: "See what comes next", text: "Choose when under *Settings › Spotify › Show the next song*. Click the song to go there." },
-      { title: "Use your keyboard", text: "Pick keys for *Like this song* and *Add to a playlist* under *Settings › Shortcuts*.", likes: true },
+      { title: "See what comes next", text: "It comes out on an island of its own. Click it to go there, and choose when it shows under *Settings › Spotify*.", shows: "next" },
+      { title: "Use your keyboard", text: "Like the song that plays without opening anything. You pick the keys under *Settings › Shortcuts*.", shows: "keys", likes: true },
       { title: "Like songs too", text: "Turn on *Like button* under *Settings › Spotify*, then click *Connect* there again.", at: [610, 506], ring: true, likes: false },
     ],
     off: "*Settings › Spotify › Disconnect* deletes the key from your PC.",
@@ -77,7 +78,7 @@ const APPS: Record<string, App> = {
     shows: "checks",
     picture: ["changes", "The files of a commit on the left, and what changed in one of them on the right"],
     steps: [
-      { title: "Choose your repositories", text: "Pick one it suggests, type `owner/name` or paste a link, under *Settings › GitHub*.", shows: "checks" },
+      { title: "Choose your repositories", text: "Pick one it suggests, type `owner/name` or paste a link, under *Settings › GitHub*. You hear about what happens in them.", shows: "github" },
       { title: "Read what changed", text: "Click a commit or a pull request. Its files are on the left, and the code is beside them.", at: [286, 496] },
       { title: "Find out why a check failed", text: "*Checks* lists how each of them went.", at: [1410, 53] },
       { title: "Go on in your browser", text: "The globe opens what you’re looking at on GitHub.", at: [1543, 53], ring: true },
@@ -171,17 +172,17 @@ function tile(name: string, mark: string) {
 }
 
 const came = (yes: string, no: string) => `<span class="came">${yes}</span><span class="not">${no}</span>`;
-const live = (shows: string) => `<div class="live" data-shows="${shows}"><div class="peg"></div></div>`;
+const live = () => `<div class="live"><div class="peg"></div><div class="keys" aria-hidden="true"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>L</kbd></div></div>`;
 const tick = `<svg class="done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5 9.500-10.500" /></svg>`;
 
 /** The colours of a song from edge to edge, and one thing said very large. Long names are as large as fits. */
-function top(name: string, colours: string[], below: string, more: string, mark = "") {
+function top(name: string, colours: string[], below: string, more: string, mark = "", sound = "") {
   const longest = Math.max(...name.split(" ").map((w) => w.length));
   let i = mark ? 1 : 0;
   const words = name.split(" ").map((w) => `<span>${[...w].map((l) => `<i style="--i: ${i++}">${l}</i>`).join("")}</span>`);
   return (
-    `<section class="top" data-colours="${colours.join(" ")}"><canvas aria-hidden="true"></canvas>` +
-    `<h1 style="--n: ${name.length + (mark ? 1.7 : 0)}; --w: ${longest}"><span class="name" role="img" aria-label="${name}">${mark}${words.join(" ")}</span> <span class="now">${below}</span></h1><p>${more}</p></section>`
+    `<section class="top" data-colours="${colours.join(" ")}"><canvas aria-hidden="true"></canvas>${sound && `<div class="beat" aria-hidden="true">${"<i></i>".repeat(BARS)}</div>`}` +
+    `<h1 style="--n: ${name.length + (mark ? 1.7 : 0)}; --w: ${longest}"><span class="name" role="img" aria-label="${name}">${mark}${words.join(" ")}</span> <span class="now">${below}</span></h1><p>${more}</p>${sound}</section>`
   );
 }
 
@@ -197,6 +198,9 @@ function look([wide, high]: number[], at?: [number, number]) {
 export function app(page: string) {
   const a = APPS[page];
   if (!a) throw new Error(`There's nothing to say about ${page} yet`);
+  // one that does nothing when you click it only confuses
+  const idle = a.steps.find((s) => !s.at && !s.shows);
+  if (idle) throw new Error(`There's nothing to see for "${idle.title}"`);
   const of = a.picture ? size(`site/public/pictures/${a.picture[0]}.webp`) : [1840, 960];
   const steps = a.steps.map(
     (s) =>
@@ -213,7 +217,7 @@ export function app(page: string) {
       mark.svg,
     ) +
     `<section class="try" data-name="${a.name.replace(" Code", "").replace(" CLI", "")}" data-colour="${mark.colour}"><h2>${came("Try this first", "What you can do")}</h2><div><ul>${steps.join("")}</ul>` +
-    `<div class="frame">${a.picture ? `<div class="shot"><img src="/pictures/${a.picture[0]}.webp" alt="${a.picture[1]}" width="${of[0]}" height="${of[1]}" /><i></i></div>` : ""}${a.steps.some((s) => s.shows) ? live(a.steps[0].shows ?? "") : ""}</div></div>` +
+    `<div class="frame">${a.picture ? `<div class="shot"><img src="/pictures/${a.picture[0]}.webp" alt="${a.picture[1]}" width="${of[0]}" height="${of[1]}" /><i></i></div>` : ""}${a.steps.some((s) => s.shows) ? live() : ""}</div></div>` +
     `<p class="undo"><b>Changed your mind?</b> ${html(a.off)}</p></section>` +
     `<section class="others-too"><h2>Connect more</h2><ul>${others.map(([k, o]) => `<li><a href="/app/${k}">${tile(o.name, o.mark)}${o.name}</a></li>`).join("")}<li><a href="/music">${tile("Media Player", "")}Music apps</a></li></ul></section>`
   );
@@ -236,7 +240,7 @@ export function thanks() {
     `<li><b>Open Island-Setup.exe</b><span>It installs for you only, and needs no administrator.</span></li>` +
     `<li><b>Let Windows run it</b><span>Windows doesn’t know who made it. If it warns you, click <em>More info</em>, then <em>Run anyway</em>.</span></li>` +
     `<li><b>Look at the top of your screen</b><span>The island shows you around, and you choose how it looks.</span></li></ol></section>` +
-    `<section class="goes"><h2>Connect what you use</h2><p class="about">Each takes a minute, and this is what you get.</p>${live("song")}` +
+    `<section class="goes"><h2>Connect what you use</h2><p class="about">Each takes a minute, and this is what you get.</p>${live()}` +
     `<ul class="apps">${Object.entries(APPS)
       .map(
         ([k, a]) =>
@@ -257,9 +261,12 @@ export function music() {
       .filter((k) => k.kind === kind)
       .map((k) => `<li><button type="button" data-shows="song">${tile(k.name, k.mark)}<b>${safe(k.name)}</b>${kind === "Browser" ? "" : `<span>${safe(k.about)}</span>`}</button></li>`)
       .join("")}</ul></section>`;
+  const player =
+    `<div class="sound"><div hidden><button type="button">${icon("speaker", 22)}</button><input type="range" min="0" max="100" value="40" aria-label="Volume" />` +
+    `<span><a></a> by <a></a>, <a></a></span></div></div>`;
   return (
-    top("Music", ["#ffc49a", "#ff8a5c", "#1f7680", "#12383f"], "from wherever it plays", "Play something, and it’s on the island. There’s nothing to connect.") +
-    `<div class="goes list">${live("song")}` +
+    top("Music", ["#ffc49a", "#ff8a5c", "#1f7680", "#12383f"], "from wherever it plays", "Play something, and it’s on the island. There’s nothing to connect.", "", player) +
+    `<div class="goes list">${live()}` +
     group("Music", "Music and podcasts", "Click one to see how its songs look.") +
     group("Video", "Films and series", "Pause, skip and change the volume without leaving what you do.") +
     group("Browser", "Browsers", "Videos and songs from any tab. You can also leave browsers out, under *Settings › Apps*.".replace(/\*(.+?)\*/, "<em>$1</em>")) +
