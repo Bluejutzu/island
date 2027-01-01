@@ -137,8 +137,38 @@ last.el.addEventListener("click", (e) => {
 });
 
 const footer = new Footer(q(".rising"));
+/** Whether the footer is made while you watch, which you can turn off down there. */
+const builds = () => {
+  try {
+    return localStorage.getItem("building") !== "off";
+  } catch {
+    return true;
+  }
+};
 // a phone has no pointer, so nobody else has one there either, and with less motion it's just a footer
-const crowd = matchMedia("(hover: hover) and (pointer: fine)").matches && !calm() ? new Crowd(q(".close-up"), q(".close-up [data-act=get]"), footer) : null;
+const crowd =
+  matchMedia("(hover: hover) and (pointer: fine)").matches && !calm() ? new Crowd(q(".close-up"), q(".close-up [data-act=get]"), footer, builds()) : null;
+if (crowd) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "builds";
+  b.role = "switch";
+  b.ariaLabel = "Building animation";
+  const say = (on: boolean) => {
+    b.ariaChecked = String(on);
+    b.innerHTML = `Building animation <b>${on ? "on" : "off"}</b>`;
+  };
+  say(builds());
+  b.onclick = () => {
+    const on = b.ariaChecked !== "true";
+    say(on);
+    crowd.build(on);
+    try {
+      localStorage.setItem("building", on ? "on" : "off");
+    } catch {}
+  };
+  q("body > footer").append(b);
+}
 
 const seen = new Map<Element, boolean>();
 const watch = new IntersectionObserver((all) => all.forEach((e) => seen.set(e.target, e.isIntersecting)));

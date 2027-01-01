@@ -89,9 +89,12 @@ export class Making {
   private tasks: Task[] = [];
   private blocks: Block[] = [];
   private name: HTMLElement;
+  /** It can be made again, and then the one before shouldn't listen anymore. */
+  private listens = new AbortController();
 
   constructor(private el: HTMLElement, private footer: Footer, private many: number, private done: () => void) {
     const q = (s: string) => el.querySelector<HTMLElement>(s)!;
+    const { signal } = this.listens;
     el.classList.add("making");
     footer.making = { fill: 0, climbs: new Set() };
 
@@ -133,9 +136,9 @@ export class Making {
       if (!block || !this.footer.making) return;
       this.tasks.forEach((t) => t.block === block && this.settle(t));
       this.plain(block.el);
-    });
-    el.addEventListener("focusin", () => this.settleAll());
-    addEventListener("resize", () => this.settleAll());
+    }, { signal });
+    el.addEventListener("focusin", () => this.settleAll(), { signal });
+    addEventListener("resize", () => this.settleAll(), { signal });
   }
 
   private add(task: Omit<Task, "state">) {
@@ -145,6 +148,7 @@ export class Making {
   }
 
   private block(el: HTMLElement, parts: HTMLElement[], around?: (b: Block) => DOMRect) {
+    parts.forEach((p) => p.classList.remove("on"));
     const b: Block = {
       el,
       parts,
@@ -235,6 +239,7 @@ export class Making {
     this.blocks.forEach((b) => this.plain(b.el));
     this.el.classList.remove("making");
     this.footer.making = null;
+    this.listens.abort();
     this.done();
   }
 
@@ -682,6 +687,7 @@ export class Making {
 
   /** A grey rectangle that one blurs and another one colours, until it's a light behind the name. */
   private under(el: HTMLElement) {
+    el.classList.remove("done");
     let [left, top, wide, high] = [0, 0, 0, 0];
     const b = this.block(el, [], () => {
       const r = this.el.getBoundingClientRect();
