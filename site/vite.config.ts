@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
 import { defineConfig, type Connect } from "vite";
 import { GET } from "./api/setup.ts";
-import { app, music, thanks } from "./app/apps.ts";
+import { app, apps, footer, music, thanks } from "./app/apps.ts";
 import { changelog } from "./changelog/changelog.ts";
 import { legal } from "./legal/legal.ts";
 import { icon } from "./src/icons.ts";
@@ -14,7 +14,7 @@ const serve = (all: Connect.Server) => {
     Readable.fromWeb(r.body as never).pipe(res);
   });
   all.use((req, _, next) => {
-    req.url = req.url!.replace(/^\/auth(?=\/)/, "/app").replace(/^\/(download|changelog|thank-you|music|legal\/\w+|app\/[\w-]+)(?=$|\?)/, "/$1/");
+    req.url = req.url!.replace(/^\/auth(?=\/)/, "/app").replace(/^\/(download|changelog|thank-you|apps|music|legal\/\w+|app\/[\w-]+)(?=$|\?)/, "/$1/");
     next();
   });
 };
@@ -32,9 +32,11 @@ export default defineConfig({
         order: "pre",
         handler: (html) =>
           html
+            .replace("<!-- footer -->", footer)
             .replaceAll("<!-- github -->", GITHUB)
             .replace(/<!-- app ([\w-]+) -->/, (_, k) => app(k))
             .replace("<!-- thank-you -->", thanks)
+            .replace("<!-- apps -->", apps)
             .replace("<!-- music -->", music)
             .replace(/<!-- (privacy|licence|credits|changelog) -->/, (_, k) => (k === "changelog" ? changelog() : legal(k))),
       },
@@ -50,6 +52,7 @@ export default defineConfig({
         "legal/licence/index.html",
         "legal/credits/index.html",
         "thank-you/index.html",
+        "apps/index.html",
         "music/index.html",
         "app/spotify/index.html",
         "app/google-calendar/index.html",

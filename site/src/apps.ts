@@ -28,6 +28,10 @@ if (said.has("get")) {
   location.href = SETUP;
 }
 
+const WHO = ["🐧", "🦊", "🐸", "🤖", "👾", "👻", "🐙", "🦖", "🐼", "🦝", "🐢", "🦉", "🐝", "🦄", "🐳", "🧙"];
+const who = q(".who");
+if (who) who.textContent = WHO[Math.floor(Math.random() * WHO.length)];
+
 const top = q(".top")!;
 const canvas = top.querySelector("canvas")!;
 const [flow, colours] = [new Flow(canvas), palette(...top.dataset.colours!.split(" "))];

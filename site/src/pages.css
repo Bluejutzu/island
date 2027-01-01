@@ -60,6 +60,9 @@
   background: none;
   overflow: visible;
 }
+.page footer nav + nav {
+  margin-top: 10px;
+}
 .page footer nav {
   display: flex;
   flex-wrap: wrap;
@@ -960,6 +963,12 @@
   width: 0.8em;
   height: 0.8em;
 }
+.name .who {
+  width: 1.2em;
+  font-size: 0.78em;
+  letter-spacing: 0;
+  text-align: center;
+}
 .now {
   display: block;
   margin-top: 46px;
@@ -1468,6 +1477,9 @@
 }
 .itself {
   margin-top: 120px;
+}
+.itself.next {
+  margin-top: 0;
 }
 .itself > div {
   display: grid;

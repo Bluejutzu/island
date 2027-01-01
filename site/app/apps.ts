@@ -1,5 +1,5 @@
 // What goes with the island: a page for each app you can connect, the ones whose music shows up by
-// itself, and the page you see after downloading, which has all of them. Names, marks and what each
+// itself, one with all of them, and the page you see after downloading. Names, marks and what each
 // plays come from the list the island itself has, in ../../src/apps.rs.
 
 import { OURS } from "../legal/credits.ts";
@@ -176,13 +176,13 @@ const live = () => `<div class="live"><div class="peg"></div><div class="keys" a
 const tick = `<svg class="done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5 9.500-10.500" /></svg>`;
 
 /** The colours of a song from edge to edge, and one thing said very large. Long names are as large as fits. */
-function top(name: string, colours: string[], below: string, more: string, mark = "", sound = "") {
+function top(name: string, colours: string[], below: string, more: string, mark = "", sound = "", who = "") {
   const longest = Math.max(...name.split(" ").map((w) => w.length));
   let i = mark ? 1 : 0;
   const words = name.split(" ").map((w) => `<span>${[...w].map((l) => `<i style="--i: ${i++}">${l}</i>`).join("")}</span>`);
   return (
     `<section class="top" data-colours="${colours.join(" ")}"><canvas aria-hidden="true"></canvas>${sound && `<div class="beat" aria-hidden="true">${"<i></i>".repeat(BARS)}</div>`}` +
-    `<h1 style="--n: ${name.length + (mark ? 1.7 : 0)}; --w: ${longest}"><span class="name" role="img" aria-label="${name}">${mark}${words.join(" ")}</span> <span class="now">${below}</span></h1><p>${more}</p>${sound}</section>`
+    `<h1 style="--n: ${name.length + (mark || who ? 1.7 : 0)}; --w: ${longest}"><span class="name" role="img" aria-label="${name}">${mark}${words.join(" ")}${who}</span> <span class="now">${below}</span></h1><p>${more}</p>${sound}</section>`
   );
 }
 
@@ -225,21 +225,12 @@ export function app(page: string) {
 
 const SETUP = "https://github.com/Bluejutzu/island/releases/latest/download/Island-Setup.exe";
 
-export function thanks() {
+export function apps() {
   const all = known();
   const some = (names: string[]) => names.map((n) => tile(n, all.find((k) => k.name === n)!.mark)).join("");
   const plays = all.filter((k) => k.kind !== "Tool");
   return (
-    top(
-      "Thank you",
-      ["#ffd4a3", "#ff9a66", "#ef5b58", "#c43d6b"],
-      came("Island is in your downloads", "for having an island"),
-      came(`Nothing there? <a href="${SETUP}">Download it again</a>`, "Here’s what goes with it."),
-    ) +
-    `<section class="start came"><ol>` +
-    `<li><b>Open Island-Setup.exe</b><span>It installs for you only, and needs no administrator.</span></li>` +
-    `<li><b>Let Windows run it</b><span>Windows doesn’t know who made it. If it warns you, click <em>More info</em>, then <em>Run anyway</em>.</span></li>` +
-    `<li><b>Look at the top of your screen</b><span>The island shows you around, and you choose how it looks.</span></li></ol></section>` +
+    top("Every app", ["#ffc49a", "#8957e5", "#1f6feb", "#1ed760"], "your island gets along with", "Connect the ones you use. The rest work by themselves.") +
     `<section class="goes"><h2>Connect what you use</h2><p class="about">Each takes a minute, and this is what you get.</p>${live()}` +
     `<ul class="apps">${Object.entries(APPS)
       .map(
@@ -251,6 +242,54 @@ export function thanks() {
     `<a href="/music"><span class="pile">${some(["Apple Music", "YouTube Music", "TIDAL", "SoundCloud", "VLC", "Firefox"])}</span><b>Music and videos</b><span>${plays.length} apps and browsers we know of, and any other that shows up in Windows’ media controls.</span></a>` +
     `<a href="https://github.com/Bluejutzu/island#the-island-command"><span class="pile">${some(["npm", "Docker", "Python", "Rust", "Git", "Bun"])}</span><b>Your terminal</b><span>Put <code>island run</code> before a command, and the island says how long it takes and how it went.</span></a>` +
     `</div></section>`
+  );
+}
+
+export function thanks() {
+  const all = known();
+  const pile = (names: string[]) => `<span class="pile">${names.map((n) => tile(n, all.find((k) => k.name === n)!.mark)).join("")}</span>`;
+  return (
+    top(
+      "Thank you",
+      ["#ffd4a3", "#ff9a66", "#ef5b58", "#c43d6b"],
+      came("Island is in your downloads", "for having an island as your companion"),
+      came(`Nothing there? <a href="${SETUP}">Download it again</a>`, "It lives at the top of your screen, and you never have to feed it."),
+      "",
+      "",
+      // someone else each time, from ../src/apps.ts
+      `<i class="who" style="--i: 10"></i>`,
+    ) +
+    `<section class="start came"><ol>` +
+    `<li><b>Open Island-Setup.exe</b><span>It installs for you only, and needs no administrator.</span></li>` +
+    `<li><b>Let Windows run it</b><span>Windows doesn’t know who made it. If it warns you, click <em>More info</em>, then <em>Run anyway</em>.</span></li>` +
+    `<li><b>Look at the top of your screen</b><span>The island shows you around, and you choose how it looks.</span></li></ol></section>` +
+    `<section class="itself next"><h2>Introduce it to your apps</h2><div>` +
+    `<a href="/apps">${pile(["Spotify", "GitHub"])}<b>Every app</b><span>${new Intl.ListFormat("en-GB").format(Object.values(APPS).map((a) => a.name))}.</span></a>` +
+    `<a href="/music">${pile(["Apple Music", "YouTube Music", "TIDAL", "SoundCloud", "VLC", "Firefox"])}<b>Music and videos</b><span>Play something, and it’s there. Nothing to connect.</span></a>` +
+    `</div></section>`
+  );
+}
+
+/** The same below every page but the main one. */
+export function footer() {
+  const links = (name: string, all: [string, string][], more = "") =>
+    `<nav aria-label="${name}">${all.map(([url, text]) => `<a href="${url}">${text}</a>`).join("")}${more}</nav>`;
+  return (
+    `<footer>` +
+    links("Apps", [["/apps", "Every app"], ...Object.entries(APPS).map(([k, a]): [string, string] => [`/app/${k}`, a.name]), ["/music", "Music"]]) +
+    links(
+      "More",
+      [
+        ["/download", "Download"],
+        ["/changelog", "What’s new"],
+        ["https://github.com/Bluejutzu/island/issues/new/choose", "Something’s wrong?"],
+        ["/legal/privacy", "Privacy"],
+        ["/legal/licence", "Licence"],
+        ["/legal/credits", "Credits"],
+      ],
+      "<!-- github -->",
+    ) +
+    `</footer>`
   );
 }
 
