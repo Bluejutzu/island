@@ -508,6 +508,9 @@ Aquí es donde más sitio tienen las letras
 Right end
 Extremo derecho
 
+Click a part of it to choose what’s there
+Haz clic en una parte para elegir qué hay ahí
+
 Song title
 Título de la canción
 

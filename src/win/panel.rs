@@ -23,8 +23,8 @@ use island::places::{Area, Layout, Page, Small, Tab, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
 use island::profiles::{APPS, Profile, Uses};
 use island::settings::{
-    self, Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, Tile, moved,
-    same_app,
+    self, Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, Thing, Tile,
+    moved, same_app,
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -1327,6 +1327,7 @@ impl Lists {
             undo: f.bar.as_ref().and_then(|b| b.1),
             open: None,
             hits: Hits::default(),
+            small: Small { holes: true, ..Small::new(&f.settings, true, None) },
             keyed: Deed::ALL
                 .iter()
                 .fold(0, |all, d| all | (f.settings.keys.of(*d).is_some() as u64) << *d as u32),
@@ -2762,6 +2763,7 @@ impl Frame<'_> {
         // where the colours show, from the top left to the bottom right
         let area = match self.section {
             Section::Player => rect(start, 74.0, end, 244.0),
+            Section::Small => rect(start, 74.0, end, 264.0),
             _ => rect(start, 74.0, end, 194.0),
         };
         let coloured = matches!(self.section, Section::Colours | Section::Player);
@@ -2888,9 +2890,19 @@ impl Frame<'_> {
                 };
                 pen.text(words, &texts.label, WHITE, area);
             }
-            Section::Small | Section::Lyrics => {
+            Section::Small => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
+                self.chosen_spot(&pen, f, rect(start, 220.0, end, 248.0));
+                if let Some(a) = place(Part::UsualSmall) {
+                    let (x, y) = a.middle();
+                    let over = self.over(Part::UsualSmall);
+                    if over {
+                        pen.rounded(LIT, of(a), 9.0);
+                    }
+                    pen.back_arrow(x, y, if over { pen.tint() } else { GREY });
+                }
             }
+            Section::Lyrics => pen.rounded(full(island::flow::BLACK), area, 18.0),
             Section::Songs => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
                 let words = say("A title that is much too long to fit in here");
@@ -3046,20 +3058,17 @@ impl Frame<'_> {
         let (x, y) = ((area.left + area.right) / 2.0, (area.top + area.bottom) / 2.0);
         let room = area.right - area.left - 24.0;
         if self.section == Section::Small {
-            self.small(ink, t, world, f, (x, y), room)?;
+            let (at, by) = island(&self.n);
+            self.small(ink, t, world, f, at, self.n.small, by)?;
         }
         if self.section == Section::Lyrics {
             let (small, large) = (Toggle::Along.of(set), Toggle::Within.of(set));
             if small {
                 let y = if large { area.top + 34.0 } else { y };
-                self.small(
-                    ink,
-                    t,
-                    world,
-                    f,
-                    (x, y),
-                    if large { room.min(set.wide) } else { room },
-                )?;
+                let most = if large { room.min(set.wide) } else { room };
+                let small = Small::wider(set, true, self.sung(f).open, set.roomy);
+                let by = (most / small.wide).min(1.25);
+                self.small(ink, t, world, f, (x, y), small, by)?;
             }
             if let Some(v) = self.sung(f).player.filter(|_| large || !small) {
                 let (y, by) = if small { (area.bottom - 34.0, 1.0) } else { (y, 1.3) };
@@ -4000,7 +4009,51 @@ impl Frame<'_> {
         Voices::at(&h, time, &f.settings, self.time > 0.0)
     }
 
-    /// The small island in the middle of a page, no wider than `most`.
+    /// What the three places of the small island look like to click.
+    fn spots(&self, pen: &Pen) {
+        for (i, (p, a)) in spots(&self.n).into_iter().enumerate() {
+            let part = Part::Open(p);
+            let feel = self.feels.iter().find(|f| f.part == part);
+            let (warm, push) = feel.map_or((0.0, 0.0), |f| (f.warm.now(), f.push.now()));
+            let chosen = self.n.open == Some(p) || self.focus == Some(Touch::Part(part));
+            let warm = if chosen { 1.0 } else { warm };
+            let r = rect(a.left + push, a.top + push, a.right - push, a.bottom - push);
+            let round = 10.0 * island(&self.n).1;
+            pen.rounded(thin(WHITE, 0.04 + 0.1 * warm), r, round);
+            let line = if chosen { pen.tint() } else { thin(WHITE, 0.14 + 0.2 * warm) };
+            pen.line_box(r, round, if chosen { 1.6 } else { 1.0 }, line);
+            if self.n.small.things[i] == Thing::Nothing {
+                let ((x, y), c) = (a.middle(), thin(WHITE, 0.6 + 0.4 * warm));
+                pen.line((x - 7.0, y), (x + 7.0, y), 1.8, c);
+                pen.line((x, y - 7.0), (x, y + 7.0), 1.8, c);
+            }
+        }
+    }
+
+    /// Which place the pointer or the Tab key is at, and what's there.
+    fn chosen_spot(&self, pen: &Pen, f: &Facts, r: Common::D2D_RECT_F) {
+        let is = |p: Pick| {
+            let part = Part::Open(p);
+            self.n.open == Some(p) || self.over(part) || self.focus == Some(Touch::Part(part))
+        };
+        let texts = &pen.ink.texts;
+        // what's folded out stays what it's about
+        let at = self
+            .n
+            .open
+            .or([Pick::First, Pick::Middlemost, Pick::Last].into_iter().find(|p| is(*p)));
+        match at.and_then(|p| Some((name_of(None, Some(Part::Pick(p, 0)))?, f.names(p), f.now(p))))
+        {
+            Some((name, names, now)) => {
+                let now = names.get(now).map_or("", |n| n);
+                pen.own(&format!("{} · {}", say(name), say(now)), &texts.label, WHITE, r);
+            }
+            None => pen.text("Click a part of it to choose what’s there", &texts.label, GREY, r),
+        }
+    }
+
+    /// The small island around a point of a page, so much larger than it is.
+    #[allow(clippy::too_many_arguments)]
     fn small(
         &self,
         ink: &mut Ink,
@@ -4008,18 +4061,20 @@ impl Frame<'_> {
         world: Matrix3x2,
         f: &Facts,
         (x, y): (f32, f32),
-        most: f32,
+        small: Small,
+        by: f32,
     ) -> Result<()> {
         let set = &f.settings;
         let playing = Some(f.playing.clone().unwrap_or_else(|| sample(f.palette, set)));
         let (extras, bars, words) = (set.extras, set.bars, self.sung(f));
-        let small = Small::wider(set, true, words.open, set.roomy);
         let scene = Scene { playing, small, words, extras, bars, ..Scene::empty(NO_POSE) };
-        let by = (most / small.wide).min(1.25);
         // it's black on black without an outline
         let mut pen = Pen::new(ink, t, world, 9.0)?;
         let (half, high) = (small.wide * by / 2.0, 20.0 * by);
         pen.rounded(TILE, rect(x - half, y - high, x + half, y + high), 17.0 * by);
+        if small.holes {
+            self.spots(&pen);
+        }
         pen.settle();
         let at = then(stretch(by, x - half, y - high), world);
         ink.preview_small(t, at, &scene)
@@ -5105,6 +5160,12 @@ mod tests {
         show(&mut s, &sings, "lyrics-both");
         s.section = Section::Small;
         show(&mut s, &sings, "small-lyrics");
+        // places with nothing there, and the pointer on one of them
+        let mut less = facts();
+        less.settings.small = [Thing::Nothing, Thing::Title, Thing::Nothing];
+        less.settings.wide = 600.0;
+        s.hover = Some(Touch::Part(Part::Open(Pick::First)));
+        show(&mut s, &less, "small-less");
         // what folds out, also where there's no room below, and rows further down
         for (name, section, p, by) in [
             ("open-pages", Section::Pages, Pick::Tabs, 0.0),

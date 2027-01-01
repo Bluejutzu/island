@@ -207,7 +207,9 @@ pub fn part(p: Part) -> Option<&'static str> {
     Some(match p {
         Part::Fold => "Show or hide the names",
         Part::Back => "Back",
-        Part::Usual(_) | Part::UsualPick(_) | Part::UsualTimes(_) => "Back to how it came",
+        Part::Usual(_) | Part::UsualPick(_) | Part::UsualTimes(_) | Part::UsualSmall => {
+            "Back to how it came"
+        }
         Part::NoKeys(_) => "Remove these keys",
         Part::Grip(_) => "Drag it to another line",
         Part::Shade(_) => "Another colour",

@@ -7,7 +7,7 @@
 use std::io::Read;
 
 use island::panel::*;
-use island::places::Area;
+use island::places::{Area, Small};
 use island::settings::Settings;
 use island::weather::Place;
 
@@ -66,6 +66,7 @@ fn counts(s: &Settings, room: Room, words: &str) -> Counts {
         profiles: s.profiles.len(),
         over: s.over.len(),
         changed: changed(s),
+        small: Small { holes: true, ..Small::new(s, true, None) },
         room,
         ..Counts::default()
     };
@@ -123,8 +124,10 @@ fn part(section: Section, n: Counts, until: f32, what: &str) -> Option<Point> {
         }
     }
     let (x, y) = a.middle();
+    // those on the small island have no arrow at their end
+    let spot = |p: Pick| spots(&n).iter().any(|(o, _)| *o == p);
     let x = match p {
-        Part::Open(pick) if pick != Pick::Who => value(a).middle().0,
+        Part::Open(pick) if pick != Pick::Who && !spot(pick) => value(a).middle().0,
         // what was just changed lies over the middle of the lowest rows
         _ if a.right - a.left > 400.0 => a.left + 56.0,
         _ => x,
