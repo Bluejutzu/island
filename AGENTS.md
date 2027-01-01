@@ -69,7 +69,7 @@ at the pictures after changing a layout, also in German, where words are longer.
 `tools/smoke.ps1` starts the island, clicks through it, and takes pictures. It moves the real
 pointer, presses keys and changes the clipboard, so ask before running it on someone's PC, and
 quit their island first. GitHub runs it for every pull request, in the parts `first`, `music`,
-`settings`, `keys`, `chats` and `more`, and keeps what it saw as `pictures-<part>`.
+`settings`, `keys`, `chats`, `more` and `crash`, and keeps what it saw as `pictures-<part>`.
 
 It clicks on fixed positions. **A new row in the settings moves everything below it**, by 72 for
 most rows, so go through the clicks on that page in `smoke.ps1` as well. `Open-Page` goes to a page
