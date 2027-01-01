@@ -30,6 +30,7 @@ mod pipe;
 mod pipette;
 mod rates;
 mod reads;
+mod rounds;
 mod screens;
 mod shots;
 mod sound;
@@ -49,7 +50,9 @@ use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
 use windows::core::HSTRING;
 
 pub fn tell(text: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Island"), MB_ICONERROR) };
+    rounds::apart(|| unsafe {
+        MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Island"), MB_ICONERROR)
+    });
 }
 
 /// Text from a fixed-size, zero-ended buffer.

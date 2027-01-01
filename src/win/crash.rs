@@ -70,10 +70,14 @@ pub fn details(on: bool) -> bool {
     !DETAILS.swap(on, Ordering::Relaxed) && on
 }
 
+pub fn has_details() -> bool {
+    DETAILS.load(Ordering::Relaxed)
+}
+
 /// Something it does, for those who want to find out what goes wrong. Never what
 /// someone wrote, listens to or is told.
 pub fn detail(what: impl FnOnce() -> String) {
-    if DETAILS.load(Ordering::Relaxed) {
+    if has_details() {
         note(&what());
     }
 }

@@ -22,6 +22,7 @@ use windows::core::{Error, Result};
 use windows_numerics::{Matrix3x2, Vector2};
 
 use super::ink::{Ink, Note, Scene, Shapes};
+use super::rounds;
 use super::screens::Screen;
 use super::window::Windows;
 
@@ -146,6 +147,7 @@ impl Sheet {
         changed: Option<RECT>,
         opacity: u8,
     ) -> Result<()> {
+        rounds::does("hands a picture to Windows");
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             SourceConstantAlpha: opacity,
@@ -538,6 +540,7 @@ pub fn draw(
     part: RECT,
     with: impl FnOnce(&ID2D1RenderTarget) -> Result<()>,
 ) -> Result<()> {
+    rounds::does("draws");
     unsafe {
         target.BindDC(sheet.dc, &part)?;
         target.BeginDraw();

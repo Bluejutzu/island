@@ -50,6 +50,7 @@ use super::ink::*;
 use super::next;
 use super::now;
 use super::others;
+use super::rounds;
 use super::screens::{self, Screen};
 use super::sound::Volume;
 use super::store::Link;
@@ -191,6 +192,10 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         WM_DPICHANGED => {
             let r = unsafe { *(l.0 as *const RECT) };
             note(Event::Scaled(w.0 as u32 & 0xFFFF, [r.left, r.top, r.right, r.bottom]));
+        }
+        // its buttons and its own menu wait inside until someone is done with them
+        WM_NCLBUTTONDOWN | WM_NCRBUTTONDOWN | WM_NCRBUTTONUP | WM_CONTEXTMENU | WM_SYSCOMMAND => {
+            return rounds::apart(|| unsafe { DefWindowProcW(window, message, w, l) });
         }
         _ => return unsafe { DefWindowProcW(window, message, w, l) },
     }

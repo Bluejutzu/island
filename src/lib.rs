@@ -53,6 +53,7 @@ pub mod profiles;
 pub mod reading;
 pub mod remind;
 pub mod roam;
+pub mod rounds;
 pub mod settings;
 pub mod shelf;
 pub mod slime;

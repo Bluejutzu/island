@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use island::call;
+use island::log;
 use island::talk::{LONGEST, Origin, Reply, Said};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::{
@@ -21,6 +22,7 @@ use windows::Win32::System::Pipes::*;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{Error, HSTRING, Result, w};
 
+use super::crash;
 use super::others::{self, Caller};
 use super::window::COMMAND_MESSAGE;
 
@@ -131,6 +133,10 @@ fn serve(pipe: &mut File, caller: u64, tell: &impl Fn(News)) -> Option<()> {
             pipe.write_all(Reply::No.write().as_bytes()).ok()?;
             return None;
         };
+        if said == Said::Quit {
+            // here, as the main loop may never hear of it
+            crash::detail(|| log::said(&said));
+        }
         let (reply, answer) = channel();
         let whence = Box::new(Whence { origin: Origin::read(&message), caller: from.clone() });
         tell(News::Said(Box::new(said), caller, whence, reply));

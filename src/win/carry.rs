@@ -22,6 +22,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{Error, HSTRING, Ref, Result, implement};
 
+use super::rounds;
 use super::window::{Event, PICTURE_MESSAGE, note};
 
 thread_local! {
@@ -156,7 +157,7 @@ pub fn give(window: HWND, paths: &[PathBuf]) -> bool {
             let _ = ReleaseCapture();
             OURS.set(true);
             let all = DROPEFFECT(DROPEFFECT_COPY.0 | DROPEFFECT_MOVE.0 | DROPEFFECT_LINK.0);
-            let taken = SHDoDragDrop(Some(window), &data, None, all);
+            let taken = rounds::apart(|| SHDoDragDrop(Some(window), &data, None, all));
             OURS.set(false);
             Ok(taken? != DROPEFFECT_NONE)
         }
