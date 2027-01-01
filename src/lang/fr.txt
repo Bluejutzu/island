@@ -508,6 +508,9 @@ C’est ici que les paroles ont le plus de place
 Right end
 À droite
 
+Click a part of it to choose what’s there
+Clique sur une partie pour choisir ce qu’il y a là
+
 Song title
 Titre du morceau
 

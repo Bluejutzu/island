@@ -508,6 +508,9 @@ Liedtexte haben hier am meisten Platz
 Right end
 Rechtes Ende
 
+Click a part of it to choose what’s there
+Klick auf einen Teil davon, um zu wählen, was dort ist
+
 Song title
 Songtitel
 

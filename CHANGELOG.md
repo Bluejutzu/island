@@ -49,6 +49,8 @@ one list, and settings that are where you'd look for them.
   to listen from there, pause it, or play it at 1.5 or 2 times the speed.
 - **Every page of the settings is at the left.** They're sorted under headings, such as *Music* and
   *Your apps*, so there are no tabs to look through any more. Long pages became several short ones.
+- **Click the small island to change it.** *Settings › Small island* shows it larger. Click its left end,
+  its middle or its right end, and choose what's there.
 - **The settings have more room.** Each one is a card with an icon, and space around it.
 - **Buttons show what they do.** They light up and give way, turn a ring while something connects,
   fill up while an update loads, and end with a tick, or a cross if it didn't work.

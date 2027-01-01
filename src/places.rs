@@ -462,11 +462,20 @@ pub struct Small {
     pub room: f32,
     /// The bars are there while it's closed.
     pub bars: bool,
+    /// Where there's nothing keeps some room too, to be clicked in the settings.
+    pub holes: bool,
 }
 
 impl Default for Small {
     fn default() -> Self {
-        Self { things: settings::SMALL, wide: WIDE.0, calls: 0.0, room: 80.0, bars: true }
+        Self {
+            things: settings::SMALL,
+            wide: WIDE.0,
+            calls: 0.0,
+            room: 80.0,
+            bars: true,
+            holes: false,
+        }
     }
 }
 
@@ -494,7 +503,7 @@ impl Small {
         let (calls, letters) = calls.unwrap_or_default();
         // as much as they need, and the words of the song have the rest
         let room = (14.0 + 7.4 * letters as f32).clamp(52.0, (wide * 0.34).max(80.0));
-        Self { things, wide, calls, room, bars }
+        Self { things, wide, calls, room, bars, holes: false }
     }
 
     /// How wide it always is. The others share what's left.
@@ -508,14 +517,18 @@ impl Small {
             Thing::Time => Some(40.0),
             Thing::Left => Some(46.0),
             Thing::Title | Thing::Words => None,
-            Thing::Nothing => Some(0.0),
+            Thing::Nothing => Some(if self.holes { 28.0 } else { 0.0 }),
         }
     }
 
     /// Where each of them starts and ends.
     pub fn spans(self) -> [(f32, f32); 3] {
-        let edge = |t: Option<&Thing>| if t == Some(&Thing::Cover) { 8.0 } else { 14.0 };
-        let there: Vec<_> = self.things.iter().filter(|t| **t != Thing::Nothing).collect();
+        let gone = |t: Thing| t == Thing::Nothing && !self.holes;
+        let edge = |t: Option<&Thing>| match t {
+            Some(Thing::Cover | Thing::Nothing) => 8.0,
+            _ => 14.0,
+        };
+        let there: Vec<_> = self.things.iter().filter(|t| !gone(**t)).collect();
         let (left, right) = (edge(there.first().copied()), edge(there.last().copied()));
         let gap = |a: Thing, b: Thing| {
             let covers = a == Thing::Cover || b == Thing::Cover;
@@ -539,7 +552,7 @@ impl Small {
         let mut spans = [(0.0, 0.0); 3];
         for (i, t) in self.things.into_iter().enumerate() {
             let wide = self.fixed(t).unwrap_or(rest * share(t) / shares);
-            if t == Thing::Nothing {
+            if gone(t) {
                 spans[i] = (x, x);
                 continue;
             }
@@ -2768,6 +2781,13 @@ mod tests {
                     assert!(there.windows(2).all(|w| w[1].0 >= w[0].1 + 9.9), "{s:?} {there:?}");
                 }
             }
+        }
+        // with room for what isn't there, each of the three can be clicked
+        for (i, all) in (0..343).map(|i| (i, [i / 49, i / 7 % 7, i % 7].map(|t| Thing::ALL[t]))) {
+            let spans = Small { holes: true, ..small(all, 270.0) }.spans();
+            assert!(spans[0].0 >= 8.0 && spans[2].1 <= 262.01, "{i} {all:?} {spans:?}");
+            assert!(spans.iter().all(|s| long(*s) > 26.0), "{all:?} {spans:?}");
+            assert!(spans.windows(2).all(|w| w[1].0 >= w[0].1 + 9.9), "{all:?} {spans:?}");
         }
         // a song without words shows what it's called
         let words = |small| Settings { small, ..Settings::default() };
