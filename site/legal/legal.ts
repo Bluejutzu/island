@@ -8,7 +8,7 @@ import { id, read, safe } from "./text.ts";
 const SITE: [string, string][] = [
   [
     "This website",
-    "It sets no cookies and counts nobody. Your browser remembers which wallpaper you saw last, so the next one is another. Vercel, who hosts it, sees your IP address, as any site does.",
+    "It sets no cookies and counts nobody. Your browser remembers which wallpaper you saw last, so the next one is another, and whether you turned off the building animation at the bottom. Vercel, who hosts it, sees your IP address, as any site does.",
   ],
   [
     "The download page",

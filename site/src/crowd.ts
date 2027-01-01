@@ -407,7 +407,7 @@ export class Crowd {
   /** Seconds until Windows' own pointer is back. */
   private leaves = 0;
 
-  constructor(private end: HTMLElement, private install: HTMLElement, readonly footer: Footer) {
+  constructor(private end: HTMLElement, private install: HTMLElement, readonly footer: Footer, builds: boolean) {
     this.el.className = "crowd";
     this.el.ariaHidden = "true";
     this.others = shuffled(PASTELS).slice(0, this.many).map((c, n) => new Other(c, this, n));
@@ -423,10 +423,7 @@ export class Crowd {
     this.look = new Look(this.you, BLUE);
     this.el.append(...this.others.map((o) => o.el), this.you);
     document.body.append(this.el);
-    this.making = new Making(document.querySelector("body > footer")!, footer, this.many, () => {
-      this.making = null;
-      this.rests = some(4, 8);
-    });
+    this.build(builds);
 
     install.addEventListener("click", () => (this.installed = true));
     const move = (e: PointerEvent) => {
@@ -458,6 +455,18 @@ export class Crowd {
         if (e instanceof PointerEvent) move(e);
       });
     document.documentElement.addEventListener("pointerleave", () => (this.pointer = null));
+  }
+
+  /** Makes the footer, from the start, or has it done right away. */
+  build(on: boolean) {
+    this.making?.settleAll();
+    if (!on) return;
+    this.making = new Making(document.querySelector("body > footer")!, this.footer, this.many, () => {
+      this.making = null;
+      this.rests = some(4, 8);
+    });
+    // whoever is there already starts now
+    if (this.where === "name") this.others.forEach((o) => o.quit());
   }
 
   /** The letter under your pointer, once the name has its colours. */

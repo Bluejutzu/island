@@ -1196,6 +1196,29 @@ footer {
   padding: 16svh 7vw 0;
   overflow: hidden;
 }
+.builds {
+  position: absolute;
+  top: 6svh;
+  right: calc(7vw - 13px);
+  padding: 5px 13px 6px;
+  border-radius: 99px;
+  font-size: 14px;
+  color: #8a8a8e;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    background 0.2s;
+}
+.builds:hover {
+  color: var(--text);
+  background: var(--plate);
+}
+.builds b {
+  display: inline-block;
+  min-width: 1.6em;
+  font-weight: 500;
+  color: var(--muted);
+}
 /* a rectangle once, before it was blurred */
 .under {
   position: absolute;
