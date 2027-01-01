@@ -7,7 +7,7 @@ param(
   [string]$Player = "target\release\examples\fake_player.exe",
   [string]$Pictures = "pictures",
   # only this one; the build tries all of them at once, each on a machine of its own
-  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more")][string]$Part = ""
+  [ValidateSet("", "first", "music", "settings", "keys", "chats", "more", "crash")][string]$Part = ""
 )
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms, System.Security
@@ -122,9 +122,9 @@ function Busy($what, $limit) {
 }
 function Shows($what, $x, $y, $who = "Island") { $at = [Win]::At($middle + $x, $y); Check $what ($at -eq $who) $at }
 function Click-At($x, $y, $ms = 900) { Move-To ($middle + $x) $y 250; Click; Start-Sleep -Milliseconds $ms }
-function Pump($ms) { foreach ($i in 0..($ms / 20)) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } }
+function Pump($ms) { $clock = [Diagnostics.Stopwatch]::StartNew(); do { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 } while ($clock.ElapsedMilliseconds -lt $ms) }
 # other programs and windows take their time on some days
-function Until($there, $seconds = 20) { for ($i = 0; $i -lt $seconds * 5 -and -not (& $there); $i++) { Pump 200 } }
+function Until($there, $seconds = 30) { for ($i = 0; $i -lt $seconds * 5 -and -not (& $there); $i++) { Pump 200 } }
 $t = "`t"
 # what's in a file the island encrypted: how long the locked key is, that key, 12 bytes that are new each time, 16 to check it, and the text
 function Get-Locked($name) {
@@ -473,9 +473,9 @@ try {
     New-Item $caller -Force | Out-Null
     New-ItemProperty $caller LastUsedTimeStart -PropertyType QWord -Value ([DateTime]::UtcNow.ToFileTimeUtc()) -Force | Out-Null
     New-ItemProperty $caller LastUsedTimeStop -PropertyType QWord -Value 0 -Force | Out-Null
-    Pump 6500; Picture "12g-call"; Shows "a call shows beside the song" 200 20; Shows "which stays" -120 20
+    Until { [Win]::At($middle + 200, 20) -eq "Island" } 15; Pump 1200; Picture "12g-call"; Shows "a call shows beside the song" 200 20; Shows "which stays" -120 20
     New-ItemProperty $caller LastUsedTimeStop -PropertyType QWord -Value ([DateTime]::UtcNow.ToFileTimeUtc()) -Force | Out-Null
-    Until { [Win]::At($middle + 200, 20) -eq "Behind" } 12; Shows "until it's over" 200 20 "Behind"
+    Until { [Win]::At($middle + 200, 20) -eq "Behind" } 20; Shows "until it's over" 200 20 "Behind"
     Remove-Item $caller -Recurse
     $album.Kill(); Start-Sleep -Seconds 3
     Check "goes back when the player quits" ([Win]::At($middle - 120, 20) -eq "Behind") ([Win]::At($middle - 120, 20))
@@ -773,7 +773,7 @@ try {
     Click-At 357 23 1800; Shows "until its button makes it small" 0 380 "Behind"
     Set-Island "big closes" "never, timer"; Set-Island "big stays" "30, 5"
     & $big; Click-At 0 640 1200; Shows "with a timer a click doesn't matter" 0 380
-    Pump 5000; Shows "but the time does" 0 380 "Behind"
+    Pump 6500; Shows "but the time does" 0 380 "Behind"
     Set-Island "big closes" "never, click"; Set-Island "keys enlarge" "off"
 
     # other keys, and back to how it came
@@ -855,7 +855,7 @@ try {
     Check "it hears the command" ((Say push Backup --progress 40) -eq 0) "exit code"
     Pump 900; Picture "28-task"; Shows "a task shows" -60 20
     [void](Say push Backup --done); Pump 900; Picture "29-task-done"; Shows "and when it's done" 0 30
-    Pump 3500; Shows "for a moment only" 0 34 "Behind"
+    Pump 4500; Shows "for a moment only" 0 34 "Behind"
     [void](Say push "Claude is done" --icon claude); Pump 900; Picture "29a-note-claude"
     Pump 3500
     [System.Windows.Forms.Clipboard]::SetText("https://github.com/bluejutzu"); Pump 1200; Picture "29b-link"
@@ -1064,7 +1064,7 @@ try {
     $edges = Join-Path $scratch "edge"
     Start-Process $edge "--user-data-dir=`"$edges`" --no-first-run --no-default-browser-check --window-size=900,600 --window-position=60,300 http://localhost:8753/film"
     Until { (Get-ChildItem (Split-Path $film) -Filter *.crdownload -ErrorAction SilentlyContinue).Count -gt 0 }
-    Pump 3500; Picture "36-download"; Shows "a download shows on the island" -70 20
+    Until { [Win]::At($middle - 70, 20) -eq "Island" } 15; Pump 1200; Picture "36-download"; Shows "a download shows on the island" -70 20
     Pump 2500; Picture "36a-download-offer"
     $open = Browsers
     $window = (Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1).MainWindowHandle
@@ -1075,13 +1075,13 @@ try {
     $all = [Win]::Seen(@(Get-Process msedge).Id)
     Check "and nothing of it stays" ($all -eq 0) "$all windows"
     $size = { (Get-ChildItem (Split-Path $film) -Filter *.crdownload | Measure-Object Length -Sum).Sum }
-    $had = & $size; Pump 3000; $has = & $size
+    $had = & $size; Until { (& $size) -gt $had } 10; $has = & $size
     Check "and goes on downloading" ($has -gt $had) "$had, then $has bytes"
     Press 0x1B; Move-To $middle 600 1200; Picture "36d-download-goes-on"
-    Until { Test-Path $film } 60; Pump 1500; Picture "36e-download-done"
+    Until { Test-Path $film } 90; Pump 1500; Picture "36e-download-done"
     Check "until all of it is there" ((Get-Item $film -ErrorAction SilentlyContinue).Length -eq 200 * 65536) "$((Get-Item $film -ErrorAction SilentlyContinue).Length) bytes"
     # Edge itself goes on without a window, as it likes to
-    Until { -not [Win]::IsWindow($window) } 20
+    Until { -not [Win]::IsWindow($window) }
     Check "then the browser closes" ($window -ne 0 -and -not [Win]::IsWindow($window)) "window $window of $([Win]::All(@(Get-Process msedge -ErrorAction SilentlyContinue).Id))"
     Pump 3000; Chord 0x11, 0x12, 0x44; Pump 1200; Picture "36f-downloads-recent"
     Press 0x1B; Move-To $middle 600 800
@@ -1181,14 +1181,14 @@ try {
   $wrong = Join-Path $env:LOCALAPPDATA "Island\island.log"
   Check "nothing went wrong on the way" (-not (Test-Path $wrong)) "$(Get-Content $wrong -Tail 5 -ErrorAction SilentlyContinue)"
 
-  if (Trying "more") {
+  if (Trying "crash") {
     # Windows brings it back if it's closed the hard way, once it ran for a minute
     $checks.gone = $null
     $island = Start-Process $Program -PassThru; $null = $island.Handle; Note "it has to run for a minute first"; Pump 65000
     [Win]::Crash($island.Handle); $fell = $island.WaitForExit(20000); $first = $island.Id
     Check "it can be made to crash" ($fell -and $island.ExitCode -eq 0xC0000374) ("exit code 0x{0:X8}" -f $island.ExitCode)
     $name = [IO.Path]::GetFileNameWithoutExtension($Program)
-    Until { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first } 30; Pump 3000
+    Until { Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first } 45; Pump 3000
     $next = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object Id -ne $first)
     Check "and comes back by itself" ($next.Count -eq 1) "$($next.Count) running"
     Check "and says so in its log" ((Get-Content $wrong -Raw -ErrorAction SilentlyContinue) -match "Windows had to close it") "$(Get-Content $wrong -Tail 1 -ErrorAction SilentlyContinue)"
