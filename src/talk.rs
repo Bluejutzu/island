@@ -1,11 +1,13 @@
 //! What the `island` command says to the island. Each message is a few lines of
 //! `name=value` and ends with an empty one.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use crate::agents::Agent;
 use crate::allies::Ally;
 use crate::brain::Asking;
+use crate::lang::{say, say_where, say_with};
 use crate::marks::Logo;
 use crate::slips::{self, Slip};
 use crate::tasks::{News, State};
@@ -61,6 +63,10 @@ pub struct Question {
     pub title: String,
     pub detail: String,
     pub answers: Vec<String>,
+    /// Whether the title is the island's own, so it's said in its language.
+    pub ours: bool,
+    /// How many of the answers are, from the last one on.
+    pub known: usize,
     /// Better not asked at all than with some of its details missing.
     pub whole: bool,
     /// Whose question it is.
@@ -72,8 +78,20 @@ impl Question {
     pub fn size(&self, lines: usize) -> Asking {
         let answers = self.answers.len();
         let most = [ANSWER, 24, 15, 11].get(answers.max(1) - 1).copied().unwrap_or(0);
-        let below = self.answers.iter().any(|a| a.chars().count() > most);
+        let below = self.shown().any(|a| a.chars().count() > most);
         Asking { lines, answers, below }
+    }
+
+    /// The title as it's drawn. What someone else wrote is never translated.
+    pub fn heading(&self) -> Cow<'_, str> {
+        if self.ours { say_where(&self.title).into() } else { Cow::Borrowed(&self.title) }
+    }
+
+    /// The same for the answers.
+    pub fn shown(&self) -> impl Iterator<Item = Cow<'_, str>> {
+        let theirs = self.answers.len().saturating_sub(self.known);
+        let all = self.answers.iter().enumerate();
+        all.map(move |(i, a)| if i < theirs { Cow::Borrowed(a.as_str()) } else { say(a) })
     }
 }
 
@@ -234,8 +252,13 @@ impl Said {
                 line(if matches!(self, Self::Ask(_)) { "ask" } else { "left" }, &q.title);
                 line("detail", &q.detail);
                 q.answers.iter().for_each(|a| line("answer", a));
-                if q.whole {
-                    line("whole", "yes");
+                for (name, on) in [("whole", q.whole), ("ours", q.ours)] {
+                    if on {
+                        line(name, "yes");
+                    }
+                }
+                if q.known > 0 {
+                    line("known", &q.known.to_string());
                 }
             }
             Self::Shelf(files) => {
@@ -313,12 +336,14 @@ impl Said {
                 answers.truncate(ANSWERS);
                 answers.iter_mut().for_each(|a| *a = clean(a, ANSWER));
                 answers.retain(|a| !a.is_empty());
+                let mut known = one("known").parse().unwrap_or(0);
                 if answers.is_empty() {
-                    answers = vec!["Yes".into(), "No".into()];
+                    (answers, known) = (vec!["Yes".into(), "No".into()], 2);
                 }
                 let detail = clean(&one("detail"), DETAIL);
-                let whole = one("whole") == "yes";
-                let q = Question { title: title(first)?, detail, answers, whole, logo };
+                let (whole, ours) = (one("whole") == "yes", one("ours") == "yes");
+                let q =
+                    Question { title: title(first)?, detail, answers, ours, known, whole, logo };
                 if first == "ask" { Self::Ask(q) } else { Self::Left(q) }
             }
             // relative ones would be counted from the island's own folder
@@ -476,6 +501,15 @@ pub fn ended(title: &str, well: bool) -> String {
     format!("{} {}", clean(title, 40), if well { "is done" } else { "failed" })
 }
 
+/// The same in the language of the island, or whatever else was written as it is.
+pub fn how_it_ended(words: &str) -> String {
+    match (words.strip_suffix(" is done"), words.strip_suffix(" failed")) {
+        (Some(title), _) => say_with("{} is done", title),
+        (_, Some(title)) => say_with("{} failed", title),
+        _ => words.into(),
+    }
+}
+
 fn ask(words: &[String]) -> Result<Command, String> {
     let (mut list, mut detail, mut logo) = (Vec::new(), String::new(), None);
     let mut rest = words.iter();
@@ -494,10 +528,11 @@ fn ask(words: &[String]) -> Result<Command, String> {
     if list.len() > ANSWERS {
         return Err(format!("{ANSWERS} answers are the most that fit."));
     }
+    let mut known = 0;
     if list.is_empty() {
-        list = vec!["Yes".into(), "No".into()];
+        (list, known) = (vec!["Yes".into(), "No".into()], 2);
     }
-    Ok(Command::Ask(Question { title, detail, answers: list, whole: false, logo }))
+    Ok(Command::Ask(Question { title, detail, answers: list, known, logo, ..Question::default() }))
 }
 
 fn show(words: &[String]) -> Result<Command, String> {
@@ -609,6 +644,8 @@ mod tests {
                 title: "Deploy?".into(),
                 detail: "to production".into(),
                 answers: vec!["Yes".into(), "Later".into()],
+                ours: true,
+                known: 1,
                 whole: true,
                 logo: Agent::Claude.logo(),
             }),

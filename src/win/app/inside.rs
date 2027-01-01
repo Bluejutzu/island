@@ -1060,6 +1060,7 @@ fn took(j: &Job) -> String {
         idle => say(idle).into_owned(),
     }
 }
+
 /// What the island calls a file, which is only in its language if it's no real one.
 fn called(f: &File) -> String {
     if f.words { say(&f.name).into_owned() } else { f.split().0.into() }

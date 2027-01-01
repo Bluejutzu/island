@@ -194,8 +194,7 @@ impl App {
                 Said::Own(own) => self.hub.own = own,
                 Said::Code(code) => {
                     // it's typed right away
-                    self.more.own_copy = true;
-                    others::copy_words(self.windows.island, &code);
+                    self.copy(&code);
                     self.hub.code = code;
                 }
                 Said::Answer(new) if self.has_hub() => {
@@ -217,14 +216,19 @@ impl App {
 
     /// Finds out what happened since the last answer.
     fn compare(&mut self, new: &Answer) {
+        let mut came = Vec::new();
         for r in &new.repos {
             let old = self.hub.answer.repos.iter().find(|o| o.name == r.name);
             let watch = self.settings.watches.iter().find(|w| w.name.eq_ignore_ascii_case(&r.name));
             let (Some(old), Some(w)) = (old, watch) else { continue };
             let all = news(old, r, w, &new.me.name, self.whose());
-            self.hub.waits.extend(all.into_iter().filter(|e| w.tell(e.matter) == Tell::Note));
+            came.extend(all.into_iter().filter(|e| w.tell(e.matter) == Tell::Note));
         }
-        self.hub.waits.truncate(WAITS);
+        came.truncate(WAITS);
+        self.hub.waits.extend(came);
+        // while nobody sees them, newer ones matter more
+        let many = self.hub.waits.len().saturating_sub(WAITS);
+        self.hub.waits.drain(..many);
     }
 
     /// Asks about those someone chose, whenever that changed.
@@ -297,7 +301,7 @@ impl App {
     /// Says what happened, one after the other.
     pub(super) fn tell_of_hub(&mut self) {
         let busy = self.notice.is_some_and(|(_, until)| self.now() < until);
-        if busy || self.hub.waits.is_empty() {
+        if busy || !self.is_seen() || self.hub.waits.is_empty() {
             return;
         }
         let Some(e) = self.hub.waits.pop_front() else { return };
@@ -313,7 +317,7 @@ impl App {
             false => Some(Logo::App(e.by.picture)),
         };
         let tap = if e.address.is_empty() { Tap::Open(Tab::Hub) } else { Tap::Link(e.address) };
-        self.say_for(logo, words, icon, tap);
+        self.say_own_for(logo, words, icon, tap);
     }
 
     /// Goes to the page if this is one of its tasks.
@@ -466,19 +470,22 @@ impl App {
         let watched = self.settings.watches.iter().map(|w| match known(&w.name) {
             Some(r) => Watched {
                 about: match r.branches.first() {
-                    Some(b) => format!("{} pushed to {}", b.by.name, b.name),
-                    None => "Nothing in there yet".into(),
+                    Some(b) => say("{} pushed to {}")
+                        .replacen("{}", &b.by.name, 1)
+                        .replacen("{}", &b.name, 1),
+                    None => say("Nothing in there yet").into_owned(),
                 },
                 icon: self.hub.icon(r),
                 branches: r.branches.iter().map(|b| b.name.clone()).collect(),
             },
             None => Watched {
-                about: match (self.hub.is_on(), asks) {
-                    (false, _) => "Needs GitHub to be connected".into(),
-                    _ if !self.has_hub() => "It may not use the island right now".into(),
-                    (_, true) => "Asking for it …".into(),
-                    _ => "GitHub doesn’t show this one to you".into(),
-                },
+                about: say(match (self.hub.is_on(), asks) {
+                    (false, _) => "Needs GitHub to be connected",
+                    _ if !self.has_hub() => "It may not use the island right now",
+                    (_, true) => "Asking for it …",
+                    _ => "GitHub doesn’t show this one to you",
+                })
+                .into_owned(),
                 ..Watched::default()
             },
         });

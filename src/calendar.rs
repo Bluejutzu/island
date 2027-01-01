@@ -436,11 +436,11 @@ impl Rule {
     fn walls(&self, start: i64, from: i64, to: i64) -> Vec<i64> {
         let (day, time) = (start.div_euclid(DAY), start.rem_euclid(DAY));
         let until = self.until.as_ref().map(|u| {
-            // one in UTC may be off by a few hours here, and nothing comes twice in those
+            // one in UTC may be off by some hours here, which `between` looks at
             let spare = if u.whole {
                 DAY - 1
             } else if u.zone == Zone::Utc {
-                DAY / 2
+                DAY
             } else {
                 0
             };
@@ -631,6 +631,14 @@ impl Calendar {
         wall - self.offset(&s.zone, wall, local)
     }
 
+    /// Whether a rule with an end in UTC still has the one at `wall`.
+    fn goes_on(&self, r: &Rule, wall: i64, start: &Stamp, local: Offset) -> bool {
+        let Some(u) = r.until.as_ref().filter(|u| u.zone == Zone::Utc) else { return true };
+        // for whole days, midnight there only says which day
+        let day = start.whole && u.wall % DAY == 0;
+        u.wall >= if day { wall } else { self.time(wall, start, local) }
+    }
+
     /// The meetings that are on at some time between those two, the first ones first.
     pub fn between(&self, from: Time, mut to: Time, local: Offset) -> Vec<Meeting> {
         let mut out = Vec::new();
@@ -649,8 +657,12 @@ impl Calendar {
             }
             let start = e.start.wall;
             let (low, high) = (from - spare - e.long, to + spare);
-            let mut walls: Vec<i64> =
-                e.rules.iter().flat_map(|r| r.walls(start, low, high)).collect();
+            let of = |r: &Rule| {
+                let mut all = r.walls(start, low, high);
+                all.retain(|w| self.goes_on(r, *w, &e.start, local));
+                all
+            };
+            let mut walls: Vec<i64> = e.rules.iter().flat_map(of).collect();
             walls.push(start);
             walls.extend(e.more.iter().map(|m| m.wall));
             walls.sort_unstable();
@@ -1121,6 +1133,30 @@ mod tests {
             rule("20260105T080000", "FREQ=SECONDLY", "20260101T000000", "20270101T000000").len(),
             1
         );
+    }
+
+    #[test]
+    fn ends_on_the_last_day() {
+        let of = |start: &str, until: &str, here: i64| {
+            let c = calendar(&[&format!("DTSTART{start}\r\nRRULE:FREQ=DAILY;UNTIL={until}")]);
+            let all = c.between(at("20260101T000000"), at("20260201T000000"), &|_| here * 3600);
+            let day = |m: &Meeting| date((m.start + here * 3600).div_euclid(DAY)).2;
+            (day(&all[0]), day(all.last().unwrap()))
+        };
+        let berlin = ";TZID=Europe/Berlin:20260105T090000";
+        assert_eq!(of(berlin, "20260109T225959Z", 1), (5, 9));
+        // its own zone counts, and not where someone is
+        assert_eq!(of(berlin, "20260109T225959Z", -5), (5, 9));
+        assert_eq!(of(berlin, "20260109T080000Z", 1), (5, 9));
+        assert_eq!(of(berlin, "20260109T075959Z", 1), (5, 8));
+        let here = ";TZID=Here:20260105T090000";
+        assert_eq!(of(here, "20260110T045959Z", -5), (5, 9));
+        assert_eq!(of(here, "20260109T105959Z", 13), (5, 9));
+        assert_eq!(of(":20260105T233000", "20260109T103000Z", 13), (5, 9));
+        // whole days, however their end is written
+        for until in ["20260109", "20260109T000000Z", "20260109T050000Z"] {
+            assert_eq!(of(";VALUE=DATE:20260105", until, -5), (5, 9), "{until}");
+        }
     }
 
     #[test]

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use crate::lang::decimal;
 use crate::loads::sized;
 
 /// Seconds between two looks, and until the first one says something.
@@ -204,7 +205,7 @@ pub fn percent(v: Option<u8>) -> String {
 
 /// `2.3%`
 pub fn share(v: Option<f32>) -> String {
-    v.map_or("–".into(), |v| format!("{:.1}%", v.min(100.0)))
+    v.map_or("–".into(), |v| decimal(&format!("{:.1}%", v.min(100.0))))
 }
 
 fn gb(bytes: u64) -> f64 {
@@ -214,7 +215,7 @@ fn gb(bytes: u64) -> f64 {
 /// `9.8 of 15.9 GB`, counted the way Windows does.
 pub fn part((taken, all): (u64, u64)) -> String {
     if gb(all) < 100.0 {
-        format!("{:.1} of {:.1} GB", gb(taken), gb(all))
+        decimal(&format!("{:.1} of {:.1} GB", gb(taken), gb(all)))
     } else {
         format!("{:.0} of {:.0} GB", gb(taken), gb(all))
     }
@@ -225,7 +226,7 @@ pub fn room(bytes: u64) -> String {
     match bytes as f64 / (1u64 << 20) as f64 {
         mb if mb < 1000.0 => format!("{mb:.0} MB"),
         mb if mb >= 102_400.0 => format!("{:.0} GB", gb(bytes)),
-        _ => format!("{:.1} GB", gb(bytes)),
+        _ => decimal(&format!("{:.1} GB", gb(bytes))),
     }
 }
 

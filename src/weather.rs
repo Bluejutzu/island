@@ -5,6 +5,42 @@ use std::cell::RefCell;
 
 use serde_json::Value;
 
+/// How old a forecast can get, and how long until the next try if there was no answer,
+/// in seconds.
+const FRESH: f64 = 15.0 * 60.0;
+const AGAIN: f64 = 3.0 * 60.0;
+
+/// When a forecast was asked for, and when the last one came.
+#[derive(Clone, Copy, Debug)]
+pub struct Tries {
+    asked: f64,
+    came: Option<f64>,
+}
+
+impl Tries {
+    pub fn new(now: f64) -> Self {
+        Self { asked: now, came: None }
+    }
+
+    pub fn ask(&mut self, now: f64) {
+        self.asked = now;
+    }
+
+    pub fn came(&mut self, now: f64) {
+        self.came = Some(now);
+    }
+
+    /// When it has to be asked for again.
+    pub fn next(&self) -> f64 {
+        self.asked + if self.came.is_some_and(|c| c >= self.asked) { FRESH } else { AGAIN }
+    }
+
+    /// An old forecast is better than none, for a while.
+    pub fn holds(&self, now: f64) -> bool {
+        self.came.is_some_and(|c| now - c < 4.0 * FRESH)
+    }
+}
+
 /// Somewhere on Earth, in degrees.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct At {
@@ -704,6 +740,26 @@ mod tests {
 
     fn at(lat: f32, lon: f32) -> At {
         At { lat, lon }
+    }
+
+    #[test]
+    fn an_old_forecast_goes_without_internet() {
+        let mut t = Tries::new(0.0);
+        assert!(t.next() == AGAIN && !t.holds(1.0));
+        t.came(2.0);
+        assert!(t.next() == FRESH && t.holds(2.0));
+        // no answer from here on, however often it's asked for
+        let mut now = t.next();
+        while now < 2.0 + 4.0 * FRESH {
+            assert!(t.holds(now));
+            t.ask(now);
+            assert_eq!(t.next(), now + AGAIN);
+            now = t.next();
+        }
+        assert!(!t.holds(now));
+        t.ask(now);
+        t.came(now + 1.0);
+        assert!(t.next() == now + FRESH && t.holds(now + 1.0));
     }
 
     #[test]

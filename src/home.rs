@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::feeds::{Note, Word, split};
+use crate::lang::say;
 use crate::lyrics::encoded;
 use crate::slips::{LINES, Line};
 use crate::talk::clean;
@@ -205,6 +206,8 @@ fn line(id: &str, state: &Map<String, Value>) -> Line {
         // nobody needs more than that of a temperature
         Some(n) if value.split('.').nth(1).is_some_and(|d| d.len() > 2) => format!("{n:.1}"),
         Some(_) => value.into(),
+        None if value == "on" => say("On").into_owned(),
+        None if value == "off" => say("Off").into_owned(),
         None => {
             let words = value.replace('_', " ");
             let mut all = words.chars();

@@ -28,6 +28,29 @@ struct Plays {
     long: f32,
     from: f32,
     since: Option<f64>,
+    sound: Opened,
+}
+
+/// What was said, so its file is only opened once.
+#[derive(Default)]
+struct Opened {
+    all: Vec<i16>,
+    /// The same at one of the other speeds.
+    sped: Option<(usize, Vec<i16>)>,
+}
+
+impl Opened {
+    /// All from this sample on, at that speed.
+    fn after(&mut self, from: usize, fast: usize) -> &[i16] {
+        let by = SPEEDS[fast].0;
+        if by <= 1.0 {
+            return &self.all[from..];
+        }
+        let sped = self.sped.take().filter(|(f, _)| *f == fast);
+        let sped = sped.unwrap_or_else(|| (fast, waves::faster(&self.all, by)));
+        let (_, sped) = self.sped.insert(sped);
+        &sped[((from as f32 / by) as usize).min(sped.len())..]
+    }
 }
 
 impl Plays {
@@ -76,7 +99,8 @@ impl Voices {
         let waves = self.waves.clone();
         thread::spawn(move || {
             for (id, file) in files {
-                let Some(all) = store::take_bytes(&file).and_then(|w| sounds::said(&w)) else {
+                let wav = store::take_bytes(&file).ok().flatten();
+                let Some(all) = wav.and_then(|w| sounds::said(&w)) else {
                     continue;
                 };
                 let wave = waves::wave(&all);
@@ -93,6 +117,10 @@ impl Voices {
 
     /// Those whose notes are gone go as well.
     fn tidy(&self, notes: &Notes) {
+        // some of the notes may only not be known right now
+        if store::is_unread(&self.folder.with_file_name("notes.locked")) {
+            return;
+        }
         for file in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = file.path();
             let id = path.file_stem().and_then(|n| u64::from_str_radix(n.to_str()?, 16).ok());
@@ -176,8 +204,8 @@ impl App {
         self.more.voices.recorder = Some(Recorder::start(now.map_or(0, |d| d.as_millis() as u64)));
         let news = tasks::News {
             id: VOICE.into(),
-            title: "Voice note".into(),
-            about: "Recording".into(),
+            title: say("Voice note").into_owned(),
+            about: say("Recording").into_owned(),
             held: true,
             ..tasks::News::default()
         };
@@ -279,11 +307,14 @@ impl App {
         }
     }
 
-    fn quiet_voice(&mut self) {
+    /// Returns what was played until now.
+    fn quiet_voice(&mut self) -> Option<Plays> {
+        let plays = self.more.voices.plays.take()?;
         // something else may have taken its place
-        if self.more.voices.plays.take().is_some() && sound::speaks() {
+        if sound::speaks() {
             sound::quiet();
         }
+        Some(plays)
     }
 
     /// It stays where it is.
@@ -334,26 +365,36 @@ impl App {
 
     /// Plays it from there on, with `part` from 0 to 1.
     pub(super) fn play_from(&mut self, v: Voice, part: f32) {
-        self.quiet_voice();
+        let before = self.quiet_voice().filter(|p| p.id == v.id);
         // it would hear itself
         if self.records() {
             return;
         }
-        let file = store::take_bytes(&self.more.voices.file(v.id));
-        match file.and_then(|wav| sounds::said(&wav)) {
-            Some(all) => {
+        let opened = match before {
+            Some(p) => Ok(Some(p.sound)),
+            None => store::take_bytes(&self.more.voices.file(v.id)).map(|wav| {
+                let all = sounds::said(&wav?)?;
+                Some(Opened { all, sped: None })
+            }),
+        };
+        match opened {
+            Ok(Some(mut sound)) => {
                 self.quiet_at = None;
-                let from = ((part * all.len() as f32) as usize).min(all.len());
-                let fast = SPEEDS[self.more.voices.fast].0;
-                sound::speak(sounds::file(&waves::faster(&all[from..], fast), 1, RATE));
+                let many = sound.all.len();
+                let from = ((part * many as f32) as usize).min(many);
+                let after = sound.after(from, self.more.voices.fast);
+                sound::speak(sounds::file(after, 1, RATE));
                 let seconds = |samples: usize| samples as f32 / RATE as f32;
-                let (long, from) = (seconds(all.len()), seconds(from));
+                let (long, from) = (seconds(many), seconds(from));
                 let since = Some(self.now());
-                self.more.voices.plays = Some(Plays { id: v.id, long, from, since });
+                self.more.voices.plays = Some(Plays { id: v.id, long, from, since, sound });
             }
-            None => {
-                let words = "The recording is gone".into();
-                self.say(words, Icon::Microphone, Tap::Nothing, None);
+            other => {
+                let words = match other {
+                    Ok(_) => "The recording is gone",
+                    Err(_) => "The recording can’t be read right now",
+                };
+                self.say(words.into(), Icon::Microphone, Tap::Nothing, None);
             }
         }
     }
@@ -372,6 +413,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use super::*;
 
     #[test]
@@ -389,15 +432,54 @@ mod tests {
         notes.add("buy milk");
         notes.speak(Voice { id: kept, seconds: 1 });
         voices.tidy(&Notes::parse(&notes.write()));
-        assert_eq!(store::take_bytes(&voices.file(kept)), Some(wav));
+        assert_eq!(store::take_bytes(&voices.file(kept)).unwrap(), Some(wav));
         assert!(!voices.file(gone).exists());
         assert!(folder.join("something else.txt").exists());
         let _ = std::fs::remove_dir_all(folder);
     }
 
     #[test]
+    fn none_go_while_the_notes_cant_be_read() {
+        let folder = std::env::temp_dir().join("island-voices-held");
+        let _ = std::fs::remove_dir_all(&folder);
+        let store = Store::at(folder.join("settings.txt"));
+        let voices = Voices::at(store.voices());
+        let mut notes = Notes::default();
+        notes.speak(Voice { id: 5, seconds: 1 });
+        store.keep("notes.locked", &notes.write());
+        assert!(store::keep_bytes(&voices.file(5), &sounds::file(&[1, -2, 3], 1, RATE)));
+        let held = folder.join("notes.locked");
+        let held = std::fs::File::options().read(true).share_mode(0).open(held).unwrap();
+        let mut seen = Notes::parse(&store.read("notes.locked"));
+        drop(held);
+        seen.add("buy milk");
+        voices.tidy(&seen);
+        assert!(voices.file(5).exists());
+        // once it's known what's in there, they can go
+        store.read("notes.locked");
+        voices.tidy(&seen);
+        assert!(!voices.file(5).exists());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn goes_on_at_the_same_place_at_any_speed() {
+        let all: Vec<i16> = (0..RATE as i32 * 4).map(|i| (i % 200 * 50) as i16).collect();
+        let mut sound = Opened { all: all.clone(), sped: None };
+        assert!(sound.after(1000, 0) == &all[1000..] && sound.sped.is_none());
+        for (fast, (by, _)) in SPEEDS.iter().enumerate().skip(1) {
+            let long = sound.after(0, fast).len();
+            assert!(long.abs_diff((all.len() as f32 / by) as usize) < RATE as usize / 10);
+            let half = sound.after(all.len() / 2, fast).len();
+            assert!(half.abs_diff(long / 2) < RATE as usize / 10);
+            sound.after(all.len(), fast);
+        }
+    }
+
+    #[test]
     fn it_knows_where_it_is() {
-        let p = Plays { id: 1, long: 40.0, from: 10.0, since: Some(100.0) };
+        let sound = Opened::default();
+        let p = Plays { id: 1, long: 40.0, from: 10.0, since: Some(100.0), sound };
         assert_eq!((p.at(100.0, 2.0), p.at(104.0, 1.5), p.at(104.0, 1.0)), (10.0, 16.0, 14.0));
         assert_eq!(p.at(900.0, 1.0), 40.0);
         assert_eq!(Plays { since: None, ..p }.at(900.0, 1.0), 10.0);

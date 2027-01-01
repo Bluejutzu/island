@@ -2585,7 +2585,7 @@ Let go
 Lâche
 
 Off for every app
-Coupé pour toutes les apps
+Coupé partout
 
 Nobody is listening
 Personne n’écoute
@@ -3337,6 +3337,9 @@ Le profil dépend de l’app
 {} is on
 {} est activé
 
+{} failed
+{} a échoué
+
 It moves like this now
 Elle bouge comme ça maintenant
 
@@ -3727,6 +3730,9 @@ hier
 {} has a question
 {} a une question
 
+{} has a question ({} of {})
+{} a une question ({} sur {})
+
 {} needs your OK
 {} a besoin de ton accord
 
@@ -3784,8 +3790,8 @@ Les 2000 dernières fois qu’une app a utilisé l’île, ou aussi loin que tu 
 Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Tes notes rapides et rappels, jusqu’à ce que tu les coches, avec le son de tes notes vocales. Les 8 dernières couleurs prélevées. Les liens de tes calendriers, chiffrés pour ton compte Windows, mais pas ce qu’ils contiennent. Ce que tu ajoutes toi-même au calendrier et tes extraits, jusqu’à ce que tu les supprimes. Et seulement si tu l’actives, quels morceaux ont joué quel jour et combien de temps, pendant un mois. Si tu actives les récaps, chaque écoute pendant 100 jours : quand elle a commencé, combien de temps elle a duré, son titre, artiste et album, les couleurs de sa pochette et l’app. Ce que tu as copié, images comprises, n’est gardé que tant que l’île est ouverte, et seulement si tu l’actives. Ce que tu y épingles reste jusqu’à ce que tu le détaches. Ce qu’un gestionnaire de mots de passe marque comme secret est ignoré.
 
-The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
-Les paroles des titres écoutés avec leurs temps, 30 jours, les titres dont tu as avancé ou retardé les paroles, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux, les zips que tu fais et une mise à jour en route, dans tes données d’application locales. Les zips y restent tant qu’ils sont sur l’étagère, et au moins une semaine. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Si tu actives le journal détaillé, ce qu’elle fait et pourquoi y est aussi, comment tu l’as réglée et lesquels des sites de cette page ont répondu. Jamais ce que tu as écrit, écouté ou ce qu’on t’a dit. Et si tu connectes Claude Code, Codex ou Copilot, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
+The lyrics of songs you played with their times, for 30 days, songs whose lyrics you made earlier or later, and covers and artists from the internet, for a day, unless you switch that off. Pictures you convert with bmux, zips you make and an update on its way, in your local app data. Those pictures and zips stay there while they’re on the shelf, and for at least a week. One entry to start with Windows. If the island ever has to stop, the reason and the time are written to island.log, which stays there. If you switch the detailed log on, so is what it does and why, how you set it up, and which of the sites on this page answered. Never what you wrote, heard or were told. And if you connect Claude Code, Codex or Copilot, its hooks in their settings, next to a copy of how those were.
+Les paroles des titres écoutés avec leurs temps, 30 jours, les titres dont tu as avancé ou retardé les paroles, et les pochettes et artistes d’internet, un jour, sauf si tu le désactives. Les images que tu convertis avec bmux, les zips que tu fais et une mise à jour en route, dans tes données d’application locales. Ces images et zips y restent tant qu’ils sont sur l’étagère, et au moins une semaine. Une entrée pour démarrer avec Windows. Si l’île doit s’arrêter un jour, la raison et l’heure sont dans island.log, qui reste là. Si tu actives le journal détaillé, ce qu’elle fait et pourquoi y est aussi, comment tu l’as réglée et lesquels des sites de cette page ont répondu. Jamais ce que tu as écrit, écouté ou ce qu’on t’a dit. Et si tu connectes Claude Code, Codex ou Copilot, leurs hooks dans leurs propres paramètres, à côté d’une copie d’avant.
 
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Une fois par jour, l’île demande à github.com en HTTPS la version la plus récente, et la prend là-bas. GitHub voit ton adresse IP, comme tout site, et rien sur toi ou ton PC. Avant l’installation, la signature est vérifiée. Avec « Ne jamais chercher » sous Mises à jour, elle ne demande que quand tu cliques. La version du Microsoft Store ne demande jamais, car le Store la met à jour.
@@ -3991,6 +3997,12 @@ La note vocale n’a pas pu être enregistrée
 The recording is gone
 L’enregistrement a disparu
 
+The recording can’t be read right now
+L’enregistrement est illisible pour le moment
+
+Some of what you saved can’t be read. Start the island again
+Une partie de ce que tu as enregistré est illisible. Relance l’île
+
 Drag a box
 Tracer
 
@@ -4042,6 +4054,9 @@ C’est dans tes notes
 There are too many notes
 Il y a trop de notes
 
+That couldn’t be copied
+Impossible de copier ça
+
 The note is copied
 La note est copiée
 
@@ -4050,6 +4065,12 @@ En appel, micro coupé
 
 Ctrl + Enter
 Ctrl + Entrée
+
+Ctrl
+Ctrl
+
+Shift
+Maj
 
 Start it
 Lancer

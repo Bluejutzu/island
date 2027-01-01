@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use std::{env, fs, mem, thread};
+use std::{env, fs, io, mem, thread};
 
 use island::feeds::{Feed, Note, Word};
 use island::gitlab::{self, Token};
@@ -22,14 +22,16 @@ use island::talk::clean;
 use island::twitch;
 use island::welcome::App;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{PCWSTR, w};
 
 use super::calendars::{AHEAD, now, offset};
 use super::google::Past;
-use super::lock::{lock, random};
+use super::lock::random;
 use super::next::{Link, SAID_NO, Visitor, hear_browser};
 use super::socket::{Closed, Socket};
+use super::store::{keep_key, take_key};
 use super::update::{ask, ask_to, sha256};
 use super::window::FEED_MESSAGE;
 use super::{crash, others};
@@ -133,7 +135,7 @@ impl Line {
     /// The window gets a `FEED_MESSAGE` with each answer. `file` holds the key.
     pub fn new(feed: Feed, window: HWND, file: PathBuf) -> Self {
         let link = if file.exists() { Link::On } else { Link::Off };
-        let name = kept(&file).map(|k| named(feed, &k)).unwrap_or_default();
+        let name = kept(&file).ok().flatten().map(|k| named(feed, &k)).unwrap_or_default();
         Self { feed, link, name, news: channel().1, file, window: window.0 as isize, rope: None }
     }
 
@@ -143,12 +145,12 @@ impl Line {
 
     /// Listens with the key that's there.
     pub fn listen(&mut self) {
-        let Some(key) = kept(&self.file) else {
-            self.link = Link::No("The key can’t be read. Connect it again");
-            return;
-        };
-        let desk = self.desk(key, false);
-        thread::spawn(move || desk.run());
+        let mut desk = self.desk(String::new(), false);
+        thread::spawn(move || {
+            if desk.find() {
+                desk.run();
+            }
+        });
     }
 
     /// Tries a new key, which is only kept once it works.
@@ -163,10 +165,12 @@ impl Line {
     pub fn sign_in(&mut self, sites: Vec<String>, tint: Colour) {
         self.link = Link::Waits;
         let mut desk = self.desk(String::new(), true);
-        thread::spawn(move || match desk.enter(&sites, tint, &others::open) {
-            Ok(()) => desk.run(),
-            Err(why) if !desk.rope.is_cut() => desk.say(News::Link(Link::No(why))),
-            Err(_) => {}
+        thread::spawn(move || {
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            match desk.enter(&sites, tint, &others::open) {
+                Ok(()) => desk.run(),
+                Err(why) => desk.say(News::Link(Link::No(why))),
+            }
         });
     }
 
@@ -182,7 +186,7 @@ impl Line {
     pub fn unlink(&mut self) {
         self.hang_up();
         if self.feed == Feed::Home
-            && let Some(key) = kept(&self.file)
+            && let Ok(Some(key)) = kept(&self.file)
         {
             thread::spawn(move || revoke(&key));
         }
@@ -227,8 +231,9 @@ impl Line {
     }
 }
 
-fn kept(file: &Path) -> Option<String> {
-    String::from_utf8(lock(&fs::read(file).ok()?, true)?).ok()
+/// The key, if there's one Windows can open.
+fn kept(file: &Path) -> io::Result<Option<String>> {
+    Ok(take_key(file)?.and_then(|k| String::from_utf8(k).ok()))
 }
 
 /// What someone would call the place it's connected to.
@@ -292,6 +297,24 @@ impl Desk {
         }
     }
 
+    /// Gets the key out of its file, which another program may hold on to for a moment.
+    fn find(&mut self) -> bool {
+        loop {
+            match kept(&self.file) {
+                Ok(Some(key)) => {
+                    self.key = key;
+                    return true;
+                }
+                Ok(None) => {
+                    self.say(News::Link(Link::No("The key can’t be read. Connect it again")));
+                    return false;
+                }
+                Err(_) if !self.rope.rest(SOON) => return false,
+                Err(_) => {}
+            }
+        }
+    }
+
     fn run(mut self) {
         let mut waits = SOON;
         loop {
@@ -335,7 +358,6 @@ impl Desk {
         let feed = self.feed;
         crash::detail(|| format!("{} is there", feed.name()));
         if std::mem::take(&mut self.new) {
-            let _ = self.file.parent().map(fs::create_dir_all);
             if !self.keep() {
                 return Err(End::Lost(UNSAVED));
             }
@@ -347,9 +369,7 @@ impl Desk {
     fn keep(&self) -> bool {
         // whoever lets go of it cuts the rope first, and then no key may come back
         let _held = self.rope.socket.lock().unwrap_or_else(PoisonError::into_inner);
-        !self.rope.is_cut()
-            && lock(self.key.as_bytes(), false)
-                .is_some_and(|all| fs::write(&self.file, all).is_ok())
+        !self.rope.is_cut() && keep_key(&self.file, self.key.as_bytes())
     }
 
     /// The line to this address, which can be cut from the other end.
@@ -779,6 +799,7 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use std::io::{Read, Write};
+    use std::os::windows::fs::OpenOptionsExt;
     use std::time::Instant;
 
     use super::*;
@@ -909,7 +930,7 @@ mod tests {
         // only this account can read the key
         let locked = fs::read(&line.file).unwrap();
         assert!(!String::from_utf8_lossy(&locked).contains("door"));
-        assert_eq!(kept(&line.file), Some(format!("http://{at}/door")));
+        assert_eq!(kept(&line.file).unwrap(), Some(format!("http://{at}/door")));
         line.unlink();
         other.join().unwrap();
         assert!(!line.file.exists() && line.link == Link::Off);
@@ -1088,7 +1109,7 @@ mod tests {
         desk.enter(&[], island::song::PEACH, &browser).unwrap();
         thread::spawn(move || desk.run());
         assert_eq!(link(&line), Link::On);
-        assert_eq!(kept(&line.file).as_deref(), Some("long1"));
+        assert_eq!(kept(&line.file).unwrap().as_deref(), Some("long1"));
         let heard = words(&line);
         let [Word::Days(days), Word::Tasks(tasks)] = &heard[..] else { panic!("{heard:?}") };
         let titles: Vec<_> = days.iter().map(|d| d.meeting.title.as_str()).collect();
@@ -1116,7 +1137,7 @@ mod tests {
             assert!(serve(&door, "400 Bad Request", gone).contains("refresh_token=next&"));
         });
         let mut line = line(Feed::Microsoft, "swaps");
-        fs::write(&line.file, lock(b"first", false).unwrap()).unwrap();
+        assert!(keep_key(&line.file, b"first"));
         let mut desk = line.desk("first".into(), false);
         desk.at = [at.clone(), at];
         thread::spawn(move || desk.run());
@@ -1176,7 +1197,7 @@ mod tests {
         assert!(page.recv().unwrap().starts_with("https://www.twitch.tv/activate?"));
         thread::spawn(move || desk.run());
         assert_eq!(link(&line), Link::On);
-        assert_eq!(kept(&line.file).as_deref(), Some("long2"));
+        assert_eq!(kept(&line.file).unwrap().as_deref(), Some("long2"));
         let heard = words(&line);
         // nobody is new at the first look
         let [Word::Card(lines, _)] = &heard[..] else { panic!("{heard:?}") };
@@ -1231,6 +1252,23 @@ mod tests {
         let mut line = line(Feed::Ntfy, "real");
         line.link(format!("ntfy.sh/{}", base64(&random::<16>().unwrap())));
         assert_eq!(link(&line), Link::On);
+        line.unlink();
+    }
+
+    #[test]
+    fn keeps_a_key_that_is_only_held() {
+        let mut line = line(Feed::Ntfy, "held");
+        assert!(keep_key(&line.file, b"http://127.0.0.1:1/door"));
+        let held = fs::File::options().read(true).share_mode(0).open(&line.file).unwrap();
+        line.listen();
+        assert!(line.news.recv_timeout(Duration::from_millis(600)).is_err());
+        line.hang_up();
+        drop(held);
+        assert!(line.file.exists());
+        // one from another PC is no good
+        fs::write(&line.file, "something else").unwrap();
+        line.listen();
+        assert!(matches!(link(&line), Link::No(_)));
         line.unlink();
     }
 

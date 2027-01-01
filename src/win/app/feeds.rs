@@ -151,8 +151,10 @@ impl App {
         let now = self.now();
         match word {
             Word::Note(note) => {
-                self.more.feeds.waits.push_back((feed, note));
-                self.more.feeds.waits.truncate(WAITS);
+                let waits = &mut self.more.feeds.waits;
+                waits.push_back((feed, note));
+                // the newest ones matter most
+                waits.drain(..waits.len().saturating_sub(WAITS));
             }
             Word::Goes { id, title, ago, paused } => {
                 let news = tasks::News {
@@ -202,7 +204,7 @@ impl App {
     /// Says what came in, one after the other.
     pub(super) fn tell_of_feeds(&mut self) {
         let busy = self.notice.is_some_and(|(_, until)| self.now() < until);
-        if busy || self.more.feeds.waits.is_empty() {
+        if busy || !self.is_seen() || self.more.feeds.waits.is_empty() {
             return;
         }
         let Some((feed, note)) = self.more.feeds.waits.pop_front() else { return };
@@ -216,7 +218,7 @@ impl App {
             None if note.link.is_empty() => Tap::Nothing,
             None => Tap::Link(note.link),
         };
-        self.say_for(feed.logo(), words, Icon::Words, tap);
+        self.say_own_for(feed.logo(), words, Icon::Words, tap);
     }
 
     /// Brings up OBS if this is about it.

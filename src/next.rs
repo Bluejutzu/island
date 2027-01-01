@@ -242,6 +242,12 @@ pub fn refused(page: &[u8], ours: bool) -> &'static str {
     }
 }
 
+/// Whether Spotify doesn't take the key or the code any more, and not only right now.
+pub fn is_refused(said: u32, page: &[u8]) -> bool {
+    let v: Value = serde_json::from_slice(page).unwrap_or_default();
+    said == 401 || said == 400 && v["error"] == "invalid_grant"
+}
+
 /// Whether that's how the number of someone's app at Spotify looks.
 pub fn is_client(id: &str) -> bool {
     id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit())
@@ -460,7 +466,12 @@ mod tests {
         let k = keys(br#"{"access_token":"a","expires_in":3600,"refresh_token":"r"}"#).unwrap();
         assert_eq!((k.access.as_str(), k.refresh.as_deref(), k.seconds), ("a", Some("r"), 3600));
         assert_eq!(keys(br#"{"access_token":"a"}"#).unwrap().refresh, None);
-        assert_eq!(keys(br#"{"error":"invalid_grant"}"#), None);
+        let gone = br#"{"error":"invalid_grant"}"#;
+        assert_eq!(keys(gone), None);
+        assert!(is_refused(400, gone) && is_refused(401, b""));
+        // anything else isn't about the key
+        assert!(!is_refused(400, br#"{"error":"invalid_request"}"#) && !is_refused(403, gone));
+        assert!(!is_refused(400, b"<html>") && !is_refused(200, b"") && !is_refused(503, gone));
         // a key from before songs could be liked
         let likes = |scope: &str| {
             let said = format!(r#"{{"access_token":"a","scope":"{scope}"}}"#);

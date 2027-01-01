@@ -239,10 +239,11 @@ fn times(p: &Plan, zone: &str, offset: Offset) -> [Value; 2] {
     })
 }
 
-/// What's sent for something new. `zone` is the one of the calendar, for what comes back.
-pub fn new(p: &Plan, zone: &str, offset: Offset) -> String {
+/// What's sent for something new. `id` is made up here, from the letters a to v and numbers.
+/// `zone` is the one of the calendar, for what comes back.
+pub fn new(p: &Plan, id: &str, zone: &str, offset: Offset) -> String {
     let [start, end] = times(p, zone, offset);
-    let mut v = json!({ "summary": p.what, "start": start, "end": end });
+    let mut v = json!({ "id": id, "summary": p.what, "start": start, "end": end });
     if !p.place.is_empty() {
         v["location"] = json!(p.place);
     }
@@ -370,13 +371,17 @@ mod tests {
 
     #[test]
     fn sends_something_new() {
-        let v: Value = serde_json::from_str(&new(&lunch(), "Europe/Berlin", HERE)).unwrap();
-        assert_eq!(v["start"]["dateTime"], "2027-01-03T12:00:00Z");
+        let v: Value =
+            serde_json::from_str(&new(&lunch(), "0a1b2c", "Europe/Berlin", HERE)).unwrap();
+        assert_eq!(
+            (&v["id"], &v["start"]["dateTime"]),
+            (&json!("0a1b2c"), &json!("2027-01-03T12:00:00Z"))
+        );
         assert_eq!(v["end"]["dateTime"], "2027-01-03T13:00:00Z");
         assert_eq!(v["start"]["timeZone"], "Europe/Berlin");
         assert!(v.get("location").is_none() && v.get("recurrence").is_none());
         let p = Plan { every: Some(Every::Workday), place: "Porto".into(), ..lunch() };
-        let v: Value = serde_json::from_str(&new(&p, "Europe/Berlin", HERE)).unwrap();
+        let v: Value = serde_json::from_str(&new(&p, "0a1b2c", "Europe/Berlin", HERE)).unwrap();
         assert_eq!(v["recurrence"][0], "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR");
         assert_eq!(v["location"], "Porto");
     }
