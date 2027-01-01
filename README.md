@@ -530,6 +530,10 @@ Friday 16:00`, `trip 14-17 May`, `gym every Monday at 7pm`, with `@ Main Street 
 encrypted, and doesn't change your calendar at Google or Outlook. Without any link, switch on
 *Use it without a link* first.
 
+To change what's in your own calendar, open the event and click the pen: Google opens that event in
+your browser, Outlook the day it's on. The link you added can only be read, so the island itself
+can't change anything there.
+
 Maps are off until you turn them on, as OpenStreetMap then sees which area you look at. If a
 calendar says exactly where something is, the map does too. If it only has an address, the map
 shows the town, which your PC finds in its own list. The button to open it always has the whole

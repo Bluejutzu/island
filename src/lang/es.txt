@@ -3769,8 +3769,8 @@ Solo si lo activas, y como mucho unas pocas veces por canción. Cuando conectas 
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names, and the same to air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Solo si lo activas: los lugares que elegiste van a api.open-meteo.com por HTTPS, como dos números sin sus nombres, y lo mismo a air-quality-api.open-meteo.com, salvo que desactives la calidad del aire. Dónde estás viene de Windows, si lo permites. Tu propio PC busca la ciudad, y solo se envía el centro de esa ciudad. Con «Precisa» es tu ubicación con un kilómetro de margen. La isla nunca guarda dónde fue. Open-Meteo ve tu dirección IP, como cualquier sitio. Las ciudades que buscas se encuentran en una lista en tu PC.
 
-Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it.
-Solo si añades uno: la isla lo pide cada 15 minutos al sitio al que lleva su enlace, por HTTPS. Ese sitio ve tu dirección IP y que alguien lee este calendario. Tus eventos, con sus notas, lugares e invitados, se quedan en este PC y desaparecen al cerrar la isla. Lo que añades tú nunca sale de él. Unirse abre el enlace de la reunión en tu navegador o en su app.
+Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it. The pen opens an event at Google or Outlook in your browser, so you can change it there.
+Solo si añades uno: la isla lo pide cada 15 minutos al sitio al que lleva su enlace, por HTTPS. Ese sitio ve tu dirección IP y que alguien lee este calendario. Tus eventos, con sus notas, lugares e invitados, se quedan en este PC y desaparecen al cerrar la isla. Lo que añades tú nunca sale de él. Unirse abre el enlace de la reunión en tu navegador o en su app. El lápiz abre un evento en Google u Outlook en tu navegador, para que puedas cambiarlo allí.
 
 A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
 Un enlace que copiaste se abre en tu navegador cuando haces clic en su aviso, tal como es. La isla no lo visita. «¿Algo va mal?» en Actualizar abre en tu navegador una página de GitHub con la versión de la isla ya escrita, y tú decides qué envías.
@@ -5529,3 +5529,6 @@ Arriba
 
 Bottom
 Abajo
+
+Change it in the browser
+Cambiarlo en el navegador

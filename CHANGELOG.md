@@ -6,7 +6,7 @@ shows all of it with pictures.
 
 ## Next
 
-Voice notes you can see, and the time of a song the way you like it.
+The island on any edge of your screen, an overview you arrange yourself, and everything you missed in one list.
 
 ### New
 
@@ -29,6 +29,8 @@ Voice notes you can see, and the time of a song the way you like it.
   text again. *Settings › Shelf and timers* turns it off.
 - **Put it on any edge.** The island can sit at the top, at the bottom on the taskbar, or at the left or
   right of your screen, and opens towards the middle from there. Choose the edge in *Settings › Look*.
+- **Change an event.** Something from your Google or Outlook calendar has a pen now. It opens the event at
+  Google, or its day in Outlook, in your browser.
 
 ### Improved
 

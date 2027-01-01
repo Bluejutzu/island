@@ -7,7 +7,7 @@ use island::agenda::{
     Block, GAP, Own, SHADES, Span, Time, clashes, first_hour, last_hour, lines, month, sight, time,
     turned, week,
 };
-use island::calendar::{Comes, Meeting, Person, date, room_name};
+use island::calendar::{Comes, Meeting, Person, changes, date, room_name};
 use island::maps::{Frame, RIGHTS, Spot, Stop};
 use island::places::{Agenda, Area, Chart, Event as Page, Hub, Pane, Sight};
 use island::remind::{Plan, plan};
@@ -251,6 +251,7 @@ impl App {
                     end: at,
                     all_day: false,
                     link: None,
+                    turn: String::new(),
                     about: Default::default(),
                 };
                 Some(Entry {
@@ -369,6 +370,7 @@ impl App {
             large,
             joins: e.joins(),
             own: e.of == Of::Own,
+            changes: self.changes(e).is_some(),
             place: !e.address().is_empty(),
             chart: self.chart(self.days.spot(e).is_some()),
             people: e.meeting.about.people.len().min(Page::most(large).0),
@@ -376,6 +378,13 @@ impl App {
         };
         size.notes = self.days.long.min(size.fits());
         Some(size)
+    }
+
+    /// Where someone changes that.
+    fn changes(&self, e: &Entry) -> Option<String> {
+        let Of::Link(i) = e.of else { return None };
+        let from = self.more.calendars.list.get(i)?;
+        changes(&from.address, &e.meeting, e.span.start.div_euclid(DAY))
     }
 
     /// The days and everything on them, between the hours.
@@ -873,6 +882,11 @@ impl App {
             Button::Place | Button::Chart => self.open_places(&[&e]),
             Button::Allow => self.change(|s| s.maps = true),
             Button::Site => others::open(RIGHTS),
+            Button::Write => {
+                if let Some(link) = self.changes(&e) {
+                    others::open(&link);
+                }
+            }
             Button::Delete if !sure => self.days.sure = true,
             Button::Delete => {
                 self.leave_event();
