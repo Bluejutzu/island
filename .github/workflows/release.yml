@@ -80,6 +80,7 @@ jobs:
           ISLAND_SIGNING_KEY: ${{ secrets.ISLAND_SIGNING_KEY }}
           ISLAND_CERTIFICATE: ${{ secrets.ISLAND_CERTIFICATE }}
           ISLAND_CERTIFICATE_PASSWORD: ${{ secrets.ISLAND_CERTIFICATE_PASSWORD }}
+          ISLAND_GOOGLE_SECRET: ${{ secrets.ISLAND_GOOGLE_SECRET }}
         run: tools/package.ps1 -Version $env:VERSION -To dist -Programs programs
       - uses: actions/upload-artifact@v4
         with:

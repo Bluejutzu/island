@@ -283,10 +283,12 @@ pub fn brought(request: &str, state: &str) -> Option<Result<String, ()>> {
     if part("state") != Some(state) {
         return None;
     }
-    let fine = |c: &&str| {
+    let fine = |c: &str| {
         !c.is_empty() && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
     };
-    Some(part("code").filter(fine).map(str::to_owned).ok_or(()))
+    // there's one in those of Google
+    let code = part("code").map(|c| c.replace("%2F", "/"));
+    Some(code.filter(|c| fine(&c.replace('/', ""))).ok_or(()))
 }
 
 /// What's sent for a code, and for more time later on.
@@ -439,6 +441,7 @@ mod tests {
     fn only_believes_the_browser_it_sent() {
         let line = |q: &str| format!("GET /island?{q} HTTP/1.1\r\nHost: 127.0.0.1");
         assert_eq!(brought(&line("code=a-1_b&state=word"), "word"), Some(Ok("a-1_b".into())));
+        assert_eq!(brought(&line("state=word&code=4%2F0A"), "word"), Some(Ok("4/0A".into())));
         assert_eq!(brought(&line("error=access_denied&state=word"), "word"), Some(Err(())));
         assert_eq!(brought(&line("code=a%26b&state=word"), "word"), Some(Err(())));
         assert_eq!(brought(&line("code=ab&state=other"), "word"), None);

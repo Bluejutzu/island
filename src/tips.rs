@@ -136,6 +136,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Site if matches!(open?, Page::Hub(_) | Page::Inside(_) | Page::Slip(_)) => {
             "Open in the browser"
         }
+        Button::Write if matches!(open?, Page::Event(e) if e.here) => "Change it",
         Button::Write if matches!(open?, Page::Event(_)) => "Change it in the browser",
         Button::Chart => "Open in the browser",
         Button::Actions if matches!(open?, Page::Hub(h) if !h.large) => "Actions",

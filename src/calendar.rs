@@ -747,17 +747,14 @@ impl Event {
             some.flat_map(Entry::stamps).collect::<Vec<_>>()
         };
         let title = words("SUMMARY");
-        let address = words("LOCATION");
-        let lines = address.lines().map(str::trim).filter(|l| !l.is_empty() && room(l).is_none());
-        let address = lines.collect::<Vec<_>>().join(", ");
-        let place = words("LOCATION").lines().next().unwrap_or_default().to_owned();
+        let (place, address) = where_it_is(&words("LOCATION"));
         // Apple has it in one of its own
         let known =
             |name: &str| At::parse(&get(name)?.value.trim_start_matches("geo:").replace(';', ","));
         let people = entries.iter().filter_map(Person::read).take(PEOPLE);
         let mut about = About {
             notes: plain(&words("DESCRIPTION")),
-            address: if address.starts_with("https://") { String::new() } else { address },
+            address,
             at: known("GEO").or_else(|| known("X-APPLE-STRUCTURED-LOCATION")),
             people: Vec::new(),
         };
@@ -775,7 +772,7 @@ impl Event {
         Some(Self {
             id: words("UID"),
             title: if title.is_empty() { "Busy".into() } else { title },
-            place: if place.starts_with("https://") { String::new() } else { place },
+            place,
             link,
             about: Arc::new(about),
             long: long.clamp(0, 400 * DAY),
@@ -827,8 +824,17 @@ fn hex(text: &str) -> Option<[u8; 3]> {
     Some([one(0)?, one(2)?, one(4)?])
 }
 
+/// The place in a few words, and all of it the way a map wants it. A link is neither.
+pub(crate) fn where_it_is(text: &str) -> (String, String) {
+    let lines = text.lines().map(str::trim).filter(|l| !l.is_empty() && room(l).is_none());
+    let address = lines.collect::<Vec<_>>().join(", ");
+    let place = text.lines().next().unwrap_or_default().to_owned();
+    let real = |p: String| if p.starts_with("https://") { String::new() } else { p };
+    (real(place), real(address))
+}
+
 /// Notes without what's only there for a browser, as Google and Outlook write them.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
     while let Some(at) = rest.find('<') {
@@ -908,15 +914,24 @@ fn google_id(m: &Meeting) -> String {
     if m.turn.is_empty() { id } else { format!("{id}_{}", m.turn) }
 }
 
+/// What Google calls the calendar at `address`, if it's one of those.
+pub fn whose(address: &str) -> Option<String> {
+    let (host, path) = address.strip_prefix("https://")?.split_once('/')?;
+    if !matches!(host.to_ascii_lowercase().as_str(), "calendar.google.com" | "www.google.com") {
+        return None;
+    }
+    let whose = path.strip_prefix("calendar/ical/")?.split('/').next()?;
+    Some(whose.replace("%40", "@").replace("%23", "#"))
+}
+
 /// Where something in the calendar at `address` can be changed, which is on `day`. Never
 /// has the secret part of that address in it.
 pub fn changes(address: &str, m: &Meeting, day: i64) -> Option<String> {
-    let (host, path) = address.strip_prefix("https://")?.split_once('/')?;
+    let (host, _) = address.strip_prefix("https://")?.split_once('/')?;
     let (y, mo, d) = date(day);
     match host.to_ascii_lowercase().as_str() {
         "calendar.google.com" | "www.google.com" => {
-            let whose = path.strip_prefix("calendar/ical/")?.split('/').next()?;
-            let whose = whose.replace("%40", "@").replace("%23", "#");
+            let whose = whose(address)?;
             // holidays and the like belong to Google
             if whose.contains("@group.v.") || m.id.is_empty() {
                 return None;

@@ -302,7 +302,7 @@ impl Store {
     }
 
     fn forget_here(&mut self) {
-        let keys = ["spotify.key", "calendars.key", "github.key"];
+        let keys = ["spotify.key", "calendars.key", "google.key", "github.key"];
         for name in ["settings.txt", "licences.txt"].into_iter().chain(keys) {
             let _ = fs::remove_file(self.path.with_file_name(name));
         }

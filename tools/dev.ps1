@@ -11,6 +11,7 @@ $env:ISLAND_UPDATE_KEY = "38A0066175C678052F99481EA8F59FF9EAF1B7B62DF590E52C14CE
 # with a + if something isn't committed
 $env:ISLAND_BUILD = git -C $root describe --always --exclude "*" --dirty=+
 $env:ISLAND_VERSION = $null
+if (-not $env:ISLAND_GOOGLE_SECRET) { Write-Host "Without ISLAND_GOOGLE_SECRET, this build can't connect Google Calendar." }
 Push-Location $root
 try { cargo build --profile $Kind --locked --bins } finally { Pop-Location }
 if ($LASTEXITCODE) { throw "It doesn't build." }

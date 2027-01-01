@@ -6,7 +6,7 @@
 
 mod plan;
 
-pub use plan::{Plan, plan};
+pub use plan::{Plan, plan, sentence};
 
 const MINUTE: i64 = 60;
 const HOUR: i64 = 3600;

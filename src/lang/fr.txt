@@ -3778,8 +3778,8 @@ Seulement si tu l’actives, et au plus quelques fois par morceau. Une fois Spot
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names, and the same to air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Seulement si tu l’actives : les lieux que tu as choisis vont à api.open-meteo.com en HTTPS, sous forme de deux nombres sans leurs noms, et de même à air-quality-api.open-meteo.com, sauf si tu coupes la qualité de l’air. Où tu es vient de Windows, si tu l’autorises. Ton propre PC cherche la ville, et seul le centre de cette ville est envoyé. Avec « Précise », c’est ta position à un kilomètre près. L’île n’enregistre jamais où c’était. Open-Meteo voit ton adresse IP, comme tout site. Les villes que tu cherches se trouvent dans une liste sur ton PC.
 
-Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it. The pen opens an event at Google or Outlook in your browser, so you can change it there.
-Seulement si tu en ajoutes un : l’île le demande toutes les 15 minutes au site où mène son lien, en HTTPS. Ce site voit ton adresse IP et que quelqu’un lit ce calendrier. Tes événements, avec leurs notes, lieux et invités, restent sur ce PC et disparaissent quand l’île se ferme. Ce que tu ajoutes toi-même n’en sort jamais. Rejoindre ouvre le lien de la réunion dans ton navigateur ou dans son app. Le crayon ouvre un événement chez Google ou Outlook dans ton navigateur, pour que tu puisses le changer là-bas.
+Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it, unless you connect Google Calendar. Join opens the link of the meeting in your browser, or in the app for it. The pen opens an event at Google or Outlook in your browser, so you can change it there.
+Seulement si tu en ajoutes un : l’île le demande toutes les 15 minutes au site où mène son lien, en HTTPS. Ce site voit ton adresse IP et que quelqu’un lit ce calendrier. Tes événements, avec leurs notes, lieux et invités, restent sur ce PC et disparaissent quand l’île se ferme. Ce que tu ajoutes toi-même n’en sort jamais, sauf si tu connectes Google Calendar. Rejoindre ouvre le lien de la réunion dans ton navigateur ou dans son app. Le crayon ouvre un événement chez Google ou Outlook dans ton navigateur, pour que tu puisses le changer là-bas.
 
 A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
 Un lien copié s’ouvre dans ton navigateur quand tu cliques sur son message, exactement tel quel. L’île ne le visite pas. « Un problème ? » sous Mises à jour ouvre dans ton navigateur une page sur GitHub avec la version de l’île déjà écrite, et tu décides de ce que tu envoies.
@@ -5631,3 +5631,57 @@ La mise à jour a échoué, clique pour réessayer
 
 Pull requests and runs
 Pull requests et exécutions
+
+Change it
+Le changer
+
+Google Calendar
+Google Agenda
+
+Connect Google Calendar
+Connecter Google Agenda
+
+See and change your events
+Voir et changer tes événements
+
+Connected. You can change your events here
+Connecté. Tu peux changer tes événements ici
+
+Only in versions from the website
+Seulement dans les versions du site
+
+Add new events to Google
+Ajouter les nouveaux événements à Google
+
+Otherwise they stay on this PC
+Sinon, ils restent sur ce PC
+
+This is your main calendar there. For others, add their link above.
+C’est ton calendrier principal là-bas. Pour d’autres, ajoute leur lien plus haut.
+
+Your calendar is on the island now. You can close this page.
+Ton calendrier est maintenant sur l’île. Tu peux fermer cette page.
+
+There’s no way to Google right now
+Google est injoignable en ce moment
+
+Google turned that down
+Google a refusé
+
+Google is busy
+Google est occupé
+
+Tick the box for your calendar on Google’s page
+Coche la case de ton calendrier sur la page de Google
+
+Google wants you to sign in again
+Google veut que tu te reconnectes
+
+It isn’t in your calendar any more
+Ce n’est plus dans ton calendrier
+
+{}. {} is only on this PC
+{}. {} est seulement sur ce PC
+
+Only if you connect it: every 5 minutes, and after you change something, the island asks www.googleapis.com for what’s in your main calendar. What you add, change or delete there goes to Google too. You can keep new events on this PC instead. You sign in at accounts.google.com in your browser, and the island never sees your password. Google lets it see and change the events of all your calendars, but it only uses the main one. Your events are gone once the island quits. The key for it is encrypted for your Windows account and swapped at oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All of that uses HTTPS, and Google sees your IP address, as any site does.
+Seulement si tu le connectes : toutes les 5 minutes, et après un changement de ta part, l’île demande à www.googleapis.com ce qu’il y a dans ton calendrier principal. Ce que tu y ajoutes, changes ou supprimes va aussi chez Google. Tu peux garder les nouveaux événements sur ce PC à la place. Tu te connectes sur accounts.google.com dans ton navigateur, et l’île ne voit jamais ton mot de passe. Google la laisse voir et changer les événements de tous tes calendriers, mais elle n’utilise que le principal. Tes événements disparaissent quand l’île se ferme. La clé est chiffrée pour ton compte Windows et échangée chaque heure sur oauth2.googleapis.com. Déconnecter la supprime, ici et chez Google. Tout cela passe par HTTPS, et Google voit ton adresse IP, comme tout site.

@@ -10,6 +10,7 @@ const LOOKS: Duration = Duration::from_secs(10 * 60);
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Ally {
     Spotify,
+    Google,
     GitHub,
     Agent(Agent),
 }
@@ -18,6 +19,7 @@ impl Ally {
     fn name(self) -> &'static str {
         match self {
             Self::Spotify => "Spotify",
+            Self::Google => "Google Calendar",
             Self::GitHub => "GitHub",
             Self::Agent(a) => a.name(),
         }
@@ -26,6 +28,7 @@ impl Ally {
     fn logo(self) -> Option<Logo> {
         match self {
             Self::Spotify => Mark::named("spotify").map(Logo::Mark),
+            Self::Google => None,
             Self::GitHub => Mark::named("github").map(Logo::Mark),
             Self::Agent(a) => a.logo(),
         }
@@ -34,6 +37,7 @@ impl Ally {
     fn part(self) -> Part {
         match self {
             Self::Spotify => Part::Spotify,
+            Self::Google => Part::Google,
             Self::GitHub => Part::GitHub,
             Self::Agent(_) => Part::Connect,
         }
@@ -145,6 +149,12 @@ impl App {
                 self.show_settings(Section::Spotify)?;
                 if can(self.scout.link) {
                     self.link_spotify();
+                }
+            }
+            Ally::Google => {
+                self.show_settings(Section::Calendar)?;
+                if can(self.more.google.link) {
+                    self.link_google();
                 }
             }
             Ally::GitHub => {

@@ -1558,10 +1558,11 @@ impl Chart {
 pub struct Event {
     pub large: bool,
     pub joins: bool,
-    /// Someone typed it here, so it can go.
+    /// It's someone's own, so it can go.
     pub own: bool,
-    /// It can be changed where it's from.
+    /// It can be changed, and that here and not in the browser.
     pub changes: bool,
+    pub here: bool,
     pub place: bool,
     pub chart: Chart,
     /// Lines with people, and lines of its notes in sight.
@@ -1622,7 +1623,7 @@ impl Event {
     /// Where the title and what's beside it end.
     pub fn end(self) -> f32 {
         let end = if self.large { Hub::SIDE.right - 40.0 } else { 424.0 };
-        end - (self.own || self.changes) as u8 as f32 * 36.0 - self.joins as u8 as f32 * 90.0
+        end - (self.own as u8 + self.changes as u8) as f32 * 36.0 - self.joins as u8 as f32 * 90.0
     }
 
     fn height(self) -> f32 {
@@ -1636,10 +1637,11 @@ impl Event {
         let (left, _) = self.sides();
         let mut list = vec![(Button::Before, Area::new(left, 10.0, left + 32.0, 42.0))];
         let mut end = if self.large { Hub::SIDE.right - 40.0 } else { 424.0 };
-        if self.own || self.changes {
-            let b = if self.own { Button::Delete } else { Button::Write };
-            list.push((b, Area::new(end - 32.0, 10.0, end, 42.0)));
-            end -= 36.0;
+        for (b, there) in [(Button::Delete, self.own), (Button::Write, self.changes)] {
+            if there {
+                list.push((b, Area::new(end - 32.0, 10.0, end, 42.0)));
+                end -= 36.0;
+            }
         }
         if self.joins {
             list.push((Button::Join, Area::new(end - 84.0, 12.0, end, 40.0)));
@@ -2947,9 +2949,17 @@ mod tests {
                 for place in [false, true] {
                     let people = if on { people } else { 0 };
                     let chart = if place { chart } else { Chart::None };
-                    let (own, changes) = (on, !on);
-                    let page =
-                        Event { large, joins: on, own, changes, place, chart, people, notes: 0 };
+                    let page = Event {
+                        large,
+                        joins: on,
+                        own: on,
+                        changes: on || place,
+                        here: on,
+                        place,
+                        chart,
+                        people,
+                        notes: 0,
+                    };
                     let rows = [0, page.fits()];
                     list.extend(rows.map(|notes| View::Open(Page::Event(Event { notes, ..page }))));
                 }

@@ -329,6 +329,28 @@ pub fn plan(text: &str, now: i64, day: i64) -> Option<Plan> {
     (!what.is_empty()).then_some(Plan { what, place, start, long, whole, every })
 }
 
+/// The same as someone would type it, for changing it. `None` if it would be read as
+/// something else, or comes back.
+pub fn sentence(p: &Plan) -> Option<String> {
+    let day = |t: i64| {
+        let (y, m, d) = date(t.div_euclid(DAY));
+        format!("{y:04}-{m:02}-{d:02}")
+    };
+    let clock = |t: i64| format!("{:02}:{:02}", t.rem_euclid(DAY) / HOUR, t / MINUTE % 60);
+    let end = p.start + p.long;
+    let when = match p.whole {
+        true if p.long > DAY => format!("{} - {}", day(p.start), day(end - DAY)),
+        true => day(p.start),
+        false => format!("{} {} - {}", day(p.start), clock(p.start), clock(end)),
+    };
+    let tidy = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (what, place) = (tidy(&p.what), tidy(&p.place));
+    let at = if place.is_empty() { String::new() } else { format!(" @ {place}") };
+    let text = format!("{what} {when}{at}");
+    let same = Plan { what, place, ..p.clone() };
+    (plan(&text, p.start, 0) == Some(same)).then_some(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -390,6 +412,40 @@ mod tests {
             ("leap 29 feb", "0229 1 leap"),
         ] {
             assert_eq!(from(text), is, "{text}");
+        }
+    }
+
+    #[test]
+    fn can_be_typed_again() {
+        let lunch = Plan {
+            what: "Lunch with Sam".into(),
+            place: String::new(),
+            start: days(2027, 1, 3) * DAY + 13 * HOUR,
+            long: 90 * MINUTE,
+            whole: false,
+            every: None,
+        };
+        let of = |p: &Plan| sentence(p).unwrap_or_default();
+        assert_eq!(of(&lunch), "Lunch with Sam 2027-01-03 13:00 - 14:30");
+        let there = Plan { place: "Main Street 4,  Porto".into(), ..lunch.clone() };
+        assert_eq!(of(&there), "Lunch with Sam 2027-01-03 13:00 - 14:30 @ Main Street 4, Porto");
+        let day = Plan { start: days(2027, 2, 14) * DAY, long: DAY, whole: true, ..lunch.clone() };
+        assert_eq!(of(&day), "Lunch with Sam 2027-02-14");
+        let call = Plan { what: "Call at 5".into(), ..lunch.clone() };
+        assert_eq!(of(&call), "Call at 5 2027-01-03 13:00 - 14:30");
+        assert_eq!(of(&Plan { long: 5 * DAY, ..day }), "Lunch with Sam 2027-02-14 - 2027-02-18");
+        // in the night, and what's over already
+        let late =
+            Plan { start: days(2020, 1, 3) * DAY + 23 * HOUR, long: 2 * HOUR, ..lunch.clone() };
+        assert_eq!(of(&late), "Lunch with Sam 2020-01-03 23:00 - 01:00");
+        for odd in [
+            Plan { what: "Party 14 May".into(), ..lunch.clone() },
+            Plan { what: "Every day".into(), ..lunch.clone() },
+            Plan { long: 30 * HOUR, ..lunch.clone() },
+            Plan { every: Some(Every::Week), ..lunch.clone() },
+            Plan { start: lunch.start + 20, ..lunch },
+        ] {
+            assert_eq!(sentence(&odd), None, "{odd:?}");
         }
     }
 

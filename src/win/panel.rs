@@ -431,6 +431,7 @@ fn sign_at(row: Line) -> Option<char> {
             Toggle::Badges => '\u{EB9F}',
             Toggle::Syntax => sign::CODE,
             Toggle::Agenda => sign::CALENDAR,
+            Toggle::Google => '\u{E710}',
             Toggle::Maps => '\u{E819}',
             Toggle::ToastWords => '\u{E8BD}',
             Toggle::Rates => '\u{E8EF}',
@@ -542,6 +543,7 @@ fn sign_at(row: Line) -> Option<char> {
             Part::Licences => '\u{E8F1}',
             Part::Here | Part::Location => '\u{F272}',
             Part::Spotify => '\u{E95A}',
+            Part::Google => sign::CALENDAR,
             Part::Dashboard | Part::Towns => sign::GLOBE,
             Part::Address => '\u{E71B}',
             Part::Rename => '\u{E70F}',
@@ -981,6 +983,8 @@ pub struct Facts {
     pub here: Option<String>,
     /// Whether Spotify tells what's next.
     pub spotify: next::Link,
+    /// And whether someone's calendar at Google is here.
+    pub google: next::Link,
     /// And whether songs can be liked there, once it said so.
     pub likes: Option<bool>,
     /// The programs the island stays over, and others that run: their files and
@@ -1023,6 +1027,7 @@ impl Facts {
         let waits = |l: next::Link| if l == next::Link::Waits { Work::Goes } else { Work::Rests };
         match p {
             Part::Spotify => waits(self.spotify),
+            Part::Google => waits(self.google),
             Part::GitHub => waits(self.hub.link),
             Part::Check => self.updating,
             _ => Work::Rests,
@@ -1307,6 +1312,7 @@ impl Lists {
             watch: self.watch,
             branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
             calendars: f.calendars.len(),
+            google: f.google == next::Link::On,
             outputs: f.outputs.len(),
             senders: f.senders.len(),
             snippets: f.snippets.len(),
@@ -2550,8 +2556,12 @@ impl SettingsWindow {
             || self.section == Section::Player && Toggle::Within.of(set);
         let bars = self.section == Section::Bars;
         let works = match self.section {
-            Section::Spotify | Section::GitHub | Section::Updates | Section::Find => {
-                let all = [Part::Spotify, Part::GitHub, Part::Check];
+            Section::Spotify
+            | Section::Calendar
+            | Section::GitHub
+            | Section::Updates
+            | Section::Find => {
+                let all = [Part::Spotify, Part::Google, Part::GitHub, Part::Check];
                 all.into_iter().any(|p| facts.work(p) == Work::Goes)
             }
             _ => false,
@@ -3918,6 +3928,14 @@ impl Frame<'_> {
                 next::Link::No(why) => ("Spotify", why, "Connect"),
                 next::Link::Off => ("Spotify", "Knows your queue, once you connect it", "Connect"),
             },
+            Part::Google => match f.google {
+                next::Link::On => {
+                    ("Google Calendar", "Connected. You can change your events here", "Disconnect")
+                }
+                next::Link::Waits => ("Google Calendar", "Say yes in your browser", "Cancel"),
+                next::Link::No(why) => ("Google Calendar", why, "Connect"),
+                next::Link::Off => ("Google Calendar", "See and change your events", "Connect"),
+            },
             Part::Dashboard => (
                 "An app of your own there",
                 "If Spotify doesn’t let you in. Copy its Client ID, then connect",
@@ -4787,6 +4805,7 @@ mod tests {
             hub: HubFacts::default(),
             tells: Tell::USUAL,
             spotify: next::Link::Off,
+            google: next::Link::Off,
             likes: None,
             keys_taken: [false; Deed::COUNT],
             accent: PEACH,
@@ -4940,13 +4959,18 @@ mod tests {
         // a button from the first look to the end of what it began
         let mut works = facts();
         works.spotify = next::Link::Waits;
+        works.google = next::Link::Waits;
         works.hub.link = next::Link::Waits;
         works.updating = Work::Goes;
-        let pages = [Section::Spotify, Section::GitHub, Section::Updates];
+        let pages = [Section::Spotify, Section::Calendar, Section::GitHub, Section::Updates];
         for section in pages {
             (s.section, s.hover) = (section, None);
             show(&mut s, &works, &format!("{section:?}-waits").to_lowercase());
         }
+        works.google = next::Link::On;
+        s.section = Section::Calendar;
+        show(&mut s, &works, "calendar-google");
+        s.section = Section::Updates;
         works.updating = Work::Gets(42);
         show(&mut s, &works, "updates-loads");
         for (name, well) in [("updates-done", true), ("updates-failed", false)] {

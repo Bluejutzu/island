@@ -559,9 +559,11 @@ pub enum Toggle {
     Inside,
     Badges,
     Syntax,
-    /// The calendar shows without a link, and where something is.
+    /// The calendar shows without a link, where something is, and whether new events go
+    /// to Google.
     Agenda,
     Maps,
+    Google,
     /// What sound comes out of can be switched.
     Outputs,
     /// What Claude asks below an answer can be answered on the island.
@@ -589,7 +591,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 65;
+    const EXTRAS: usize = 66;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -604,6 +606,7 @@ impl Toggle {
             Self::Commands => s.commands,
             Self::Caps => s.caps,
             Self::Links => s.links,
+            Self::Google => s.google,
             Self::Mixer => s.mixer,
             Self::History => s.history,
             Self::Chats => s.chats,
@@ -676,6 +679,7 @@ impl Toggle {
             Self::Commands => &mut s.commands,
             Self::Caps => &mut s.caps,
             Self::Links => &mut s.links,
+            Self::Google => &mut s.google,
             Self::Mixer => &mut s.mixer,
             Self::History => &mut s.history,
             Self::Chats => &mut s.chats,
@@ -813,6 +817,7 @@ impl Toggle {
             Self::Seeks,
             Self::Performance,
             Self::Links,
+            Self::Google,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -884,6 +889,7 @@ impl Toggle {
             Self::Seeks => 62,
             Self::Performance => 63,
             Self::Links => 64,
+            Self::Google => 65,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -1970,6 +1976,8 @@ pub enum Part {
     /// colour.
     Calendar,
     Uncalendar(usize),
+    /// Connects Google Calendar, or lets go of it.
+    Google,
     Shade(usize),
     /// Sound may be switched to this one, or not any more.
     Output(usize),
@@ -2044,6 +2052,8 @@ pub struct Counts {
     pub here: bool,
     pub found: usize,
     pub calendars: usize,
+    /// Google Calendar is connected.
+    pub google: bool,
     pub outputs: usize,
     pub senders: usize,
     pub snippets: usize,
@@ -2201,6 +2211,7 @@ impl Line {
             Self::Do(Part::Banners) => ("Notifications in Windows", ""),
             Self::Do(Part::Forecasts | Part::Towns) => ("Where the weather comes from", ""),
             Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
+            Self::Do(Part::Google) => ("Connect Google Calendar", "See and change your events"),
             Self::Do(Part::GitHub) => ("Connect GitHub", "Your repositories on the island"),
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Text) => {
@@ -2366,6 +2377,7 @@ impl Line {
                 "stats statistics wrapped top songs artists week listening"
             }
             Self::Do(Part::Calendar) => "meeting ics ical google outlook apple events link",
+            Self::Do(Part::Google) => "sign in login account gmail events edit sync disconnect",
             Self::Do(Part::GitHub) => "sign in login account authorize token disconnect browser gh",
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
@@ -2379,6 +2391,7 @@ impl Line {
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
             Self::Count(Dial::Ahead, ..) => "meeting countdown reminder event calendar",
             Self::Toggle(Toggle::Agenda, ..) => "own events add local offline",
+            Self::Toggle(Toggle::Google, ..) => "calendar own create local sync",
             Self::Pick(Pick::Sight, ..) => "day week month map view calendar",
             Self::Toggle(Toggle::Maps, ..) | Self::Pick(Pick::Opens, ..) => {
                 "place address trip route google apple bing openstreetmap directions"
@@ -3198,13 +3211,22 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             }
             if n.calendars > 0 {
                 list.push(Note("Click the dot of a calendar to give it another colour."));
-            } else {
+            } else if !n.google {
                 list.push(toggle(
                     Toggle::Agenda,
                     "Use it without a link",
                     "For what you add yourself, which stays on this PC",
                 ));
             }
+            list.extend([Head("Google Calendar"), Do(Part::Google)]);
+            if n.google {
+                list.push(toggle(
+                    Toggle::Google,
+                    "Add new events to Google",
+                    "Otherwise they stay on this PC",
+                ));
+            }
+            list.push(Note("This is your main calendar there. For others, add their link above."));
             list.extend([
                 Head("Days and places"),
                 pick(
@@ -3781,6 +3803,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Do(Part::Spotify | Part::Dashboard | Part::Address) => {
             let does = s.next != Next::Never || s.extras.has(Extra::Like);
             (does, "Only if the next song or the like button shows")
+        }
+        Line::Do(Part::Google) => {
+            (crate::google::SECRET.is_some(), "Only in versions from the website")
         }
         Line::Pick(Pick::Dye | Pick::Beside, ..)
         | Line::Toggle(Toggle::Syntax | Toggle::Acts, ..) => {
@@ -4430,6 +4455,7 @@ mod tests {
                             here: timers > 4,
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
+                            google: mine > 0,
                             outputs: timers.min(crate::outputs::MOST),
                             senders: timers.min(crate::toasts::MOST),
                             snippets: timers.min(crate::snippets::MOST),
@@ -4487,7 +4513,7 @@ mod tests {
 
     #[test]
     fn every_setting_has_other_words() {
-        let n = Counts { screens: 2, linked: true, own: true, ..Counts::default() };
+        let n = Counts { screens: 2, linked: true, own: true, google: true, ..Counts::default() };
         let mut without = Vec::new();
         for s in Section::ALL {
             for row in rows(s, &n) {

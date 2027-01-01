@@ -19,6 +19,7 @@ use island::wraps::{Play, Plays, Sheet, Span, Wrap, starts_over};
 use super::super::calendars::{self, Calendars, stamp, wall};
 use super::super::calls::Listeners;
 use super::super::faces::{Face, Faces};
+use super::super::google::Google;
 use super::super::images;
 use super::super::ink::{BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFace, WrapWords};
 use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
@@ -93,6 +94,7 @@ pub(super) struct More {
     offered: Vec<u32>,
     pub(super) snippets: Snippets,
     pub(super) calendars: Calendars,
+    pub(super) google: Google,
     pub(super) answers: Vec<Answer>,
     /// The one that's about to start, and the last that was announced.
     pub(super) next: Option<Meeting>,
@@ -167,6 +169,7 @@ impl More {
             shown: Vec::new(),
             offered: Vec::new(),
             calendars: Calendars::new(window, store.path.with_file_name("calendars.key")),
+            google: Google::new(window, store.path.with_file_name("google.key")),
             answers: Vec::new(),
             next: None,
             told: None,
@@ -1163,6 +1166,7 @@ impl App {
             };
             self.more.answers.push(answer);
         }
+        self.hear_google();
         self.see_days();
     }
 
@@ -1372,6 +1376,7 @@ impl App {
             self.more.calendars.remove(0);
         }
         self.more.answers.clear();
+        self.more.google.unlink();
         self.forget_days();
     }
 
