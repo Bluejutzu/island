@@ -241,7 +241,7 @@ export function apps() {
     `<section class="itself"><h2>Works by itself</h2><div>` +
     `<a href="/music"><span class="pile">${some(["Apple Music", "YouTube Music", "TIDAL", "SoundCloud", "VLC", "Firefox"])}</span><b>Music and videos</b><span>${plays.length} apps and browsers we know of, and any other that shows up in Windows’ media controls.</span></a>` +
     `<a href="https://github.com/Bluejutzu/island#the-island-command"><span class="pile">${some(["npm", "Docker", "Python", "Rust", "Git", "Bun"])}</span><b>Your terminal</b><span>Put <code>island run</code> before a command, and the island says how long it takes and how it went.</span></a>` +
-    `</div></section>`
+    `</div><p class="soon">More coming soon</p></section>`
   );
 }
 

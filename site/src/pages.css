@@ -1423,12 +1423,12 @@
   color: var(--muted);
 }
 .goes .live {
-  position: sticky;
-  top: 16px;
   z-index: 2;
   margin: 30px 0 22px;
 }
 .list .live {
+  position: sticky;
+  top: 16px;
   margin-top: 0;
 }
 .list section {
@@ -1504,6 +1504,12 @@
 .itself a > span:last-child {
   color: var(--muted);
 }
+.soon {
+  margin-top: 70px;
+  color: var(--muted);
+  font: 600 clamp(20px, 2vw, 26px) / 1.3 var(--head);
+  text-align: center;
+}
 .pile {
   display: flex;
 }
@@ -1560,6 +1566,8 @@
     border-radius: 20px;
   }
   .goes .live {
+    position: sticky;
+    top: 12px;
     height: 200px;
     border-radius: 20px;
   }
