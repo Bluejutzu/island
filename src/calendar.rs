@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use crate::next::base64;
 use crate::weather::At;
 
 /// Seconds since 1970, in UTC.
@@ -64,6 +65,8 @@ pub struct Meeting {
     pub all_day: bool,
     /// Where to join it.
     pub link: Option<String>,
+    /// When it would be, in UTC, if it's one of those that come again.
+    pub turn: String,
     /// The same one for each time it comes again.
     pub about: Arc<About>,
 }
@@ -670,6 +673,13 @@ impl Calendar {
                     at + e.long
                 };
                 if end > from && at < to {
+                    let turn = match &e.instead {
+                        Some(s) => written(self.time(s.wall, s, local), s),
+                        None if !e.rules.is_empty() || !e.more.is_empty() => {
+                            written(at, &Stamp { wall, ..e.start.clone() })
+                        }
+                        None => String::new(),
+                    };
                     out.push(Meeting {
                         id: e.id.clone(),
                         title: e.title.clone(),
@@ -678,6 +688,7 @@ impl Calendar {
                         end,
                         all_day: e.start.whole,
                         link: e.link.clone(),
+                        turn,
                         about: e.about.clone(),
                     });
                 }
@@ -865,6 +876,65 @@ pub fn address(text: &str) -> Option<String> {
         && !host.contains('@')
         && text.len() < 2000;
     fine.then(|| format!("https://{rest}"))
+}
+
+/// `20260105T090000Z`, or only the day.
+fn written(at: Time, s: &Stamp) -> String {
+    let (day, rest) = match s.whole {
+        true => (s.wall.div_euclid(DAY), 0),
+        false => (at.div_euclid(DAY), at.rem_euclid(DAY)),
+    };
+    let (y, m, d) = date(day);
+    let time = format!("T{:02}{:02}{:02}Z", rest / 3600, rest / 60 % 60, rest % 60);
+    format!("{y:04}{m:02}{d:02}{}", if s.whole { "" } else { &time })
+}
+
+/// What Google calls something on its own pages.
+fn google_id(m: &Meeting) -> String {
+    let id = match m.id.strip_suffix("@google.com") {
+        Some(id) => id.to_owned(),
+        // it came from somewhere else
+        None => {
+            const SIGNS: &[u8; 32] = b"0123456789abcdefghijklmnopqrstuv";
+            let bits: Vec<u8> =
+                m.id.bytes().flat_map(|b| (0..8).rev().map(move |i| b >> i & 1)).collect();
+            let sign = |five: &[u8]| {
+                let n = five.iter().fold(0, |n, b| n << 1 | b) << (5 - five.len());
+                SIGNS[n as usize] as char
+            };
+            format!("_{}", bits.chunks(5).map(sign).collect::<String>())
+        }
+    };
+    if m.turn.is_empty() { id } else { format!("{id}_{}", m.turn) }
+}
+
+/// Where something in the calendar at `address` can be changed, which is on `day`. Never
+/// has the secret part of that address in it.
+pub fn changes(address: &str, m: &Meeting, day: i64) -> Option<String> {
+    let (host, path) = address.strip_prefix("https://")?.split_once('/')?;
+    let (y, mo, d) = date(day);
+    match host.to_ascii_lowercase().as_str() {
+        "calendar.google.com" | "www.google.com" => {
+            let whose = path.strip_prefix("calendar/ical/")?.split('/').next()?;
+            let whose = whose.replace("%40", "@").replace("%23", "#");
+            // holidays and the like belong to Google
+            if whose.contains("@group.v.") || m.id.is_empty() {
+                return None;
+            }
+            let short =
+                whose.replace("@group.calendar.google.com", "@g").replace("@gmail.com", "@m");
+            let id = base64(format!("{} {short}", google_id(m)).as_bytes());
+            Some(format!("https://calendar.google.com/calendar/event?eid={id}"))
+        }
+        // its links don't say which one it is, so this is the day
+        "outlook.live.com" => {
+            Some(format!("https://outlook.live.com/calendar/0/view/day/{y}/{mo}/{d}"))
+        }
+        "outlook.office.com" | "outlook.office365.com" => {
+            Some(format!("https://outlook.office.com/calendar/view/day/{y}/{mo}/{d}"))
+        }
+        _ => None,
+    }
 }
 
 /// `now`, `in 5 min`, `in 2 h`, or nothing if that's far away.
@@ -1145,5 +1215,49 @@ mod tests {
             let c = calendar(&[bad]);
             let _ = c.between(0, at("20300101T000000"), &|_| 0);
         }
+    }
+
+    #[test]
+    fn leads_to_where_it_can_be_changed() {
+        let c = calendar(&[
+            "UID:abc123@google.com\r\nDTSTART:20260105T090000Z",
+            "UID:week@google.com\r\nDTSTART;TZID=Europe/Berlin:20260106T090000\r\nRRULE:FREQ=DAILY;COUNT=2",
+            "UID:week@google.com\r\nRECURRENCE-ID;TZID=Europe/Berlin:20260107T090000\r\n\
+             DTSTART;TZID=Europe/Berlin:20260107T150000",
+            "UID:days@google.com\r\nDTSTART;VALUE=DATE:20260109\r\nRRULE:FREQ=DAILY;COUNT=1",
+            "UID:3ad5f1f5-7ddf-4ce8-ba70-a71ed8e11c3b\r\nDTSTART:20260110T090000Z",
+        ]);
+        let from = days(2026, 1, 1) * DAY;
+        let all = c.between(from, from + 20 * DAY, &|_| 0);
+        let ids: Vec<_> = all.iter().map(google_id).collect();
+        // the last one as Google has it in a calendar of its own
+        assert_eq!(
+            ids,
+            [
+                "abc123",
+                "week_20260106T080000Z",
+                "week_20260107T080000Z",
+                "days_20260109",
+                "_6dgm8db665j3ab9nchi6cb9kcdijgbb2c4rj0bb16somap1ockoj2opjc8"
+            ]
+        );
+        let day = days(2026, 1, 5);
+        let at = |address: &str| changes(address, &all[0], day);
+        let google = "https://calendar.google.com/calendar/ical/me%40gmail.com/private-1/basic.ics";
+        let wanted = base64(b"abc123 me@m");
+        let link = format!("https://calendar.google.com/calendar/event?eid={wanted}");
+        assert_eq!(at(google), Some(link));
+        let holidays = "https://calendar.google.com/calendar/ical/en%23h%40group.v.calendar.google.com/public/basic.ics";
+        assert_eq!(at(holidays), None);
+        assert_eq!(
+            at("https://outlook.live.com/owa/calendar/secret/calendar.ics").unwrap(),
+            "https://outlook.live.com/calendar/0/view/day/2026/1/5"
+        );
+        assert!(
+            !at("https://outlook.office365.com/owa/calendar/secret/a.ics")
+                .unwrap()
+                .contains("secret")
+        );
+        assert_eq!(at("https://example.com/a.ics"), None);
     }
 }

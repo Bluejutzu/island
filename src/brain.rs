@@ -5,9 +5,9 @@ use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
     self, Agenda, BARE, Back, Board, Cards, Chat, Event, HINT, Hub, Inside, Layout, Monitor, Page,
-    Panes, Quick, Slider, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
+    Panes, Quick, Slider, Slip, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
 };
-use crate::settings::{Look, Pair, Tabs, Thing};
+use crate::settings::{Edge, Look, Pair, Tabs, Thing};
 
 /// The pointer starts to matter this close.
 pub const REACH: f32 = 140.0;
@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 32;
+    pub const COUNT: usize = 33;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -94,6 +94,7 @@ impl View {
             Self::Open(Page::Event(_)) => 29,
             Self::Open(Page::Busy(_)) => 30,
             Self::Open(Page::Peek(_)) => 31,
+            Self::Open(Page::Slip(_)) => 32,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -157,6 +158,9 @@ pub struct Signals {
     pub going: usize,
     /// A chat that was closed can be brought back.
     pub closed: bool,
+    /// Someone missed something, and the list with that if they look at it.
+    pub misses: bool,
+    pub missed: Option<Board>,
     /// One of them is looked at more closely.
     pub chat: Option<Chat>,
     /// Someone looks at what's known about a song.
@@ -203,6 +207,8 @@ pub struct Signals {
     pub inside: Option<Inside>,
     /// The overview, and whether it's what opens whatever is going on.
     pub cards: Cards,
+    /// The card of a script.
+    pub slip: Slip,
     pub home: bool,
 }
 
@@ -215,7 +221,9 @@ impl Signals {
             Tab::Music if self.large => self.player.map_or(Page::Nothing, Page::Large),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Home => Page::Home(self.cards),
-            Tab::Going => self.chat.map_or(Page::Going(self.going, self.closed), Page::Chat),
+            Tab::Going if let Some(c) = self.chat => Page::Chat(c),
+            Tab::Going if let Some(b) = self.missed => Page::Board(b),
+            Tab::Going => Page::Going(self.going, self.closed, self.misses),
             Tab::Shelf if let Some(others) = self.peek => Page::Peek(others),
             Tab::Shelf if let Some(b) = self.board => Page::Board(b),
             Tab::Shelf => Page::Shelf(self.shelf, self.panes),
@@ -227,6 +235,7 @@ impl Signals {
             Tab::Busy => Page::Busy(self.monitor),
             Tab::Weather => Page::Weather(self.weather),
             Tab::Hub => self.inside.map_or(Page::Hub(self.hub), Page::Inside),
+            Tab::Yours => Page::Slip(self.slip),
             Tab::Controls => Page::Controls {
                 volume: self.volume,
                 light: self.light,
@@ -511,6 +520,7 @@ pub fn side(
     second: Option<(Pair, f32)>,
     small: Small,
     stays: bool,
+    edge: Edge,
 ) -> Side {
     // without the pointer, which shouldn't push it away
     let middle = match view {
@@ -536,7 +546,13 @@ pub fn side(
         _ if main.shoulder < 0.0 => 12.0,
         _ => 26.0,
     };
-    Side { x: middle / 2.0 + apart + width / 2.0, width, height }
+    // on the left and right they stand above each other
+    let (middle, own) = match view {
+        _ if !edge.sideways() => (middle, width),
+        View::Rest => (134.0, height),
+        _ => (main.height, height),
+    };
+    Side { x: middle / 2.0 + apart + own / 2.0, width, height }
 }
 
 /// The cover travels between its small and its large place.
@@ -643,12 +659,13 @@ mod tests {
                 assert_eq!(solid(from), 1.0, "{view:?}");
                 let to = away(look, from);
                 assert_eq!((solid(to), to.gap, to.height), (0.0, 0.0, 0.0));
-                let (a, b) = (art(view, from, small), [side(from, view, None, small, false); 2]);
+                let (a, b) =
+                    (art(view, from, small), [side(from, view, None, small, false, Edge::Top); 2]);
                 let mut body = crate::motion::Body::new(from, a, b);
                 body.aim(
                     to,
                     art(View::Rest, to, small),
-                    [side(to, View::Rest, None, small, false); 2],
+                    [side(to, View::Rest, None, small, false, Edge::Top); 2],
                 );
                 let (mut before, mut frames) = (from.height, 0);
                 while body.moving() {
@@ -702,7 +719,7 @@ mod tests {
                     p,
                     art.x - p.width / 2.0,
                     art.y,
-                    side(p, View::Song, Some((Pair::Apart, SIDE)), small, false),
+                    side(p, View::Song, Some((Pair::Apart, SIDE)), small, false, Edge::Top),
                 )
             });
             assert!(b.0.width > a.0.width);
@@ -879,7 +896,7 @@ mod tests {
             Page::Running { stopwatch: true },
             Page::Clock(4),
             controls,
-            Page::Going(2, true),
+            Page::Going(2, true, false),
         ];
         let mut all =
             vec![View::Rest, View::Song, View::Timer, View::Level(Slider::Light), View::Note(200.)];
@@ -903,6 +920,7 @@ mod tests {
         all.push(View::Open(Page::Event(Event::default())));
         all.push(View::Open(Page::Busy(Monitor::default())));
         all.push(View::Open(Page::Peek(true)));
+        all.push(View::Open(Page::Slip(Slip::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }
@@ -914,23 +932,31 @@ mod tests {
         for (look, view) in [Look::Edge, Look::Floating].map(|l| views.map(|v| (l, v))).concat() {
             let main = b.pose(look, view);
             let small = Small::default();
-            let s = side(main, view, Some((Pair::Apart, SIDE)), small, false);
+            let s = side(main, view, Some((Pair::Apart, SIDE)), small, false, Edge::Top);
             let p = s.pose(main);
             let gap = s.x - (p.width + main.width) / 2.0;
             assert!((8.0..=30.0).contains(&gap), "{gap}");
             let page = View::Open(Page::Nothing);
-            assert!(!side(main, View::Song, None, small, false).out());
-            assert!(!side(main, page, Some((Pair::Apart, SIDE)), small, false).out());
+            assert!(!side(main, View::Song, None, small, false, Edge::Top).out());
+            assert!(!side(main, page, Some((Pair::Apart, SIDE)), small, false, Edge::Top).out());
             // beside the bare lip there's still room for something to read
             let lip = b.pose(look, View::Rest);
-            let s = side(lip, View::Rest, Some((Pair::Joined, SIGN)), small, false);
+            let s = side(lip, View::Rest, Some((Pair::Joined, SIGN)), small, false, Edge::Top);
             assert!(s.out() && s.height == LIP && s.x - SIGN / 2.0 > lip.width / 2.0 + 20.0);
             // and it goes with the island
             assert!(
-                !side(away(look, lip), View::Rest, Some((Pair::Apart, SIGN)), small, false).out()
+                !side(
+                    away(look, lip),
+                    View::Rest,
+                    Some((Pair::Apart, SIGN)),
+                    small,
+                    false,
+                    Edge::Top
+                )
+                .out()
             );
             // hidden, it's smaller than what hides it
-            let hidden = side(main, View::Song, None, small, false);
+            let hidden = side(main, View::Song, None, small, false, Edge::Top);
             assert!(hidden.width < main.width && hidden.height < main.height);
         }
     }

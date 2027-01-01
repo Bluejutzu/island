@@ -120,9 +120,9 @@ impl App {
     }
 
     pub(super) fn aim_tour(&mut self, view: View) {
-        let (pose, away) = (self.body.target(), self.away);
+        let (pose, away, edge) = (self.body.target(), self.away, self.screen.edge);
         let Some(t) = &mut self.touring else { return };
-        let s = spots(t.tour.stop(), view, pose);
+        let s = spots(t.tour.stop(), view, pose, edge);
         let r = s.ring;
         let to = [s.tip.0, s.tip.1, s.says.0, s.says.1, r.left, r.top, r.right, r.bottom];
         t.springs.iter_mut().zip(to).for_each(|(s, to)| s.to = to);
@@ -153,7 +153,7 @@ impl App {
         self.touring.as_ref()?.tour.goes_in(self.now())
     }
 
-    /// The pointer is there, measured from the middle of the screen's upper edge.
+    /// The pointer is there, measured from the middle of the island, and from `gap` above it.
     pub(super) fn point_at_tour(&mut self, x: f32, y: f32) {
         if let Some(t) = &mut self.touring {
             t.over = hit((t.springs[2].to, t.springs[3].to), x, y).filter(|_| !t.ends);

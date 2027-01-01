@@ -63,8 +63,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Words,
                 "Notifications",
                 "Only if you switch it on: what your other apps send you through Windows, with \
-                 who it’s from and what it says, to show it on the island for a moment. None of \
-                 that is saved, written to the log or sent anywhere. Only the names of apps you \
+                 who it’s from and what it says, to show it on the island for a moment, and in a \
+                 list for as long as Windows has it. None of that is saved, written to the log or \
+                 sent anywhere. What you put off becomes a note. That and the names of apps you \
                  turned off are kept, encrypted.",
             ),
             item(
@@ -257,7 +258,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  15 minutes, over HTTPS. That site sees your IP address, and that someone reads \
                  this calendar. Your events, with their notes, places and guests, stay on this \
                  PC and are gone once the island quits. What you add yourself never leaves it. \
-                 Join opens the link of the meeting in your browser, or in the app for it.",
+                 Join opens the link of the meeting in your browser, or in the app for it. The pen \
+                 opens an event at Google or Outlook in your browser, so you can change it there.",
             ),
             item(
                 Sign::Globe,
@@ -279,7 +281,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  off. What changed in a commit, what people wrote about a pull request, what \
                  Actions did, and someone’s profile, it only asks for when you open it on the \
                  island, again every few seconds while checks still run there, and forgets once \
-                 you close it. It only reads there. Pictures come from githubusercontent.com, \
+                 you close it. It changes nothing there unless you click Approve, Merge or Run failed \
+                 jobs again. Pictures come from githubusercontent.com, \
                  which is GitHub’s, and stay for a day, unless you switch that off. Nothing \
                  else is kept. You sign in on github.com in your browser, and the island never \
                  sees your password. The key it gets is encrypted for your Windows account and \

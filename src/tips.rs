@@ -64,6 +64,7 @@ fn page(t: Tab) -> &'static str {
         Tab::Weather => "Weather",
         Tab::Calendar => "Calendar",
         Tab::Hub => "GitHub",
+        Tab::Yours => "From your scripts",
     }
 }
 
@@ -85,10 +86,12 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Genius => "Open on Genius",
         Button::Stats => "About this song",
         Button::Cover => "Go to the app that plays",
+        Button::Times => "Show another time",
         Button::Larger => "Bigger player",
         Button::Smaller => "Make it small again",
         Button::Mute | Button::App(_) => either("Unmute", "Mute"),
         Button::Record => either("Stop the recording", "Record a voice note"),
+        Button::Faster => "How fast it’s played",
         Button::Microphone if matches!(view, View::Call(..)) => {
             either("Unmute the microphone", "Mute the microphone")
         }
@@ -100,12 +103,17 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Window => "Go to its window",
         Button::Forget => "Take it off the list",
         Button::End(_) => either("Stop the timer", "Take it off the list"),
+        Button::Pin(_) if matches!(open, Some(Page::Board(b)) if b.pane == Pane::Missed) => {
+            "Remind me in an hour"
+        }
         Button::Pin(_) => either("Don’t keep it for good", "Keep it for good"),
         Button::RowEnd(i) => match open? {
             Page::Board(b) => match (b.pane, b.ends.get(i)?) {
                 (Pane::Notes, End::Sign) => "Copy",
                 (Pane::Loads, End::Sign) => either("It’s on the shelf", "Put it on the shelf"),
+                (Pane::Missed, _) => "Take it off the list",
                 (_, End::Two) => "Forget it",
+                (_, End::Voice | End::Plays) => either("Pause", "Play"),
                 _ => return None,
             },
             Page::Agenda(a) if a.large => "Join the meeting",
@@ -114,6 +122,8 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Turn(next) => match (open?, next) {
             (Page::Weather(_), false) => "Previous place",
             (Page::Weather(_), true) => "Next place",
+            (Page::Slip(_), false) => "Previous card",
+            (Page::Slip(_), true) => "Next card",
             (Page::Peek(_), false) => "Previous file",
             (Page::Peek(_), true) => "Next file",
             (Page::Wrap(_), false) => "Previous page",
@@ -123,7 +133,10 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         },
         Button::Write if matches!(open?, Page::Agenda(_)) => "Add an event",
         Button::Delete => "Delete",
-        Button::Site if matches!(open?, Page::Hub(_) | Page::Inside(_)) => "Open in the browser",
+        Button::Site if matches!(open?, Page::Hub(_) | Page::Inside(_) | Page::Slip(_)) => {
+            "Open in the browser"
+        }
+        Button::Write if matches!(open?, Page::Event(_)) => "Change it in the browser",
         Button::Chart => "Open in the browser",
         Button::Actions if matches!(open?, Page::Hub(h) if !h.large) => "Actions",
         Button::Person | Button::Face(_) => "Who made it",
@@ -165,6 +178,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         | Button::Row(_)
         | Button::Folder
         | Button::Join
+        | Button::Act(_)
         | Button::Going(_)
         | Button::Reopen
         | Button::Link(_)
@@ -197,11 +211,13 @@ pub fn part(p: Part) -> Option<&'static str> {
         Part::Grip(_) => "Drag it to another line",
         Part::Shade(_) => "Another colour",
         Part::Unplace(_)
+        | Part::Untile(_)
         | Part::Uncalendar(_)
         | Part::Unclock(_)
         | Part::Leaves(_)
         | Part::Without(_) => "Remove",
         Part::Unsnip(_) => "Delete",
+        Part::Wide(_) => "As wide as one or as two",
         // so there's one to see right where it's switched on
         Part::Toggle(Toggle::Tips) => "This is what it looks like",
         _ => return None,
@@ -270,8 +286,12 @@ mod tests {
     #[test]
     fn speaks_every_language() {
         let folded = Inside { panel: Panel::Folded, large: true, ..Inside::default() };
-        let boards = [Pane::Notes, Pane::Copied, Pane::Loads].map(|pane| {
-            let end = if pane == Pane::Copied { End::Two } else { End::Sign };
+        let boards = [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Missed].map(|pane| {
+            let end = match pane {
+                Pane::Copied | Pane::Missed => End::Two,
+                Pane::Notes => End::Voice,
+                _ => End::Sign,
+            };
             Page::Board(Board { pane, rows: 1, ends: [end; 5], ..Board::default() })
         });
         let mut views = vec![
@@ -280,6 +300,7 @@ mod tests {
             View::Open(Page::Weather(Default::default())),
             View::Open(Page::Wrap(Default::default())),
             View::Open(Page::Peek(true)),
+            View::Open(Page::Slip(Default::default())),
             View::Open(Page::Hub(Hub::default())),
             View::Open(Page::Inside(folded)),
             View::Open(Page::Inside(Inside { panel: Panel::Open, ..folded })),
@@ -297,11 +318,13 @@ mod tests {
             Button::Genius,
             Button::Stats,
             Button::Cover,
+            Button::Times,
             Button::Larger,
             Button::Smaller,
             Button::Mute,
             Button::Microphone,
             Button::Record,
+            Button::Faster,
             Button::Before,
             Button::Leave,
             Button::Colour,
@@ -335,6 +358,7 @@ mod tests {
             Part::Shade(0),
             Part::Unclock(0),
             Part::Unsnip(0),
+            Part::Wide(0),
             Part::Toggle(Toggle::Tips),
         ];
         all.extend(parts.into_iter().filter_map(part));

@@ -1,9 +1,10 @@
-//! Asks Windows every second for the notifications of other apps.
+//! Asks Windows every second for the notifications of other apps, and takes them off there.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
 use island::apps;
+use island::inbox::Missed;
 use island::toasts::{Seen, Toast};
 use windows::UI::Notifications::Management::{
     UserNotificationListener, UserNotificationListenerAccessStatus as Access,
@@ -26,30 +27,38 @@ pub enum News {
     /// Someone who sent one before: what people call it, and Windows' name.
     From(String, String),
     New(Toast),
+    /// Everything Windows has right now.
+    All(Vec<Missed>),
 }
 
 /// Reads them for as long as it's there.
 pub struct Reader {
     news: Receiver<News>,
-    _stays: Sender<()>,
+    /// Those to take off.
+    off: Sender<Vec<u32>>,
 }
 
 impl Reader {
     pub fn start() -> Self {
         let (tell, news) = channel();
-        let (stays, gone) = channel();
-        std::thread::spawn(move || watch(&tell, &gone));
-        Self { news, _stays: stays }
+        let (off, seen) = channel();
+        std::thread::spawn(move || watch(&tell, &seen));
+        Self { news, off }
     }
 
     pub fn news(&self) -> impl Iterator<Item = News> {
         self.news.try_iter()
     }
+
+    /// They're gone in Windows as well then.
+    pub fn take_off(&self, ids: Vec<u32>) {
+        let _ = self.off.send(ids);
+    }
 }
 
-fn watch(tell: &Sender<News>, gone: &Receiver<()>) {
+fn watch(tell: &Sender<News>, seen_there: &Receiver<Vec<u32>>) {
     let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let mut seen = Seen::default();
+    let (mut seen, mut there) = (Seen::default(), Vec::new());
     let (mut refused, mut asked) = (false, false);
     loop {
         let allowed = may_look(&mut asked).unwrap_or(false);
@@ -58,10 +67,12 @@ fn watch(tell: &Sender<News>, gone: &Receiver<()>) {
             let _ = tell.send(News::Refused(refused));
         }
         if allowed {
-            let _ = look(&mut seen, tell);
+            let _ = look(&mut seen, &mut there, tell);
         }
-        if gone.recv_timeout(LOOKS) != Err(RecvTimeoutError::Timeout) {
-            return;
+        match seen_there.recv_timeout(LOOKS) {
+            Ok(ids) => take_off(&ids),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
         }
     }
 }
@@ -76,12 +87,25 @@ fn may_look(asked: &mut bool) -> Result<bool> {
     Ok(access == Access::Allowed)
 }
 
-fn look(seen: &mut Seen, tell: &Sender<News>) -> Result<()> {
+fn take_off(ids: &[u32]) {
+    let Ok(listener) = UserNotificationListener::Current() else { return };
+    for id in ids {
+        // someone may have done that in Windows already
+        let _ = listener.RemoveNotification(*id);
+    }
+}
+
+fn look(seen: &mut Seen, there: &mut Vec<u32>, tell: &Sender<News>) -> Result<()> {
     let listener = UserNotificationListener::Current()?;
     let all = media::wait(listener.GetNotificationsAsync(NotificationKinds::Toast)?)?;
     let all: Vec<_> = all.into_iter().filter_map(|n| Some((n.Id().ok()?, n))).collect();
     let first = seen.is_empty();
-    let new = seen.look(all.iter().map(|(id, _)| *id).collect());
+    let ids: Vec<_> = all.iter().map(|(id, _)| *id).collect();
+    if first || *there != ids {
+        let _ = tell.send(News::All(all.iter().filter_map(|(id, n)| missed(*id, n)).collect()));
+        there.clone_from(&ids);
+    }
+    let new = seen.look(ids);
     let quiet = !new.is_empty() && is_quiet();
     for (id, n) in &all {
         let is_new = new.contains(id);
@@ -96,6 +120,13 @@ fn look(seen: &mut Seen, tell: &Sender<News>) -> Result<()> {
         });
     }
     Ok(())
+}
+
+fn missed(id: u32, n: &UserNotification) -> Option<Missed> {
+    let (name, app) = sender(n)?;
+    // since 1601, in steps of 100 nanoseconds
+    let at = n.CreationTime().map_or(0, |t| t.universal_time / 10_000_000 - 11_644_473_600);
+    Some(Missed { id, toast: Toast { app, name, lines: lines(n).unwrap_or_default() }, at })
 }
 
 /// Do Not Disturb is on. Older versions of Windows don't say.
@@ -131,14 +162,18 @@ mod tests {
     fn reads_what_is_there() {
         let reader = Reader::start();
         std::thread::sleep(Duration::from_secs(3));
-        let (mut from, mut new, mut refused) = (0, 0, false);
+        let (mut from, mut new, mut left, mut refused) = (0, 0, 0, false);
         for n in reader.news() {
             match n {
                 News::Refused(r) => refused = r,
                 News::From(..) => from += 1,
                 News::New(_) => new += 1,
+                News::All(all) => left = all.len(),
             }
         }
-        println!("refused: {refused}, there before: {from}, new: {new}, quiet: {}", is_quiet());
+        println!(
+            "refused: {refused}, there before: {from}, new: {new}, on the list: {left}, quiet: {}",
+            is_quiet()
+        );
     }
 }

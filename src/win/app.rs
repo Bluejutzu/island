@@ -11,9 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use island::adlibs::Heard;
 use island::agents::Agent;
 use island::apps::{self, Apps, Who};
-use island::brain::{
-    Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, away, distance, side,
-};
+use island::brain::{Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, distance, side};
 use island::brain::{IDLE, MORE, SKY};
 use island::call::Call;
 use island::clip::Clip;
@@ -45,13 +43,14 @@ use island::profiles::{self, Profile, Steps, Uses, code, decode};
 use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip, Look,
-    Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, Wheel,
-    same_app,
+    self, Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip,
+    Look, Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue,
+    Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
-use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, lifted, shades};
+use island::slips::Slips;
+use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, clock, lifted, shades};
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
 use island::stats::{Goal, Sheet};
@@ -130,6 +129,8 @@ mod more;
 mod outputs;
 mod peek;
 mod quick;
+mod slips;
+mod tiles;
 mod toasts;
 mod tour;
 mod voice;
@@ -256,6 +257,8 @@ enum Tap {
     Mend(Ally, bool),
     Notes,
     Copied,
+    /// The notifications nobody saw yet.
+    Missed,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
     /// Opens an app by Windows' name for it.
@@ -391,7 +394,6 @@ struct Typing {
     before: HWND,
 }
 
-#[derive(Default)]
 struct Fades {
     views: [Fade; View::COUNT],
     /// The title and cover of a new song.
@@ -405,6 +407,14 @@ struct Fades {
     dots: [Fade; 3],
     /// One dot for each thing going on.
     acts: Fade,
+}
+
+impl Default for Fades {
+    fn default() -> Self {
+        let [fresh, badge, dancing, tint, hue, acts] = Default::default();
+        let (views, dots) = ([Fade::default(); View::COUNT], Default::default());
+        Self { views, fresh, badge, dancing, tint, hue, dots, acts }
+    }
 }
 
 impl Fades {
@@ -574,6 +584,8 @@ enum Reach {
 }
 
 struct App {
+    /// What scripts show.
+    slips: Slips,
     /// Notes, downloads, calls, meetings and more of that kind.
     more: More,
     /// GitHub.
@@ -618,6 +630,7 @@ struct App {
     /// What the left button went down on, until it's released, and where the
     /// pointer was then.
     held: Option<Hit>,
+    tiles: tiles::Tiles,
     held_at: (i32, i32),
     hover: Option<Hit>,
     /// Tasks that end when whoever started them is gone.
@@ -899,8 +912,15 @@ fn find_screen(settings: &Settings, now: Option<&Screen>) -> Option<Screen> {
     if settings.texts {
         screen.scale *= screens::text_scale();
     }
-    screen.place = settings.place;
+    (screen.place, screen.edge) = (settings.place, settings.edge);
     Some(screen)
+}
+
+/// What there is before it comes out of the edge.
+fn in_edge(settings: &Settings, brain: &Brain) -> Body {
+    let (look, edge, view, small) = (settings.look, settings.edge, View::Rest, brain.small);
+    let pose = edge.away(look, edge.rests(view, brain.pose(look, view)));
+    Body::new(pose, art(view, pose, small), [side(pose, view, None, small, false, edge); 2])
 }
 
 /// Speaks what these settings say from now on. Returns whether that's another
@@ -976,8 +996,6 @@ impl App {
         let windows = Windows::new()?;
         let window = windows.island;
         let brain = Brain::default();
-        // comes out of the edge
-        let pose = away(settings.look, brain.pose(settings.look, View::Rest));
         let started = Instant::now();
         // a PC without sound still gets its island
         let sound = Sound::new(window).ok();
@@ -989,6 +1007,7 @@ impl App {
             let _ = store::start_from_here();
         }
         Ok(Self {
+            slips: Slips::default(),
             more: More::new(window, &store),
             hub: Hub::new(window, &store),
             peek: Peek::default(),
@@ -999,14 +1018,7 @@ impl App {
             away: false,
             awake: false,
             bmux: Bmux::find(),
-            body: {
-                let small = brain.small;
-                Body::new(
-                    pose,
-                    art(View::Rest, pose, small),
-                    [side(pose, View::Rest, None, small, false); 2],
-                )
-            },
+            body: in_edge(&settings, &brain),
             brain,
             canvas: Canvas::new(screen.clone())?,
             caps: caps_lock(),
@@ -1052,6 +1064,7 @@ impl App {
             guide_step: Step::Welcome,
             touring: None,
             held: None,
+            tiles: tiles::Tiles::default(),
             held_at: (0, 0),
             held_tasks: Vec::new(),
             task_lines: Vec::new(),
@@ -1298,7 +1311,8 @@ impl App {
                     let wide = self.widths.get(&id).copied().unwrap_or(180.0);
                     match self.has_button(&id) {
                         Some(joins) => {
-                            let more = if joins { places::JOIN } else { places::MUTE };
+                            let more = if joins { places::JOIN } else { places::MUTE }
+                                + if id == voice::VOICE { places::SPOKEN } else { 0.0 };
                             Main::Call(wide + more, joins)
                         }
                         None => Main::Task(wide),
@@ -1310,6 +1324,8 @@ impl App {
                 _ => 0,
             },
             closed: !self.tasks.closed().is_empty(),
+            misses: self.misses(),
+            missed: self.missed_board(),
             chat: self.chat_face.as_ref().map(|c| c.size),
             stats: self.looks(),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
@@ -1345,6 +1361,7 @@ impl App {
             hub: self.hub_size(),
             inside: self.inside(),
             cards: self.cards(),
+            slip: self.slip_size(),
             home: self.settings.home,
         }
     }
@@ -1355,6 +1372,10 @@ impl App {
     }
 
     fn cards(&self) -> Cards {
+        self.cards_of(&self.settings.cards)
+    }
+
+    fn cards_of(&self, all: &[settings::Tile]) -> Cards {
         let set = &self.settings;
         let lacks = |c: Card| match c {
             Card::Weather => !set.weather,
@@ -1363,7 +1384,7 @@ impl App {
             Card::Week => !set.listening,
             _ => false,
         };
-        Cards::new(set.cards, lacks, self.listening.song(self.now()).is_some())
+        Cards::new(all, lacks, self.listening.song(self.now()).is_some())
     }
 
     fn home_face(&self) -> HomeFace {
@@ -1379,6 +1400,8 @@ impl App {
         let others = self.gadgets.iter().map(|g| (g.name.clone(), g.percent));
         HomeFace {
             cards,
+            at: self.tiles.places(cards),
+            lifted: self.tiles.lifted(cards),
             weather: shows(Card::Weather).then(|| self.weather_face(0)),
             more: self.home_more(),
             timer: self.timer.as_ref().filter(|_| shows(Card::Timer)).map(|t| t.face(self.now())),
@@ -1394,6 +1417,8 @@ impl App {
             },
             clocks: if shows(Card::Clocks) { self.clocks() } else { Vec::new() },
             load: self.meter.now,
+            yours: if shows(Card::Yours) { self.slips.short(3) } else { Vec::new() },
+            title: self.slips.all().next().map(|s| s.title.clone()).unwrap_or_default(),
         }
     }
 
@@ -1739,7 +1764,7 @@ impl App {
     fn wants_weather(&self) -> [Option<usize>; 2] {
         let set = &self.settings;
         let looks = self.brain.page_open() == Some(Tab::Weather);
-        let home = self.brain.page_open() == Some(Tab::Home) && set.cards.contains(&Card::Weather);
+        let home = self.brain.page_open() == Some(Tab::Home) && set.has_card(Card::Weather);
         let first = set.sky || set.rain || home || self.pins(Lip::Weather);
         [first.then_some(0), looks.then_some(self.place)]
     }
@@ -1761,6 +1786,7 @@ impl App {
 
     /// Which pages are in the row at the bottom.
     fn line_up(&mut self) {
+        self.see_slips();
         let left_out = |t: &Tab| self.settings.left_out.contains(t);
         match self.brain.page_open() {
             // one that's opened another way has a place there until the island closes
@@ -1769,10 +1795,12 @@ impl App {
             _ => {}
         }
         let (calendar, hub) = (self.has_calendars(), self.has_hub());
+        let yours = self.slips.count() > 0 || self.brain.page_open() == Some(Tab::Yours);
         Tab::with(|t| match t {
             Tab::Weather => self.settings.weather,
             Tab::Calendar => calendar,
             Tab::Hub => hub,
+            Tab::Yours => yours,
             t => self.also == Some(t) || !left_out(&t),
         });
     }
@@ -2397,6 +2425,7 @@ impl App {
             self.glides.all().for_each(Glide::jump);
             self.slime.jump();
         }
+        self.see_tiles();
         let now = Instant::now();
         if self.moving() {
             // the first frame after a rest has nothing to measure from
@@ -2405,6 +2434,7 @@ impl App {
             self.body.step(dt, self.settings.feel);
             self.fades.all().for_each(|f| f.step(dt));
             self.glides.all().for_each(|g| g.step(dt));
+            self.tiles.step(dt);
             self.slime.step(dt);
             self.step_tour(dt);
         }
@@ -2487,16 +2517,17 @@ impl App {
         self.see_room(playing);
         self.brain.small = self.small();
         self.brain.hint = if self.tour_tabs() { Tabs::Always } else { self.settings.tabs };
-        let mut pose = self.brain.pose(self.settings.look, view);
+        let edge = self.screen.edge;
+        let mut pose = edge.rests(view, self.brain.pose(self.settings.look, view));
         if self.away {
-            pose = away(self.settings.look, pose);
+            pose = edge.away(self.settings.look, pose);
         }
         self.see_name(view, playing);
         let small = self.brain.small;
         let sides = self.next_to_it().map(|s| {
             let stays = matches!(s, Some(Second::Always(_)));
             let wide = s.map(|s| (self.settings.pair, s.wide())).filter(|_| !self.away);
-            side(pose, view, wide, small, stays)
+            side(pose, view, wide, small, stays, edge)
         });
         self.body.aim(pose, art(view, pose, small), sides);
         for (slot, fade) in self.fades.views.iter_mut().enumerate() {
@@ -2680,7 +2711,7 @@ impl App {
     fn see_load(&mut self) {
         let beside = [Lip::Processor, Lip::Memory, Lip::Network].iter().any(|l| self.pins(*l));
         let page = self.brain.page_open();
-        let home = page == Some(Tab::Home) && self.settings.cards.contains(&Card::Busy);
+        let home = page == Some(Tab::Home) && self.settings.has_card(Card::Busy);
         if beside || home || page == Some(Tab::Busy) {
             self.meter.look(page == Some(Tab::Busy));
         } else {
@@ -3078,7 +3109,8 @@ impl App {
                 within(if m.moves { SINGS } else { NAMES }.as_secs_f64());
             }
         }
-        if view == View::Song && playing && self.small().of(Thing::Time).is_some() {
+        let counts = |t| self.small().of(t).is_some();
+        if view == View::Song && playing && (counts(Thing::Time) || counts(Thing::Left)) {
             within(to_second);
         }
         if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
@@ -3092,6 +3124,11 @@ impl App {
         }
         if now < self.dots_until {
             within(self.dots_until - now);
+        }
+        if matches!(view, View::Call(..) | View::Open(places::Page::Board(_)))
+            && let Some(s) = self.voice_changes_in()
+        {
+            within(s);
         }
         let page = view.tab() == Some(Tab::Going);
         if page || matches!(view, View::Task(_) | View::Call(..)) || self.body.sides()[0].out() {
@@ -3164,6 +3201,7 @@ impl App {
         self.body.moving()
             || self.fades.all().any(|f| f.moving())
             || self.glides.all().any(|g| g.moving())
+            || self.tiles.moving()
             || self.slime.moving()
             || self.hand.is_some()
             || self.age() < LOOKED
@@ -3259,8 +3297,17 @@ impl App {
             let turns = self.settings.cover == Shape::Record && self.motion;
             let dance = if song { steps.small(time, level, few) } else { Vec::new() };
             let row = if player { steps.row(time, level, many) } else { Vec::new() };
+            let position = if player { part * length } else { s.position(time) }.floor();
+            let (left, takes) = s.left(position);
             Playing {
-                position: if player { part * length } else { s.position(time) }.floor(),
+                position,
+                left: format!("−{}", clock(left)),
+                end: match self.settings.times {
+                    Times::Length => clock(length),
+                    Times::Left => format!("−{}", clock(left)),
+                    Times::Until => format!("until {}", self.clock_in(takes)),
+                    Times::Nothing => String::new(),
+                },
                 part: step(part, 640.0),
                 bars: dance.into_iter().map(|b| step(b, 36.0)).collect(),
                 wave: row.into_iter().map(|b| step(b, 76.0)).collect(),
@@ -3335,6 +3382,7 @@ impl App {
             event,
             busy,
             peek,
+            slip,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -3366,14 +3414,18 @@ impl App {
             bars: set.bars,
             accent: self.accent(),
             pair: set.pair,
-            shift: self.body.shift() * self.glides.centred.now(),
+            shift: self.body.shift(self.screen.edge) * self.glides.centred.now(),
             words: self.voices(false).filter(|_| song || player).unwrap_or_default(),
             small: self.brain.small,
             player: Layout::of(None, false, set, true),
             bare: set.tabs == Tabs::Hidden,
             handle: self.glides.handle.each_ref().map(|g| g.now()).into(),
             load: self.glides.load.each_ref().map(|g| g.now()).into(),
-            bent: self.slime.splash(self.body.now(), SPREAD),
+            bent: {
+                let edge = self.screen.edge;
+                let room = SPREAD[edge.sideways() as usize];
+                self.slime.splash(edge.hung(self.body.now()), room)
+            },
             level: self.level,
             own: self.own.filter(|_| level || both).and_then(|i| self.face(i)),
             pose: self.body.now(),
@@ -3417,12 +3469,14 @@ impl App {
             agenda: agenda.then(|| self.agenda_face()),
             event: if event { self.event_face() } else { None },
             peek: if peek { self.peek_face() } else { None },
+            slip: slip.then(|| self.slip_face()),
             wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
             count: if going { self.all().len() } else { 0 },
             going: rows,
             closed: self.tasks.closed().first().map(|t| t.name(self.settings.said).into()),
+            misses: self.misses(),
             chat: self
                 .chat_face
                 .clone()
@@ -3563,9 +3617,9 @@ impl App {
         Ok(())
     }
 
-    /// The middle of the first island on its screen, once nothing moves.
+    /// The middle of the first island along its edge, once nothing moves.
     fn middle(&self) -> f32 {
-        self.screen.middle() + self.body.shift_target() * self.glides.centred.to()
+        self.screen.middle() + self.body.shift_target(self.screen.edge) * self.glides.centred.to()
     }
 
     fn follow_pointer(&mut self) {
@@ -3574,26 +3628,28 @@ impl App {
         }
         // there's no pointer to find on the lock screen
         let Some((px, py)) = screens::pointer() else { return };
-        let Screen { area, scale, .. } = self.screen;
+        let (edge, scale) = (self.screen.edge, self.screen.scale);
         let units = |v: i32| v as f32 / scale;
-        let middle = self.middle();
-        let (x, y) = (units(px - area[0]), units(py - area[1]));
+        let (along, deep) = self.screen.hung(px, py);
+        let along = along - self.middle();
         // measured to where the shape is going, so its own movement can't confuse it
         let target = self.body.target();
-        let mut d = distance(target, middle, 0.0, x, y);
+        let mut d = distance(edge.hung(target), 0.0, 0.0, along, deep);
         for (side, sign) in self.body.sides_target().into_iter().zip([1.0, -1.0]) {
             if side.out() {
-                d = d.min(distance(side.pose(target), middle + sign * side.x, 0.0, x, y));
+                let p = edge.hung(side.pose(target));
+                d = d.min(distance(p, sign * side.x, 0.0, along, deep));
             }
         }
         // the handle hangs below it, and leads nowhere else
-        self.at_edge =
-            (d <= 0.0 && near_handle(target, y)).then(|| self.at_edge.unwrap_or_else(Instant::now));
-        self.handle = self.reaches(x - middle, y);
+        self.at_edge = (d <= 0.0 && near_handle(edge.hung(target), deep))
+            .then(|| self.at_edge.unwrap_or_else(Instant::now));
+        self.handle = self.reaches(along, deep);
+        let (x, y) = edge.turn(target, (along, deep));
         if self.handle == Reach::On {
             d = 0.0;
         }
-        super::window::pulls(self.handle == Reach::On);
+        super::window::pulls(self.handle == Reach::On, edge.sideways());
         // neither a drag nor typing closes anything, nor does its own menu
         let holds = self.held.is_some() || self.pull.is_some() || self.hand.is_some();
         let busy = holds || self.typing.is_some() || self.menu.is_some() || self.keys.is_some();
@@ -3632,10 +3688,9 @@ impl App {
         let shows = self.brain.shows_until().is_some_and(|t| self.now() >= t);
         self.pointer_close = d < REACH * 2.0 || self.brain.waiting() || holds || shows || click;
         self.pointer_close |= self.tours();
-        self.point_at_tour(x - middle, y);
+        self.point_at_tour(x, y);
         self.over = d <= 0.0;
         self.near = d <= NEAR;
-        let top = y;
         // what's below can still be used, so it gets out of the way
         if self.brain.shows_until().is_none() || self.settings_window.is_none() {
             self.lies_over = false;
@@ -3644,11 +3699,11 @@ impl App {
         }
         super::window::lets_through(self.lies_over);
         if !self.lies_over {
-            self.brain.pointer(d, busy, (x - middle, y), self.now());
+            self.brain.pointer(d, busy, edge.steady((along, deep)), self.now());
         } else if self.brain.shows_until().is_some_and(|t| self.now() >= t) {
             self.brain.close();
         }
-        let (x, y) = (x - middle + target.width / 2.0, y - target.gap);
+        let (x, y) = (x + target.width / 2.0, y - target.gap);
         if self.held.is_none() && self.hand.is_none() {
             let page = match self.view() {
                 View::Open(_) if self.brain.big != Big::No => large::HIGH,
@@ -3666,8 +3721,9 @@ impl App {
             }
             self.hover = k.at.or(self.hover);
         }
-        self.follow_pull(px, top);
-        if self.follow_hand(px, top) {
+        let (at, top) = self.hung_at((px, py));
+        self.follow_pull(at, top);
+        if self.follow_hand(at, top) {
             return;
         }
         match self.held {
@@ -3685,8 +3741,18 @@ impl App {
                     self.drag(b);
                 }
             }
+            Some(Hit::Button(Button::Card(i))) => {
+                let far = units(px - self.held_at.0).hypot(units(py - self.held_at.1));
+                self.carry_tile(i, far > DRAG);
+            }
             _ => {}
         }
+    }
+
+    /// How many pixels along the edge a point is, and how far below it.
+    fn hung_at(&self, (x, y): (i32, i32)) -> (i32, f32) {
+        let (along, deep) = self.screen.hung(x, y);
+        ((along * self.screen.scale).round() as i32, deep)
     }
 
     /// The content comes along, until it's far enough for the next one.
@@ -3734,9 +3800,9 @@ impl App {
         view && self.settings.throws && !self.slime.is_off()
     }
 
-    /// `x` counts from its middle.
+    /// `x` counts from its middle, and `y` from the edge.
     fn reaches(&self, x: f32, y: f32) -> Reach {
-        let p = self.body.target();
+        let p = self.screen.edge.hung(self.body.target());
         let rests = |t: Instant| t.elapsed().as_secs_f64() >= slime::RESTS;
         if self.hand.is_some() {
             Reach::On
@@ -3778,7 +3844,7 @@ impl App {
 
     /// How far down it reaches.
     fn high(&self) -> f32 {
-        let p = self.body.target();
+        let p = self.screen.edge.hung(self.body.target());
         (p.gap + p.height).max(1.0)
     }
 
@@ -3793,7 +3859,7 @@ impl App {
         self.let_keys_go();
         self.tuck.put_away();
         (self.thrown, self.handle) = (true, Reach::Far);
-        super::window::pulls(false);
+        super::window::pulls(false, false);
         if self.motion {
             self.slime.splat((self.now() * 7.3 % std::f64::consts::TAU) as f32, force);
         } else {
@@ -3805,7 +3871,7 @@ impl App {
     /// While the bar is dragged.
     fn slide(&mut self, slider: Slider, part: f32) {
         match slider {
-            Slider::Progress => {} // once it's let go
+            Slider::Progress | Slider::Voice(_) => {} // once it's let go
             Slider::Volume if self.own_here() => self.set_voice(self.own, Loud::To(part)),
             Slider::Volume => self.set_volume(part),
             Slider::Own => {
@@ -3898,25 +3964,29 @@ impl App {
 
     /// The same for a point in the window, in pixels.
     fn find_pixel(&self, x: i32, y: i32) -> Option<Hit> {
-        let (target, scale) = (self.body.target(), self.screen.scale);
-        let left = self.canvas.middle() - target.width / 2.0;
-        self.find(x as f32 / scale - left, y as f32 / scale - target.gap)
+        let target = self.body.target();
+        let (x, y) = self.screen.edge.turn(target, self.canvas.hung(x, y));
+        self.find(x + target.width / 2.0, y - target.gap)
     }
 
     fn press(&mut self, x: i32, y: i32) {
         let view = self.view();
         let hit = self.find_pixel(x, y).filter(|_| self.handle != Reach::On);
-        let past = x as f32 / self.screen.scale - self.canvas.middle();
-        if self.press_tour(past, y as f32 / self.screen.scale) {
+        let (target, edge) = (self.body.target(), self.screen.edge);
+        let (past, deep) = self.canvas.hung(x, y);
+        let (x, y) = edge.turn(target, (past, deep));
+        if self.press_tour(x, y) {
             return;
         }
         let mut sides = self.body.sides_target().into_iter().zip([1.0, -1.0]);
-        let beside =
-            sides.position(|(s, sign)| s.out() && (past - sign * s.x).abs() <= s.width / 2.0);
+        let beside = sides.position(|(s, sign)| {
+            let half = edge.hung(s.pose(target)).width / 2.0;
+            s.out() && (past - sign * s.x).abs() <= half
+        });
         self.held_at = screens::pointer().unwrap_or_default();
         self.hand = None;
         if self.can_throw(hit) {
-            let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
+            let (_, top) = self.hung_at(self.held_at);
             self.hand = Some((Hand::new(top), Instant::now()));
         }
         match view {
@@ -3934,6 +4004,11 @@ impl App {
                     Some(Tap::Open(Tab::Shelf)) => self.open_pane(places::Pane::Files),
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Notes) => self.open_pane(places::Pane::Notes),
+                    Some(Tap::Missed) => {
+                        self.chat = None;
+                        self.open(Tab::Going);
+                        self.more.told_by.looks = true;
+                    }
                     Some(Tap::Copied) => self.open_pane(places::Pane::Copied),
                     Some(Tap::Wrap(span)) => self.open_wrap(Some(span)),
                     Some(Tap::Loads) => self.open_pane(places::Pane::Loads),
@@ -3951,13 +4026,12 @@ impl App {
                 }
             }
             _ => {
-                let from = self.held_at.0;
-                let top = (self.held_at.1 - self.screen.area[1]) as f32 / self.screen.scale;
+                let (from, top) = self.hung_at(self.held_at);
                 // the microphone of a call is a button of its own
                 let lip = self.body.sides_target()[0];
                 let talks = beside == Some(0)
                     && matches!(self.beside[0], Some(Second::Call(_)))
-                    && (TALKS.0..TALKS.1).contains(&(past - lip.x + lip.width / 2.0));
+                    && (TALKS.0..TALKS.1).contains(&(x - edge.beside(target, lip, 1.0).left));
                 self.pull = Some(Pull { from, start: from, top, far: false, beside, talks });
             }
         }
@@ -4063,13 +4137,13 @@ impl App {
         let over = self.find_pixel(x, y);
         // the last look at the pointer can be a while ago
         let at = screens::pointer().unwrap_or(self.held_at);
-        let top = (at.1 - self.screen.area[1]) as f32 / self.screen.scale;
-        if self.hand.is_some() && self.follow_hand(at.0, top) {
+        let (along, top) = self.hung_at(at);
+        if self.hand.is_some() && self.follow_hand(along, top) {
             return;
         }
         let mut shoved = false;
         if let Some((hand, _)) = self.hand.take() {
-            let aside = self.pull.as_ref().map_or(0, |p| at.0 - p.from) as f32;
+            let aside = self.pull.as_ref().map_or(0, |p| along - p.from) as f32;
             let aside = aside.abs() / self.screen.scale;
             if hand.throws(self.high()) && hand.up() >= 2.0 * aside {
                 self.throw(hand.force());
@@ -4080,7 +4154,7 @@ impl App {
         }
         if let Some(p) = self.pull.take() {
             // the last look at the pointer can be a while ago
-            let moved = screens::pointer().map_or(0, |(x, _)| x - p.from) as f32;
+            let moved = screens::pointer().map_or(0, |at| self.hung_at(at).0 - p.from) as f32;
             let far = p.far || moved.abs() / self.screen.scale > DRAG;
             self.glides.pulled.aim(0.0);
             let beside = p.beside.and_then(|i| self.beside[i].clone());
@@ -4110,11 +4184,20 @@ impl App {
                 },
             }
         }
+        if self.put_tile_down() {
+            self.held = None;
+            return;
+        }
         match self.held.take() {
             Some(Hit::Button(b)) if over == Some(Hit::Button(b)) => self.click(b),
             Some(Hit::Bar(Slider::Progress, part)) => {
                 if let Some(to) = self.listening.seek(part, self.now()) {
                     self.media.ask(Ask::Seek(to));
+                }
+            }
+            Some(Hit::Bar(Slider::Voice(i), part)) => {
+                if let Some(v) = self.voice_in(i) {
+                    self.play_from(v, part);
                 }
             }
             Some(Hit::Bar(Slider::Strength | Slider::Speed | Slider::Waves, _)) => self.save(),
@@ -4124,13 +4207,22 @@ impl App {
 
     fn click(&mut self, b: Button) {
         crash::detail(|| format!("clicked {b:?}"));
-        if self.click_peek(b) || self.click_agenda(b) || self.click_more(b) || self.click_hub(b) {
+        if self.click_slip(b)
+            || self.click_peek(b)
+            || self.click_agenda(b)
+            || self.click_more(b)
+            || self.click_hub(b)
+        {
             return;
         }
         let now = self.now();
         match b {
             Button::Previous => self.media.ask(Ask::Previous),
             Button::Toggle => self.toggle(),
+            Button::Times => {
+                self.settings.times = self.settings.times.next();
+                self.save();
+            }
             Button::Next => self.media.ask(Ask::Next),
             Button::Shuffle => {
                 if let Some(on) = self.listening.shuffle(now) {
@@ -4290,6 +4382,8 @@ impl App {
             | Button::Delete
             | Button::Peeked
             | Button::Record
+            | Button::Faster
+            | Button::Act(_)
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -4342,6 +4436,7 @@ impl App {
                     Some(Card::Meeting) => Tab::Calendar,
                     Some(Card::Batteries) => Tab::Controls,
                     Some(Card::Busy) => Tab::Busy,
+                    Some(Card::Yours) => Tab::Yours,
                     Some(Card::Clocks) if self.settings.clocks.is_empty() => {
                         if let Err(e) = self.show_settings(Section::Overview) {
                             super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
@@ -4788,6 +4883,7 @@ impl App {
             Deed::Calendar => Some(Tab::Calendar),
             Deed::Hub if !self.has_hub() => return self.show_settings(Section::GitHub),
             Deed::Hub => Some(Tab::Hub),
+            Deed::Yours => Some(Tab::Yours),
             Deed::Notes => return self.call_pane(places::Pane::Notes),
             Deed::Copied => return self.call_pane(places::Pane::Copied),
             Deed::Loads => return self.call_pane(places::Pane::Loads),
@@ -4946,7 +5042,7 @@ impl App {
             }
             Deed::Join => _ = self.click_more(Button::Join),
             Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Hub | Deed::Notes => {}
-            Deed::Copied | Deed::Loads | Deed::Busy => {}
+            Deed::Copied | Deed::Loads | Deed::Busy | Deed::Yours => {}
         }
         Ok(())
     }
@@ -5140,7 +5236,7 @@ impl App {
                     Some(Hit::Button(Button::Row(i))),
                     View::Open(places::Page::Board(b)),
                 ) = (at, view)
-                    && b.pane == places::Pane::Copied
+                    && matches!(b.pane, places::Pane::Copied | places::Pane::Missed)
                 {
                     self.click(Button::RowEnd(i));
                 }
@@ -5221,6 +5317,12 @@ impl App {
                 }
                 return;
             }
+            Slider::Voice(i) => {
+                if let Some(v) = self.voice_in(i) {
+                    self.nudge_voice(v, 5.0 * by);
+                }
+                return;
+            }
             Slider::App(i) => self.voices.get(i).map(|v| v.volume.percent as f32 / 100.0),
             Slider::Own => {
                 self.own.and_then(|i| self.voices.get(i)).map(|v| v.volume.percent as f32 / 100.0)
@@ -5264,6 +5366,7 @@ impl App {
                     * self.settings.size
                     * if self.settings.texts { screens::text_scale() } else { 1.0 },
                 place: self.settings.place,
+                edge: self.settings.edge,
                 ..there
             };
             self.go_to_screen(to)?;
@@ -5472,6 +5575,11 @@ impl App {
 
     /// Whether that worked.
     fn hear_news(&mut self, said: Said, from: u64, mut entry: Entry) -> bool {
+        // the same goes for a card, which may change every minute
+        if matches!(&said, Said::Show(s) if self.slips.has(&s.id)) || matches!(said, Said::Hide(_))
+        {
+            return self.obey(said, from);
+        }
         // a task has one line, however often it's spoken of
         let task = match &said {
             Said::Task(n) => Some(n.id.clone()),
@@ -5539,7 +5647,8 @@ impl App {
                 (Kind::Did, what, clean(&names.join(", "), 300), history::DONE)
             }
             Said::Timer(text) => (Kind::Did, "Started a timer".into(), text.clone(), history::DONE),
-            Said::Drop(_) | Said::Settings { .. } | Said::Quit => {
+            Said::Show(s) => (Kind::Told, s.title.clone(), String::new(), history::SHOWN),
+            Said::Drop(_) | Said::Hide(_) | Said::Settings { .. } | Said::Quit => {
                 (Kind::Told, String::new(), String::new(), history::OVER)
             }
         };
@@ -5679,6 +5788,17 @@ impl App {
                 Some(timer) => self.start_timer(timer),
                 None => return false,
             },
+            Said::Show(slip) => {
+                let room = self.slips.hear(*slip, unix() as i64);
+                self.line_up();
+                return room;
+            }
+            Said::Hide(id) => {
+                let there = self.slips.has(&id);
+                self.slips.drop(&id);
+                self.line_up();
+                return there;
+            }
             Said::Ask(_) | Said::Left(_) | Said::Settings { .. } | Said::Quit => return false,
         }
         true
@@ -5897,7 +6017,11 @@ impl App {
         let note = self.saying.as_ref().and_then(|s| s.logo.as_ref());
         let tasks = self.tasks.all().iter().filter_map(|t| t.logo.as_ref());
         let asked = self.asked.as_ref().and_then(|a| a.question.logo.as_ref());
-        let all: Vec<_> = tasks.chain(note).chain(asked).cloned().collect();
+        let slips = self.slips.all().filter_map(|s| s.logo.as_ref());
+        let mut all: Vec<_> = tasks.chain(note).chain(asked).chain(slips).cloned().collect();
+        if self.more.told_by.looks {
+            all.extend(self.missed().map(|m| Logo::App(m.toast.app.clone())));
+        }
         for logo in all {
             if let Logo::App(app) = logo {
                 self.find_icon(app);
@@ -5978,6 +6102,11 @@ impl App {
             && self.spot.1 < large::WORDS.bottom + 8.0
         {
             self.browse(-notches * SCROLLS);
+        } else if view.tab() == Some(Tab::Yours) {
+            if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
+                self.skipped = Some(Instant::now());
+                self.slips.turn(by < 0);
+            }
         } else if view.tab() == Some(Tab::Weather) {
             // one place for each turn of the wheel
             if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
@@ -6179,11 +6308,11 @@ impl App {
         if !self.settings.hides && !self.thrown {
             return false;
         }
-        let Screen { area, scale, .. } = self.screen;
         let middle = self.middle();
         // without one, as on the lock screen, it's nowhere near
         let at = screens::pointer().map_or((f32::MAX, f32::MAX), |(x, y)| {
-            ((x - area[0]) as f32 / scale - middle, (y - area[1]) as f32 / scale)
+            let (along, deep) = self.screen.hung(x, y);
+            (along - middle, deep)
         });
         let uses = self.held.is_some()
             || self.pull.is_some()
@@ -6201,7 +6330,7 @@ impl App {
             || self.shown && uses
             || self.settings.comes && (calls || self.brain.shows_until().is_some());
         let near = self.shown && self.near;
-        let n = tuck::Now { at, pressed: presses(), near, needed };
+        let n = tuck::Now { at, soft: self.screen.goes_on(), pressed: presses(), near, needed };
         let out = self.tuck.look(n, self.settings.after as f64, now);
         if self.tuck.was_called() {
             self.thrown = false;
@@ -6234,7 +6363,7 @@ impl App {
             return;
         }
         self.change(|s| s.hides = hides);
-        let words = if hides { "Rest at the top edge to see it" } else { "It stays here now" };
+        let words = if hides { "Rest at the edge to see it" } else { "It stays here now" };
         self.say(words.into(), Icon::Look, Tap::Nothing, None);
         self.hint_until = hides.then(|| self.now() + self.settings.notes as f64);
     }
@@ -6298,6 +6427,10 @@ impl App {
         if s.scale != self.screen.scale {
             self.thumbs.clear();
             self.icons.clear();
+        }
+        if s.edge != self.screen.edge {
+            // the one at the old edge is gone, so it comes out of the new one
+            self.body = in_edge(&self.settings, &self.brain);
         }
         self.screen = s;
         self.drawn = None;
@@ -6956,7 +7089,7 @@ impl App {
                 | Part::More(_)
                 | Part::UsualTimes(_)),
             ) => (None, Some(*p)),
-            Wish::Places(_) | Wish::Clocks(_) | Wish::Watches(_) => (None, None),
+            Wish::Places(_) | Wish::Tiles(_) | Wish::Clocks(_) | Wish::Watches(_) => (None, None),
             Wish::Click(p @ (Part::UsualPick(_) | Part::NoKeys(_))) => {
                 self.named_change = name_of(None, Some(*p)).map(|n| self.names_change(n));
                 return self.fulfil(wish);
@@ -6976,6 +7109,9 @@ impl App {
         };
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
+        }
+        if part == Some(Part::Toggle(Toggle::Missed)) && self.misses() {
+            self.more.told_by.looks = true;
         }
         if part == Some(Part::Toggle(Toggle::Tips)) {
             self.tips.again();
@@ -7024,7 +7160,7 @@ impl App {
         };
         let there = match tab {
             Tab::Music => self.listening.song(now).is_some(),
-            Tab::Going => !self.all().is_empty(),
+            Tab::Going => !self.all().is_empty() || self.misses(),
             Tab::Weather => self.settings.weather,
             Tab::Calendar => self.has_calendars(),
             Tab::Hub => self.has_hub(),
@@ -7038,17 +7174,18 @@ impl App {
         if open == Some(tab) && self.brain.shows_until().is_none() {
             return;
         }
-        let Screen { area, scale, .. } = self.screen;
         // as much room as the largest of them needs
         let (half, high) = match sample {
             Sample::Large | Sample::Days(_) => (large::WIDE / 2.0 + 20.0, large::HIGH + 20.0),
             Sample::Change => (places::WIDTH / 2.0 + 40.0, 330.0),
             _ => (places::WIDTH / 2.0 + 40.0, 250.0),
         };
-        let middle = self.middle();
+        let sideways = self.screen.edge.sideways();
+        let (half, high) = if sideways { (high / 2.0, half * 2.0) } else { (half, high) };
+        let (screen, middle) = (self.screen.clone(), self.middle());
         let over = |x: i32, y: i32| {
-            let x = (x - area[0]) as f32 / scale - middle;
-            x.abs() < half && y >= area[1] && ((y - area[1]) as f32 / scale) < high
+            let (along, deep) = screen.hung(x, y);
+            (along - middle).abs() < half && (0.0..high).contains(&deep)
         };
         // it mustn't come up right where someone is working
         if screens::pointer().is_some_and(|(x, y)| over(x, y)) {
@@ -7068,9 +7205,9 @@ impl App {
         }
         self.brain.show(tab, now + PREVIEW);
         let window = self.settings_window.as_ref().and_then(|s| screens::area_of(s.window));
-        self.lies_over = window.is_some_and(|[left, top, right, _]| {
-            let x = (area[0] as f32 + middle * scale) as i32;
-            over(x.clamp(left, right.max(left)), top)
+        self.lies_over = window.is_some_and(|[left, top, right, bottom]| {
+            let (x, y) = screen.on_edge(middle);
+            over(x.clamp(left, right.max(left)), y.clamp(top, bottom.max(top)))
         });
     }
 
@@ -7160,6 +7297,11 @@ impl App {
                 self.change(|s| s.places = all);
                 return Ok(());
             }
+            Wish::Tiles(all) => {
+                self.change(|s| s.cards = all);
+                self.sample(Sample::Page(Tab::Home));
+                return Ok(());
+            }
             Wish::Watches(all) => {
                 self.change(|s| s.watches = all);
                 return Ok(());
@@ -7167,9 +7309,8 @@ impl App {
             Wish::Clocks(all) => {
                 self.change(|s| {
                     // a town without a card would be for nothing
-                    if !all.is_empty() && !s.cards.contains(&Card::Clocks) {
-                        let free = s.cards.iter_mut().find(|c| **c == Card::Nothing);
-                        free.into_iter().for_each(|c| *c = Card::Clocks);
+                    if !all.is_empty() {
+                        settings::add_card(&mut s.cards, Card::Clocks);
                     }
                     s.clocks = all;
                 });
@@ -7186,6 +7327,10 @@ impl App {
                     self.find_screen()?;
                 }
             }
+            Part::Pick(p @ Pick::Edge, i) => {
+                self.change(|s| p.set(s, i));
+                self.find_screen()?;
+            }
             Part::Pick(p @ Pick::Profile, i) => {
                 let before = self.base.clone();
                 let mut base = before.clone();
@@ -7193,6 +7338,7 @@ impl App {
                 self.put(base)?;
                 self.undo.note(before);
             }
+            Part::UsualPick(Pick::Deal) => self.change(|s| s.cards = settings::CARDS.to_vec()),
             Part::UsualPick(p @ Pick::Profile) => {
                 self.fulfil(Wish::Click(Part::Pick(p, 0)))?;
             }
@@ -7321,6 +7467,8 @@ impl App {
             | Part::Place(_)
             | Part::Grip(_)
             | Part::Unplace(_)
+            | Part::Wide(_)
+            | Part::Untile(_)
             | Part::Unclock(_)
             | Part::Find
             | Part::Found(_)

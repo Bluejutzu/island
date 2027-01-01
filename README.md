@@ -28,7 +28,7 @@
   <img src="docs/hero.webp" width="100%" alt="Pages of the island leaning over a sea at sunset: a song, what Claude is doing, a question it asks, the settings and short notes" />
 </p>
 
-It waits as a thin lip on the top edge of the screen, swells as the pointer gets close,
+It waits as a thin lip on the edge of the screen, the top one unless you pick another, swells as the pointer gets close,
 opens when you click it and closes when you leave.
 
 ## What you get
@@ -115,13 +115,15 @@ around* in the settings does that again.
   `time in Tokyo` or a colour and see the answer while you type; Enter copies it. It counts days as
   well, as in `days until 1 March` or `today + 6 weeks`, and turns `20 usd in eur`. `tea 5 min`
   starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
-  shortcut runs. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
+  shortcut runs. It also finds your snippets, notes, copied text and settings by a word in them: a switch
+  flips right there, and copied text is copied again. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
   typed as one. If an app of yours needs these keys, pick others under *Settings › Shortcuts*.
 - **Snippets**: type `;mail = sam@example.com` in the quick bar to save a text, and `;mail` to copy it.
   With only `;` you see them all. They're encrypted, and you delete them in the settings.
 - **Notes** on the shelf: type a line, and it stays until you tick it off.
 - **Voice notes**: click the microphone next to that line, or give it a [shortcut](#shortcuts), and talk
-  for up to five minutes. The same again ends it. It's kept encrypted with your notes until you tick it off.
+  for up to five minutes. The same again ends it. Its bars show when you spoke: click in them to listen
+  from there, at up to twice the speed. It's kept encrypted with your notes until you tick it off.
 - **Reminders** are notes with a time: `call Sam at 6`, `trash every Monday at 9` or
   `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.
 - **Pick a colour** from anywhere on the screen with a magnifier. Click to copy it as hex, RGB or
@@ -151,9 +153,10 @@ around* in the settings does that again.
   pauses the music at the end instead of ringing. *Focus* goes from 25 minutes of work
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
-- **An overview** opens while nothing is going on, with up to four cards: the time, the
+- **An overview** opens while nothing is going on, with up to eight cards: the time, the
   weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music, up to three world
-  clocks or how busy the PC is. You choose which, and a click on one goes to its page.
+  clocks or how busy the PC is. You choose which, how wide each is, and drag them to where you like.
+  A click on one goes to its page.
 - **How busy your PC is**: the processor with each core, memory, drive, network and the apps that
   need the most, on a page of their own. It looks like Windows or like a terminal (*Settings ›
   Pages*), and the big island shows more of it.
@@ -183,7 +186,8 @@ around* in the settings does that again.
   the PC awake, and the batteries of Bluetooth devices.
 - **Notifications of your apps**, if you turn that on under *Settings › Notifications*: who
   wrote and what, for a moment, and a click opens the app. You choose which apps may, and whether it
-  shows what they say. Windows shows its own as well until you turn its banners off.
+  shows what they say. Windows shows its own as well until you turn its banners off. What you **missed**
+  waits next to what's going on, sorted by app: go to its app, be reminded in an hour, or take it off.
 - **Short notes** when Spotify, GitHub or Claude Code has to be connected again, where a click
   does that, or when you plug in or out, the battery runs low, a Bluetooth device
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
@@ -312,9 +316,10 @@ with a password in it is too.
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
-| `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
+| `edge`        | Which edge of the screen it's on: `top`, `bottom`, `left` or `right` | top    |
+| `place`       | Where on that edge it is, from 0 (left or top) to 1      | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
-| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc` or `nothing` | time, weather |
+| `overview`    | The cards on the first page, in their order: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc`, `yours`. With `wide` behind it, a card has a row to itself. Four rows fit | time, weather |
 | `clocks`      | The towns on that card with their time zones, such as `Tokyo = Tokyo Standard Time`, with `;` between them | none |
 | `opens`       | With the `overview`, or with the `song` if there is one  | song         |
 | `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery`, `processor`, `memory`, `network` or `nothing` | nothing |
@@ -338,6 +343,7 @@ with a password in it is too.
 | `no sound on` | Outputs to leave out, such as `Speakers (USB Audio); LG TV` |           |
 | `notifications` | `show` what other apps tell through Windows, or `hide` | hide        |
 | `notification words` | `show` what they say, or `hide` to only see who it's from | show |
+| `missed`      | `show` a list of the notifications Windows still has next to what's going on, or `hide` | show |
 | `no notifications from` | Apps to leave out, such as `Mail; Phone Link`      | none         |
 | `connections` | `show` when something has to be connected again, or `hide` | show        |
 | `caps`        | `show` when Caps Lock goes on or off, or `hide`          | show         |
@@ -347,11 +353,12 @@ with a password in it is too.
 | `waves`       | How much their edge moves, from 0 to 1                   | 0.60         |
 | `black`       | Where they fade into black: `top` or `bottom`            | top          |
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, `big` or `no big`, and `like` or `no like` | all |
-| `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
+| `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time`, `left` for the time left, or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |
 | `roomy`       | How much wider it gets while someone sings, up to 200    | 0            |
 | `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
 | `side`        | The player's cover on the `left` or the `right`          | left         |
+| `times`       | At the end of the player's progress: the `length` of the song, what's `left`, `until` when it plays, or `nothing` | length |
 | `cover`       | `rounded`, `round`, or a `record` that turns             | rounded      |
 | `names`       | On the small island the `title`, or `both` with who sings it | title    |
 | `sung`        | Lyrics light up by `word`, by `line`, or show `one` word at a time | word |
@@ -388,6 +395,7 @@ with a password in it is too.
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `notebook`    | `show` notes on the shelf, or `hide`                     | show         |
 | `currencies`  | `show` what money typed in the quick bar is in others, or `hide` | show |
+| `finds`       | What the quick bar finds: `everything`, also settings, snippets, notes and copied text, or only `actions` | everything |
 | `clipboard`   | `keep` what you copied until the island quits, or `off`  | off          |
 | `downloads`   | `show` them, or `hide`                                   | show         |
 | `downloaded`  | Finished ones go on the `shelf` as well, or stay in their `folder` | folder |
@@ -424,11 +432,12 @@ with a password in it is too.
 | `bots`        | Whether it also tells what bots do: `on` or `off`        | off          |
 | `badges`      | Whether repositories have their own icon, if there's one: `on` or `off` | on |
 | `changes`     | Commits and pull requests open on the `island` or in the `browser` | island |
+| `actions`     | `show` buttons to approve, merge and run again on the pages about GitHub, or `hide` | show |
 | `diffs`       | The colours of changes: `pierre`, `island`, `blue` for blue and orange, or `quiet` | pierre |
 | `beside`      | What's beside lines that changed: `bars`, `signs` or `nothing` | bars   |
 | `syntax`      | Whether code in there has colours: `on` or `off`         | on           |
 | `swipe`       | Whether swiping switches between them: `on` or `off`     | on           |
-| `shows`       | `always`, or only on `hover`: rest the pointer at the top edge, where the island is | always |
+| `shows`       | `always`, or only on `hover`: rest the pointer at the edge, where the island is | always |
 | `after`       | Seconds the pointer has to rest there, from 0.2 to 2     | 0.70         |
 | `comes`       | Whether it comes out by itself when it needs you: `on` or `off` | on    |
 | `keys …`      | The keys for something else, such as `keys play = Ctrl + Alt + P`: see [shortcuts](#shortcuts) | off |
@@ -465,7 +474,7 @@ it as private.
 If it's in the way, of your browser's tabs for example, throw it away. Rest the
 pointer on its lower edge for a moment and a small handle comes out below. Take that and push it up. It goes as fast as you
 do: thrown hard it splats, pushed gently it sinks into the edge. Let go too early and it
-springs back. Then nothing is left of it, so clicks go to what's below. Rest the pointer at the top edge for a moment, and it pulls itself together.
+springs back. Then nothing is left of it, so clicks go to what's below. Rest the pointer at the edge for a moment, and it pulls itself together.
 To have it always hide like that, right-click it and pick *Only show it on hover*. It still comes out by itself for a question, your turn, a timer
 or something that's done, unless you turn that off under *Hiding* in the settings. To drop
 files on it, bring it back first.
@@ -524,6 +533,10 @@ Friday 16:00`, `trip 14-17 May`, `gym every Monday at 7pm`, with `@ Main Street 
 encrypted, and doesn't change your calendar at Google or Outlook. Without any link, switch on
 *Use it without a link* first.
 
+To change what's in your own calendar, open the event and click the pen: Google opens that event in
+your browser, Outlook the day it's on. The link you added can only be read, so the island itself
+can't change anything there.
+
 Maps are off until you turn them on, as OpenStreetMap then sees which area you look at. If a
 calendar says exactly where something is, the map does too. If it only has an address, the map
 shows the town, which your PC finds in its own list. The button to open it always has the whole
@@ -558,10 +571,14 @@ the latest runs of a repository. Click a run for its jobs, and a job for its ste
 are open already. What still runs is looked at again every 12 seconds. For private repositories, the
 island needs to be allowed to read Actions.
 
+Where you may, a pull request has *Approve* and *Merge*, in the way its repository merges, and a run that
+failed has *Run failed jobs again*. Approving and merging ask once more, and nothing gets in that was
+pushed after you looked. This works with the sign-in of `gh`, as the island's own app on GitHub only reads.
+
 *Connect* opens GitHub in your browser with a code that's already copied: paste it there and say
 yes. For private repositories, click *Choose* and pick the ones the island may see. If you'd
 rather use the sign-in of GitHub's command line, run `gh auth login` once with
-[gh](https://cli.github.com) and click *Use it*. Either way, the island only reads. *Disconnect*
+[gh](https://cli.github.com) and click *Use it*. The island changes nothing by itself. *Disconnect*
 deletes the key on your PC. To take the island off your account as well, go to
 [your authorized apps](https://github.com/settings/apps/authorizations). *May use the island* is
 for a break: nothing is asked or shown until you switch it on again.
@@ -584,7 +601,7 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `like`, `playlist`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
-- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
+- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `page yours`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `voice`, `quick`
 
@@ -630,11 +647,31 @@ island ask "Deploy?" Yes No              waits for a click and prints the answer
 island shelf photo.png                   puts a file on the shelf
 island timer tea 5                       starts a timer
 island timer focus 50 10                 works in rounds, with breaks
+island show server --line "Up|12 days"   keeps a card on the island
+island hide server                       takes it away
 island settings                          opens the settings
 ```
 
 Known programs, such as `npm` or `docker`, come with their logo, and others with their own
 icon. `--icon github` or `--icon C:\Tools\backup.exe` picks one.
+
+### Your own cards
+
+A script can keep a card on the island, such as how full a disk is or how many people are on a site:
+
+```
+island show server --title "Server" --icon docker --line "Disk|91 %|91" --line "Last backup|last night"
+```
+
+Each `--line` has a name, what it says, and if you like, how full its bar is from 0 to 100. Eight lines
+fit, and twelve cards. `server` is its name: show it again to change it, such as every few minutes from
+Windows' Task Scheduler. `--link https://...` adds a globe that goes there. With `--for 30` the card goes
+when nobody showed it again for 30 minutes, and without it, it stays until you take it off or the island
+closes. Nothing of it is saved.
+
+While there are cards, they have a page of their own. Below *Settings › Overview* you can choose *From
+your scripts* as a card there: with one card it shows its first three lines, with several the first line
+of each.
 
 `island help` has the rest. Only programs you run yourself can reach it, and nothing
 goes over the network.

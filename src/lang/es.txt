@@ -466,8 +466,8 @@ De toda la isla, con todo lo que tiene
 Position
 Posición
 
-Along the top edge of the screen
-A lo largo del borde superior de la pantalla
+Along that edge
+A lo largo de ese borde
 
 Screen
 Pantalla
@@ -586,20 +586,8 @@ Cuándo aparece, aquí y en el reproductor grande, está en Spotify
 Cards on the overview
 Tarjetas del resumen
 
-Top left card
-Tarjeta de arriba a la izquierda
-
 A click on a card opens its page
 Un clic en una tarjeta abre su página
-
-Top right card
-Tarjeta de arriba a la derecha
-
-Bottom left card
-Tarjeta de abajo a la izquierda
-
-Bottom right card
-Tarjeta de abajo a la derecha
 
 When you open the island
 Cuando abres la isla
@@ -670,8 +658,8 @@ Cuándo la ves
 Show the island
 Mostrar la isla
 
-On hover means resting at the top edge
-Al pasar el ratón significa esperar en el borde superior
+On hover means resting at its edge
+Al pasar el ratón significa esperar en su borde
 
 Time until it comes out
 Tiempo hasta que sale
@@ -685,11 +673,11 @@ Salir cuando algo te necesita
 A question, your turn, a timer, or something that’s done
 Una pregunta, tu turno, un temporizador, o algo terminado
 
-Push it up to hide it
-Empujarla arriba para ocultarla
+Push it away to hide it
+Empujarla para ocultarla
 
-Take the handle that comes out below it, and push it up
-Coge el tirador que sale debajo, y empújala hacia arriba
+Take the handle that comes out of it, and push it into the edge
+Coge el tirador que sale de ella, y empújala hacia el borde
 
 In full screen it hides, except over these apps
 En pantalla completa se oculta, salvo sobre estas apps
@@ -700,14 +688,14 @@ Abiertas ahora, haz clic para añadir
 Good to know
 Bueno saberlo
 
-To bring it back, rest the pointer at the top edge, where it was.
-Para recuperarla, deja el ratón en el borde superior, donde estaba.
+To bring it back, rest the pointer at the edge, where it was.
+Para recuperarla, deja el ratón en el borde, donde estaba.
 
 To hide it for an hour, right-click it.
 Para ocultarla una hora, haz clic derecho en ella.
 
-To always have it there again, pull it down.
-Para que vuelva a estar siempre ahí, tira de ella hacia abajo.
+To always have it there again, pull it out.
+Para que vuelva a estar siempre ahí, tira de ella hacia fuera.
 
 Some games take the whole screen for themselves, and cover it anyway.
 Algunos juegos se quedan con toda la pantalla, y la tapan igualmente.
@@ -3301,8 +3289,8 @@ Bloq Mayús desactivado
 Screenshot on the shelf
 Captura en el estante
 
-Rest at the top edge to see it
-Espera en el borde superior para verla
+Rest at the edge to see it
+Espera en el borde para verla
 
 It stays here now
 Ahora se queda aquí
@@ -3790,8 +3778,8 @@ Solo si lo activas, y como mucho unas pocas veces por canción. Cuando conectas 
 Only if you turn it on: the places you chose go to api.open-meteo.com over HTTPS, as two numbers without their names, and the same to air-quality-api.open-meteo.com, unless you switch the air quality off. Where you are comes from Windows, if you let it. Your PC looks up the town itself, and only the middle of that town is sent. With Precise it’s where you are to about a kilometre. The island never saves where that was. Open-Meteo sees your IP address, as any site does. Towns you look for are found in a list on your PC.
 Solo si lo activas: los lugares que elegiste van a api.open-meteo.com por HTTPS, como dos números sin sus nombres, y lo mismo a air-quality-api.open-meteo.com, salvo que desactives la calidad del aire. Dónde estás viene de Windows, si lo permites. Tu propio PC busca la ciudad, y solo se envía el centro de esa ciudad. Con «Precisa» es tu ubicación con un kilómetro de margen. La isla nunca guarda dónde fue. Open-Meteo ve tu dirección IP, como cualquier sitio. Las ciudades que buscas se encuentran en una lista en tu PC.
 
-Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it.
-Solo si añades uno: la isla lo pide cada 15 minutos al sitio al que lleva su enlace, por HTTPS. Ese sitio ve tu dirección IP y que alguien lee este calendario. Tus eventos, con sus notas, lugares e invitados, se quedan en este PC y desaparecen al cerrar la isla. Lo que añades tú nunca sale de él. Unirse abre el enlace de la reunión en tu navegador o en su app.
+Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it. Join opens the link of the meeting in your browser, or in the app for it. The pen opens an event at Google or Outlook in your browser, so you can change it there.
+Solo si añades uno: la isla lo pide cada 15 minutos al sitio al que lleva su enlace, por HTTPS. Ese sitio ve tu dirección IP y que alguien lee este calendario. Tus eventos, con sus notas, lugares e invitados, se quedan en este PC y desaparecen al cerrar la isla. Lo que añades tú nunca sale de él. Unirse abre el enlace de la reunión en tu navegador o en su app. El lápiz abre un evento en Google u Outlook en tu navegador, para que puedas cambiarlo allí.
 
 A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
 Un enlace que copiaste se abre en tu navegador cuando haces clic en su aviso, tal como es. La isla no lo visita. «¿Algo va mal?» en Actualizar abre en tu navegador una página de GitHub con la versión de la isla ya escrita, y tú decides qué envías.
@@ -4666,8 +4654,8 @@ Ramas
 Open pulls
 PR abiertas
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Al empezar también busca un icono entre los nombres de sus archivos, salvo que lo desactives. Lo que cambió en un commit, lo que se escribió sobre un pull request, lo que hizo Actions y el perfil de alguien solo lo pide cuando lo abres en la isla, de nuevo cada pocos segundos mientras sigan las comprobaciones, y lo olvida cuando la cierras. Allí solo lee. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. Inicias sesión en github.com en tu navegador, y la isla nunca ve tu contraseña. La clave que recibe está cifrada para tu cuenta de Windows y se cambia por una nueva en github.com cada pocas horas, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It changes nothing there unless you click Approve, Merge or Run failed jobs again. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Al empezar también busca un icono entre los nombres de sus archivos, salvo que lo desactives. Lo que cambió en un commit, lo que se escribió sobre un pull request, lo que hizo Actions y el perfil de alguien solo lo pide cuando lo abres en la isla, de nuevo cada pocos segundos mientras sigan las comprobaciones, y lo olvida cuando la cierras. No cambia nada allí, salvo que hagas clic en Aprobar, Fusionar o Repetir lo fallido. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. Inicias sesión en github.com en tu navegador, y la isla nunca ve tu contraseña. La clave que recibe está cifrada para tu cuenta de Windows y se cambia por una nueva en github.com cada pocas horas, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
 
 Covers and artists from the internet, so they’re there right away the next time
 Portadas y artistas de internet, para que la próxima vez aparezcan al momento
@@ -5293,8 +5281,8 @@ Qué apps pueden
 An app is on this list once it has sent you something.
 Una app está en esta lista cuando ya te ha enviado algo.
 
-Nothing they say is saved, and none of it shows in Do Not Disturb.
-Nada de lo que dicen se guarda, y con No molestar no se muestra nada.
+Nothing they say is saved, and none of it pops up in Do Not Disturb.
+Nada de lo que dicen se guarda, y con No molestar no aparece nada por sí solo.
 
 Needs notifications to show
 Hay que mostrar las notificaciones
@@ -5305,17 +5293,14 @@ Algo nuevo de {}
 This is what a notification looks like
 Así se ve una notificación
 
-Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
-Solo si lo activas: lo que tus otras apps te envían a través de Windows, con quién lo envía y qué dice, para mostrarlo un momento en la isla. Nada de eso se guarda, se escribe en el registro ni se envía a ninguna parte. Solo se guardan, cifrados, los nombres de las apps que has desactivado.
+Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment, and in a list for as long as Windows has it. None of that is saved, written to the log or sent anywhere. What you put off becomes a note. That and the names of apps you turned off are kept, encrypted.
+Solo si lo activas: lo que otras apps te envían a través de Windows, con quién lo envía y qué dice, para mostrarlo un momento en la isla y en una lista mientras Windows lo tenga. Nada de eso se guarda, se escribe en el registro ni se envía a ninguna parte. Lo que pospones se convierte en una nota. Eso y los nombres de las apps que desactivaste se guardan, cifrados.
 
 {} days
 {} días
 
 1 day
 1 día
-
-Sums
-Cálculos
 
 Currencies in the quick bar
 Divisas en la barra rápida
@@ -5413,6 +5398,150 @@ Archivo anterior
 Next file
 Archivo siguiente
 
+How fast it’s played
+A qué velocidad se reproduce
+
+How much is left
+Cuánto queda
+
+When it ends
+Cuándo termina
+
+No times
+Sin tiempos
+
+How long the song is
+Cuánto dura la canción
+
+Time left
+Tiempo restante
+
+Time beside the progress
+Tiempo junto al progreso
+
+A click on it in the player changes it too
+También cambia al hacer clic en él en el reproductor
+
+Show another time
+Mostrar otro tiempo
+
+Missed
+Perdidas
+
+Nothing missed
+No te perdiste nada
+
+What your apps sent you waits here
+Lo que te enviaron tus apps espera aquí
+
+Remind me in an hour
+Recordármelo en una hora
+
+You missed a notification
+Te perdiste una notificación
+
+You missed {} notifications
+Te perdiste {} notificaciones
+
+List what you missed
+Listar lo que te perdiste
+
+All that Windows still has, next to what’s going on. Gone here is gone there
+Todo lo que Windows aún tiene, junto a lo que pasa. Lo que quitas aquí también se quita allí
+
+Approve
+Aprobar
+
+Merge
+Fusionar
+
+Squash and merge
+Squash y fusionar
+
+Rebase and merge
+Rebase y fusionar
+
+Run failed jobs again
+Repetir lo fallido
+
+Really approve?
+¿Seguro que apruebas?
+
+Really merge?
+¿Seguro que fusionas?
+
+One moment …
+Un momento …
+
+GitHub said no
+GitHub dijo que no
+
+Approve, merge and run again
+Aprobar, fusionar y repetir
+
+Where you may. It asks once more before anyone else sees it
+Donde puedas. Pregunta otra vez antes de que lo vea alguien más
+
+To approve, merge and run again from here, connect with gh instead.
+Para aprobar, fusionar y repetir desde aquí, conéctate con gh.
+
+From your scripts
+De tus scripts
+
+The cards that island show makes
+Las tarjetas que hace island show
+
+Previous card
+Tarjeta anterior
+
+Next card
+Tarjeta siguiente
+
+No cards yet
+Aún no hay tarjetas
+
+From island show
+Con island show
+
+island show in a terminal makes one
+island show en un terminal crea una
+
+Choose one
+Elige una
+
+Add a card
+Añadir una tarjeta
+
+Drag them to where you like, also on the island
+Arrástralas adonde quieras, también en la isla
+
+No room for another, so remove one first
+No cabe otra, así que quita una primero
+
+As wide as one or as two
+Tan ancha como una o como dos
+
+Find your things too
+Encontrar también tus cosas
+
+Settings, snippets, notes and copied text, as you type a word of them
+Ajustes, fragmentos, notas y texto copiado, al escribir una palabra
+
+Edge of the screen
+Borde de la pantalla
+
+At the bottom it sits on the taskbar
+Abajo se apoya en la barra de tareas
+
+Top
+Arriba
+
+Bottom
+Abajo
+
+Change it in the browser
+Cambiarlo en el navegador
+
 Day to day
 Día a día
 
@@ -5499,3 +5628,6 @@ Spotify, GitHub, Claude Code y otros, si se sueltan o no funcionó
 
 The update didn’t work, click to try again
 La actualización falló, haz clic para repetir
+
+Pull requests and runs
+Pull requests y ejecuciones

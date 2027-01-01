@@ -5,8 +5,9 @@ use island::brain::solid;
 use island::large::Verses;
 use island::motion::{Pose, Side};
 use island::outline::{Neck, Outline, Segment, grown, neck, outline};
+use island::places::Area;
 use island::post::Block;
-use island::settings::{Beside, Pair};
+use island::settings::{Beside, Edge, Pair};
 use island::slime::Splash;
 use island::tasks::TaskFace;
 use island::turn::TurnFace;
@@ -28,8 +29,10 @@ use super::window::Windows;
 
 /// Room for the open island, its bounce and its shadow, in units of 1/96 inch.
 const ROOM: (f32, f32) = (1240.0, 452.0);
-/// How far to each side it may spread.
-pub const SPREAD: f32 = 480.0;
+/// As much on the left and right of the screen, where it's the other way round.
+const SIDEWAYS: f32 = 540.0;
+/// How far to each side it may spread, and how far up and down.
+pub const SPREAD: [f32; 2] = [480.0, 230.0];
 
 /// The shadow is this many faint copies of the shape, each larger than the last.
 const SHADOW_RINGS: i32 = 9;
@@ -226,13 +229,31 @@ impl Canvas {
     fn size(screen: &Screen) -> SIZE {
         let px = |v: f32| (v * screen.scale).ceil() as i32;
         // the same parity as the screen, so the middle falls on the middle
-        let odd = (screen.area[2] - screen.area[0]) & 1;
+        let odd = screen.along().1 & 1;
+        if screen.edge.sideways() {
+            return SIZE { cx: px(ROOM.0), cy: (px(SIDEWAYS) & !1) + odd };
+        }
         SIZE { cx: (px(ROOM.0) & !1) + odd, cy: px(ROOM.1) }
     }
 
     /// The middle of the island, in units from the left of the window.
-    pub fn middle(&self) -> f32 {
+    fn middle(&self) -> f32 {
         self.island.size.cx as f32 / 2.0 / self.screen.scale
+    }
+
+    /// A pixel of the window, in units: along the edge from the middle of the island, and away
+    /// from that edge.
+    pub fn hung(&self, x: i32, y: i32) -> (f32, f32) {
+        let (SIZE { cx, cy }, edge) = (self.island.size, self.screen.edge);
+        let (along, long) = if edge.sideways() { (y, cy) } else { (x, cx) };
+        let deep = match edge {
+            Edge::Top => y,
+            Edge::Bottom => cy - 1 - y,
+            Edge::Left => x,
+            Edge::Right => cx - 1 - x,
+        };
+        let units = |px: f32| px / self.screen.scale;
+        (units(along as f32 - long as f32 / 2.0), units(deep as f32))
     }
 
     /// How wide a note is, in units.
@@ -278,13 +299,20 @@ impl Canvas {
             }
             other => other?,
         };
-        let (size, area) = (self.island.size, &self.screen.area);
+        let (size, edge) = (self.island.size, self.screen.edge);
         let shift = (scene.shift * self.screen.scale).round() as i32;
-        let left = area[0] + (self.screen.middle_twice() - size.cx) / 2;
-        let at = POINT { x: left + shift, y: area[1] };
+        let long = if edge.sideways() { size.cy } else { size.cx };
+        let along = self.screen.along().0 + (self.screen.middle_twice() - long) / 2 + shift;
+        let (area, work) = (self.screen.area, self.screen.work);
+        let at = match edge {
+            Edge::Top => POINT { x: along, y: area[1] },
+            Edge::Bottom => POINT { x: along, y: work[3] - size.cy },
+            Edge::Left => POINT { x: work[0], y: along },
+            Edge::Right => POINT { x: work[2] - size.cx, y: along },
+        };
         let everything = std::mem::take(&mut self.fresh);
         let only = |r: RECT| (!everything).then_some(r);
-        let opacity = (solid(scene.pose) * 255.0).round() as u8;
+        let opacity = (solid(edge.hung(scene.pose)) * 255.0).round() as u8;
         let faded = std::mem::replace(&mut self.opacity, opacity) != opacity;
         let moved = std::mem::replace(&mut self.shift, shift) != shift;
         if everything || changed.shadow || faded || moved {
@@ -332,21 +360,30 @@ impl Canvas {
         p: Pose,
         sides: [Option<Side>; 2],
         bent: Option<Splash>,
-        tour: Option<(f32, f32)>,
+        tour: Option<Area>,
     ) -> RECT {
-        let (size, s) = (self.island.size, self.screen.scale);
-        let past = sides.iter().flatten().map(|s| s.x + s.width / 2.0).fold(0.0, f32::max);
-        let half = past.max(p.width / 2.0) + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
-        let bottom = p.gap + p.height + SHADOW_REACH + SHADOW_DROP + 2.0;
-        let (half, bottom) = match bent {
-            Some(b) => (b.at(half, 0.0).0.max(half), bottom * b.size().1.max(1.0) + 12.0),
-            None => (half, bottom),
+        let (SIZE { cx, cy }, s, edge) = (self.island.size, self.screen.scale, self.screen.edge);
+        let hung = edge.hung(p);
+        let past = |s: &Side| s.x + edge.hung(s.pose(p)).width / 2.0;
+        let past = sides.iter().flatten().map(past).fold(0.0, f32::max);
+        let half = past.max(hung.width / 2.0) + p.shoulder.max(0.0) + SHADOW_REACH + 2.0;
+        let deep = hung.gap + hung.height + SHADOW_REACH + SHADOW_DROP + 2.0;
+        let (half, deep) = match bent {
+            Some(b) => (b.at(half, 0.0).0.max(half), deep * b.size().1.max(1.0) + 12.0),
+            None => (half, deep),
         };
-        let (wide, down) = tour.unwrap_or_default();
-        let (half, bottom) = (half.max(wide), bottom.max(down));
+        let tour = tour.map(|a| edge.back_area(p, a));
+        let (wide, far) = tour.map_or((0.0, 0.0), |a| (a.right.max(-a.left), a.bottom));
         let up = |v: f32| ((v * s).ceil() as i32 + 31) & !31;
-        let left = (size.cx / 2 - up(half)).max(0);
-        RECT { left, top: 0, right: size.cx - left, bottom: up(bottom).clamp(1, size.cy) }
+        let (half, deep) = (up(half.max(wide)), up(deep.max(far)));
+        let long = if edge.sideways() { cy } else { cx };
+        let (from, to) = ((long / 2 - half).max(0), long - (long / 2 - half).max(0));
+        match edge {
+            Edge::Top => RECT { left: from, top: 0, right: to, bottom: deep.clamp(1, cy) },
+            Edge::Bottom => RECT { left: from, top: (cy - deep).max(0), right: to, bottom: cy },
+            Edge::Left => RECT { left: 0, top: from, right: deep.clamp(1, cx), bottom: to },
+            Edge::Right => RECT { left: (cx - deep).max(0), top: from, right: cx, bottom: to },
+        }
     }
 
     fn draw_both(&mut self, scene: &Scene) -> Result<Changed> {
@@ -360,25 +397,29 @@ impl Canvas {
         };
         let pose = scene.pose;
         let drawn = self.drawn.take(); // until all of it worked
-        let middle = self.middle();
+        let edge = self.screen.edge;
+        // what's on it is counted from here, and its shape as well until that's turned
+        let middle = if edge.sideways() { 0.0 } else { self.middle() };
+        let hung = edge.hung(pose);
         let sides = scene.sides.map(|s| Some(s).filter(|s| s.out()));
-        let bent = scene.bent.map(|b| (b, middle));
-        let shape = self.geometry(&outline(pose, middle, 0.0), None)?;
-        let first = match bent {
-            Some(_) => self.geometry(&outline(pose, middle, 0.0), bent)?,
+        let bent = Turned { edge, pose, middle, bent: scene.bent };
+        let shape = self.geometry(&outline(hung, middle, 0.0), &Turned { bent: None, ..bent })?;
+        let first = match scene.bent {
+            Some(_) => self.geometry(&outline(hung, middle, 0.0), &bent)?,
             None => shape.clone(),
         };
         // joined, all have the same corners
         let joins = scene.pair == Pair::Joined;
         let beside = |i: usize, sign: f32| {
             let s = sides[i]?;
-            Some((if joins { s.joined(pose) } else { s.pose(pose) }, middle + sign * s.x))
+            let p = if joins { s.joined(pose) } else { s.pose(pose) };
+            Some((edge.hung(p), middle + sign * s.x))
         };
         let [right, left] = [beside(0, 1.0), beside(1, -1.0)];
-        let shaped = |(p, x): (Pose, f32)| self.geometry(&outline(p, x, 0.0), bent);
+        let shaped = |(p, x): (Pose, f32)| self.geometry(&outline(p, x, 0.0), &bent);
         let beside = [right.map(shaped).transpose()?, left.map(shaped).transpose()?];
         // in the order they stand
-        let row: Vec<_> = left.into_iter().chain([(pose, middle)]).chain(right).collect();
+        let row: Vec<_> = left.into_iter().chain([(hung, middle)]).chain(right).collect();
         // one shape of all, `by` larger and `drop` lower
         let all = |by: f32, drop: f32| {
             let each = row.iter().map(|(p, x)| {
@@ -387,7 +428,7 @@ impl Canvas {
             });
             let necks =
                 row.windows(2).filter_map(|w| neck(w[0].0, w[0].1, w[1].0, w[1].1, by, drop));
-            self.figures(&each.collect::<Vec<_>>(), &necks.collect::<Vec<_>>(), bent)
+            self.figures(&each.collect::<Vec<_>>(), &necks.collect::<Vec<_>>(), &bent)
         };
         let joins = joins && row.len() > 1;
         let joined = joins.then(|| all(0.0, 0.0)).transpose()?;
@@ -396,7 +437,7 @@ impl Canvas {
         let pixels = match drawn {
             Some((_, r)) => RECT {
                 left: r.left.min(reach.left),
-                top: 0,
+                top: r.top.min(reach.top),
                 right: r.right.max(reach.right),
                 bottom: r.bottom.max(reach.bottom),
             },
@@ -407,15 +448,37 @@ impl Canvas {
         let now = (pose, sides, scene.pair, scene.bent);
         let shadow = drawn.is_none_or(|(d, _)| d != now);
         let s = self.screen.scale;
-        let world =
-            Matrix3x2 { m11: s, m12: 0.0, m21: 0.0, m22: s, m31: -pixels.left as f32, m32: 0.0 };
+        let (SIZE { cx, cy }, far) = (self.island.size, (hung.gap + hung.height) * s);
+        let along = cy as f32 / 2.0 - (pose.gap + pose.height / 2.0) * s;
+        // `far` is from that edge to the other side, and its middle is the one to go by sideways
+        let half = pose.width / 2.0 * s;
+        let (x, y) = match edge {
+            Edge::Top => (0.0, 0.0),
+            Edge::Bottom => (0.0, cy as f32 - far - pose.gap * s),
+            Edge::Left => (far - half, along),
+            Edge::Right => (cx as f32 - far + half, along),
+        };
+        // on whole pixels once it's still, and never away from the edge
+        let (x, y) = match edge {
+            _ if scene.moving => (x, y),
+            Edge::Left => (x.floor(), y.round()),
+            _ => (x.ceil(), if edge.sideways() { y.round() } else { y.ceil() }),
+        };
+        let world = Matrix3x2 {
+            m11: s,
+            m12: 0.0,
+            m21: 0.0,
+            m22: s,
+            m31: x - pixels.left as f32,
+            m32: y - pixels.top as f32,
+        };
         if shadow {
             draw(&target, &self.shadow, pixels, |t| unsafe {
                 let faint = D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.032 };
                 let ink = t.CreateSolidColorBrush(&faint, None)?;
                 t.SetTransform(&world);
                 // a thin island throws a shorter shadow
-                let size = (pose.height / 40.0).clamp(0.35, 1.0);
+                let size = (hung.height / 40.0).clamp(0.35, 1.0);
                 for ring in 1..=SHADOW_RINGS {
                     let by = size * SHADOW_REACH * ring as f32 / SHADOW_RINGS as f32;
                     if joins {
@@ -424,21 +487,17 @@ impl Canvas {
                     }
                     for (i, (p, x)) in row.iter().enumerate() {
                         let shape = outline(grown(*p, by, size * SHADOW_DROP), *x, 0.0);
-                        let shape = self.geometry(&shape, bent)?;
+                        let shape = self.geometry(&shape, &bent)?;
                         // each up to halfway, so it isn't darker where two of them meet
                         let half = |a: (Pose, f32), b: (Pose, f32)| {
                             (a.1 + a.0.width / 2.0 + b.1 - b.0.width / 2.0) / 2.0
                         };
                         let before = i.checked_sub(1).map(|i| half(row[i], (*p, *x)));
                         let after = row.get(i + 1).map(|next| half((*p, *x), *next));
-                        let clips = bent.is_none() && (before.is_some() || after.is_some());
+                        let clips = scene.bent.is_none() && (before.is_some() || after.is_some());
                         if clips {
-                            let part = D2D_RECT_F {
-                                left: before.unwrap_or(0.0),
-                                top: 0.0,
-                                right: after.unwrap_or(ROOM.0 + 1.0),
-                                bottom: ROOM.1 + 1.0,
-                            };
+                            let (from, to) = (before.unwrap_or(-1e4), after.unwrap_or(1e4));
+                            let part = bent.area(Area::new(from, 0.0, to, 1e4));
                             t.PushAxisAlignedClip(&part, D2D1_ANTIALIAS_MODE_ALIASED);
                         }
                         t.FillGeometry(&shape, &ink, None);
@@ -451,7 +510,7 @@ impl Canvas {
             })?;
         }
         let ink = &mut self.ink;
-        let shapes = Shapes { mask: shape, first, sides: beside, joined };
+        let shapes = Shapes { edge, mask: shape, first, sides: beside, joined };
         draw(&target, &self.island, pixels, |t| ink.draw(t, &shapes, scene, world, middle))?;
         if scene.tint > 0.0 {
             self.island.avoid_holes(pixels);
@@ -463,32 +522,21 @@ impl Canvas {
         Ok(Changed { pixels, shadow })
     }
 
-    fn geometry(&self, o: &Outline, bent: Option<(Splash, f32)>) -> Result<ID2D1PathGeometry> {
-        self.figures(std::slice::from_ref(o), &[], bent)
+    fn geometry(&self, o: &Outline, to: &Turned) -> Result<ID2D1PathGeometry> {
+        self.figures(std::slice::from_ref(o), &[], to)
     }
 
-    /// Everything that's in at least one of these, bent around that middle.
-    fn figures(
-        &self,
-        all: &[Outline],
-        necks: &[Neck],
-        bent: Option<(Splash, f32)>,
-    ) -> Result<ID2D1PathGeometry> {
-        let point = |x: f32, y: f32| Vector2 { x, y };
+    /// Everything that's in at least one of these.
+    fn figures(&self, all: &[Outline], necks: &[Neck], to: &Turned) -> Result<ID2D1PathGeometry> {
+        let point = |x: f32, y: f32| to.at(x, y);
         unsafe {
             let path = self.factory.CreatePathGeometry()?;
             let sink = path.Open()?;
             sink.SetFillMode(D2D1_FILL_MODE_WINDING);
-            if let Some((splash, middle)) = bent {
+            if to.bent.is_some() {
                 let lines = all.iter().map(Outline::points).chain(necks.iter().map(Neck::points));
                 for line in lines {
-                    let line: Vec<_> = line
-                        .into_iter()
-                        .map(|(x, y)| {
-                            let (x, y) = splash.at(x - middle, y);
-                            point(middle + x, y)
-                        })
-                        .collect();
+                    let line: Vec<_> = line.into_iter().map(|(x, y)| point(x, y)).collect();
                     sink.BeginFigure(line[0], D2D1_FIGURE_BEGIN_FILLED);
                     sink.AddLines(&line[1..]);
                     sink.EndFigure(D2D1_FIGURE_END_CLOSED);
@@ -525,6 +573,29 @@ impl Canvas {
             sink.Close()?;
             Ok(path)
         }
+    }
+}
+
+/// From a shape as it hangs from the top to where it is: bent first, and then turned to its edge.
+struct Turned {
+    edge: Edge,
+    pose: Pose,
+    middle: f32,
+    bent: Option<Splash>,
+}
+
+impl Turned {
+    fn at(&self, x: f32, y: f32) -> Vector2 {
+        let x = x - self.middle;
+        let (x, y) = self.edge.turn(self.pose, self.bent.map_or((x, y), |b| b.at(x, y)));
+        Vector2 { x: x + self.middle, y }
+    }
+
+    fn area(&self, a: Area) -> D2D_RECT_F {
+        let (left, right) = (a.left - self.middle, a.right - self.middle);
+        let a = self.edge.turn_area(self.pose, Area { left, right, ..a });
+        let (left, right) = (a.left + self.middle, a.right + self.middle);
+        D2D_RECT_F { left, top: a.top, right, bottom: a.bottom }
     }
 }
 
@@ -622,7 +693,7 @@ mod tests {
     use island::post;
     use island::power::Power;
     use island::settings::{Adlibs, Censor, Dye, Extras, Gauges, Look, Settings, Tabs};
-    use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
+    use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, clock, shades, wave};
     use island::spectrum::spread;
     use island::stats::{Kind as Sort, Sheet as Known};
     use island::talk::Question;
@@ -650,8 +721,12 @@ mod tests {
     }
 
     fn canvas(scale: f32) -> Canvas {
-        let area = [0, 0, 1920, 1080];
-        Canvas::new(Screen { name: String::new(), area, scale, main: true, place: 0.5 }).unwrap()
+        canvas_at(Edge::Top, scale)
+    }
+
+    fn canvas_at(edge: Edge, scale: f32) -> Canvas {
+        let (area, name) = ([0, 0, 1920, 1080], String::new());
+        Canvas::new(Screen { name, area, work: area, scale, main: true, edge, place: 0.5 }).unwrap()
     }
 
     fn drawn(scale: f32, pose: Pose) -> Canvas {
@@ -712,6 +787,8 @@ mod tests {
                 spot: Default::default(),
             },
             position: 74.0,
+            left: "−2:20".into(),
+            end: length.map_or(String::new(), clock),
             part: 74.0 / 214.0,
             bars: bars(0.4, 1.0).to_vec(),
             wave: wave(0.4, 1.0).to_vec(),
@@ -771,7 +848,8 @@ mod tests {
             } else {
                 let call = scene.call.as_ref().map(|c| {
                     let joins = c.muted.is_none();
-                    let more = if joins { places::JOIN } else { places::MUTE };
+                    let more = if joins { places::JOIN } else { places::MUTE }
+                        + if c.stops { places::SPOKEN } else { 0.0 };
                     Main::Call(canvas(1.0).measure_task(&c.task) + more, joins)
                 });
                 let task = || scene.task.as_ref();
@@ -779,6 +857,8 @@ mod tests {
             },
             going: scene.going.len(),
             closed: scene.closed.is_some(),
+            misses: scene.misses,
+            missed: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Going),
             chat: scene.chat.as_ref().map(|c| c.size),
             stats: scene.stats.as_ref().map(|s| s.size),
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
@@ -801,6 +881,7 @@ mod tests {
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
             cards: scene.home.as_ref().map(|h| h.cards).unwrap_or_default(),
+            slip: scene.slip.as_ref().map(|s| s.size).unwrap_or_default(),
             home: false,
             light: scene.light.is_some(),
             volume,
@@ -822,12 +903,32 @@ mod tests {
         let art = art(view, pose, scene.small);
         let sides = [&scene.second, &scene.left].map(|s| {
             let stays = matches!(s, Some(Second::Always(_)));
-            side(pose, view, s.as_ref().map(|s| (scene.pair, s.wide())), scene.small, stays)
+            side(
+                pose,
+                view,
+                s.as_ref().map(|s| (scene.pair, s.wide())),
+                scene.small,
+                stays,
+                Edge::Top,
+            )
         });
         let tab = view.tab().map_or(0.0, |t| t.at() as f32);
         let level = if let View::Level(s) = view { s } else { scene.level };
         let ticks = scene.now.is_some();
         Scene { view, pose, art, sides, seen, tab, level, ticks, ..scene }
+    }
+
+    /// The same at another edge of the screen.
+    fn moved_to(edge: Edge, scene: Scene) -> Scene {
+        let pose = edge.rests(scene.view, scene.pose);
+        let long = |p| edge.hung(p).width / 2.0;
+        // as far apart as they are at the top
+        let sides = scene.sides.map(|s| {
+            let apart = s.x - (scene.pose.width + s.width) / 2.0;
+            let x = if s.out() { long(pose) + apart + long(s.pose(pose)) } else { 0.0 };
+            Side { x, ..s }
+        });
+        Scene { pose, sides, ..scene }
     }
 
     fn coloured(scene: Scene, palette: [island::song::Colour; 4]) -> Scene {
@@ -844,7 +945,7 @@ mod tests {
 
     /// With the cursor of the tour.
     fn toured(stop: Stop, scene: Scene) -> Scene {
-        let s = island::tour::spots(stop, scene.view, scene.pose);
+        let s = island::tour::spots(stop, scene.view, scene.pose, Edge::Top);
         let [title, words] = stop.words();
         let tour = TourFace {
             tip: s.tip,
@@ -1100,6 +1201,7 @@ mod tests {
                 large,
                 joins: !place && !own,
                 own,
+                changes: !own,
                 place,
                 chart: chart_,
                 people: if own {
@@ -1309,7 +1411,8 @@ mod tests {
             s.speak(true);
         }
         use island::settings::{
-            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing,
+            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing, Tile,
+            Times,
         };
         use island::slime::Slime;
         use island::wraps::{Plays, Sheet as Leaf, Span};
@@ -1324,6 +1427,14 @@ mod tests {
         let player = |look, playing: Playing, volume| {
             let palette = playing.what.palette;
             let s = Scene { playing: Some(playing), volume, ..empty(LIP) };
+            coloured(settle(look, Some(Tab::Music), None, s), palette)
+        };
+        let timed = |times, end: &str, look| {
+            let p = Playing { end: end.into(), ..song.clone() };
+            let palette = p.what.palette;
+            let laid = Layout { times, ..Layout::default() };
+            let s =
+                Scene { playing: Some(p), volume: volume(62, false), player: laid, ..empty(LIP) };
             coloured(settle(look, Some(Tab::Music), None, s), palette)
         };
         let compact = |look, playing: Playing| {
@@ -1674,13 +1785,13 @@ mod tests {
             for _ in 0..(ago * 200.0) as usize {
                 slime.step(0.005);
             }
-            Scene { bent: slime.splash(s.pose, SPREAD), ..s }
+            Scene { bent: slime.splash(s.pose, SPREAD[0]), ..s }
         };
         let held = |s: Scene, up: f32| {
             let mut slime = Slime::default();
             slime.hold(up);
             (0..200).for_each(|_| slime.step(0.005));
-            Scene { bent: slime.splash(s.pose, SPREAD), ..s }
+            Scene { bent: slime.splash(s.pose, SPREAD[0]), ..s }
         };
         let shaped = |shape, turned, drawn, paint| {
             let p = Playing { shape, turned, ..song.clone() };
@@ -1887,17 +1998,52 @@ mod tests {
             Tab::with(Tab::is_usual);
             s
         };
-        let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
+        let slip_lines = [
+            "Disk|91 %|91",
+            "Memory|3.1 of 8 GB|39",
+            "Visitors|1,204 today",
+            "Last backup|last night at 3",
+        ];
+        let slip_lines = slip_lines.map(|l| island::slips::Line::read(l).unwrap());
+        let mut slips = island::slips::Slips::default();
+        slips.hear(island::slips::Slip { lines: slip_lines.to_vec(), ..Default::default() }, 0);
+        let slip = |lines: usize, others, hover| {
+            Tab::with(|t| t.is_usual() || t == Tab::Yours);
+            let face = SlipFace {
+                size: places::Slip { lines, others, link: others },
+                by: Mark::named("docker").map(Emblem::Mark).filter(|_| others),
+                title: "Server".into(),
+                about: "5 min ago".into(),
+                lines: slip_lines.iter().take(lines).cloned().collect(),
+            };
+            let s = Scene { slip: Some(face), hover: over(hover), ..empty(LIP) };
+            let s = settle(edge, Some(Tab::Yours), None, s);
+            Tab::with(Tab::is_usual);
+            s
+        };
+        let arranged = |cards: &[Tile],
+                        lifted: Option<(usize, f32, f32)>,
+                        timer: Option<island::timer::Face>,
+                        hover| {
             let sky = weather(Knows::Weather, None).weather;
+            let has = |card| cards.iter().any(|t| t.card == card);
+            let all = Cards::new(cards, |_| false, has(Card::Song) && !has(Card::Timer));
+            let moved = |i| match lifted {
+                Some((n, x, y)) if n == i => {
+                    let a = all.place(i);
+                    Area::new(a.left + x, a.top + y, a.right + x, a.bottom + y)
+                }
+                _ => all.place(i),
+            };
             let face = HomeFace {
-                cards: Cards::new(
-                    cards,
-                    |_| false,
-                    cards.contains(&Card::Song) && !cards.contains(&Card::Timer),
-                ),
+                cards: all,
+                at: all.all().map(|(i, _)| moved(i)).collect(),
+                lifted: lifted.map(|l| l.0),
                 weather: sky,
                 going: (3, "Fix the login".into(), "Claude Code is working".into()),
                 files: (2, "Holiday photo.png".into()),
+                yours: slips.short(3),
+                title: "Server".into(),
                 batteries: vec![("This PC".into(), 82), ("Headphones".into(), 15)],
                 clocks: [
                     ("Tokyo", "04:12", "Tomorrow", false),
@@ -1909,7 +2055,7 @@ mod tests {
                     time: time.into(),
                     day,
                     light,
-                })[..if cards.contains(&Card::Shelf) { 1 } else { 3 }]
+                })[..if has(Card::Shelf) { 1 } else { 3 }]
                     .to_vec(),
                 timer,
                 load: Load {
@@ -1928,6 +2074,11 @@ mod tests {
             let s = Scene { home: Some(face), now: now(), playing, hover, ..empty(LIP) };
             settle(edge, Some(Tab::Home), None, s)
         };
+        let home = |cards: &[Card], timer: Option<island::timer::Face>, hover| {
+            let cards: Vec<_> = cards.iter().copied().map(Tile::of).collect();
+            arranged(&cards, None, timer, hover)
+        };
+        let wide = |card| Tile { card, wide: true };
         let pinned = |look, playing: Option<Playing>, left, right| {
             let (second, left) = (Some(Second::Always(right)), Some(Second::Always(left)));
             settle(look, None, None, Scene { playing, second, left, ..empty(LIP) })
@@ -2091,6 +2242,21 @@ mod tests {
                         End::Sign,
                     ),
                 ],
+                Pane::Missed => vec![
+                    ("Chat", "Sam", "Lunch at one? I can bring the plans for the shed", "14:32"),
+                    ("", "Nora Field", "Look at this", "14:05"),
+                    ("Mail", "Your parcel is on its way", "It should be there tomorrow", "13:10"),
+                    ("Backup", "Backup is done", "Backup", "Mon 28"),
+                ]
+                .into_iter()
+                .map(|(app, title, about, text)| {
+                    let text = text.into();
+                    (
+                        RowFace { text, ..row(RowIcon::App(None, app.into()), title, about) },
+                        End::Two,
+                    )
+                })
+                .collect(),
                 Pane::Songs => vec![
                     (rank(1, "Harbour Lights", "Nora Field, 14 times", "52 min"), End::Nothing),
                     (rank(2, "Paper Planes", "Night Bus, 9 times", "31 min"), End::Nothing),
@@ -2112,6 +2278,7 @@ mod tests {
             let all = |list: &[Pane]| list.iter().fold(Panes::default(), |a, p| a.with(*p, true));
             let panes = match pane {
                 Pane::Songs | Pane::Artists => all(&Pane::WEEK),
+                Pane::Missed => Panes::going(),
                 _ => all(&Pane::SHELF),
             };
             let mut five = [End::Nothing; 5];
@@ -2121,7 +2288,7 @@ mod tests {
                 _ => "",
             };
             let face = BoardFace {
-                board: Board { pane, panes, rows: rows.len(), ends: five },
+                board: Board { pane, panes, rows: rows.len(), ends: five, records: false },
                 rows,
                 typed: typed.map(writes),
                 comes: match typed {
@@ -2131,7 +2298,7 @@ mod tests {
                 .into(),
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
-                records: false,
+                hears: None,
             };
             Tab::with(|t| t.is_usual() || t == Tab::Weather);
             let s = settle(
@@ -2502,6 +2669,20 @@ mod tests {
             (f.title, f.about) = ("Better maps".into(), "Build · main · 4:12 min · 12 min".into());
             s
         };
+        let to_do = |mut s: Scene, all: &[(&'static str, Stage)]| {
+            let f = s.inside.as_mut().unwrap();
+            (f.size.acts, f.acts) = (all.len(), all.to_vec());
+            let most = Inside::most(f.size.inner, f.size.large);
+            f.size.rows = f.size.rows.min(most - Inside::less(f.size.inner, f.size.large));
+            f.rows.truncate(f.size.rows);
+            f.steps.truncate(f.size.rows);
+            let large = f.size.large;
+            let s = settle(edge, Some(Tab::Hub), None, s);
+            if large { enlarged(s) } else { s }
+        };
+        let both = [("Approve", Stage::Usual), ("Squash and merge", Stage::Usual)];
+        let sure = [("Approve", Stage::Usual), ("Really merge?", Stage::Sure)];
+        let again = [("Run failed jobs again", Stage::Usual)];
         let violet = [[0.62, 0.38, 0.9], [0.35, 0.2, 0.62], [0.85, 0.45, 0.8], [0.22, 0.3, 0.7]];
         let shared = |count: usize| {
             let mut s = shelf(count, false);
@@ -2510,6 +2691,12 @@ mod tests {
             face.panes = all;
             settle(edge, Some(Tab::Shelf), None, Scene { shelf: Some(face), ..empty(LIP) })
         };
+        // someone who takes a breath now and then
+        let loud = |i: usize| {
+            let (a, b) = ((i as f32 * 0.9).sin().abs(), (i as f32 * 0.37 + 1.0).sin().abs());
+            if i % 17 < 4 { 0.0 } else { 0.15 + 0.85 * a * b }
+        };
+        let heard = |many: usize| Spoken { bars: (0..many).map(loud).collect(), on: 0.5 };
         let records = |hover| {
             let task = TaskFace {
                 title: "Voice note".into(),
@@ -2520,25 +2707,36 @@ mod tests {
                 part: 0.7,
                 logo: None,
             };
-            let call = Some(CallFace { task, by: None, muted: None, stops: true });
+            let hears = Some(heard(60));
+            let call = Some(CallFace { task, by: None, muted: None, stops: true, hears });
             settle(edge, None, None, Scene { call, hover, ..empty(LIP) })
         };
-        let voices = |records: bool| {
+        let voices = |records: Option<usize>| {
             let mut s = board(Pane::Notes, None, over(Button::Record));
             let b = s.board.as_mut().expect("the notes");
-            let row = |text: &str, end, title: &str, done| RowFace {
-                title: format!("{}, {title}", say("Voice note")),
+            let row = |text: &str, time: &str, part: f32, done| RowFace {
                 icon: RowIcon::Tick(done),
                 text: text.into(),
-                end,
                 done,
+                voice: Some(VoiceFace {
+                    bars: std::array::from_fn(|i| (loud(i) * 100.0) as u8),
+                    part,
+                    plays: part > 0.0,
+                    counts: part > 0.0,
+                    text: time.into(),
+                    fast: "1.5×",
+                }),
                 ..RowFace::default()
             };
-            b.rows[0] = row("14:32", "Stop", "0:42", false);
-            b.rows[2] = row("Mon 28", "Play", "3:05", true);
-            (b.board.ends[0], b.board.ends[2]) = (End::Word, End::Word);
-            b.records = records;
-            b.head = if records { "0:42".into() } else { String::new() };
+            b.rows[0] = row("14:32", "0:17", 0.4, false);
+            b.rows[1] = row("14:32", "0:42", 0.0, false);
+            b.rows[2] = row("Mon 28", "3:05", 0.0, true);
+            (b.board.ends[0], b.board.ends[1], b.board.ends[2]) =
+                (End::Plays, End::Voice, End::Voice);
+            b.board.records = records.is_some();
+            b.hears = records.map(heard);
+            b.head = if records.is_some() { "0:42".into() } else { String::new() };
+            s.view = View::Open(places::Page::Board(b.board));
             s
         };
         let call = |look, muted: Option<bool>, hover| {
@@ -2551,7 +2749,7 @@ mod tests {
                 part: if muted.is_none() { 0.5 } else { 0.0 },
                 logo: None,
             };
-            let call = Some(CallFace { task, by: None, muted, stops: false });
+            let call = Some(CallFace { task, by: None, muted, stops: false, hears: None });
             settle(look, None, None, Scene { call, hover, ..empty(LIP) })
         };
         let lip = |muted: bool, time: &str| {
@@ -2707,6 +2905,11 @@ mod tests {
             ("inside-pull", history(false, Panel::None, Button::Row(0))),
             ("inside-words", pull(Inner::Words, false, Panel::None, Button::Before)),
             ("inside-actions", acts(false, Button::Row(1))),
+            ("do-pull", to_do(history(false, Panel::None, Button::Act(0)), &both)),
+            ("do-pull-sure", to_do(history(false, Panel::None, Button::Act(1)), &sure)),
+            ("do-steps", to_do(steps(false, Panel::None, Button::Row(0)), &again)),
+            ("do-big-pull", to_do(history(true, Panel::Open, Button::Row(1)), &both)),
+            ("do-big-steps", to_do(steps(true, Panel::None, Button::Row(0)), &again)),
             ("inside-steps", steps(false, Panel::None, Button::Row(0))),
             ("big-inside-pull", history(true, Panel::Open, Button::Row(1))),
             ("big-inside-pull-folded", history(true, Panel::Folded, Button::Fold)),
@@ -2725,8 +2928,9 @@ mod tests {
             ("big-hub-tones", coloured(hub(true, Some(0), 3, 4, Button::Version), violet)),
             ("big-hub-none", hub(true, None, 0, 0, Button::Repos)),
             ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
-            ("voice-notes", voices(false)),
-            ("voice-notes-recording", voices(true)),
+            ("voice-notes", voices(None)),
+            ("voice-notes-starts", voices(Some(9))),
+            ("voice-notes-recording", voices(Some(90))),
             ("voice-small", records(None)),
             ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
             (
@@ -2884,6 +3088,27 @@ mod tests {
                 ),
             ),
             (
+                "quick-finds",
+                quick(
+                    "cop",
+                    false,
+                    &[
+                        deed("Copied", ""),
+                        (ItemIcon::Snippet, ";copyright", "", "© 2026 Harbour Hotel"),
+                        (ItemIcon::Setting, "Keep what you copied", "", "On"),
+                        (
+                            ItemIcon::Kept,
+                            "Copy the keys for Nora before Friday, as she needs them there",
+                            "",
+                            "Notes",
+                        ),
+                        (ItemIcon::Copied, "12 copies, both sides", "", "Copied"),
+                        keep,
+                    ],
+                    0,
+                ),
+            ),
+            (
                 "quick-snippet",
                 quick(
                     ";mail",
@@ -2920,7 +3145,7 @@ mod tests {
             ("quick-lists-asks", lists("", &[], "Looking for your playlists")),
             ("quick-note", quick(long, false, &only, 0)),
             ("quick-note-marked", quick(&format!("{long}\u{1}"), false, &only, 0)),
-            ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
+            ("home-more", home(&[Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
             ("player-stats", by_stats),
             ("stats-looks", looks(true)),
             ("stats-nothing", looks(false)),
@@ -2946,7 +3171,7 @@ mod tests {
             ("big-artist-on", artist(edge, 130.0, true)),
             ("big-artist-float", artist(float, 0.0, true)),
             ("big-song", enlarged(about(edge, Sort::Song, 0.0))),
-            ("big-home", enlarged(home(CARDS, None, over(Button::Card(1))))),
+            ("big-home", enlarged(arranged(&CARDS, None, None, over(Button::Card(1))))),
             ("big-weather", enlarged(weather(Knows::Weather, None))),
             ("big-clock", {
                 let s = enlarged(clock(None, false));
@@ -2981,30 +3206,58 @@ mod tests {
             ("next-long", next(edge, "A Title That Goes On and On and On", false)),
             ("next-joined", joined(next(edge, "Paper Planes", true), edge)),
             ("next-joined-float", joined(next(float, "Paper Planes", true), float)),
-            ("home", home(CARDS, None, over(Button::Card(1)))),
+            ("home", arranged(&CARDS, None, None, over(Button::Card(1)))),
             (
                 "home-clocks",
-                home([Card::Clocks, Card::Time, Card::Song, Card::Batteries], None, None),
+                home(&[Card::Clocks, Card::Time, Card::Song, Card::Batteries], None, None),
             ),
-            (
-                "home-clock",
-                home([Card::Shelf, Card::Clocks, Card::Time, Card::Nothing], None, None),
-            ),
-            ("home-one", home([Card::Song; 4], None, None)),
-            (
-                "home-three",
-                home([Card::Time, Card::Song, Card::Batteries, Card::Nothing], None, None),
-            ),
+            ("home-clock", home(&[Card::Shelf, Card::Clocks, Card::Time], None, None)),
+            ("home-one", home(&[Card::Song], None, None)),
+            ("home-three", home(&[Card::Time, Card::Song, Card::Batteries], None, None)),
             (
                 "home-four",
                 home(
-                    [Card::Weather, Card::Timer, Card::Going, Card::Shelf],
+                    &[Card::Weather, Card::Timer, Card::Going, Card::Shelf],
                     Some(face(48.0)),
                     None,
                 ),
             ),
-            ("home-off", home([Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
-            ("home-busy", home([Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
+            ("home-eight", home(&Card::ALL[1..9], None, None)),
+            (
+                "home-wide",
+                arranged(
+                    &[
+                        wide(Card::Weather),
+                        Tile::of(Card::Time),
+                        Tile::of(Card::Batteries),
+                        wide(Card::Song),
+                    ],
+                    None,
+                    None,
+                    None,
+                ),
+            ),
+            (
+                "home-carried",
+                arranged(
+                    &[
+                        wide(Card::Weather),
+                        Tile::of(Card::Batteries),
+                        Tile::of(Card::Going),
+                        wide(Card::Song),
+                    ],
+                    Some((1, 60.0, 34.0)),
+                    None,
+                    None,
+                ),
+            ),
+            ("home-yours", home(&[Card::Yours, Card::Time, Card::Busy, Card::Song], None, None)),
+            ("slip", slip(4, true, Button::Turn(true))),
+            ("slip-one", slip(2, false, Button::Forget)),
+            ("slip-none", slip(0, false, Button::Forget)),
+            ("big-slip", enlarged(slip(4, true, Button::Site))),
+            ("home-off", home(&[Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
+            ("home-busy", home(&[Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
             ("busy-windows", monitor(Gauges::Windows, false, 12, None)),
             ("busy-windows-big", monitor(Gauges::Windows, true, 16, None)),
             ("busy-terminal", monitor(Gauges::Terminal, false, 12, None)),
@@ -3154,6 +3407,9 @@ mod tests {
             ("compact-long", compact(edge, paused.clone())),
             ("compact-off", scene(edge, false, Some(song.clone()))),
             ("player", player(edge, song.clone(), volume(62, false))),
+            ("player-left", timed(Times::Left, "−2:20", edge)),
+            ("player-until", timed(Times::Until, "until 11:36 PM", edge)),
+            ("player-no-times", timed(Times::Nothing, "", edge)),
             ("player-hover", over_next),
             ("player-bare", bare),
             ("player-tabs", tabs),
@@ -3326,6 +3582,11 @@ mod tests {
             ("going", going(4, None)),
             ("going-few", going(2, None)),
             ("going-closed", going(2, Some("Claude in island"))),
+            (
+                "going-missed",
+                settle(edge, Some(Tab::Going), None, Scene { misses: true, ..going(3, None) }),
+            ),
+            ("missed", board(Pane::Missed, None, over(Button::Pin(1)))),
             ("going-none", going(0, None)),
             ("going-none-closed", going(0, Some("Claude in island"))),
             ("asks", asks(&["Yes", "No"], "", None)),
@@ -3418,18 +3679,89 @@ mod tests {
             ("tour-quick", toured(Stop::Quick, scene(Look::Floating, false, None))),
             ("tour-done", toured(Stop::Done, scene(edge, false, None))),
         ];
+        let mut edges = Vec::new();
+        for &e in &Edge::ALL[1..] {
+            let with = |open| with_timer(edge, open, Some(song.clone()));
+            let page = player(edge, song.clone(), None);
+            let far = Pose { gap: 0.0, ..e.hung(moved_to(e, page.clone()).pose) };
+            let mut slime = Slime::default();
+            slime.hold(18.0);
+            (0..200).for_each(|_| slime.step(0.005));
+            let bent = slime.splash(far, SPREAD[e.sideways() as usize]);
+            let tour = {
+                let s = moved_to(e, scene(edge, false, None));
+                let to = island::tour::spots(Stop::Open, s.view, s.pose, e);
+                let mut s = toured(Stop::Open, s);
+                let t = s.tour.as_mut().unwrap();
+                (t.tip, t.says, t.ring) = (to.tip, to.says, to.ring);
+                s
+            };
+            let handle = Scene { handle: (1.0, 1.0), ..page.clone() };
+            let float = with_timer(float, None, Some(song.clone()));
+            for (name, s) in [
+                ("lip", scene(edge, false, None)),
+                ("two", with(None)),
+                ("joined", joined(with(None), edge)),
+                ("float", float),
+                ("open", handle),
+                ("held", Scene { bent, ..page }),
+            ] {
+                edges.push((format!("edge-{}-{name}", e.word()), e, moved_to(e, s)));
+            }
+            edges.push((format!("edge-{}-tour", e.word()), e, tour));
+        }
         std::fs::create_dir_all("pictures").unwrap();
         // PICS=compact draws only those with that in their name
         let only = std::env::var("PICS").unwrap_or_default();
-        for (name, scene) in
-            views.into_iter().chain(calendar(edge)).filter(|(n, _)| n.contains(&only))
-        {
+        let views = views.into_iter().chain(calendar(edge));
+        let views = views.map(|(name, s)| (name.to_string(), Edge::Top, s)).chain(edges);
+        for (name, edge, scene) in views.filter(|(n, ..)| n.contains(&only)) {
             Tab::with(|t| t.is_usual() || name.starts_with("tabs-many"));
-            let mut c = canvas(2.0);
+            let mut c = canvas_at(edge, 2.0);
             c.draw_both(&scene).unwrap();
             // over a light wallpaper, shadow first, as the screen would show it
             let out = as_file(&mut [&mut c.shadow, &mut c.island], [216, 200, 190]);
             std::fs::write(format!("pictures/view-{name}.bmp"), out).unwrap();
+        }
+    }
+
+    /// Turned back, all of them look the same.
+    #[test]
+    fn it_hangs_from_every_edge() {
+        let second = || Some(Second::Timer(Timer::minutes(5, 0.0).face(48.0)));
+        let square = Pose { width: 40.0, height: 40.0, radius: 18.0, shoulder: 12.0, gap: 0.0 };
+        let afloat = Pose { shoulder: -18.0, gap: 8.0, ..square };
+        let own = Side { x: 66.0, width: 40.0, height: 40.0 };
+        let two = Scene { sides: [own; 2], second: second(), seen: [0.0; 33], ..empty(square) };
+        for scene in [empty(LIP), empty(afloat), two] {
+            let mut top = canvas(1.0);
+            // what's written on them isn't turned
+            let plain = Scene { second: None, ..scene.clone() };
+            top.draw_both(&plain).unwrap();
+            for edge in [Edge::Bottom, Edge::Left, Edge::Right] {
+                let mut c = canvas_at(edge, 1.0);
+                c.draw_both(&moved_to(edge, plain.clone())).unwrap();
+                let SIZE { cx, cy } = c.island.size;
+                for (along, deep) in (-120..120).flat_map(|a| (0..70).map(move |d| (a, d))) {
+                    let (x, y) = match edge {
+                        Edge::Bottom => (cx / 2 + along, cy - 1 - deep),
+                        Edge::Left => (deep, cy / 2 + along),
+                        _ => (cx - 1 - deep, cy / 2 + along),
+                    };
+                    let at = |c: &Sheet, x: i32, y: i32| unsafe {
+                        (*c.bits.add((y * c.size.cx + x) as usize))[3] as i32
+                    };
+                    let from = top.island.size.cx / 2 + along;
+                    for (a, b) in [(&top.island, &c.island), (&top.shadow, &c.shadow)] {
+                        let (a, b) = (at(a, from, deep), at(b, x, y));
+                        // round corners aren't smoothed the same way from below
+                        assert!((a - b).abs() < 40, "{edge:?} at {along}, {deep}: {a} and {b}");
+                    }
+                    // and a pixel is known for where it is
+                    let (a, d) = c.hung(x, y);
+                    assert!((a - along as f32).abs() <= 0.5 && d == deep as f32);
+                }
+            }
         }
     }
 

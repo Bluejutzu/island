@@ -4,6 +4,7 @@
 use crate::brain::View;
 use crate::motion::Pose;
 use crate::places::{Area, Button, Tab, WIDTH, buttons};
+use crate::settings::Edge;
 
 /// How large what it says is, and how far down that may reach.
 pub const WIDE: f32 = 290.0;
@@ -176,7 +177,7 @@ impl Tour {
     }
 }
 
-/// Where everything is, measured from the middle of the screen's upper edge.
+/// Where everything is, measured from the middle of the island, and from `gap` above it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spots {
     /// The tip of the cursor.
@@ -187,7 +188,7 @@ pub struct Spots {
     pub ring: Area,
 }
 
-pub fn spots(stop: Stop, view: View, pose: Pose) -> Spots {
+pub fn spots(stop: Stop, view: View, pose: Pose, edge: Edge) -> Spots {
     let half = pose.width / 2.0;
     let all = Area::new(-half, pose.gap, half, pose.gap + pose.height);
     // the big island has them elsewhere
@@ -205,8 +206,16 @@ pub fn spots(stop: Stop, view: View, pose: Pose) -> Spots {
         ring.left + (ring.right - ring.left) * 0.68,
         ring.top + (ring.bottom - ring.top) * if tabs.is_some() { 0.7 } else { 0.56 },
     );
-    let below = (all.bottom.max(tip.1 + 18.0) + 14.0).min(LOWEST - HIGH);
-    Spots { tip, says: (tip.0 + 12.0, below), ring }
+    let says = match edge {
+        Edge::Top => (tip.0 + 12.0, (all.bottom.max(tip.1 + 18.0) + 14.0).min(LOWEST - HIGH)),
+        Edge::Bottom => {
+            let lowest = 2.0 * pose.gap + pose.height;
+            (tip.0 + 12.0, (all.top - 14.0 - HIGH).max(lowest - LOWEST))
+        }
+        Edge::Left => (all.right.max(tip.0 + 18.0) + 14.0, tip.1 + 12.0),
+        Edge::Right => (all.left - 14.0 - WIDE, tip.1 + 12.0),
+    };
+    Spots { tip, says, ring }
 }
 
 /// What's at a point, for what it says at `says`.
@@ -264,7 +273,7 @@ mod tests {
             for (stop, view) in Stop::ALL.map(|s| (s, if s.on_page() { shelf } else { View::Rest }))
             {
                 let pose = brain.pose(look, view);
-                let s = spots(stop, view, pose);
+                let s = spots(stop, view, pose, Edge::Top);
                 assert!(s.ring.holds(s.tip.0, s.tip.1, 0.0), "{stop:?} {s:?}");
                 assert!(s.says.1 + HIGH <= LOWEST && s.says.0 + WIDE < 600.0, "{stop:?} {s:?}");
                 assert!(s.says.1 > pose.gap + pose.height, "{stop:?} hides what it's about");
@@ -272,6 +281,13 @@ mod tests {
                 let next = (s.says.0 + WIDE - 40.0, s.says.1 + HIGH - 20.0);
                 assert_eq!(hit(s.says, next.0, next.1), Some(Press::Next));
                 assert_eq!(hit(s.says, s.tip.0, s.tip.1), None);
+                for edge in [Edge::Bottom, Edge::Left, Edge::Right] {
+                    let pose = edge.rests(view, pose);
+                    let (x, y) = spots(stop, view, pose, edge).says;
+                    let (half, top) = (pose.width / 2.0, pose.gap);
+                    let off = x >= half || x + WIDE <= -half || y + HIGH <= top;
+                    assert!(off, "{stop:?} hides it at the {edge:?}");
+                }
             }
         }
     }

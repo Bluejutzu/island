@@ -23,7 +23,8 @@ use island::places::{Area, Layout, Page, Small, Tab, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
 use island::profiles::{APPS, Profile, Uses};
 use island::settings::{
-    Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, same_app,
+    self, Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, Tile, moved,
+    same_app,
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
@@ -433,6 +434,9 @@ fn sign_at(row: Line) -> Option<char> {
             Toggle::Maps => '\u{E819}',
             Toggle::ToastWords => '\u{E8BD}',
             Toggle::Rates => '\u{E8EF}',
+            Toggle::Seeks => sign::SEARCH,
+            Toggle::Missed => '\u{E91C}',
+            Toggle::Acts => '\u{E73E}',
             Toggle::Extra(e) => match e {
                 Extra::Bars => '\u{F61F}',
                 Extra::Volume => '\u{E767}',
@@ -487,7 +491,9 @@ fn sign_at(row: Line) -> Option<char> {
             Pick::Next => '\u{E893}',
             Pick::Near => '\u{F272}',
             Pick::Degrees => '\u{E9CA}',
-            Pick::Card1 | Pick::Card2 | Pick::Card3 | Pick::Card4 => '\u{F246}',
+            Pick::Deal => '\u{F246}',
+            Pick::Edge => '\u{E90E}',
+            Pick::Times => sign::CLOCK,
             Pick::Profile => '\u{E748}',
             Pick::Motion => '\u{F4A5}',
             Pick::Kept => '\u{F738}',
@@ -1076,6 +1082,8 @@ pub enum Wish {
     Connect(Agent),
     /// These are the places to have the weather of from now on.
     Places(Vec<Place>),
+    /// And these the cards of the overview.
+    Tiles(Vec<Tile>),
     /// And these the towns with a clock on the overview.
     Clocks(Vec<City>),
     /// These are the repositories from now on, and what they tell.
@@ -1288,6 +1296,7 @@ impl Lists {
             opened,
             places: f.settings.places.len(),
             here: f.settings.places.contains(&Place::Here),
+            tiles: f.settings.cards.len(),
             found: match section {
                 Section::GitHub => self.repositories(f).len(),
                 _ => self.found.len(),
@@ -1588,7 +1597,15 @@ impl SettingsWindow {
         (*all != before).then(|| Wish::Places(all.clone()))
     }
 
-    /// The same with the towns that have a clock.
+    /// The same with the cards of the overview.
+    fn set_tiles(&mut self, how: impl FnOnce(&mut Vec<Tile>)) -> Option<Wish> {
+        let all = &mut self.seen.as_mut()?.settings.cards;
+        let before = all.clone();
+        how(all);
+        (*all != before).then(|| Wish::Tiles(all.clone()))
+    }
+
+    /// And with the towns that have a clock.
     fn set_clocks(&mut self, how: impl FnOnce(&mut Vec<City>)) -> Option<Wish> {
         let all = &mut self.seen.as_mut()?.settings.clocks;
         let before = all.clone();
@@ -1614,7 +1631,10 @@ impl SettingsWindow {
         })
     }
 
-    fn move_place(&mut self, from: usize, to: usize) -> Option<Wish> {
+    fn move_line(&mut self, from: usize, to: usize) -> Option<Wish> {
+        if self.section == Section::Overview {
+            return self.set_tiles(|all| *all = moved(all, from, to));
+        }
         self.set_places(|all| {
             if from < all.len() && to < all.len() {
                 let p = all.remove(from);
@@ -1942,6 +1962,21 @@ impl SettingsWindow {
                     }
                 });
             }
+            Part::Untile(i) => {
+                self.focus = None;
+                return self.set_tiles(|all| {
+                    if i < all.len() {
+                        all.remove(i);
+                    }
+                });
+            }
+            Part::Wide(i) => {
+                return self.set_tiles(|all| {
+                    if may_turn(all, i) {
+                        all[i].wide = !all[i].wide;
+                    }
+                });
+            }
             Part::Place(i) => {
                 // wherever the PC is has the name of the town there
                 if let Some(Place::Set { name, .. }) = f.settings.places.get(i) {
@@ -2254,10 +2289,10 @@ impl SettingsWindow {
             Event::Move(_, y) if let Some(Touch::Part(Part::Grip(i))) = self.held => {
                 self.lists.pulled = y as f32 / self.easel.scale;
                 let Some(f) = &self.seen else { return Ok(None) };
-                let to = dropped(&self.counts(f), self.lists.pulled);
+                let to = dropped(self.section, &self.counts(f), self.lists.pulled);
                 self.held = Some(Touch::Part(Part::Grip(to)));
                 self.hover = self.held;
-                self.move_place(i, to)
+                self.move_line(i, to)
             }
             Event::Move(x, y) => {
                 self.aside = x as f32 / self.easel.scale < self.room().aside() + 8.0;
@@ -2406,9 +2441,13 @@ impl SettingsWindow {
                                 if matches!(key, VK_UP | VK_DOWN) =>
                             {
                                 let to = if less { i.saturating_sub(1) } else { i + 1 };
-                                let to = to.min(f.settings.places.len().saturating_sub(1));
+                                let n = match self.section {
+                                    Section::Overview => f.settings.cards.len(),
+                                    _ => f.settings.places.len(),
+                                };
+                                let to = to.min(n.saturating_sub(1));
                                 self.focus = Some(Touch::Part(Part::Grip(to)));
-                                return Ok(self.move_place(i, to));
+                                return Ok(self.move_line(i, to));
                             }
                             _ => self.go_on(less),
                         }
@@ -2900,6 +2939,9 @@ impl Frame<'_> {
             let top = upper(self.section);
             pen.clip(rect(0.0, top - 3.0, room.wide, room.high));
             let held = match self.held {
+                Some(Touch::Part(Part::Grip(i))) if self.section == Section::Overview => {
+                    Some(Line::Tile(i))
+                }
                 Some(Touch::Part(Part::Grip(i))) => Some(Line::Place(i)),
                 _ => None,
             };
@@ -3071,9 +3113,18 @@ impl Frame<'_> {
                 pen.rounded(GROOVE, of(a), 9.0);
             }
             let r = rect(a.left + 8.0, a.top, a.right - 30.0, a.bottom);
-            let c = if i == now { WHITE } else { thin(WHITE, 0.78) };
+            // those on the overview can't be added again
+            let adds = p == Pick::Deal;
+            let gone =
+                |c| c == settings::Card::Nothing || f.settings.cards.iter().any(|t| t.card == c);
+            let now = i == now && !adds;
+            let c = match now {
+                true => WHITE,
+                _ if adds && gone(settings::Card::ALL[i]) => thin(WHITE, 0.35),
+                _ => thin(WHITE, 0.78),
+            };
             pen.text(names.get(i).map_or("", |n| n), &pen.ink.texts.artist, c, r);
-            if i == now {
+            if now {
                 let (x, y) = (a.right - 17.0, a.middle().1);
                 pen.line((x - 5.0, y + 0.5), (x - 1.5, y + 4.0), 1.8, pen.tint());
                 pen.line((x - 1.5, y + 4.0), (x + 5.5, y - 3.5), 1.8, pen.tint());
@@ -3132,6 +3183,12 @@ impl Frame<'_> {
             if over {
                 let r = rect(a.left + 5.0, a.top + 5.0, a.right - 5.0, a.bottom - 5.0);
                 pen.rounded([1.0, 1.0, 1.0, 0.08], r, 10.0);
+            }
+        };
+        let grip = |over: bool| {
+            let c = if over { WHITE } else { GREY };
+            for dy in [-4.5, 0.0, 4.5] {
+                pen.line((x - 6.0, y + dy), (x + 6.0, y + dy), 1.6, c);
             }
         };
         // what it waits for says more than what it would do
@@ -3246,7 +3303,7 @@ impl Frame<'_> {
                     pen.rounded(GREY, rect(x - 1.0, y + 7.0, x + 1.0, y + 12.0), 1.0);
                 }
                 let y = track.y;
-                let (from, to) = d.ends();
+                let (from, to) = d.ends(set);
                 let below = rect(track.left, y + 9.0, track.right, y + 26.0);
                 pen.text(from, &texts.end, QUIET, below);
                 pen.text(to, &texts.end_right, QUIET, below);
@@ -3350,10 +3407,7 @@ impl Frame<'_> {
                 let Some(place) = set.places.get(i) else { return };
                 back(self.over(Part::Place(i)) && *place != Place::Here);
                 if self.n.places > 1 {
-                    let c = if self.over(Part::Grip(i)) { WHITE } else { GREY };
-                    for dy in [-4.5, 0.0, 4.5] {
-                        pen.line((x - 6.0, y + dy), (x + 6.0, y + dy), 1.6, c);
-                    }
+                    grip(self.over(Part::Grip(i)));
                 } else {
                     pen.sign('\u{E819}', true, thin(WHITE, 0.86), x, y);
                 }
@@ -3379,6 +3433,38 @@ impl Frame<'_> {
                     Place::Set { at, name } => (name.as_str(), land(*at)),
                 };
                 self.says(pen, a, left, right, name, about);
+            }
+            Line::Tile(i) => {
+                let Some(tile) = set.cards.get(i) else { return };
+                back(false);
+                if self.n.tiles > 1 {
+                    grip(self.over(Part::Grip(i)));
+                    let c = if self.over(Part::Untile(i)) { WHITE } else { GREY };
+                    pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
+                }
+                let (w, may) = (width(a), may_turn(&set.cards, i));
+                let over = may && self.over(Part::Wide(i));
+                pen.rounded(if over { LIT } else { [1.0, 1.0, 1.0, 0.10] }, of(w), 9.0);
+                pen.line_box(of(w), 9.0, 1.0, GROOVE);
+                // what it looks like there
+                let c = if !may { thin(GREY, 0.6) } else { WHITE };
+                let r = rect(w.left + 12.0, y - 5.0, w.left + 34.0, y + 5.0);
+                if tile.wide {
+                    pen.rounded(c, r, 3.0);
+                } else {
+                    pen.rounded(c, rect(r.left, r.top, r.left + 10.0, r.bottom), 3.0);
+                    pen.rounded(thin(c, 0.3), rect(r.left + 12.0, r.top, r.right, r.bottom), 3.0);
+                }
+                let words = rect(w.left + 42.0, w.top, w.right - 4.0, w.bottom);
+                pen.text(if tile.wide { "Wide" } else { "Narrow" }, &texts.artist, c, words);
+                self.says(
+                    pen,
+                    a,
+                    left,
+                    w.left - 10.0,
+                    settings::Card::NAMES[tile.card as usize],
+                    "",
+                );
             }
             Line::Calendar(i) => {
                 let Some((name, about, colour)) = f.calendars.get(i) else { return };
@@ -4522,6 +4608,8 @@ fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
             spot: Default::default(),
         },
         position: 74.0,
+        left: "−2:20".into(),
+        end: String::new(),
         part: 74.0 / 214.0,
         bars: Dance::still().small(0.4, 1.0, set.bars.counts().0),
         wave: Dance::still().row(0.4, 1.0, set.bars.counts().1),
@@ -4628,7 +4716,9 @@ mod tests {
         let screen = |main| Screen {
             name: "x".into(),
             area: [0, 0, 1920, 1080],
+            work: [0, 0, 1920, 1080],
             scale: 1.0,
+            edge: Default::default(),
             place: 0.5,
             main,
         };
@@ -4946,7 +5036,20 @@ mod tests {
         s.section = Section::Overview;
         sky.settings.clocks = City::list("Tokyo = Tokyo Standard Time; Porto = GMT Standard Time");
         show(&mut s, &sky, "overview-found");
+        s.lists = Lists { pulled: 210.0, ..Lists::default() };
+        sky.settings.cards = [settings::Card::Weather, settings::Card::Song, settings::Card::Busy]
+            .map(|card| Tile { card, wide: card == settings::Card::Weather })
+            .to_vec();
+        s.held = Some(Touch::Part(Part::Grip(1)));
+        show(&mut s, &sky, "overview-dragged");
+        s.held = None;
         s.lists = Lists::default();
+        s.click(Part::Open(Pick::Deal));
+        show(&mut s, &sky, "overview-open");
+        s.open = None;
+        sky.settings.cards.iter_mut().for_each(|t| t.wide = true);
+        sky.settings.cards.push(Tile { card: settings::Card::Time, wide: true });
+        show(&mut s, &sky, "overview-full");
         // repositories on GitHub: signing in, looking for one, and what one tells
         let mut hub = facts();
         s.section = Section::GitHub;
@@ -5248,6 +5351,40 @@ mod tests {
     }
 
     #[test]
+    fn cards_are_dragged_made_wide_and_removed() {
+        let mut f = facts();
+        let cards = "overview = time, weather, song, timer, going, shelf, notes, pc";
+        f.settings.cards = Settings::parse(cards).cards;
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.section = Section::Overview;
+        s.frame(&f).unwrap();
+        let mut act = |f: &mut Facts, from: Part, to: Part| {
+            let n = s.counts(f);
+            let at = |p: Part| {
+                let (x, y) = parts(s.section, n).iter().find(|(o, _)| *o == p).unwrap().1.middle();
+                (x as i32, y as i32)
+            };
+            let ((x, y), (_, to)) = (at(from), at(to));
+            for e in [Event::Down(x, y), Event::Move(x, to), Event::Up(x, to)] {
+                if let Some(Wish::Tiles(all)) = s.handle(e).unwrap() {
+                    f.settings.cards = all;
+                }
+                s.frame(f).unwrap();
+            }
+            let all = f.settings.cards.iter();
+            all.map(|t| (t.card.word(), t.wide)).take(3).collect::<Vec<_>>()
+        };
+        let all = act(&mut f, Part::Grip(0), Part::Grip(1));
+        assert_eq!(all, [("weather", false), ("time", false), ("song", false)]);
+        // all four rows are full, so none can get wide until there's room
+        assert!(!act(&mut f, Part::Wide(0), Part::Wide(0))[0].1);
+        act(&mut f, Part::Untile(1), Part::Untile(1));
+        let all = act(&mut f, Part::Wide(0), Part::Wide(0));
+        assert_eq!(all, [("weather", true), ("song", false), ("timer", false)]);
+        assert!(!act(&mut f, Part::Wide(0), Part::Wide(0))[0].1);
+    }
+
+    #[test]
     fn a_town_gets_a_clock() {
         let mut f = facts();
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
@@ -5292,13 +5429,13 @@ mod tests {
         assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
-        let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
+        let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
         assert!(matches!(focus, Some(Touch::Dial(Dial::Place, _))), "{focus:?}");
         assert!(
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 4];
+        let back = [(VK_TAB, "shift"); 5];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));

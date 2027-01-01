@@ -305,6 +305,8 @@ pub struct Repo {
     pub name: String,
     pub address: String,
     pub icon: String,
+    /// Whoever it's connected with may change something there.
+    pub writes: bool,
     pub main: String,
     pub stars: u64,
     /// How many pull requests and issues are open.
@@ -472,7 +474,7 @@ pub fn question(names: &[&str]) -> String {
         let _ = write!(
             all,
             " r{i}: repository(owner: \"{owner}\", name: \"{name}\") {{ nameWithOwner url \
-             stargazerCount owner {{ avatarUrl(size: 96) }} defaultBranchRef {{ name }} \
+             viewerPermission stargazerCount owner {{ avatarUrl(size: 96) }} defaultBranchRef {{ name }} \
              latestRelease {{ tagName url publishedAt }} \
              issues(first: 5, states: OPEN, orderBy: {{field: CREATED_AT, direction: DESC}}) \
              {{ totalCount nodes {{ number title url createdAt author {{ {who} }} }} }} \
@@ -632,6 +634,7 @@ fn repo(v: &Value, me: &str) -> Repo {
         name: word(v, "nameWithOwner"),
         address: link(v, "url"),
         icon: picture(&word(&v["owner"], "avatarUrl")),
+        writes: ["WRITE", "MAINTAIN", "ADMIN"].iter().any(|p| v["viewerPermission"] == *p),
         main: word(&v["defaultBranchRef"], "name"),
         stars: v["stargazerCount"].as_u64().unwrap_or(0),
         open: (

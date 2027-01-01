@@ -1,6 +1,6 @@
 use island::brain::{Area, covers_most, is_full_screen};
 use island::power::Power;
-use island::settings::same_app;
+use island::settings::{Edge, same_app};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows::Win32::Graphics::Gdi::*;
@@ -22,17 +22,61 @@ pub struct Screen {
     pub area: Area,
     pub scale: f32,
     pub main: bool,
-    /// Where on its top edge the island is, from 0 to 1.
+    /// Without the taskbar.
+    pub work: Area,
+    /// Which edge the island is on, and where along it, from 0 to 1.
+    pub edge: Edge,
     pub place: f32,
 }
 
 impl Screen {
-    /// The middle of the island, twice as far from the left in pixels as it is,
+    /// Where its edge starts, and how long it is.
+    pub fn along(&self) -> (i32, i32) {
+        let [left, top, right, bottom] = self.area;
+        if self.edge.sideways() { (top, bottom - top) } else { (left, right - left) }
+    }
+
+    /// A point in units: how far along the edge, and how far away from it. Only at the top the
+    /// island goes over a taskbar.
+    pub fn hung(&self, x: i32, y: i32) -> (f32, f32) {
+        let deep = match self.edge {
+            Edge::Top => y - self.area[1],
+            Edge::Bottom => self.work[3] - 1 - y,
+            Edge::Left => x - self.work[0],
+            Edge::Right => self.work[2] - 1 - x,
+        };
+        let along = if self.edge.sideways() { y } else { x } - self.along().0;
+        (along as f32 / self.scale, deep as f32 / self.scale)
+    }
+
+    /// The pixel at the edge that's so many units along it.
+    pub fn on_edge(&self, along: f32) -> (i32, i32) {
+        let at = (self.along().0 as f32 + along * self.scale) as i32;
+        match self.edge {
+            Edge::Top => (at, self.area[1]),
+            Edge::Bottom => (at, self.work[3] - 1),
+            Edge::Left => (self.work[0], at),
+            Edge::Right => (self.work[2] - 1, at),
+        }
+    }
+
+    /// Whether the pointer goes on behind the edge instead of stopping there.
+    pub fn goes_on(&self) -> bool {
+        match self.edge {
+            Edge::Top => false,
+            Edge::Bottom => self.work[3] < self.area[3],
+            Edge::Left => self.work[0] > self.area[0],
+            Edge::Right => self.work[2] < self.area[2],
+        }
+    }
+
+    /// The middle of the island, twice as far from the start of its edge in pixels as it is,
     /// as the middle of a screen can be half a pixel.
     pub fn middle_twice(&self) -> i32 {
-        let wide = self.area[2] - self.area[0];
+        let wide = self.along().1;
         // an open one and what's beside it fit at either end
-        let room = ((250.0 * self.scale) as i32).min(wide / 2);
+        let room = if self.edge.sideways() { 230.0 } else { 250.0 };
+        let room = ((room * self.scale) as i32).min(wide / 2);
         let twice = 2.0 * room as f32 + (wide - 2 * room) as f32 * 2.0 * self.place;
         // on whole pixels at any place
         (twice.round() as i32 & !1) + (wide & 1)
@@ -80,8 +124,10 @@ fn describe(m: HMONITOR) -> Option<Screen> {
     Some(Screen {
         name: from_wide(&info.szDevice),
         area: area(info.monitorInfo.rcMonitor),
+        work: area(info.monitorInfo.rcWork),
         scale: dpi.max(96) as f32 / 96.0,
         main: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+        edge: Edge::Top,
         place: 0.5,
     })
 }

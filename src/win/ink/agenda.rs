@@ -515,6 +515,19 @@ impl Pen<'_> {
             }
             self.sign(sign::BIN, false, RED, a.middle().0, a.middle().1);
         }
+        if let Some(a) = area(view, Button::Write) {
+            let over = scene.over(Button::Write);
+            if over {
+                self.back(Button::Write, a, thin(TILE, 0.0), scene);
+            }
+            self.sign(
+                sign::PEN,
+                false,
+                if over { WHITE } else { GREY },
+                a.middle().0,
+                a.middle().1,
+            );
+        }
         self.button(Button::Join, "Join", self.tint(), DARK, view, scene);
         if let Some(a) = size.map() {
             self.chart(&f.map, a, size.chart, view, scene);

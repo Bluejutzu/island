@@ -125,7 +125,7 @@ choice! {
 choice! {
     /// What there is a card for on the overview.
     Card {
-        Nothing = "nothing", "Nothing";
+        Nothing = "nothing", "Choose one";
         Time = "time", "Time";
         Weather = "weather", "Weather";
         Song = "song", "Song";
@@ -138,6 +138,7 @@ choice! {
         Week = "week", "Your listening";
         Clocks = "clocks", "World clocks";
         Busy = "pc", "How busy the PC is";
+        Yours = "yours", "From your scripts";
     }
 }
 choice! {
@@ -219,6 +220,15 @@ choice! {
     }
 }
 choice! {
+    /// Which one of the screen it hangs from.
+    Edge {
+        Top = "top", "Top";
+        Bottom = "bottom", "Bottom";
+        Left = "left", "Left";
+        Right = "right", "Right";
+    }
+}
+choice! {
     /// Where the song's colours fade into black.
     Black {
         Top = "top", "At the top";
@@ -290,6 +300,7 @@ choice! {
         Words = "lyrics", "Lyrics";
         Bars = "bars", "Bars";
         Time = "time", "Time";
+        Left = "left", "Time left";
         Nothing = "nothing", "Nothing";
     }
 }
@@ -308,6 +319,27 @@ choice! {
         Right = "right", "On the right";
     }
 }
+choice! {
+    /// What's at the end of the player's progress.
+    Times {
+        Length = "length", "How long the song is";
+        Left = "left", "How much is left";
+        Until = "until", "When it ends";
+        Nothing = "nothing", "No times";
+    }
+}
+
+impl Times {
+    /// After a click on it.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Length => Self::Left,
+            Self::Left => Self::Until,
+            Self::Until | Self::Nothing => Self::Length,
+        }
+    }
+}
+
 choice! {
     Shape {
         Rounded = "rounded", "Rounded";
@@ -501,6 +533,8 @@ pub struct Settings {
     /// What other apps tell through Windows shows, with what they say, except of these.
     pub toasts: bool,
     pub toast_words: bool,
+    /// Those Windows still has are a list next to what's going on.
+    pub missed: bool,
     pub toasts_without: Vec<String>,
     /// Say so when something has to be connected again, or couldn't be.
     pub links: bool,
@@ -532,6 +566,8 @@ pub struct Settings {
     pub notebook: bool,
     /// Rates for money typed in the quick bar come from the internet.
     pub rates: bool,
+    /// It finds notes, copied text, snippets and settings.
+    pub seeks: bool,
     /// The last few things that were copied are on the shelf.
     pub clipboard: bool,
     /// What browsers download shows, lands on the shelf, and what happens to one
@@ -628,10 +664,11 @@ pub struct Settings {
     /// How large it is, and where along the edge, from 0 to 1.
     pub size: f32,
     pub place: f32,
+    pub edge: Edge,
     /// The time shows while nothing else does.
     pub clock: bool,
     /// The cards of the overview, and whether it opens even with something going on.
-    pub cards: [Card; 4],
+    pub cards: Vec<Tile>,
     pub home: bool,
     /// Whose time a card shows.
     pub clocks: Vec<City>,
@@ -678,6 +715,7 @@ pub struct Settings {
     pub corner: Spot,
     pub foot: Spot,
     pub hand: Hand,
+    pub times: Times,
     pub cover: Shape,
     pub pair: Pair,
     /// The middle is that of all islands together, not of the first.
@@ -692,6 +730,8 @@ pub struct Settings {
     /// A click there shows what changed on the island, and repositories have an icon
     /// of their own.
     pub inside: bool,
+    /// Pull requests can be approved and merged there, and runs started again.
+    pub acts: bool,
     pub badges: bool,
     /// How changes look: their colours, what's beside the lines, and whether code has
     /// colours of its own.
@@ -733,8 +773,65 @@ pub const ROUND: (u32, u32) = (1, 180);
 /// How much smaller or larger it can be.
 pub const SIZES: (f32, f32) = (0.8, 1.5);
 
+/// One of the cards on the overview, and whether it's as wide as two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tile {
+    pub card: Card,
+    pub wide: bool,
+}
+
+impl Tile {
+    pub const fn of(card: Card) -> Self {
+        Self { card, wide: false }
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let (name, wide) = text.strip_suffix(" wide").map_or((text, false), |t| (t, true));
+        Some(Self { card: Card::read(name.trim_end())?, wide })
+    }
+
+    fn write(self) -> String {
+        format!("{}{}", self.card.word(), if self.wide { " wide" } else { "" })
+    }
+}
+
+/// The most cards, and the most rows of them.
+pub const TILES: usize = 8;
+pub const TILE_ROWS: usize = 4;
+
+/// Whether they all have room, which doesn't depend on their order.
+pub fn has_room(all: &[Tile]) -> bool {
+    let wide = all.iter().filter(|t| t.wide).count();
+    wide + (all.len() - wide).div_ceil(2) <= TILE_ROWS
+}
+
+/// Whether there's room for another one that isn't wide.
+pub fn has_space(all: &[Tile]) -> bool {
+    has_room(&[all, &[Tile::default()]].concat())
+}
+
+/// The same cards, with one of them at another place.
+pub fn moved(all: &[Tile], from: usize, to: usize) -> Vec<Tile> {
+    let mut all = all.to_vec();
+    if from < all.len() && to < all.len() {
+        let t = all.remove(from);
+        all.insert(to, t);
+    }
+    all
+}
+
+/// Puts a card below the others. False if it's there already, or there's no room.
+pub fn add_card(all: &mut Vec<Tile>, card: Card) -> bool {
+    let new = card != Card::Nothing && all.iter().all(|t| t.card != card) && has_space(all);
+    if new {
+        all.push(Tile::of(card));
+    }
+    new
+}
+
 /// What the overview came with.
-pub const CARDS: [Card; 4] = [Card::Time, Card::Weather, Card::Nothing, Card::Nothing];
+pub const CARDS: [Tile; 2] = [Tile::of(Card::Time), Tile::of(Card::Weather)];
 
 /// The longest a chat can stay, in minutes.
 pub const STAYS: f32 = 30.0;
@@ -758,6 +855,7 @@ impl Default for Settings {
             silent: Vec::new(),
             toasts: false,
             toast_words: true,
+            missed: true,
             toasts_without: Vec::new(),
             links: true,
             caps: true,
@@ -773,6 +871,7 @@ impl Default for Settings {
             copied: true,
             notebook: true,
             rates: true,
+            seeks: true,
             clipboard: false,
             loads: true,
             keeps_loads: false,
@@ -816,8 +915,9 @@ impl Default for Settings {
             follows: false,
             size: 1.0,
             place: 0.5,
+            edge: Edge::Top,
             clock: false,
-            cards: CARDS,
+            cards: CARDS.to_vec(),
             home: false,
             left: Lip::Nothing,
             right: Lip::Nothing,
@@ -861,6 +961,7 @@ impl Default for Settings {
             corner: Spot::Bars,
             foot: Spot::Nothing,
             hand: Hand::default(),
+            times: Times::default(),
             cover: Shape::default(),
             pair: Pair::default(),
             centred: false,
@@ -870,6 +971,7 @@ impl Default for Settings {
             bots: false,
             runs: true,
             inside: true,
+            acts: true,
             badges: true,
             dye: Dye::default(),
             beside: Beside::default(),
@@ -951,6 +1053,10 @@ pub fn join(text: &str, own: &str) -> String {
 }
 
 impl Settings {
+    pub fn has_card(&self, card: Card) -> bool {
+        self.cards.iter().any(|t| t.card == card)
+    }
+
     pub fn parse(text: &str) -> Self {
         let mut s = Self::default();
         s.take(text);
@@ -1047,6 +1153,7 @@ impl Settings {
                 }
                 "notifications" => s.toasts = value == "show",
                 "notification words" => s.toast_words = value != "hide",
+                "missed" => s.missed = value != "hide",
                 "no notifications from" => {
                     let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
                     s.toasts_without = names.map(String::from).collect();
@@ -1075,6 +1182,7 @@ impl Settings {
                 "copied" if value == "hide" => s.copied = false,
                 "notebook" => s.notebook = value != "hide",
                 "currencies" => s.rates = value != "hide",
+                "finds" => s.seeks = value != "actions",
                 "clipboard" => s.clipboard = value == "keep",
                 "downloads" => s.loads = value != "hide",
                 "downloaded" => s.keeps_loads = value == "shelf",
@@ -1123,9 +1231,18 @@ impl Settings {
                     }
                 }
                 "overview" => {
-                    let all: Vec<_> = value.split(',').map(|v| Card::read(v.trim())).collect();
-                    if let [Some(a), Some(b), Some(c), Some(d)] = all[..] {
-                        s.cards = [a, b, c, d];
+                    let all: Option<Vec<_>> = value.split(',').map(Tile::read).collect();
+                    let mut cards = Vec::new();
+                    for t in all.unwrap_or_default() {
+                        if add_card(&mut cards, t.card) {
+                            cards.last_mut().unwrap().wide = t.wide;
+                            if !has_room(&cards) {
+                                cards.last_mut().unwrap().wide = false;
+                            }
+                        }
+                    }
+                    if !cards.is_empty() {
+                        s.cards = cards;
                     }
                 }
                 "clocks" => s.clocks = City::list(value),
@@ -1136,6 +1253,7 @@ impl Settings {
                 "corner" => s.corner = Spot::read(value).unwrap_or(s.corner),
                 "foot" => s.foot = Spot::read(value).unwrap_or(s.foot),
                 "side" => s.hand = Hand::read(value).unwrap_or(s.hand),
+                "times" => s.times = Times::read(value).unwrap_or(s.times),
                 "cover" => s.cover = Shape::read(value).unwrap_or(s.cover),
                 "pair" => s.pair = Pair::read(value).unwrap_or(s.pair),
                 "centred" => s.centred = value == "on",
@@ -1145,6 +1263,7 @@ impl Settings {
                 "bots" => s.bots = value == "on",
                 "runs" => s.runs = value != "off",
                 "changes" => s.inside = value != "browser",
+                "actions" => s.acts = value != "hide",
                 "badges" => s.badges = value != "off",
                 "diffs" => s.dye = Dye::read(value).unwrap_or(s.dye),
                 "beside" => s.beside = Beside::read(value).unwrap_or(s.beside),
@@ -1166,6 +1285,7 @@ impl Settings {
                 }
                 "size" => s.size = number(SIZES.0, SIZES.1).unwrap_or(s.size),
                 "place" => s.place = number(0.0, 1.0).unwrap_or(s.place),
+                "edge" => s.edge = Edge::read(value).unwrap_or(s.edge),
                 "big" => s.big = value == "always",
                 // what this was before there was more to choose from
                 "keeps" if value == "off" => s.closes[0] = Closes::Pointer,
@@ -1281,6 +1401,7 @@ impl Settings {
         let (mixer, caps, links) = (shows(self.mixer), shows(self.caps), shows(self.links));
         let (outputs, silent) = (shows(self.outputs), self.silent.join("; "));
         let (toasts, toast_words) = (shows(self.toasts), shows(self.toast_words));
+        let missed = shows(self.missed);
         let toasts_without = self.toasts_without.join("; ");
         let [colours, tones] = [self.colours, self.tones].map(|c| match c {
             Colours::Flow => "flow",
@@ -1297,6 +1418,7 @@ impl Settings {
         let copied = shows(self.copied);
         let (notebook, loads) = (shows(self.notebook), shows(self.loads));
         let rates = shows(self.rates);
+        let seeks = if self.seeks { "everything" } else { "actions" };
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
@@ -1326,10 +1448,11 @@ impl Settings {
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let [badges, syntax] = [self.badges, self.syntax].map(on);
         let changes = if self.inside { "island" } else { "browser" };
+        let acts = if self.acts { "show" } else { "hide" };
         let (dye, beside) = (self.dye.word(), self.beside.word());
         let slider = if self.slider { "spotify" } else { "windows" };
         let letters = self.letters;
-        let cards = self.cards.map(Card::word).join(", ");
+        let cards = self.cards.iter().map(|t| t.write()).collect::<Vec<_>>().join(", ");
         let clocks = City::write(&self.clocks);
         let opens = if self.home { "overview" } else { "song" };
         let (left, right) = (self.left.word(), self.right.word());
@@ -1339,7 +1462,7 @@ impl Settings {
         let shortcut = self.keys.of(Deed::Open).map_or("off".into(), Shortcut::write);
         let keys = self.keys.write();
         let texts = if self.texts { "windows" } else { "usual" };
-        let (motion, kept) = (self.motion.word(), self.kept.word());
+        let (motion, kept, edge) = (self.motion.word(), self.kept.word(), self.edge.word());
         let tongue = self.tongue.word();
         let uses = match self.uses {
             Uses::None => "none",
@@ -1354,10 +1477,12 @@ impl Settings {
              # beside this one. Write a line with it in here, and the island moves it there.\n\n\
              # look: edge or floating\nlook = {look}\n\n\
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
-             # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
+             # edge: the one of the screen it's on: top, bottom, left or right\nedge = {edge}\n\n\
+             # place: along that edge, from 0 at the left or top to 1\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
-             # overview: its four cards, out of time, weather, song, timer, going, shelf,\n\
-             # batteries, calendar, notes, week, clocks, pc and nothing\noverview = {cards}\n\n\
+             # overview: its cards, up to eight in four rows, each with wide behind it if it has\n\
+             # a row to itself. There are time, weather, song, timer, going, shelf,\n\
+             # batteries, calendar, notes, week, clocks, pc, and yours for what your scripts show\noverview = {cards}\n\n\
              # clocks: up to three towns with what Windows calls their time zone, such as\n\
              # Tokyo = Tokyo Standard Time, with ; between them\nclocks = {clocks}\n\n\
              # opens: with the song or what's going on, or always with the overview\nopens = {opens}\n\n\
@@ -1407,6 +1532,7 @@ impl Settings {
              # notifications: show what other apps tell through Windows, or hide\nnotifications = {toasts}\n\n\
              # notification words: show what they say, or hide to only see who it's from\n\
              notification words = {toast_words}\n\n\
+             # missed: list those you didn't see yet next to what's going on, or hide\nmissed = {missed}\n\n\
              # no notifications from: apps to leave out, such as Mail; Phone Link\n\
              no notifications from = {toasts_without}\n\n\
              # connections: show when something has to be connected again, or hide\n\
@@ -1430,6 +1556,8 @@ impl Settings {
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # notebook: show a page for quick notes on the shelf, or hide\nnotebook = {notebook}\n\n\
              # currencies: show what money typed in the quick bar is in others, or hide\ncurrencies = {rates}\n\n\
+             # finds: whether the quick bar finds everything, also notes and copied text, or only\n\
+             # actions\nfinds = {seeks}\n\n\
              # clipboard: keep the last few copied things there while it runs, or off\nclipboard = {clipboard}\n\n\
              # downloads: show what browsers download, or hide\ndownloads = {loads}\n\n\
              # downloaded: only in its folder, or on the shelf as well\ndownloaded = {downloaded}\n\n\
@@ -1461,11 +1589,11 @@ impl Settings {
              # stays: minutes a chat stays when it's done, 0 to 30\nstays = {:.0}\n\n\
              # second: show a second thing beside the first, or hide\nsecond = {second}\n\n\
              # swipe: on to go to the next one that way, or off\nswipe = {swipe}\n\n\
-             # shows: always, or only on hover: rest the pointer at the top edge\n\
+             # shows: always, or only on hover: rest the pointer at its edge\n\
              shows = {showing}\n\n\
              # after: how many seconds it has to rest there\nafter = {after:.2}\n\n\
              # comes: on to come out by itself when it needs you, or off\ncomes = {comes}\n\n\
-             # throws: on to throw it at the top edge to get rid of it, or off\nthrows = {throws}\n\n\
+             # throws: on to throw it at its edge to get rid of it, or off\nthrows = {throws}\n\n\
              # hears: what the bars listen to, only the player or everything\nhears = {}\n\n\
              # quiet: programs that may not, such as Claude, npm\nquiet = {quiet}\n\n\
              # over: programs it stays over in full screen, such as vlc.exe; chrome.exe\nover = {over}\n\n\
@@ -1483,6 +1611,8 @@ impl Settings {
              # corner: of the player: bars, lyrics or nothing\ncorner = {}\n\n\
              # foot: the same below its buttons\nfoot = {}\n\n\
              # side: of the player with the cover, left or right\nside = {}\n\n\
+             # times: at the end of its progress: the length, what's left, until when, or nothing\n\
+             times = {}\n\n\
              # sung: how lyrics light up: word, line, or one word at a time\nsung = {}\n\n\
              # adlibs: such as (yeah), on the small island in their line, instead of the bars, or hide\nadlibs = {}\n\n\
              # calls: the same in the open player, show or hide\ncalls = {calls}\n\n\
@@ -1507,6 +1637,7 @@ impl Settings {
              # bots: also what bots do there, on or off\nbots = {bots}\n\n\
              # runs: checks on GitHub show while they run, on or off\nruns = {runs}\n\n\
              # changes: a click on one there shows it on the island, or in the browser\nchanges = {changes}\n\n\
+             # actions: approve, merge and run again from there, show or hide\nactions = {acts}\n\n\
              # badges: repositories have their own icon if there is one, on or off\nbadges = {badges}\n\n\
              # diffs: the colours of changes: pierre, island, blue or quiet\ndiffs = {dye}\n\n\
              # beside: what's next to lines that changed: bars, signs or nothing\nbeside = {beside}\n\n\
@@ -1543,6 +1674,7 @@ impl Settings {
             self.corner.word(),
             self.foot.word(),
             self.hand.word(),
+            self.times.word(),
             self.sung.word(),
             self.adlibs.word(),
             self.censor.word(),
@@ -1676,6 +1808,27 @@ mod tests {
 
     /// Nobody chose to do without what wasn't there yet.
     #[test]
+    fn the_overview_has_four_rows() {
+        let read = |text: &str| Settings::parse(&format!("overview = {text}")).cards;
+        let words =
+            |text: &str| read(text).iter().map(|t| t.write()).collect::<Vec<_>>().join(", ");
+        // as it was written before there could be more than four
+        assert_eq!(words("song, nothing, time, nothing"), "song, time");
+        assert_eq!(words("song wide, time, song, pc"), "song wide, time, pc");
+        assert_eq!(
+            (words("song, tides"), words("nothing")),
+            ("time, weather".into(), "time, weather".into())
+        );
+        let many = "time, weather, song, timer, going, shelf, batteries, calendar, notes";
+        assert_eq!(read(many).len(), TILES);
+        let wide = "time wide, weather wide, song wide, timer wide, going";
+        assert_eq!(words(wide), "time wide, weather wide, song wide, timer wide");
+        let mut all = read("time wide, weather wide, song wide, going");
+        assert!(add_card(&mut all, Card::Shelf) && !add_card(&mut all, Card::Notes));
+        assert!(!add_card(&mut all, Card::Shelf) && all.len() == 5);
+    }
+
+    #[test]
     fn older_files_have_the_stats_button() {
         let has = |text| Extras::parse(text).has(Extra::Stats);
         assert!(has("bars, genius") && has("bars, stats") && !has("bars, no stats"));
@@ -1743,6 +1896,7 @@ mod tests {
             silent: vec!["Speakers (USB Audio)".into(), "LG TV".into()],
             toasts: true,
             toast_words: false,
+            missed: false,
             toasts_without: vec!["Mail".into(), "Phone Link".into()],
             chats: false,
             turns: Turns::Quiet,
@@ -1770,6 +1924,7 @@ mod tests {
             copied: false,
             notebook: false,
             rates: false,
+            seeks: false,
             clipboard: true,
             loads: false,
             keeps_loads: true,
@@ -1796,8 +1951,15 @@ mod tests {
             follows: false,
             size: 1.25,
             place: 0.0,
+            edge: Edge::Left,
             clock: true,
-            cards: [Card::Song, Card::Time, Card::Batteries, Card::Going],
+            cards: vec![
+                Tile { card: Card::Song, wide: true },
+                Tile::of(Card::Time),
+                Tile::of(Card::Batteries),
+                Tile::of(Card::Going),
+                Tile::of(Card::Yours),
+            ],
             home: true,
             clocks: City::list("Tokyo = Tokyo Standard Time; Porto = GMT Standard Time"),
             left: Lip::Time,
@@ -1850,6 +2012,7 @@ mod tests {
             corner: Spot::Words,
             foot: Spot::Bars,
             hand: Hand::Right,
+            times: Times::Left,
             cover: Shape::Record,
             pair: Pair::Joined,
             centred: true,
@@ -1861,6 +2024,7 @@ mod tests {
             bots: true,
             runs: false,
             inside: false,
+            acts: false,
             badges: false,
             dye: Dye::Blue,
             beside: Beside::Signs,

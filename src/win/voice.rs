@@ -1,11 +1,12 @@
 //! Records a voice note from the microphone, on a thread of its own. It only listens
 //! from the moment someone starts it until they end it.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use island::waves;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::core::{Error, Result};
@@ -27,19 +28,34 @@ const FORMAT: WAVEFORMATEX = WAVEFORMATEX {
     cbSize: 0,
 };
 
+/// So many samples are one bar.
+const BAR: usize = RATE as usize / waves::EACH_SECOND;
+
+/// How loud it was for each bar so far, and when the last one came.
+type Levels = Arc<Mutex<(Vec<f32>, Instant)>>;
+
 pub struct Recorder {
     /// When it began, in milliseconds since 1970.
     pub id: u64,
     stop: Arc<AtomicBool>,
+    levels: Levels,
     thread: Option<JoinHandle<Result<Vec<i16>>>>,
 }
 
 impl Recorder {
     pub fn start(id: u64) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let ends = stop.clone();
-        let thread = thread::spawn(move || record(&ends));
-        Self { id, stop, thread: Some(thread) }
+        let levels = Arc::new(Mutex::new((Vec::new(), Instant::now())));
+        let (ends, hears) = (stop.clone(), levels.clone());
+        let thread = thread::spawn(move || record(&ends, &hears));
+        Self { id, stop, levels, thread: Some(thread) }
+    }
+
+    /// The last bars, no more than this many, and how far the next one is, from 0 to 1.
+    pub fn heard(&self, most: usize) -> (Vec<f32>, f32) {
+        let Ok(l) = self.levels.lock() else { return Default::default() };
+        let on = l.1.elapsed().as_secs_f32() * waves::EACH_SECOND as f32;
+        (l.0[l.0.len().saturating_sub(most)..].to_vec(), on.min(1.0))
     }
 
     /// It's full, or the microphone is gone.
@@ -60,7 +76,7 @@ impl Drop for Recorder {
     }
 }
 
-fn record(stop: &AtomicBool) -> Result<Vec<i16>> {
+fn record(stop: &AtomicBool, levels: &Mutex<(Vec<f32>, Instant)>) -> Result<Vec<i16>> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
@@ -79,7 +95,15 @@ fn record(stop: &AtomicBool) -> Result<Vec<i16>> {
                 // what's there is kept if someone pulls out the microphone
                 Err(_) => break,
                 Ok(()) if last => break,
-                Ok(()) => thread::sleep(EVERY),
+                Ok(()) => {
+                    if let Ok(mut l) = levels.lock() {
+                        while let Some(bar) = all.get(l.0.len() * BAR..(l.0.len() + 1) * BAR) {
+                            l.0.push(waves::level(bar));
+                            l.1 = Instant::now();
+                        }
+                    }
+                    thread::sleep(EVERY);
+                }
             }
         }
         let _ = client.Stop();
@@ -114,9 +138,11 @@ mod tests {
     fn hears_a_second() {
         let r = Recorder::start(1);
         thread::sleep(Duration::from_secs(1));
+        let (bars, on) = r.heard(80);
         match r.end() {
             Ok(all) => {
-                println!("{} samples", all.len());
+                println!("{} samples, {} bars", all.len(), bars.len());
+                assert!((5..=10).contains(&bars.len()) && (0.0..=1.0).contains(&on));
                 assert!((RATE as usize / 2..RATE as usize * 2).contains(&all.len()));
             }
             Err(e) => println!("nothing to record with: {e}"),

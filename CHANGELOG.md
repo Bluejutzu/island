@@ -6,11 +6,32 @@ shows all of it with pictures.
 
 ## Next
 
-Settings that are where you'd look for them, an island that tells you when something has to be
-connected again, and a lighter one for when your PC is busy.
+The island on any edge of your screen, an overview you arrange yourself, everything you missed in
+one list, and settings that are where you'd look for them.
 
 ### New
 
+- **Choose which time the player shows.** At the end of its progress is how long the song is, how much
+  is left, when it ends, or nothing. Click it to switch, or choose under *Settings › Player*. The
+  small island can show the time left too.
+- **See what you missed.** With *Show notifications* on, everything Windows still has waits next to what's
+  going on, sorted by app. Click one to go to its app, have it come back in an hour as a reminder, or take it
+  off. After a game or a film, the island says how many came meanwhile.
+- **Approve, merge and run again.** A pull request on the GitHub page has *Approve* and *Merge*, and a run
+  that failed can start again. It asks once more before anyone else sees it. This needs the sign-in of
+  GitHub's command line, `gh`.
+- **Your own cards.** `island show` in a script keeps a card on the island, such as how full a disk is, with
+  a page of its own and a place on the overview. `island help` has an example.
+- **Arrange the overview.** It has room for eight cards now, and each can be as wide as two. Drag them to
+  where you like, right on the island or under *Settings › Overview*. A wide card of the weather shows the
+  next hours too.
+- **Find your things from anywhere.** Type a word into the quick bar (Ctrl + K), and it lists your snippets,
+  notes, copied text and settings next to what it can do. Enter flips a switch right there, or copies the
+  text again. *Settings › Quick bar and tools* turns it off.
+- **Put it on any edge.** The island can sit at the top, at the bottom on the taskbar, or at the left or
+  right of your screen, and opens towards the middle from there. Choose the edge in *Settings › Look*.
+- **Change an event.** Something from your Google or Outlook calendar has a pen now. It opens the event at
+  Google, or its day in Outlook, in your browser.
 - **Performance mode.** Nothing on the island moves by itself any more, and it's drawn without your
   graphics card, which leaves more of it for games. It's off until you turn it on under *Settings ›
   General*.
@@ -20,6 +41,9 @@ connected again, and a lighter one for when your PC is busy.
 
 ### Improved
 
+- **Voice notes show when you spoke.** Bars move along while you record, on the island and in your notes,
+  and a bin throws a recording away. Each voice note then has its own row of bars: click anywhere in it
+  to listen from there, pause it, or play it at 1.5 or 2 times the speed.
 - **Every page of the settings is at the left.** They're sorted under headings, such as *Music* and
   *Your apps*, so there are no tabs to look through any more. Long pages became several short ones.
 - **The settings have more room.** Each one is a card with an icon, and space around it.

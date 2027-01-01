@@ -1,4 +1,4 @@
-//! Hidden until the pointer rests at the top edge, for whoever has tabs or
+//! Hidden until the pointer rests at its edge, for whoever has tabs or
 //! menus where the island is.
 
 /// Seconds the pointer has to rest there, at least and at most.
@@ -7,6 +7,8 @@ pub const AFTER: (f32, f32) = (0.2, 2.0);
 /// How far from the middle that works, and how close to the edge.
 const WIDE: f32 = 110.0;
 const EDGE: f32 = 3.0;
+/// The same where a taskbar starts, as nothing stops the pointer there.
+const SOFT: f32 = 12.0;
 /// Resting is moving no further than this. On the way to a tab it's more.
 const STILL: f32 = 10.0;
 /// Seconds until it hides once the pointer has left.
@@ -15,8 +17,10 @@ const LEAVES: f64 = 0.6;
 /// What's going on right now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Now {
-    /// The pointer, from the middle of the top edge.
+    /// The pointer, along the edge from the middle of the island, and away from it.
     pub at: (f32, f32),
+    /// The pointer can go on behind the edge.
+    pub soft: bool,
     /// A mouse button is down.
     pub pressed: bool,
     /// The pointer is on the island or almost.
@@ -40,7 +44,8 @@ pub struct Tuck {
 impl Tuck {
     /// Whether the island shows. `after` is how long the pointer has to rest.
     pub fn look(&mut self, n: Now, after: f64, now: f64) -> bool {
-        let there = n.at.0.abs() <= WIDE && (0.0..EDGE).contains(&n.at.1);
+        let edge = if n.soft { SOFT } else { EDGE };
+        let there = n.at.0.abs() <= WIDE && (0.0..edge).contains(&n.at.1);
         if self.out {
             // where it was called from can be beside a small one
             if n.near || n.needed || there {

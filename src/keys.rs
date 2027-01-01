@@ -2,6 +2,7 @@
 //! the arrows.
 
 use crate::places::{Area, Hit, Tab};
+use crate::quick::Sought;
 
 /// Windows' numbers for keys that aren't letters or digits.
 const NAMED: [(&str, u16); 24] = [
@@ -247,6 +248,7 @@ deeds! {
         Weather = "page weather", "Weather", "";
         Calendar = "page calendar", "Calendar", "";
         Hub = "page github", "GitHub page", "";
+        Yours = "page yours", "From your scripts", "The cards that island show makes";
         Notes = "notes", "Write a note", "Type it right away";
         Copied = "copied", "What you copied", "Enter copies one of them again";
         Loads = "downloads", "Downloads", "";
@@ -284,20 +286,9 @@ impl Deed {
     /// Those whose names have all of these words, or how they start. `say` tells the name
     /// in the language of the island, but the English one counts as well.
     pub fn find(text: &str, say: impl Fn(&str) -> String) -> Vec<Self> {
-        let text = text.to_lowercase();
-        let typed: Vec<_> = text.split_whitespace().collect();
-        if text.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
-            return Vec::new();
-        }
-        // where the first of them is, as the start of a name counts for more
-        let at = |name: String| {
-            let name = name.to_lowercase();
-            let words: Vec<_> = name.split(|c: char| !c.is_alphanumeric()).collect();
-            let place = |t: &&str| words.iter().position(|w| w.starts_with(*t));
-            let places: Option<Vec<_>> = typed.iter().map(place).collect();
-            places?.first().copied()
-        };
-        let ways = |d: &Self| [at(say(d.name())), at(d.name().into())].into_iter().flatten().min();
+        let Some(sought) = Sought::new(text) else { return Vec::new() };
+        let ways =
+            |d: &Self| [sought.at(&say(d.name())), sought.at(d.name())].into_iter().flatten().min();
         let others = Self::ALL.iter().filter(|d| !matches!(d, Self::Open | Self::Quick));
         let mut all: Vec<_> = others.filter_map(|d| ways(d).map(|at| (at, *d))).collect();
         all.sort_by_key(|(at, _)| *at);
@@ -317,6 +308,7 @@ impl Deed {
             Self::Weather => Tab::Weather,
             Self::Calendar => Tab::Calendar,
             Self::Hub => Tab::Hub,
+            Self::Yours => Tab::Yours,
             _ => return None,
         })
     }
@@ -571,7 +563,7 @@ mod tests {
             Page::Stats(stats),
             Page::Shelf(5, Default::default()),
             Page::Peek(true),
-            Page::Going(4, true),
+            Page::Going(4, true, false),
             Page::Running { stopwatch: true },
         ];
         let large = |e| Page::Large(Layout::new(Some(200.0), true, e));

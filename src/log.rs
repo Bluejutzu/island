@@ -79,6 +79,8 @@ pub fn said(said: &Said) -> String {
         }
         Said::Shelf(files) => format!("{} files for the shelf", files.len()),
         Said::Timer(_) => "a timer".into(),
+        Said::Show(slip) => format!("a card with {} lines", slip.lines.len()),
+        Said::Hide(_) => "a card goes".into(),
         Said::Settings { .. } => "the settings are asked for".into(),
         Said::Quit => "asked to quit".into(),
     }

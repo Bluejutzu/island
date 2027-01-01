@@ -227,6 +227,24 @@ fn bow(a: Corner, b: Corner, by: f32) -> Option<Bow> {
     Some(Bow { from: touch(a, to_a), to: touch(b, to_b), radius })
 }
 
+/// The same where the first one goes much further down, so it touches the side of that
+/// one, which is at `a`.
+fn bow_at_side(a: f32, b: Corner, by: f32) -> Option<Bow> {
+    let apart = b.x - b.radius - a;
+    let round = apart * 0.8;
+    let radius = round - by;
+    if radius <= 0.5 {
+        return None;
+    }
+    let (to_b, across) = (b.radius + round, b.radius + apart - round);
+    let (x, y) = (a + round, b.y + (to_b * to_b - across * across).max(0.0).sqrt());
+    let part = (b.radius + by) / to_b;
+    Some(Bow { from: (a + by, y), to: (b.x + (x - b.x) * part, b.y + (y - b.y) * part), radius })
+}
+
+/// How much further down one has to go for that.
+const DEEPER: f32 = 24.0;
+
 /// Between two shapes in the order they stand, around `x` and `next`. `by` and
 /// `drop` are those of a shadow, or 0.
 pub fn neck(p: Pose, x: f32, second: Pose, next: f32, by: f32, drop: f32) -> Option<Neck> {
@@ -237,7 +255,16 @@ pub fn neck(p: Pose, x: f32, second: Pose, next: f32, by: f32, drop: f32) -> Opt
     let (mut a, mut b) = (corner(p, x), corner(second, next));
     a.x += p.width / 2.0 - a.radius;
     b.x -= second.width / 2.0 - b.radius;
-    let below = bow(a, b, by)?;
+    let low = |c: Corner| c.y + c.radius;
+    let below = if low(a) > low(b) + DEEPER {
+        bow_at_side(a.x + a.radius, b, by)?
+    } else if low(b) > low(a) + DEEPER {
+        let back = |(x, y): (f32, f32)| (-x, y);
+        let bow = bow_at_side(b.radius - b.x, Corner { x: -a.x, ..a }, by)?;
+        Bow { from: back(bow.to), to: back(bow.from), ..bow }
+    } else {
+        bow(a, b, by)?
+    };
     let above = (p.shoulder < 0.0).then(|| {
         // the same upside down
         let middle = |p: Pose| p.gap + p.height / 2.0 + drop;
@@ -283,6 +310,24 @@ mod tests {
             at = (x, y);
         }
         assert!((at.0 - o.start.0).abs() < 0.01 && (at.1 - o.start.1).abs() < 0.01, "not closed");
+    }
+
+    /// One that goes much further down has the neck at its side.
+    #[test]
+    fn a_neck_reaches_a_deeper_one() {
+        let (deep, flat) = (pose(40.0, 215.0, 18.0, 12.0), pose(40.0, 75.0, 18.0, 12.0));
+        let right = neck(deep, 0.0, flat, 53.0, 0.0, 0.0).unwrap();
+        let left = neck(flat, -53.0, deep, 0.0, 0.0, 0.0).unwrap();
+        assert!((right.below.from.0 - 20.0).abs() < 0.01 && right.below.from.1 < 90.0);
+        // on the corner of the other one
+        let far = (right.below.to.0 - 51.0).hypot(right.below.to.1 - 57.0);
+        assert!((far - 18.0).abs() < 0.01, "{far}");
+        for (a, b) in [(right.below.from, left.below.to), (right.below.to, left.below.from)] {
+            assert!((a.0 + b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01, "{a:?} {b:?}");
+        }
+        let lowest = |n: &Neck| n.points().iter().map(|p| p.1).fold(0.0, f32::max);
+        let dent = right.below.points(true).iter().map(|p| p.1).fold(f32::MAX, f32::min);
+        assert!(lowest(&right) < 80.0 && (55.0..73.0).contains(&dent), "{dent}");
     }
 
     #[test]

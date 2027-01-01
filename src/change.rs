@@ -72,6 +72,93 @@ pub enum Asks {
     Question(String),
 }
 
+/// How a pull request gets into its branch, which the repository decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Way {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+/// What someone can do there from the island. Nothing of it happens without a click.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    /// By GitHub's names for the pull request and its last commit, so nothing gets
+    /// in that came after someone looked.
+    Approve {
+        pull: String,
+        head: String,
+    },
+    Merge {
+        pull: String,
+        head: String,
+        way: Way,
+    },
+    /// The jobs of a run that failed.
+    Again {
+        repo: String,
+        id: u64,
+    },
+}
+
+impl Act {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Approve { .. } => "Approve",
+            Self::Merge { way: Way::Merge, .. } => "Merge",
+            Self::Merge { way: Way::Squash, .. } => "Squash and merge",
+            Self::Merge { way: Way::Rebase, .. } => "Rebase and merge",
+            Self::Again { .. } => "Run failed jobs again",
+        }
+    }
+
+    /// What others see right away is asked about once more.
+    pub fn sure(&self) -> Option<&'static str> {
+        match self {
+            Self::Approve { .. } => Some("Really approve?"),
+            Self::Merge { .. } => Some("Really merge?"),
+            Self::Again { .. } => None,
+        }
+    }
+
+    pub fn asks(&self) -> Asks {
+        let text = |t: &str| Value::from(t);
+        match self {
+            Self::Approve { pull, head } => Asks::Question(format!(
+                "mutation {{ addPullRequestReview(input: {{pullRequestId: {}, commitOID: {}, \
+                 event: APPROVE}}) {{ clientMutationId }} }}",
+                text(pull),
+                text(head)
+            )),
+            Self::Merge { pull, head, way } => Asks::Question(format!(
+                "mutation {{ mergePullRequest(input: {{pullRequestId: {}, expectedHeadOid: {}, \
+                 mergeMethod: {}}}) {{ clientMutationId }} }}",
+                text(pull),
+                text(head),
+                match way {
+                    Way::Merge => "MERGE",
+                    Way::Squash => "SQUASH",
+                    Way::Rebase => "REBASE",
+                }
+            )),
+            Self::Again { repo, id } => {
+                Asks::Page(format!("repos/{repo}/actions/runs/{id}/rerun-failed-jobs"))
+            }
+        }
+    }
+
+    /// Whether GitHub did it. A question is answered with a 200 even if it didn't.
+    pub fn went(&self, status: u32, page: &[u8]) -> bool {
+        match self {
+            Self::Again { .. } => status == 201,
+            _ => {
+                let v: Value = serde_json::from_slice(page).unwrap_or_default();
+                status == 200 && v["data"].is_object() && v["errors"].is_null()
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Commit {
     pub id: String,
@@ -127,6 +214,8 @@ pub struct Talk {
     pub many: usize,
     /// How often someone said something.
     pub said: usize,
+    /// What can be done with it by someone who may.
+    pub acts: Vec<Act>,
     pub blocks: Arc<Vec<Block>>,
 }
 
@@ -248,7 +337,8 @@ impl Goal {
             Self::Pull { repo, number } => {
                 let one = a_commit();
                 let what = format!(
-                    "pullRequest(number: {number}) {{ title url state isDraft body createdAt \
+                    "viewerDefaultMergeMethod pullRequest(number: {number}) {{ id headRefOid \
+                     viewerDidAuthor viewerLatestReview {{ state }} mergeStateStatus title url state isDraft body createdAt \
                      additions deletions changedFiles baseRefName headRefName reviewDecision \
                      mergeable author {{ {WHO} }} labels(first: 6) {{ nodes {{ name }} }} \
                      commits(last: {PULLED}) {{ totalCount nodes {{ commit {{ {one} }} }} }} \
@@ -348,7 +438,14 @@ impl Goal {
                     ..Change::default()
                 })
             }
-            Self::Pull { .. } => Found::Pull(talk(&said(&first)["pullRequest"])?),
+            Self::Pull { .. } => {
+                let repo = said(&first);
+                let pull = &repo["pullRequest"];
+                Found::Pull(Talk {
+                    acts: acts(pull, &repo["viewerDefaultMergeMethod"]),
+                    ..talk(pull)?
+                })
+            }
             Self::Run { repo, .. } => {
                 let run = a_run(&first, repo, false);
                 if run.address.is_empty() {
@@ -392,7 +489,43 @@ impl Goal {
     }
 }
 
+/// What can be done with a pull request the way it is right now.
+fn acts(v: &Value, way: &Value) -> Vec<Act> {
+    let (pull, head) = (word(v, "id"), word(v, "headRefOid"));
+    let known = !pull.is_empty() && !head.is_empty();
+    if !known || stand(v) != (Stand::Open, false) {
+        return Vec::new();
+    }
+    let mut all = Vec::new();
+    // nobody can approve their own
+    if v["viewerDidAuthor"] == false && v["viewerLatestReview"]["state"] != "APPROVED" {
+        all.push(Act::Approve { pull: pull.clone(), head: head.clone() });
+    }
+    let way = match way.as_str() {
+        Some("SQUASH") => Way::Squash,
+        Some("REBASE") => Way::Rebase,
+        _ => Way::Merge,
+    };
+    // unstable is when a check failed that doesn't have to pass, which GitHub allows too
+    let state = v["mergeStateStatus"].as_str().unwrap_or_default();
+    if matches!(state, "CLEAN" | "HAS_HOOKS" | "UNSTABLE") {
+        all.push(Act::Merge { pull, head, way });
+    }
+    all
+}
+
 impl Found {
+    /// What someone who may change something there can do with it.
+    pub fn acts(&self, goal: &Goal) -> Vec<Act> {
+        match (self, goal) {
+            (Self::Pull(t), _) => t.acts.clone(),
+            (Self::Run(run, _), Goal::Run { repo, id }) if run.run == Run::Failed => {
+                vec![Act::Again { repo: repo.clone(), id: *id }]
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// About how many bytes of memory it takes.
     pub fn weight(&self) -> usize {
         match self {
@@ -602,6 +735,7 @@ fn talk(v: &Value) -> Option<Talk> {
         many: v["commits"]["totalCount"].as_u64().unwrap_or(0) as usize,
         commits,
         said,
+        acts: Vec::new(),
         blocks: Arc::new(blocks),
     })
 }
@@ -815,6 +949,55 @@ mod tests {
                 "author": { "name": "Ann", "user": if who.is_empty() { Value::Null } else {
                     json!({ "login": who, "__typename": "User" }) } },
                 "associatedPullRequests": { "nodes": [{ "number": 3 }] } })
+    }
+
+    #[test]
+    fn only_offers_what_works() {
+        let goal = Goal::Pull { repo: "sea/harbour".into(), number: 3 };
+        let acts = |more: Value, way: &str| {
+            let mut pull = json!({ "title": "Buoys", "state": "OPEN", "isDraft": false,
+                "id": "PR_1", "headRefOid": "abc", "viewerDidAuthor": false,
+                "viewerLatestReview": null, "mergeStateStatus": "CLEAN",
+                "author": { "login": "ann", "__typename": "User" } });
+            pull.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            let repo = json!({ "viewerDefaultMergeMethod": way, "pullRequest": pull });
+            let page = json!({ "data": { "repository": repo } });
+            let Some(found) = read(&goal, &[page]) else { panic!() };
+            found.acts(&goal).iter().map(Act::name).collect::<Vec<_>>()
+        };
+        assert_eq!(acts(json!({}), "SQUASH"), ["Approve", "Squash and merge"]);
+        assert_eq!(acts(json!({ "viewerDidAuthor": true }), "MERGE"), ["Merge"]);
+        let approved = json!({ "viewerLatestReview": { "state": "APPROVED" } });
+        assert_eq!(acts(approved, "REBASE"), ["Rebase and merge"]);
+        for state in ["BLOCKED", "DIRTY", "BEHIND", "UNKNOWN"] {
+            assert_eq!(acts(json!({ "mergeStateStatus": state }), "MERGE"), ["Approve"]);
+        }
+        for gone in [json!({ "isDraft": true }), json!({ "state": "MERGED" }), json!({ "id": "" })]
+        {
+            assert!(acts(gone, "MERGE").is_empty());
+        }
+        let run = |run| Found::Run(Job { run, ..Job::default() }, Vec::new());
+        let goal = Goal::Run { repo: "sea/harbour".into(), id: 7 };
+        assert!(run(Run::Busy).acts(&goal).is_empty() && run(Run::Passed).acts(&goal).is_empty());
+        let again = &run(Run::Failed).acts(&goal)[0];
+        let at = "repos/sea/harbour/actions/runs/7/rerun-failed-jobs";
+        assert_eq!(again.asks(), Asks::Page(at.into()));
+        assert!(again.went(201, b"{}") && !again.went(403, b"{}"));
+    }
+
+    #[test]
+    fn knows_whether_it_worked() {
+        let act = Act::Merge { pull: "P\"1".into(), head: "abc".into(), way: Way::Squash };
+        let Asks::Question(q) = act.asks() else { panic!() };
+        assert!(
+            q.contains(r#"pullRequestId: "P\"1", expectedHeadOid: "abc", mergeMethod: SQUASH"#)
+        );
+        let yes = br#"{ "data": { "mergePullRequest": { "clientMutationId": null } } }"#;
+        let no =
+            br#"{ "data": { "mergePullRequest": null }, "errors": [{ "type": "FORBIDDEN" }] }"#;
+        assert!(
+            act.went(200, yes) && !act.went(200, no) && !act.went(502, b"") && !act.went(200, b"")
+        );
     }
 
     #[test]

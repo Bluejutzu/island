@@ -12,11 +12,13 @@ use crate::lang::say;
 use crate::maps::Maps;
 use crate::places::{Area, Sight, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
+use crate::quick::Match;
 use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
-    Dye, EARLY, EVERY, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle,
-    Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES,
-    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
+    Dye, EARLY, EVERY, Edge, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look,
+    Middle, Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings,
+    SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tile, Times, Tongue, Turns, WIDE,
+    Wheel, add_card, has_room, has_space,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -569,10 +571,16 @@ pub enum Toggle {
     /// What other apps tell through Windows shows, with what they say.
     Toasts,
     ToastWords,
+    /// There's a list of those someone didn't see yet.
+    Missed,
     /// The quick bar turns money into other money.
     Rates,
+    /// The quick bar looks through the notes, what was copied and the settings.
+    Seeks,
     /// Sun, UV and air on the page with the weather.
     Outside,
+    /// Buttons to approve, merge and run again on the pages about GitHub.
+    Acts,
     /// Say so when something has to be connected again.
     Links,
     Extra(Extra),
@@ -581,7 +589,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 62;
+    const EXTRAS: usize = 65;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -639,6 +647,8 @@ impl Toggle {
             Self::Runs => s.runs,
             Self::Slider => s.slider,
             Self::Inside => s.inside,
+            Self::Acts => s.acts,
+            Self::Seeks => s.seeks,
             Self::Badges => s.badges,
             Self::Syntax => s.syntax,
             Self::Agenda => s.agenda,
@@ -648,6 +658,7 @@ impl Toggle {
             Self::OnlySongs => s.only_songs,
             Self::Toasts => s.toasts,
             Self::ToastWords => s.toast_words,
+            Self::Missed => s.missed,
             Self::Rates => s.rates,
             Self::Outside => s.outside,
             Self::Extra(e) => s.extras.has(e),
@@ -701,6 +712,8 @@ impl Toggle {
             Self::Runs => &mut s.runs,
             Self::Slider => &mut s.slider,
             Self::Inside => &mut s.inside,
+            Self::Acts => &mut s.acts,
+            Self::Seeks => &mut s.seeks,
             Self::Badges => &mut s.badges,
             Self::Syntax => &mut s.syntax,
             Self::Agenda => &mut s.agenda,
@@ -710,6 +723,7 @@ impl Toggle {
             Self::OnlySongs => &mut s.only_songs,
             Self::Toasts => &mut s.toasts,
             Self::ToastWords => &mut s.toast_words,
+            Self::Missed => &mut s.missed,
             Self::Rates => &mut s.rates,
             Self::Outside => &mut s.outside,
             Self::Said => &mut s.said,
@@ -792,8 +806,11 @@ impl Toggle {
             Self::OnlySongs,
             Self::Toasts,
             Self::ToastWords,
+            Self::Missed,
             Self::Rates,
             Self::Outside,
+            Self::Acts,
+            Self::Seeks,
             Self::Performance,
             Self::Links,
         ];
@@ -860,10 +877,13 @@ impl Toggle {
             Self::OnlySongs => 55,
             Self::Toasts => 56,
             Self::ToastWords => 57,
-            Self::Rates => 58,
-            Self::Outside => 59,
-            Self::Performance => 60,
-            Self::Links => 61,
+            Self::Missed => 58,
+            Self::Rates => 59,
+            Self::Outside => 60,
+            Self::Acts => 61,
+            Self::Seeks => 62,
+            Self::Performance => 63,
+            Self::Links => 64,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -977,16 +997,6 @@ fn spot(s: &mut Settings, foot: bool, to: Spot) {
     }
 }
 
-/// The same for the cards of the overview.
-fn deal(s: &mut Settings, i: usize, c: Card) {
-    if c != Card::Nothing
-        && let Some(from) = s.cards.iter().position(|o| *o == c)
-    {
-        s.cards[from] = s.cards[i];
-    }
-    s.cards[i] = c;
-}
-
 /// And for what's always beside the island.
 fn stay(s: &mut Settings, left: bool, l: Lip) {
     let (here, there) =
@@ -1046,11 +1056,14 @@ pub enum Pick {
     Corner,
     Foot,
     Hand,
+    Times,
     Sung,
     Lines,
     From,
     /// Where they fade into black.
     Black,
+    /// Which one of the screen the island is on.
+    Edge,
     Drawn,
     Paint,
     Hears,
@@ -1082,11 +1095,8 @@ pub enum Pick {
     /// How exactly it's told where the PC is, and in which degrees.
     Near,
     Degrees,
-    /// The cards of the overview, in the order one reads.
-    Card1,
-    Card2,
-    Card3,
-    Card4,
+    /// One more card for the overview.
+    Deal,
     /// What's always beside the island.
     Left,
     Right,
@@ -1178,6 +1188,11 @@ macro_rules! picked {
                 let $at = $s.hand;
                 $do
             }
+            Pick::Times => {
+                type $kind = Times;
+                let $at = $s.times;
+                $do
+            }
             Pick::Adlibs => {
                 type $kind = Adlibs;
                 let $at = $s.adlibs;
@@ -1203,24 +1218,9 @@ macro_rules! picked {
                 let $at = $s.degrees;
                 $do
             }
-            Pick::Card1 => {
+            Pick::Deal => {
                 type $kind = Card;
-                let $at = $s.cards[0];
-                $do
-            }
-            Pick::Card2 => {
-                type $kind = Card;
-                let $at = $s.cards[1];
-                $do
-            }
-            Pick::Card3 => {
-                type $kind = Card;
-                let $at = $s.cards[2];
-                $do
-            }
-            Pick::Card4 => {
-                type $kind = Card;
-                let $at = $s.cards[3];
+                let $at = Card::Nothing;
                 $do
             }
             Pick::Left => {
@@ -1241,6 +1241,11 @@ macro_rules! picked {
             Pick::Lines => {
                 type $kind = Lines;
                 let $at = $s.lines;
+                $do
+            }
+            Pick::Edge => {
+                type $kind = Edge;
+                let $at = $s.edge;
                 $do
             }
             Pick::Black => {
@@ -1424,7 +1429,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 62] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1436,10 +1441,12 @@ impl Pick {
         Self::Corner,
         Self::Foot,
         Self::Hand,
+        Self::Times,
         Self::Sung,
         Self::Lines,
         Self::From,
         Self::Black,
+        Self::Edge,
         Self::Drawn,
         Self::Paint,
         Self::Pair,
@@ -1460,10 +1467,7 @@ impl Pick {
         Self::Next,
         Self::Near,
         Self::Degrees,
-        Self::Card1,
-        Self::Card2,
-        Self::Card3,
-        Self::Card4,
+        Self::Deal,
         Self::Left,
         Self::Right,
         Self::Profile,
@@ -1515,7 +1519,7 @@ impl Pick {
     /// Someone wants this one, and what it shows has to be on for that.
     pub fn choose(self, s: &mut Settings, i: usize) {
         match self {
-            Self::Card1 | Self::Card2 | Self::Card3 | Self::Card4 => match Card::ALL[i] {
+            Self::Deal => match Card::ALL[i] {
                 Card::Weather => s.weather = true,
                 Card::Notes => s.notebook = true,
                 Card::Week => s.listening = true,
@@ -1539,10 +1543,12 @@ impl Pick {
             Self::Corner => spot(s, false, Spot::ALL[i]),
             Self::Foot => spot(s, true, Spot::ALL[i]),
             Self::Hand => s.hand = Hand::ALL[i],
+            Self::Times => s.times = Times::ALL[i],
             Self::Sung => s.sung = Sung::ALL[i],
             Self::Lines => s.lines = Lines::ALL[i],
             Self::From => s.from = From::ALL[i],
             Self::Black => s.black = Black::ALL[i],
+            Self::Edge => s.edge = Edge::ALL[i],
             Self::Drawn => s.bars.drawn = Drawn::ALL[i],
             Self::Paint => s.bars.paint = Paint::ALL[i],
             Self::Pair => s.pair = Pair::ALL[i],
@@ -1556,10 +1562,7 @@ impl Pick {
             Self::Censor => s.censor = Censor::ALL[i],
             Self::Next => s.next = Next::ALL[i],
             Self::Near => s.near = Near::ALL[i],
-            Self::Card1 => deal(s, 0, Card::ALL[i]),
-            Self::Card2 => deal(s, 1, Card::ALL[i]),
-            Self::Card3 => deal(s, 2, Card::ALL[i]),
-            Self::Card4 => deal(s, 3, Card::ALL[i]),
+            Self::Deal => _ = add_card(&mut s.cards, Card::ALL[i]),
             Self::Left => stay(s, true, Lip::ALL[i]),
             Self::Right => stay(s, false, Lip::ALL[i]),
             Self::Degrees => s.degrees = Degrees::ALL[i],
@@ -1714,8 +1717,9 @@ impl Dial {
     }
 
     /// What its two ends mean.
-    pub fn ends(self) -> (&'static str, &'static str) {
+    pub fn ends(self, s: &Settings) -> (&'static str, &'static str) {
         match self {
+            Self::Place if s.edge.sideways() => ("Top", "Bottom"),
             Self::Place => ("Left", "Right"),
             Self::Bounce => ("None", "A lot"),
             Self::Strength => ("Faint", "Strong"),
@@ -1931,6 +1935,9 @@ pub enum Part {
     Place(usize),
     Grip(usize),
     Unplace(usize),
+    /// Makes a card of the overview as wide as two or as one, and takes it off.
+    Wide(usize),
+    Untile(usize),
     /// Towns to look for, one that was found, and wherever the PC is.
     Find,
     Found(usize),
@@ -2032,6 +2039,8 @@ pub struct Counts {
     /// Places to have the weather of, whether one is where the PC is, and what
     /// was found of others.
     pub places: usize,
+    /// The cards of the overview.
+    pub tiles: usize,
     pub here: bool,
     pub found: usize,
     pub calendars: usize,
@@ -2098,6 +2107,8 @@ pub enum Line {
     Note(&'static str),
     /// A place to have the weather of, where to look for others, and those.
     Place(usize),
+    /// A card of the overview.
+    Tile(usize),
     /// The page it's on says what for.
     Find(Section),
     /// A program the island stays over, and one that runs.
@@ -2135,6 +2146,7 @@ impl Line {
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
             Self::Profile(_) | Self::Watch(_) => ROW,
+            Self::Tile(_) => 54.0,
             Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 54.0,
             Self::City(_) | Self::Output(_) | Self::Sender(_) | Self::Snippet(_) => 54.0,
             Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 48.0,
@@ -2269,6 +2281,7 @@ impl Line {
             Self::Count(Dial::SongEarly, ..) => "delay offset sync late early track",
             Self::Pick(Pick::Lines, ..) => "source provider lrclib lastwave",
             Self::Pick(Pick::Colours | Pick::From, ..) => "colors gradient background cover glow",
+            Self::Pick(Pick::Edge, ..) => "place move side taskbar top bottom left right dock",
             Self::Pick(Pick::Black, ..) => "gradient direction turn flip black top bottom",
             Self::Show(Pick::Drawn, ..) => "visualizer visualiser dots line look",
             Self::Pick(Pick::Hears, ..) => "discord call listen hear audio sound",
@@ -2284,7 +2297,11 @@ impl Line {
             Self::Toggle(Toggle::ToastWords, ..) => {
                 "toast message text content preview private privacy hide sender"
             }
+            Self::Toggle(Toggle::Missed, ..) => {
+                "inbox unread list toast centre center snooze later"
+            }
             Self::Do(Part::Banners) => "toast popup permission allow access focus disturb",
+            Self::Toggle(Toggle::Seeks, ..) => "search look launcher spotlight palette clipboard",
             Self::Toggle(Toggle::Rates, ..) => "money exchange rate convert dollar euro calculator",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
@@ -2356,6 +2373,7 @@ impl Line {
                 "diff colors theme pierre added removed red green color blind gutter"
             }
             Self::Toggle(Toggle::Syntax, ..) => "diff highlighting theme colors",
+            Self::Toggle(Toggle::Acts, ..) => "review rerun retry failed checks squash rebase",
             Self::Toggle(Toggle::Inside, ..) => "diff files code open browser tree profile",
             Self::Toggle(Toggle::Badges, ..) => "favicon logo brand avatar picture",
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
@@ -2369,12 +2387,13 @@ impl Line {
             Self::Do(Part::Report) => "bug feedback issue github help",
             Self::Do(Part::Written) => "debug logs crash error bug file",
             Self::Pick(Pick::Names, ..) => "music track artist text name small",
-            Self::Pick(Pick::Card1 | Pick::Card2 | Pick::Card3 | Pick::Card4, ..) => {
+            Self::Pick(Pick::Deal, ..) => {
                 "home widget dashboard tile time weather song timer battery calendar notes week \
                  clocks pc cpu ram start page"
             }
             Self::Toggle(Toggle::Home, ..) => "home first page default dashboard open",
             Self::Pick(Pick::Hand, ..) => "left right artwork album picture position mirror",
+            Self::Pick(Pick::Times, ..) => "remaining rest duration total length minus clock end",
             Self::Toggle(Toggle::Extra(Extra::Progress), ..) => {
                 "seek timeline position time left bar skip"
             }
@@ -2443,6 +2462,27 @@ const GAP: f32 = 6.0;
 pub const IN: f32 = 58.0;
 
 /// The words in a text, without capitals and accents, as not everyone types those.
+/// Pages and rows of the settings with a name that `at` knows, and where in it.
+pub fn by_name(at: impl Fn(&str) -> Option<usize>) -> Vec<(usize, Match)> {
+    let n = Counts { screens: 2, ..Counts::default() };
+    let mut all: Vec<(usize, Match)> = Vec::new();
+    for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
+        let page = s.name();
+        all.extend(at(page).map(|i| (i, Match::Setting(s, page))));
+        for row in rows(s, &n) {
+            let name = row.says().0;
+            let thing = match row {
+                Line::Toggle(t, ..) if t != Toggle::Start => Match::Switch(t, name),
+                Line::Toggle(..) | Line::Pick(..) | Line::Show(..) => Match::Setting(s, name),
+                Line::Dial(..) | Line::Count(..) => Match::Setting(s, name),
+                _ => continue,
+            };
+            all.extend(at(name).map(|i| (i, thing)));
+        }
+    }
+    all
+}
+
 fn split(text: &str) -> Vec<String> {
     let plain = |c| match c {
         'á' | 'à' | 'â' | 'ä' => 'a',
@@ -2655,7 +2695,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Line::Looks,
                 Head("Size and position"),
                 dial(Dial::Size, "Size", "Of the whole island, with everything on it"),
-                dial(Dial::Place, "Position", "Along the top edge of the screen"),
+                pick(Pick::Edge, "Edge of the screen", "At the bottom it sits on the taskbar"),
+                dial(Dial::Place, "Position", "Along that edge"),
             ];
             if n.screens > 1 {
                 list.push(pick(Pick::Screen, "Screen", "The one the island is on"));
@@ -2713,12 +2754,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
         ],
         Section::Overview => {
-            let mut list = vec![
-                Head("Cards on the overview"),
-                pick(Pick::Card1, "Top left card", "A click on a card opens its page"),
-                pick(Pick::Card2, "Top right card", ""),
-                pick(Pick::Card3, "Bottom left card", ""),
-                pick(Pick::Card4, "Bottom right card", ""),
+            let mut list = vec![Head("Cards on the overview")];
+            list.extend((0..n.tiles).map(Line::Tile));
+            list.push(pick(
+                Pick::Deal,
+                "Add a card",
+                "Drag them to where you like, also on the island",
+            ));
+            list.extend([
                 Head("When you open the island"),
                 toggle(
                     Toggle::Home,
@@ -2726,7 +2769,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Otherwise only while nothing is going on",
                 ),
                 Head("World clocks, on a card"),
-            ];
+            ]);
             list.extend((0..n.clocks).map(Line::City));
             if n.clocks < CITIES {
                 list.push(Line::Find(section));
@@ -2796,7 +2839,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
         Section::Hiding => {
             let mut list = vec![
                 Head("When you see it"),
-                pick(Pick::Hides, "Show the island", "On hover means resting at the top edge"),
+                pick(Pick::Hides, "Show the island", "On hover means resting at its edge"),
                 Count(
                     Dial::After,
                     "Time until it comes out",
@@ -2809,8 +2852,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 ),
                 toggle(
                     Toggle::Throws,
-                    "Push it up to hide it",
-                    "Take the handle that comes out below it, and push it up",
+                    "Push it away to hide it",
+                    "Take the handle that comes out of it, and push it into the edge",
                 ),
                 Head("In full screen it hides, except over these apps"),
             ];
@@ -2824,9 +2867,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             }
             list.extend([
                 Head("Good to know"),
-                Note("To bring it back, rest the pointer at the top edge, where it was."),
+                Note("To bring it back, rest the pointer at the edge, where it was."),
                 Note("To hide it for an hour, right-click it."),
-                Note("To always have it there again, pull it down."),
+                Note("To always have it there again, pull it out."),
                 Note("Some games take the whole screen for themselves, and cover it anyway."),
             ]);
             list
@@ -2844,6 +2887,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 extra(Extra::Bars, "Moving bars", "They follow the music"),
                 extra(Extra::Volume, "Volume", "Drag it, or click the speaker for silence"),
                 extra(Extra::Progress, "Progress", "How far the song is. Click it to go elsewhere"),
+                pick(
+                    Pick::Times,
+                    "Time beside the progress",
+                    "A click on it in the player changes it too",
+                ),
                 extra(Extra::Modes, "Shuffle and repeat", "If the app that plays can do that"),
                 extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
                 extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),
@@ -3091,11 +3139,16 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 pick(Pick::Code, "Copied as", "The last ones stay under Copied on the shelf"),
                 Head("Text from the screen"),
                 Do(Part::Text),
-                Head("Sums"),
+                Head("Quick bar"),
                 toggle(
                     Toggle::Rates,
                     "Currencies in the quick bar",
                     "Type 20 usd in eur. The rates of the day come from the internet",
+                ),
+                toggle(
+                    Toggle::Seeks,
+                    "Find your things too",
+                    "Settings, snippets, notes and copied text, as you type a word of them",
                 ),
                 Head("Snippets"),
             ];
@@ -3240,6 +3293,16 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Whether they open here, and their colours",
                 ),
             ]);
+            list.push(Head("Pull requests and runs"));
+            list.push(if n.own {
+                Note("To approve, merge and run again from here, connect with gh instead.")
+            } else {
+                toggle(
+                    Toggle::Acts,
+                    "Approve, merge and run again",
+                    "Where you may. It asks once more before anyone else sees it",
+                )
+            });
             list
         }
         Section::Changes => vec![
@@ -3327,13 +3390,18 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Show what they say",
                     "Without it you only see which app it’s from",
                 ),
+                toggle(
+                    Toggle::Missed,
+                    "List what you missed",
+                    "All that Windows still has, next to what’s going on. Gone here is gone there",
+                ),
                 Do(Part::Banners),
                 Head("Which apps may"),
             ];
             list.extend((0..n.senders).map(Line::Sender));
             list.extend([
                 Note("An app is on this list once it has sent you something."),
-                Note("Nothing they say is saved, and none of it shows in Do Not Disturb."),
+                Note("Nothing they say is saved, and none of it pops up in Do Not Disturb."),
                 Head("Short notes"),
                 toggle(
                     Toggle::Links,
@@ -3503,13 +3571,15 @@ impl Sample {
         Some(match (section, dial, part) {
             // a note shows how it moves, and another screen is a sample itself
             (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
-            (_, _, Some(Part::Pick(Pick::Screen | Pick::Hides | Pick::Motion, _))) => return None,
+            (_, _, Some(Part::Pick(Pick::Screen | Pick::Edge, _))) => return None,
+            (_, _, Some(Part::Pick(Pick::Hides | Pick::Motion, _))) => return None,
             (Section::Beside, ..) => Small,
             (_, Some(Dial::Letters), _) => Self::Large,
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,
             (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
             // these are easier to try than to show
-            (_, _, Some(Part::Toggle(Toggle::Rates))) => return None,
+            (_, _, Some(Part::Toggle(Toggle::Rates | Toggle::Seeks))) => return None,
+            (_, _, Some(Part::Toggle(Toggle::Missed))) => Page(Tab::Going),
             (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
             (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {
                 return None;
@@ -3558,7 +3628,11 @@ pub fn changed(s: &Settings) -> (u32, u64, [bool; 2]) {
     let usual = Settings::default();
     let dials = Dial::ALL.iter().filter(|d| (d.of(s) - d.usual()).abs() > 1e-3);
     // whatever is first there isn't better than others
-    let picks = Pick::ALL.iter().filter(|p| **p != Pick::Screen && p.of(s) != p.of(&usual));
+    let picks = Pick::ALL.iter().filter(|p| match p {
+        Pick::Screen => false,
+        Pick::Deal => s.cards != usual.cards,
+        _ => p.of(s) != p.of(&usual),
+    });
     (
         dials.fold(0, |all, d| all | 1 << *d as u32),
         picks.fold(0, |all, p| all | 1 << *p as u32),
@@ -3581,7 +3655,10 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
         Line::Count(d, ..) if dials & 1 << d as u32 != 0 => {
             Some((Part::Usual(d), left_of(steps(a)[0].left)))
         }
-        Line::Pick(p, ..) if picks & 1 << p as u32 != 0 => {
+        Line::Tile(0) if picks & 1 << Pick::Deal as u32 != 0 => {
+            Some((Part::UsualPick(Pick::Deal), above))
+        }
+        Line::Pick(p, ..) if p != Pick::Deal && picks & 1 << p as u32 != 0 => {
             Some((Part::UsualPick(p), left_of(value(a).left)))
         }
         Line::Show(p, ..) if picks & 1 << p as u32 != 0 => {
@@ -3597,6 +3674,9 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
 
 /// What the setting is called that was just changed.
 pub fn name_of(dial: Option<Dial>, part: Option<Part>) -> Option<&'static str> {
+    if matches!(part, Some(Part::Pick(Pick::Deal, _) | Part::UsualPick(Pick::Deal))) {
+        return Some("Cards on the overview");
+    }
     let is = |row: &Line| match (*row, part) {
         (Line::Dial(d, ..) | Line::Count(d, ..), None) => dial == Some(d),
         (Line::Toggle(t, ..), Some(Part::Toggle(o))) => t == o,
@@ -3617,9 +3697,24 @@ pub fn name_of(dial: Option<Dial>, part: Option<Part>) -> Option<&'static str> {
 }
 
 /// Which line a place gets that's dragged to this height.
-pub fn dropped(n: &Counts, y: f32) -> usize {
-    let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom < y;
-    laid(Section::Weather, n).iter().filter(|l| above(l)).count().min(n.places.saturating_sub(1))
+pub fn dropped(section: Section, n: &Counts, y: f32) -> usize {
+    let is = |row: &Line| matches!(row, Line::Place(_) | Line::Tile(_));
+    let rows: Vec<_> = laid(section, n).into_iter().filter(|(row, _)| is(row)).collect();
+    rows.iter().filter(|(_, a)| a.bottom < y).count().min(rows.len().saturating_sub(1))
+}
+
+/// The button for how wide a card is.
+pub fn width(row: Area) -> Area {
+    let (right, y) = (row.right - 50.0, row.middle().1);
+    Area { left: right - 104.0, top: y - 15.0, right, bottom: y + 15.0 }
+}
+
+/// A narrow card can only get wide if there's room for that.
+pub fn may_turn(all: &[Tile], i: usize) -> bool {
+    let mut all = all.to_vec();
+    let Some(t) = all.get_mut(i) else { return false };
+    t.wide = !t.wide;
+    has_room(&all)
 }
 
 /// The buttons beside a number.
@@ -3687,7 +3782,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             let does = s.next != Next::Never || s.extras.has(Extra::Like);
             (does, "Only if the next song or the like button shows")
         }
-        Line::Pick(Pick::Dye | Pick::Beside, ..) | Line::Toggle(Toggle::Syntax, ..) => {
+        Line::Pick(Pick::Dye | Pick::Beside, ..)
+        | Line::Toggle(Toggle::Syntax | Toggle::Acts, ..) => {
             (s.inside, "Only if changes open on the island")
         }
         Line::Toggle(Toggle::KeepsLoads, ..) | Line::Pick(Pick::Behind, ..) => {
@@ -3704,7 +3800,7 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.loud > 0.0 && s.rings != Rings::Silent, "Timers are silent right now")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
-        Line::Toggle(Toggle::ToastWords, ..) | Line::Sender(_) => {
+        Line::Toggle(Toggle::ToastWords | Toggle::Missed, ..) | Line::Sender(_) => {
             (s.toasts, "Needs notifications to show")
         }
         Line::Toggle(Toggle::OnlySongs, ..) => {
@@ -3727,6 +3823,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Toggle(Toggle::Said | Toggle::Replies, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => (s.chats, "Needs your chats to show"),
+        Line::Pick(Pick::Deal, ..) => {
+            (has_space(&s.cards), "No room for another, so remove one first")
+        }
         Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => (
             s.weather && s.places.contains(&Place::Here),
             "Only if “Where you are” is one of your places",
@@ -4008,6 +4107,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     put(Part::Place(i), Area { left, right, ..a });
                     put(Part::Unplace(i), Area { left: right, ..a });
                 }
+                Line::Tile(i) => {
+                    if n.tiles > 1 {
+                        put(Part::Grip(i), Area { right: a.left + 44.0, ..a });
+                        put(Part::Untile(i), Area { left: a.right - 44.0, ..a });
+                    }
+                    put(Part::Wide(i), width(a));
+                }
                 Line::Find(_) => put(Part::Find, a),
                 Line::Found(_, i) => put(Part::Found(i), a),
                 Line::Profile(i) => put(Part::Profile(i), a),
@@ -4225,6 +4331,7 @@ pub fn stepped(minutes: u32, up: bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::{CARDS, TILES};
 
     fn menus() -> Vec<Menu> {
         let becomes = crate::shelf::becomes(std::path::Path::new("a.png"));
@@ -4275,8 +4382,8 @@ mod tests {
         let n = Counts { places: 3, room: Room::default(), ..Counts::default() };
         let rows = laid(Section::Weather, &n);
         let at = |i| rows.iter().find(|(r, _)| *r == Line::Place(i)).unwrap().1.middle().1;
-        assert_eq!([0, 1, 2].map(|i| dropped(&n, at(i))), [0, 1, 2]);
-        assert_eq!((dropped(&n, -50.0), dropped(&n, 9e3)), (0, 2));
+        assert_eq!([0, 1, 2].map(|i| dropped(Section::Weather, &n, at(i))), [0, 1, 2]);
+        assert_eq!([-50.0, 9e3].map(|y| dropped(Section::Weather, &n, y)), [0, 2]);
     }
 
     #[test]
@@ -4319,6 +4426,7 @@ mod tests {
                             opened,
                             words: 900.0,
                             places: timers.min(PLACES),
+                            tiles: timers.min(TILES),
                             here: timers > 4,
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
@@ -4520,7 +4628,7 @@ mod tests {
         }
         for p in Pick::ALL {
             // who's connected and which screens there are belongs to the PC
-            if matches!(p, Pick::Screen | Pick::Who | Pick::Profile) {
+            if matches!(p, Pick::Screen | Pick::Who | Pick::Profile | Pick::Deal) {
                 continue;
             }
             let mut s = Settings::default();
@@ -4575,7 +4683,7 @@ mod tests {
         assert_eq!(of(Section::Spotify, None, Some(Part::Toggle(Toggle::Slider))), music);
         assert_eq!(of(Section::Weather, None, None), Some(Sample::Page(Tab::Weather)));
         assert_eq!(
-            of(Section::Overview, None, Some(Part::Pick(Pick::Card1, 1))),
+            of(Section::Overview, None, Some(Part::Pick(Pick::Deal, 1))),
             Some(Sample::Page(Tab::Home))
         );
         assert_eq!(of(Section::Beside, None, Some(Part::Pick(Pick::Pair, 1))), Some(Sample::Small));
@@ -4591,11 +4699,14 @@ mod tests {
             rows(Section::Find, &n)
         };
         let pair = |row: &Line| matches!(row, Line::Show(Pick::Pair, ..));
-        for words in ["joined", "Joined by others", "connected islands", "merge", "apart"] {
+        for words in ["joined", "Joined by others", "connected islands", "merge islands", "apart"] {
             let list = first(words);
             assert_eq!(list[0], Line::Crumb(Section::Beside), "{words}: {list:?}");
             assert!(list[1..].iter().take(3).any(pair), "{words}: {list:?}");
         }
+        // pull requests are merged as well
+        let both = first("merge");
+        assert!(both[0] == Line::Crumb(Section::GitHub) && both.iter().take(4).any(pair));
         assert_eq!(first("lyrics")[0], Line::Crumb(Section::Lyrics));
         for (words, page) in [
             ("size", Section::Look),
@@ -4737,7 +4848,8 @@ mod tests {
             let own = |s: &Section| (p == Pick::Who && *s == Section::Apps) as usize;
             let on = |s: &Section| rows(*s, &n).iter().filter(|r| is(r)).count() + own(s);
             assert_eq!(Section::ALL.iter().map(on).sum::<usize>(), 1, "{p:?}");
-            for i in 0..p.names().len() {
+            // that one adds to a list
+            for i in (0..p.names().len()).filter(|_| p != Pick::Deal) {
                 let mut s = Settings::default();
                 p.set(&mut s, i);
                 assert_eq!((p.of(&s), p.of(&Settings::parse(&s.write()))), (i, i), "{p:?}");
@@ -4826,19 +4938,15 @@ mod tests {
         }
     }
 
-    /// Even where the weather is what's there at first.
     #[test]
-    fn who_picks_the_weather_gets_it() {
+    fn who_adds_the_weather_gets_it() {
         let sky = Card::ALL.iter().position(|c| *c == Card::Weather).unwrap();
-        for p in [Pick::Card1, Pick::Card2, Pick::Card3, Pick::Card4] {
-            let mut s = Settings { weather: false, ..Settings::default() };
-            p.set(&mut s, sky); // only reset
-            assert!(!s.weather);
-            p.choose(&mut s, 0);
-            assert!(!s.weather);
-            p.choose(&mut s, sky);
-            assert!(s.weather && p.of(&s) == sky);
-        }
+        let mut s =
+            Settings { weather: false, cards: vec![Tile::of(Card::Time)], ..Settings::default() };
+        Pick::Deal.choose(&mut s, 0);
+        assert!(!s.weather && s.cards.len() == 1);
+        Pick::Deal.choose(&mut s, sky);
+        assert!(s.weather && s.cards == CARDS);
     }
 
     #[test]

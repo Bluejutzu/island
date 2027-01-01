@@ -7,7 +7,9 @@ use std::cell::Cell;
 use crate::brain::{Asking, View};
 use crate::large;
 use crate::offer::Offer;
-use crate::settings::{self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, Thing, WIDE};
+use crate::settings::{
+    self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, TILES, Thing, Tile, Times, WIDE,
+};
 use crate::stats::Kind;
 use crate::turn::TurnFace;
 
@@ -58,6 +60,8 @@ pub enum Tab {
     Calendar,
     /// GitHub.
     Hub,
+    /// What scripts show, while they do.
+    Yours,
 }
 
 /// So many of them are in sight at once.
@@ -69,7 +73,7 @@ thread_local! {
 }
 
 impl Tab {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Home,
         Self::Music,
         Self::Going,
@@ -80,6 +84,7 @@ impl Tab {
         Self::Weather,
         Self::Calendar,
         Self::Hub,
+        Self::Yours,
     ];
     /// Those that can be left out of the row. The last ones go with what they're about.
     pub const EXTRA: [Self; 6] =
@@ -87,7 +92,7 @@ impl Tab {
 
     /// Everyone has it to begin with.
     pub fn is_usual(self) -> bool {
-        !matches!(self, Self::Weather | Self::Calendar | Self::Hub)
+        !matches!(self, Self::Weather | Self::Calendar | Self::Hub | Self::Yours)
     }
 
     /// What it's called in the settings file.
@@ -103,6 +108,7 @@ impl Tab {
             Self::Weather => "weather",
             Self::Calendar => "calendar",
             Self::Hub => "github",
+            Self::Yours => "yours",
         }
     }
 
@@ -193,6 +199,10 @@ pub enum Button {
     Cover,
     /// The speaker.
     Mute,
+    /// Something to do with a pull request or a run of Actions.
+    Act(usize),
+    /// The time at the end of the progress.
+    Times,
     AddMinute,
     /// Pauses the stopwatch.
     Hold,
@@ -244,6 +254,8 @@ pub enum Button {
     Write,
     /// Starts a voice note, or ends it.
     Record,
+    /// How fast the one that's played goes.
+    Faster,
     /// The folder with all downloads.
     Folder,
     /// Goes to the meeting that's about to start, or ends a voice note.
@@ -314,6 +326,8 @@ pub enum Slider {
     Strength,
     Speed,
     Waves,
+    /// Of a voice note, by its line.
+    Voice(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -492,6 +506,7 @@ impl Small {
                 Some(shut + (self.room - shut) * self.calls)
             }
             Thing::Time => Some(40.0),
+            Thing::Left => Some(46.0),
             Thing::Title | Thing::Words => None,
             Thing::Nothing => Some(0.0),
         }
@@ -566,6 +581,7 @@ pub struct Layout {
     pub corner: Spot,
     pub foot: Spot,
     pub hand: Hand,
+    pub times: Times,
 }
 
 impl Default for Layout {
@@ -580,6 +596,7 @@ impl Default for Layout {
             corner,
             foot,
             hand,
+            times: Times::Length,
         }
     }
 }
@@ -595,7 +612,19 @@ impl Layout {
     /// `words` when those of the song are known.
     pub fn of(length: Option<f32>, volume: bool, s: &Settings, words: bool) -> Self {
         let (corner, foot, hand) = (s.corner, s.foot, s.hand);
-        Self { words, corner, foot, hand, ..Self::new(length, volume, s.extras) }
+        Self { words, corner, foot, hand, times: s.times, ..Self::new(length, volume, s.extras) }
+    }
+
+    /// How much room there is before and after the progress, for the times.
+    fn inset(self) -> (f32, f32) {
+        // from an hour on they need more
+        let usual = if self.length.is_some_and(|l| l >= 3600.0) { 76.0 } else { 60.0 };
+        match self.times {
+            Times::Nothing => (24.0, 24.0),
+            Times::Until => (usual, 104.0),
+            Times::Left => (usual, usual + 4.0),
+            Times::Length => (usual, usual),
+        }
     }
 
     fn there(self, s: Spot) -> Spot {
@@ -926,17 +955,22 @@ pub enum Pane {
     Artists,
     /// Goes on to the look back.
     Wrap,
+    /// What's going on, and the notifications nobody saw yet.
+    Now,
+    Missed,
 }
 
 impl Pane {
     /// Those on the shelf, from left to right.
     pub const SHELF: [Self; 4] = [Self::Files, Self::Notes, Self::Copied, Self::Loads];
     pub const WEEK: [Self; 3] = [Self::Songs, Self::Artists, Self::Wrap];
+    pub const GOING: [Self; 2] = [Self::Now, Self::Missed];
 
     pub fn tab(self) -> Tab {
         match self {
             Self::Files | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
             Self::Songs | Self::Artists | Self::Wrap => Tab::Music,
+            Self::Now | Self::Missed => Tab::Going,
         }
     }
 
@@ -949,6 +983,8 @@ impl Pane {
             Self::Songs => "Songs",
             Self::Artists => "Artists",
             Self::Wrap => "Wrap",
+            Self::Now => "Now",
+            Self::Missed => "Missed",
         }
     }
 
@@ -956,6 +992,7 @@ impl Pane {
         match self {
             Self::Loads => 98.0,
             Self::Songs => 80.0,
+            Self::Missed => 92.0,
             Self::Copied | Self::Artists | Self::Files => 76.0,
             _ => 68.0,
         }
@@ -972,20 +1009,29 @@ impl Pane {
 
 /// Which lists there are on one page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Panes(u8);
+pub struct Panes(u16);
 
 impl Panes {
     pub fn with(self, p: Pane, on: bool) -> Self {
-        Self(self.0 | (on as u8) << p as u8)
+        Self(self.0 | (on as u16) << p as u16)
     }
 
     pub fn has(self, p: Pane) -> bool {
-        self.0 >> p as u8 & 1 == 1
+        self.0 >> p as u16 & 1 == 1
+    }
+
+    /// Both on the page with what's going on.
+    pub fn going() -> Self {
+        Pane::GOING.iter().fold(Self::default(), |all, p| all.with(*p, true))
     }
 
     /// Their headings, unless there's only one.
     pub fn heads(self, tab: Tab) -> Vec<(Pane, Area)> {
-        let all: &[Pane] = if tab == Tab::Music { &Pane::WEEK } else { &Pane::SHELF };
+        let all: &[Pane] = match tab {
+            Tab::Music => &Pane::WEEK,
+            Tab::Going => &Pane::GOING,
+            _ => &Pane::SHELF,
+        };
         if self.0.count_ones() < 2 {
             return Vec::new();
         }
@@ -1009,6 +1055,15 @@ pub enum End {
     Word,
     /// A pin and a sign.
     Two,
+    /// A voice note, with its bars instead of words. The other one is played right now.
+    Voice,
+    Plays,
+}
+
+impl End {
+    fn speaks(self) -> bool {
+        matches!(self, Self::Voice | Self::Plays)
+    }
 }
 
 /// A page that's one list.
@@ -1019,8 +1074,12 @@ pub struct Board {
     /// Those in sight, and what's at the end of each.
     pub rows: usize,
     pub ends: [End; 5],
+    /// A voice note is being recorded where the next line would be written.
+    pub records: bool,
 }
 
+/// How much further down everything is below the headings.
+pub const HEADS: f32 = 30.0;
 /// Where the first line of a list is, and where to write one.
 const FIRST: f32 = 41.0;
 const WRITE: f32 = 36.0;
@@ -1042,6 +1101,8 @@ impl Board {
             Some(End::Sign) => 384.0,
             Some(End::Word) => 312.0,
             Some(End::Two) => 344.0,
+            // only the tick
+            Some(End::Voice | End::Plays) => 58.0,
             _ => 424.0,
         };
         Area::new(12.0, top, right, top + high - 2.0)
@@ -1051,9 +1112,23 @@ impl Board {
         let row = self.row(i);
         let pin = if self.ends.get(i)? == &End::Two { 40.0 } else { 0.0 };
         let ((_, y), left) = (row.middle(), row.right + 4.0 + pin);
+        if self.ends[i].speaks() {
+            return Some(Area::new(left, y - 15.0, left + 30.0, y + 15.0));
+        }
         let half = if self.ends.get(i)? == &End::Word { 15.0 } else { 18.0 };
         let right = if self.ends[i] == End::Word { 420.0 } else { left + 36.0 };
         (self.ends[i] != End::Nothing).then(|| Area::new(left, y - half, right, y + half))
+    }
+
+    /// The bars of a voice note, which are also where to go to in it.
+    pub fn voice(self, i: usize) -> Option<Track> {
+        let speaks = i < self.rows && self.ends.get(i)?.speaks();
+        speaks.then(|| Track { left: 104.0, right: 292.0, y: self.row(i).middle().1 })
+    }
+
+    /// What's heard right now, while a voice note is recorded.
+    pub fn hears() -> Area {
+        Area::new(108.0, FIRST + 7.0, 374.0, FIRST + WRITE - 7.0)
     }
 
     fn buttons(self) -> Vec<(Button, Area)> {
@@ -1064,7 +1139,11 @@ impl Board {
         let write = Area::new(16.0, FIRST, 424.0, FIRST + WRITE);
         match self.pane {
             Pane::Notes => {
-                list.push((Button::Write, Area { right: 382.0, ..write }));
+                if self.records {
+                    list.push((Button::Delete, Area { right: 52.0, ..write }));
+                } else {
+                    list.push((Button::Write, Area { right: 382.0, ..write }));
+                }
                 list.push((Button::Record, Area { left: 388.0, ..write }));
             }
             Pane::Copied => {
@@ -1074,6 +1153,7 @@ impl Board {
                 }
             }
             Pane::Loads => list.push((Button::Folder, corner)),
+            Pane::Missed if self.rows > 0 => list.push((Button::Clear, corner)),
             Pane::Songs | Pane::Artists => {
                 list.push((Button::Leave, Area::new(392.0, 7.0, 424.0, 39.0)));
             }
@@ -1087,6 +1167,9 @@ impl Board {
                     list.push((Button::Pin(i), pin));
                 }
                 list.push((Button::RowEnd(i), a));
+                if self.ends[i] == End::Plays {
+                    list.push((Button::Faster, Area { left: 370.0, right: 420.0, ..a }));
+                }
             }
         }
         list
@@ -1115,6 +1198,8 @@ impl Back {
 /// How much wider a small island is for a button to join, or for the microphone.
 pub const JOIN: f32 = 84.0;
 pub const MUTE: f32 = 32.0;
+/// And for what's heard while a voice note is recorded.
+pub const SPOKEN: f32 = 36.0;
 
 /// What some keys bring up to type into.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1475,6 +1560,8 @@ pub struct Event {
     pub joins: bool,
     /// Someone typed it here, so it can go.
     pub own: bool,
+    /// It can be changed where it's from.
+    pub changes: bool,
     pub place: bool,
     pub chart: Chart,
     /// Lines with people, and lines of its notes in sight.
@@ -1535,7 +1622,7 @@ impl Event {
     /// Where the title and what's beside it end.
     pub fn end(self) -> f32 {
         let end = if self.large { Hub::SIDE.right - 40.0 } else { 424.0 };
-        end - self.own as u8 as f32 * 36.0 - self.joins as u8 as f32 * 90.0
+        end - (self.own || self.changes) as u8 as f32 * 36.0 - self.joins as u8 as f32 * 90.0
     }
 
     fn height(self) -> f32 {
@@ -1549,8 +1636,9 @@ impl Event {
         let (left, _) = self.sides();
         let mut list = vec![(Button::Before, Area::new(left, 10.0, left + 32.0, 42.0))];
         let mut end = if self.large { Hub::SIDE.right - 40.0 } else { 424.0 };
-        if self.own {
-            list.push((Button::Delete, Area::new(end - 32.0, 10.0, end, 42.0)));
+        if self.own || self.changes {
+            let b = if self.own { Button::Delete } else { Button::Write };
+            list.push((b, Area::new(end - 32.0, 10.0, end, 42.0)));
             end -= 36.0;
         }
         if self.joins {
@@ -1613,6 +1701,8 @@ pub struct Inside {
     /// Whoever made it can be looked at, and how it was checked can.
     pub person: bool,
     pub checks: bool,
+    /// How many things there are to do with it, below the rows.
+    pub acts: usize,
     pub panel: Panel,
 }
 
@@ -1646,7 +1736,31 @@ impl Inside {
         }
     }
 
+    /// How many fewer fit where there's something to do below them.
+    pub fn less(inner: Inner, large: bool) -> usize {
+        match inner {
+            _ if !large => 0,
+            Inner::Commits => 1,
+            Inner::Steps => 2,
+            _ => 0,
+        }
+    }
+
+    fn act(self, i: usize) -> Area {
+        let (left, right) = self.sides();
+        let wide = ((right - left - 8.0) / 2.0).min(202.0);
+        let right = right - (wide + 8.0) * (self.acts - 1 - i) as f32;
+        let bottom = self.height() - 8.0;
+        Area::new(right - wide, bottom - 32.0, right, bottom)
+    }
+
     fn height(self) -> f32 {
+        let acts = if self.acts > 0 && !self.large { 42.0 } else { 0.0 };
+        acts + self.bare()
+    }
+
+    /// Without what's to do with it.
+    fn bare(self) -> f32 {
         let rows = self.rows as f32;
         match self.inner {
             // that one is only made larger
@@ -1731,6 +1845,7 @@ impl Inside {
         if self.checks {
             list.push((Button::Checks, Area::new(end - 126.0, 13.0, end - 38.0, 39.0)));
         }
+        list.extend((0..self.acts).map(|i| (Button::Act(i), self.act(i))));
         let p = Self::PANEL;
         match self.panel {
             Panel::Open if self.large => {
@@ -1770,9 +1885,9 @@ pub enum Page {
     Stats(Stats),
     /// A week or a month to look back on.
     Wrap(Back),
-    /// How many of the things going on are in sight, and whether a chat that was
-    /// closed can be brought back.
-    Going(usize, bool),
+    /// How many of the things going on are in sight, whether a chat that was closed
+    /// can be brought back, and whether someone missed something.
+    Going(usize, bool, bool),
     /// One of them, if that's a chat.
     Chat(Chat),
     /// How many files are in sight, and what else is on the shelf.
@@ -1802,12 +1917,13 @@ pub enum Page {
     Inside(Inside),
     Agenda(Agenda),
     Event(Event),
+    Slip(Slip),
 }
 
 /// The cards of the overview that have something to show, from the first on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cards {
-    list: [Card; 4],
+    list: [Tile; TILES],
     /// There's a song to pause.
     pub plays: bool,
 }
@@ -1816,50 +1932,137 @@ pub struct Cards {
 const CARD: f32 = 84.0;
 const BETWEEN: f32 = 8.0;
 
+/// The order that brings a card to where the pointer is, with as little moved as can be.
+/// `None` if it's there already, or can't get there.
+pub fn carried(
+    all: &[Tile],
+    card: Card,
+    (x, y): (f32, f32),
+    shown: impl Fn(&[Tile]) -> Cards,
+) -> Option<Vec<Tile>> {
+    let from = all.iter().position(|t| t.card == card)?;
+    let there = |all: &[Tile]| {
+        let c = shown(all);
+        c.find(card).is_some_and(|i| c.place(i).holds(x, y, 0.0))
+    };
+    if there(all) {
+        return None;
+    }
+    let mut ways: Vec<_> = (0..all.len()).collect();
+    ways.sort_by_key(|to| to.abs_diff(from));
+    ways.into_iter().map(|to| settings::moved(all, from, to)).find(|all| there(all))
+}
+
 impl Cards {
     /// `lacks` says which of them have nothing to show for this person at all.
-    pub fn new(wanted: [Card; 4], lacks: impl Fn(Card) -> bool, plays: bool) -> Self {
-        let mut list = [Card::Nothing; 4];
-        let mut n = 0;
-        let mut put = |c: Card| {
-            if c != Card::Nothing && !list.contains(&c) && !lacks(c) {
-                list[n] = c;
-                n += 1;
-            }
-        };
-        wanted.into_iter().for_each(&mut put);
+    pub fn new(wanted: &[Tile], lacks: impl Fn(Card) -> bool, plays: bool) -> Self {
+        let mut all: Vec<Tile> = wanted.iter().copied().filter(|t| !lacks(t.card)).collect();
         // without the weather, there's room for something else
-        if wanted.iter().any(|c| lacks(*c)) {
-            put(Card::Song);
+        if all.len() < wanted.len() && !lacks(Card::Song) {
+            settings::add_card(&mut all, Card::Song);
         }
-        if list == [Card::Nothing; 4] {
-            list[0] = Card::Time;
+        if all.is_empty() {
+            all.push(Tile::of(Card::Time));
         }
+        let mut list = [Tile::default(); TILES];
+        list.iter_mut().zip(all).for_each(|(to, t)| *to = t);
         Self { list, plays }
     }
 
+    fn tiles(self) -> impl Iterator<Item = Tile> {
+        self.list.into_iter().filter(|t| t.card != Card::Nothing)
+    }
+
     pub fn all(self) -> impl Iterator<Item = (usize, Card)> {
-        self.list.into_iter().enumerate().filter(|(_, c)| *c != Card::Nothing)
+        self.tiles().map(|t| t.card).enumerate()
     }
 
     pub fn get(self, i: usize) -> Option<Card> {
-        self.list.get(i).copied().filter(|c| *c != Card::Nothing)
+        self.tiles().nth(i).map(|t| t.card)
     }
 
-    /// Two next to each other, and the last one alone if there's none beside it.
+    /// Two next to each other, and a wide one has the next row that's free. So does the
+    /// last one if there's none beside it.
     pub fn place(self, i: usize) -> Area {
-        let n = self.all().count();
-        let alone = i + 1 == n && i.is_multiple_of(2);
-        let left = if i.is_multiple_of(2) { 14.0 } else { WIDTH / 2.0 + BETWEEN / 2.0 };
-        let right =
-            if alone || !i.is_multiple_of(2) { WIDTH - 14.0 } else { WIDTH / 2.0 - BETWEEN / 2.0 };
-        let top = 14.0 + (CARD + BETWEEN) * (i / 2) as f32;
+        let (mut rows, mut open) = (0, None);
+        let (mut row, mut first, mut wide) = (0, true, false);
+        for (n, t) in self.tiles().enumerate() {
+            let at = match open.take_if(|_| !t.wide) {
+                Some(at) => (at, false),
+                None => {
+                    rows += 1;
+                    if !t.wide {
+                        open = Some(rows - 1);
+                    }
+                    (rows - 1, true)
+                }
+            };
+            if n == i {
+                ((row, first), wide) = (at, t.wide);
+            }
+        }
+        let alone = wide || first && open == Some(row);
+        let left = if first { 14.0 } else { WIDTH / 2.0 + BETWEEN / 2.0 };
+        let right = if alone || !first { WIDTH - 14.0 } else { WIDTH / 2.0 - BETWEEN / 2.0 };
+        let top = 14.0 + (CARD + BETWEEN) * row as f32;
         Area::new(left, top, right, top + CARD)
     }
 
     fn height(self) -> f32 {
-        let rows = self.all().count().div_ceil(2);
-        self.place(2 * (rows - 1)).bottom + 6.0
+        self.all().map(|(i, _)| self.place(i).bottom).fold(0.0, f32::max) + 6.0
+    }
+
+    /// Where a card is, if it's there.
+    pub fn find(self, card: Card) -> Option<usize> {
+        self.all().find(|(_, c)| *c == card).map(|(i, _)| i)
+    }
+}
+
+/// A card that a script fills.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Slip {
+    /// None while there's no card.
+    pub lines: usize,
+    pub others: bool,
+    pub link: bool,
+}
+
+impl Slip {
+    const FIRST: f32 = 58.0;
+    const LINE: f32 = 30.0;
+
+    pub fn height(self) -> f32 {
+        if self.lines == 0 { 86.0 } else { self.line(self.lines - 1).bottom + 8.0 }
+    }
+
+    pub fn line(self, i: usize) -> Area {
+        let top = Self::FIRST + Self::LINE * i as f32;
+        Area::new(12.0, top, 424.0, top + Self::LINE)
+    }
+
+    /// Where the title ends.
+    pub fn end(self) -> f32 {
+        self.buttons().iter().map(|(_, a)| a.left).fold(WIDTH, f32::min) - 12.0
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        if self.lines == 0 {
+            return Vec::new();
+        }
+        let mut right = 424.0;
+        let mut put = |b| {
+            let a = Area::new(right - 32.0, 14.0, right, 46.0);
+            right -= 34.0;
+            (b, a)
+        };
+        let mut list = vec![put(Button::Forget)];
+        if self.link {
+            list.push(put(Button::Site));
+        }
+        if self.others {
+            list.extend([put(Button::Turn(true)), put(Button::Turn(false))]);
+        }
+        list
     }
 }
 
@@ -1899,6 +2102,7 @@ impl Page {
             Self::Weather(_) => Tab::Weather,
             Self::Hub(_) | Self::Inside(_) => Tab::Hub,
             Self::Agenda(_) | Self::Event(_) => Tab::Calendar,
+            Self::Slip(_) => Tab::Yours,
         }
     }
 
@@ -1915,9 +2119,10 @@ impl Page {
                 150.0 + row + if l.foot() == Spot::Nothing { 0.0 } else { WORDS }
             }
             Self::Home(c) => c.height(),
-            Self::Nothing | Self::Going(0, false) => 78.0,
-            Self::Going(n, true) => Self::Going(n, false).height() + CLOSED,
-            Self::Going(n, _) => 14.0 + ROW_HIGH * n as f32,
+            Self::Going(n, closed, true) => Self::Going(n, closed, false).height() + HEADS,
+            Self::Nothing | Self::Going(0, false, _) => 78.0,
+            Self::Going(n, true, _) => Self::Going(n, false, false).height() + CLOSED,
+            Self::Going(n, ..) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
             Self::Stats(_) | Self::Peek(_) => PAGE,
             Self::Wrap(_) => BACK,
@@ -1933,6 +2138,7 @@ impl Page {
             Self::Inside(i) => i.height(),
             Self::Agenda(a) => a.height(),
             Self::Event(e) => e.height(),
+            Self::Slip(s) => s.height(),
             Self::Controls { gadgets, .. } => {
                 self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
             }
@@ -2203,6 +2409,9 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             if l.volume {
                 list.push((Button::Mute, Area::new(x - 110.0, foot - 11.0, x - 88.0, foot + 11.0)));
             }
+            if l.length.is_some() && l.times != Times::Nothing {
+                list.push((Button::Times, Area::new(c.right - 90.0, 317.0, c.right + 4.0, 331.0)));
+            }
         }
         Page::Player(l) => {
             let y = Page::Player(Layout { foot: Spot::Nothing, ..l }).height() - 32.0;
@@ -2229,6 +2438,10 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 // where the other one would be without it
                 let x = if l.extras.has(Extra::Genius) { 376.0 } else { 411.0 };
                 list.push((Button::Stats, Area::around(x, y, 17.0)));
+            }
+            if l.length.is_some() && l.times != Times::Nothing {
+                let left = WIDTH - l.inset().1 + 8.0;
+                list.push((Button::Times, Area::new(left, 101.0, WIDTH - 12.0, 123.0)));
             }
             if l.volume {
                 let ((_, y), x) = (l.right(), l.aside());
@@ -2266,13 +2479,19 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Turn(true), Area::around(416.0, BACK - 22.0, 16.0)));
             }
         }
-        Page::Going(n, closed) => {
+        Page::Going(n, closed, missed) => {
+            if missed {
+                let heads = Panes::going().heads(Tab::Going).into_iter();
+                list.extend(
+                    heads.filter(|(p, _)| *p != Pane::Now).map(|(p, a)| (Button::Pane(p), a)),
+                );
+            }
             if closed {
                 let top = page.height() - CLOSED;
                 list.push((Button::Reopen, Area::new(300.0, top, 420.0, top + 28.0)));
             }
             for i in 0..n {
-                let top = 10.0 + ROW_HIGH * i as f32;
+                let top = 10.0 + ROW_HIGH * i as f32 + if missed { HEADS } else { 0.0 };
                 list.push((Button::Going(i), Area::new(12.0, top, 380.0, top + 46.0)));
                 list.push((Button::End(i), Area::new(384.0, top + 5.0, 420.0, top + 41.0)));
             }
@@ -2296,6 +2515,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         Page::Inside(i) => list.extend(i.buttons()),
         Page::Agenda(a) => list.extend(a.buttons()),
         Page::Event(e) => list.extend(e.buttons()),
+        Page::Slip(s) => list.extend(s.buttons()),
         Page::Shelf(count, panes) => {
             let heads = panes.heads(Tab::Shelf);
             let all = heads.first().map_or(Area::new(12.0, 11.0, 200.0, 35.0), |(_, a)| *a);
@@ -2398,11 +2618,10 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
         }
         View::Open(Page::Player(l)) => {
             let mut list = Vec::new();
-            if let Some(length) = l.length {
-                // the rest of its row is for the times, which need more room
-                // from an hour on
-                let inset = if length >= 3600.0 { 76.0 } else { 60.0 };
-                let track = Track { left: inset, right: WIDTH - inset, y: 112.0 };
+            if l.length.is_some() {
+                // the rest of its row is for the times
+                let (left, right) = l.inset();
+                let track = Track { left, right: WIDTH - right, y: 112.0 };
                 list.push((Slider::Progress, track));
             }
             if l.volume {
@@ -2426,6 +2645,9 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
                     .map(|i| (Slider::App(i), Track { left: 150.0, right: 376.0, y: page.app(i) })),
             );
             list
+        }
+        View::Open(Page::Board(b)) => {
+            (0..b.rows).filter_map(|i| Some((Slider::Voice(i), b.voice(i)?))).collect()
         }
         View::Guide(Step::Colours) => [Slider::Strength, Slider::Speed, Slider::Waves]
             .into_iter()
@@ -2571,13 +2793,24 @@ mod tests {
         for on in [false, true] {
             for length in [None, Some(200.0), Some(9000.0)] {
                 for extras in [Extras::default(), Extras::NONE] {
-                    for (corner, foot, hand) in [
-                        (Spot::Bars, Spot::Words, Hand::Left),
-                        (Spot::Words, Spot::Bars, Hand::Right),
+                    for (corner, foot, hand, times) in [
+                        (Spot::Bars, Spot::Words, Hand::Left, Times::Length),
+                        (Spot::Words, Spot::Bars, Hand::Right, Times::Until),
+                        (Spot::Bars, Spot::Nothing, Hand::Left, Times::Nothing),
                     ] {
                         let volume = on;
                         let (words, heart) = (on, on);
-                        let l = Layout { length, volume, extras, words, heart, corner, foot, hand };
+                        let l = Layout {
+                            length,
+                            volume,
+                            extras,
+                            words,
+                            heart,
+                            corner,
+                            foot,
+                            hand,
+                            times,
+                        };
                         list.push(View::Open(Page::Player(l)));
                         list.push(View::Open(Page::Large(l)));
                     }
@@ -2605,10 +2838,16 @@ mod tests {
             let style = settings::Gauges::ALL[style];
             list.push(View::Open(Page::Busy(Monitor { style, large })));
         }
-        list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], |_| false, true))));
-        let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
-        list.push(View::Open(Page::Home(Cards::new(four, |_| false, true))));
-        list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0))));
+        let song = Tile { card: Card::Song, wide: true };
+        list.push(View::Open(Page::Home(Cards::new(&[song], |_| false, true))));
+        let eight = &Card::ALL[1..=TILES];
+        let eight: Vec<_> = eight.iter().copied().map(Tile::of).collect();
+        list.push(View::Open(Page::Home(Cards::new(&eight, |_| false, true))));
+        let four = [Card::Time, Card::Song, Card::Shelf, Card::Going].map(Tile::of);
+        list.push(View::Open(Page::Home(Cards::new(&four, |_| false, true))));
+        for missed in [false, true] {
+            list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0, missed))));
+        }
         for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
             let (files, window) = (asked > 0, answer == 0);
             let chat = Chat { asked, answer, steps, files, window, ..Chat::default() };
@@ -2626,9 +2865,12 @@ mod tests {
             list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n, panes))));
         }
         list.extend([true, false].map(|others| View::Open(Page::Peek(others))));
-        for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs] {
-            for ends in [[End::Nothing; 5], [End::Sign; 5], [End::Word; 5], [End::Two; 5]] {
-                let board = |rows| Board { pane, panes: all, rows, ends };
+        for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs, Pane::Missed] {
+            use End::{Nothing, Plays, Sign, Two, Voice, Word};
+            let mixed = [Voice, Plays, Voice, Nothing, Voice];
+            for ends in [[Nothing; 5], [Sign; 5], [Word; 5], [Two; 5], mixed] {
+                let records = ends == mixed;
+                let board = |rows| Board { pane, panes: all, rows, ends, records };
                 list.extend((0..=pane.row().1).map(|n| View::Open(Page::Board(board(n)))));
             }
         }
@@ -2657,6 +2899,7 @@ mod tests {
                 }
                 let all = inner != Person;
                 let most = Inside::most(inner, large);
+                let acts = if matches!(inner, Commits | Steps) { 2 } else { 0 };
                 let page = |rows| Inside {
                     inner,
                     large,
@@ -2665,9 +2908,20 @@ mod tests {
                     faces: if inner == Inner::Commits { 7 } else { 0 },
                     person: all,
                     checks: all,
+                    acts: 0,
                     panel,
                 };
                 list.extend((0..=most).map(|n| View::Open(Page::Inside(page(n)))));
+                let most = most - Inside::less(inner, large);
+                for acts in 1..=acts {
+                    let page = |n| View::Open(Page::Inside(Inside { acts, ..page(n) }));
+                    list.extend((0..=most).map(page));
+                }
+            }
+        }
+        for lines in 0..=crate::slips::LINES {
+            for (others, link) in [(false, false), (true, false), (true, true)] {
+                list.push(View::Open(Page::Slip(Slip { lines, others, link })));
             }
         }
         for chart in [Chart::None, Chart::Off, Chart::Shown] {
@@ -2693,7 +2947,9 @@ mod tests {
                 for place in [false, true] {
                     let people = if on { people } else { 0 };
                     let chart = if place { chart } else { Chart::None };
-                    let page = Event { large, joins: on, own: on, place, chart, people, notes: 0 };
+                    let (own, changes) = (on, !on);
+                    let page =
+                        Event { large, joins: on, own, changes, place, chart, people, notes: 0 };
                     let rows = [0, page.fits()];
                     list.extend(rows.map(|notes| View::Open(Page::Event(Event { notes, ..page }))));
                 }
@@ -2721,21 +2977,30 @@ mod tests {
 
     #[test]
     fn the_overview_only_has_cards_with_something_on_them() {
-        use Card::{Going, Nothing, Shelf, Song, Time, Weather};
-        let list = |wanted, weather: bool| {
-            Cards::new(wanted, |c| c == Card::Weather && !weather, false)
+        use Card::{Batteries, Going, Shelf, Song, Time, Weather};
+        let list = |wanted: &[Card], weather: bool| {
+            let wanted: Vec<_> = wanted.iter().copied().map(Tile::of).collect();
+            Cards::new(&wanted, |c| c == Card::Weather && !weather, false)
                 .all()
                 .map(|(_, c)| c)
                 .collect::<Vec<_>>()
         };
-        let usual = settings::CARDS;
-        assert_eq!(list(usual, true), [Time, Weather]);
-        assert_eq!(list(usual, false), [Time, Song]);
-        assert_eq!(list([Weather, Song, Nothing, Nothing], false), [Song]);
-        assert_eq!(list([Nothing; 4], true), [Time]);
-        assert_eq!(list([Nothing, Shelf, Nothing, Shelf], true), [Shelf]);
+        let usual = settings::CARDS.map(|t| t.card);
+        assert_eq!(list(&usual, true), [Time, Weather]);
+        assert_eq!(list(&usual, false), [Time, Song]);
+        assert_eq!(list(&[Weather, Song], false), [Song]);
+        assert_eq!(list(&[], true), [Time]);
+        // a wide one doesn't tear apart those around it
+        let tile = |card| Tile { card, wide: card == Shelf };
+        let all = [Time, Shelf, Song, Going, Batteries].map(tile);
+        let all = Cards::new(&all, |_| false, false);
+        let [a, wide, b, c, d] = [0, 1, 2, 3, 4].map(|i| all.place(i));
+        assert!(a.top == b.top && a.right < b.left && wide.top > a.bottom);
+        assert!(
+            c.top == d.top && c.top > wide.bottom && (wide.left, wide.right) == (a.left, b.right)
+        );
         // the odd one out has a line for itself
-        let three = Cards::new([Time, Song, Going, Nothing], |_| false, true);
+        let three = Cards::new(&[Time, Song, Going].map(Tile::of), |_| false, true);
         let [a, b, c] = [0, 1, 2].map(|i| three.place(i));
         assert!(a.right < b.left && a.top == b.top && c.top > a.bottom);
         assert_eq!((c.left, c.right), (a.left, b.right));
@@ -2744,6 +3009,31 @@ mod tests {
         let view = View::Open(Page::Home(three));
         assert_eq!(hit(view, b.right - 28.0, b.middle().1), Some(Hit::Button(Button::Toggle)));
         assert_eq!(hit(view, b.left + 30.0, b.middle().1), Some(Hit::Button(Button::Card(1))));
+    }
+
+    #[test]
+    fn a_card_goes_where_it_is_carried() {
+        use Card::{Going, Shelf, Song, Time};
+        let all = [Time, Song, Going, Shelf].map(|card| Tile { card, wide: card == Going });
+        let shown = |all: &[Tile]| Cards::new(all, |_| false, false);
+        let to = |card, at| {
+            let all = carried(&all, card, at, shown)?;
+            Some(all.iter().map(|t| t.card).collect::<Vec<_>>())
+        };
+        let rows = [0, 2, 3].map(|i| shown(&all).place(i).middle().1);
+        assert_eq!(to(Time, (60.0, rows[0])), None);
+        assert_eq!(to(Time, (WIDTH - 60.0, rows[0])), Some(vec![Song, Time, Going, Shelf]));
+        assert_eq!(to(Going, (60.0, rows[0])), Some(vec![Going, Time, Song, Shelf]));
+        // between two cards, or below all of them, nothing moves
+        assert_eq!(to(Time, (WIDTH / 2.0, rows[0])), None);
+        assert_eq!(to(Time, (60.0, 900.0)), None);
+        // and it stays where it got to
+        for card in [Time, Song, Going, Shelf] {
+            for (x, y) in rows.iter().flat_map(|y| [(60.0, *y), (WIDTH - 60.0, *y)]) {
+                let Some(new) = carried(&all, card, (x, y), shown) else { continue };
+                assert_eq!(carried(&new, card, (x, y), shown), None);
+            }
+        }
     }
 
     #[test]
@@ -2829,7 +3119,7 @@ mod tests {
         let ends = |open| (list(open)[0].0, list(open).last().unwrap().0, list(open).len());
         assert_eq!(ends(Tab::Home), (Tab::Home, Tab::Weather, SIGHT + 1));
         assert_eq!(ends(Tab::Clock), (Tab::Home, Tab::Calendar, SIGHT + 2));
-        assert_eq!(ends(Tab::Hub), (Tab::Going, Tab::Hub, SIGHT + 1));
+        assert_eq!(ends(Tab::Yours), (Tab::Shelf, Tab::Yours, SIGHT + 1));
         assert_eq!(
             (Tab::seen(7.0, 0.0), Tab::seen(6.0, 0.0), Tab::seen(0.0, 3.5)),
             (0.0, 1.0, 0.5)

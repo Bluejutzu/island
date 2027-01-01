@@ -27,16 +27,17 @@ use island::outputs::Kind as Plays;
 use island::places::{
     self, ABOVE, ARROW, ASKED, ASKS, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat,
     DETAIL, End, Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane,
-    Panel, Panes, Quick, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH,
-    area, track,
+    Panel, Panes, Quick, SMALL, SPOKEN, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE,
+    WIDTH, area, track,
 };
 use island::post::{self, Block};
 use island::power::Power;
 use island::settings::{
-    Bars, Beside, Card, Drawn, Dye, Extras, Look, Paint as Paint2, Pair, Settings, Shape, Spot,
-    Sung, Thing,
+    Bars, Beside, Card, Drawn, Dye, Edge, Extras, Look, Paint as Paint2, Pair, Settings, Shape,
+    Spot, Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
+use island::slips::Line;
 use island::song::{Colour, Cover, PEACH, Repeat, Song, clock};
 use island::stats::{Goal, Kind as Sort, Sheet, grouped, short};
 use island::talk::Question;
@@ -46,6 +47,7 @@ use island::title::{GAP, Slide};
 use island::tour::{self, Press};
 use island::turn::{self, Kind, TurnFace, told};
 use island::typed::Typed;
+use island::waves::{BARS, Wave};
 use island::weather::{DAYS, Forecast, HOURS, Sky, burns, degrees, says};
 use island::week::{lasted, often};
 use island::wraps::{Sheet as Leaf, Wrap};
@@ -259,6 +261,8 @@ pub struct Scene {
     pub going: Vec<Going>,
     /// The chat that can be brought back.
     pub closed: Option<String>,
+    /// Someone missed notifications.
+    pub misses: bool,
     pub chat: Option<ChatFace>,
     pub stats: Option<StatsFace>,
     pub weather: Option<WeatherFace>,
@@ -293,6 +297,7 @@ pub struct Scene {
     pub inside: Option<InsideFace>,
     pub agenda: Option<AgendaFace>,
     pub event: Option<EventFace>,
+    pub slip: Option<SlipFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
     pub quick: Option<QuickFace>,
@@ -328,7 +333,7 @@ impl Scene {
         Self {
             pose,
             art: art(View::Rest, pose, Small::default()),
-            sides: [side(pose, View::Rest, None, Small::default(), false); 2],
+            sides: [side(pose, View::Rest, None, Small::default(), false, Edge::Top); 2],
             moving: false,
             view: View::Rest,
             seen: [0.0; View::COUNT],
@@ -360,12 +365,14 @@ impl Scene {
             inside: None,
             agenda: None,
             event: None,
+            slip: None,
             call: None,
             quick: None,
             large: None,
             ticks: false,
             going: Vec::new(),
             closed: None,
+            misses: false,
             chat: None,
             stats: None,
             weather: None,
@@ -401,13 +408,18 @@ impl Scene {
         }
     }
 
+    /// The page with what's going on.
+    pub fn going_page(&self) -> Page {
+        Page::Going(self.going.len(), self.closed.is_some(), self.misses)
+    }
+
     /// How the player is laid out for what plays.
     pub fn layout(&self, p: &Playing) -> Layout {
         let length = p.what.timeline.map(|t| t.length);
         let layout = Layout::new(length, self.volume.is_some(), self.extras);
-        let Layout { corner, foot, hand, .. } = self.player;
+        let Layout { corner, foot, hand, times, .. } = self.player;
         let (words, heart) = (self.words.player.is_some(), self.heart != Heart::Gone);
-        Layout { words, heart, corner, foot, hand, ..layout }
+        Layout { words, heart, corner, foot, hand, times, ..layout }
     }
 
     /// How far aside the small view in this slot is.
@@ -483,6 +495,9 @@ pub struct SkyFace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomeFace {
     pub cards: Cards,
+    /// Where they are right now, and the one that's carried, which is above the others.
+    pub at: Vec<Area>,
+    pub lifted: Option<usize>,
     pub weather: Option<WeatherFace>,
     pub timer: Option<Face>,
     /// How many things are going on, and what the first is called and does, that already in
@@ -492,8 +507,21 @@ pub struct HomeFace {
     pub batteries: Vec<(String, u8)>,
     pub clocks: Vec<TownFace>,
     pub load: Load,
+    /// What scripts show, and what the first of that is called.
+    pub yours: Vec<Line>,
+    pub title: String,
     /// The next meeting, the notes, and what was listened to.
     pub more: [(String, String); 3],
+}
+
+/// A card that a script fills.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SlipFace {
+    pub size: places::Slip,
+    pub by: Option<Emblem>,
+    pub title: String,
+    pub about: String,
+    pub lines: Vec<Line>,
 }
 
 /// What time it is in another town.
@@ -520,8 +548,8 @@ pub struct BoardFace {
     pub head: String,
     /// What it says without any rows.
     pub empty: [&'static str; 2],
-    /// A voice note is being recorded.
-    pub records: bool,
+    /// The voice note that's being recorded, whose time is its heading.
+    pub hears: Option<Spoken>,
 }
 
 /// The bar to type into, and what came of that.
@@ -540,7 +568,7 @@ impl QuickFace {
         ["Type anything", "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6"];
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemFace {
     pub icon: ItemIcon,
     pub title: String,
@@ -549,8 +577,9 @@ pub struct ItemFace {
     pub does: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ItemIcon {
+    #[default]
     Sum,
     Clock,
     Day,
@@ -564,6 +593,10 @@ pub enum ItemIcon {
     Save,
     /// The same, as it's the name of a playlist.
     List,
+    /// And these are words of someone's own too.
+    Kept,
+    Copied,
+    Setting,
 }
 
 /// One of its lines.
@@ -580,6 +613,29 @@ pub struct RowFace {
     pub pinned: bool,
     /// On the button there, or what kind of sign that is.
     pub end: &'static str,
+    pub voice: Option<VoiceFace>,
+}
+
+/// A voice note that can be played.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VoiceFace {
+    pub bars: Wave,
+    /// How far it is, from 0 to 1.
+    pub part: f32,
+    pub plays: bool,
+    /// It's played or paused, so its time is where that is.
+    pub counts: bool,
+    pub text: String,
+    pub fast: &'static str,
+}
+
+/// One that's recorded right now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spoken {
+    /// How loud it was, with the last one at the end.
+    pub bars: Vec<f32>,
+    /// How far the next one is, from 0 to 1.
+    pub on: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -592,6 +648,8 @@ pub enum RowIcon {
     Photo(Option<Arc<Picture>>),
     Ring(f32),
     Rank(usize),
+    /// What an app looks like and is called, or nothing below another one of it.
+    App(Option<Emblem>, String),
 }
 
 impl PartialEq for RowIcon {
@@ -602,6 +660,7 @@ impl PartialEq for RowIcon {
             (Self::Tick(a), Self::Tick(b)) => a == b,
             (Self::Ring(a), Self::Ring(b)) => a == b,
             (Self::Rank(a), Self::Rank(b)) => a == b,
+            (Self::App(a, b), Self::App(c, d)) => a == c && b == d,
             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
         }
     }
@@ -616,6 +675,8 @@ pub struct CallFace {
     pub muted: Option<bool>,
     /// Its button ends it.
     pub stops: bool,
+    /// What's heard, instead of its name.
+    pub hears: Option<Spoken>,
 }
 
 /// What a small island always shows.
@@ -737,6 +798,9 @@ pub struct Playing {
     /// Seconds into the song and the part of the bar that's filled, 0 to 1.
     pub position: f32,
     pub part: f32,
+    /// What's left of it, and what's at the end of its progress.
+    pub left: String,
+    pub end: String,
     pub bars: Vec<f32>,
     pub wave: Vec<f32>,
     /// The title on the small island, and the title and artist on the large one,
@@ -1009,6 +1073,17 @@ impl HubFace {
     }
 }
 
+/// How far something is that someone can do on GitHub.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stage {
+    #[default]
+    Usual,
+    /// Whether they're sure.
+    Sure,
+    Busy,
+    No,
+}
+
 /// Something on that page looked at more closely.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InsideFace {
@@ -1033,6 +1108,8 @@ pub struct InsideFace {
     pub at: Option<(f32, f32)>,
     pub sheet: Option<CodeFace>,
     pub person: Option<PersonFace>,
+    /// What to do with it, and how far that is.
+    pub acts: Vec<(&'static str, Stage)>,
     pub dye: Dye,
     pub beside: Beside,
     /// What it says as long as there's nothing to show.
@@ -1398,13 +1475,15 @@ pub struct TourFace {
 }
 
 impl TourFace {
-    /// How far to each side and down it reaches.
-    pub fn reach(&self) -> (f32, f32) {
-        let r = self.ring;
-        let wide = [-self.tip.0, self.tip.0 + 20.0, -self.says.0, self.says.0 + tour::WIDE];
-        let wide = wide.into_iter().chain([-r.left, r.right]).fold(0.0, f32::max);
-        let down = (self.says.1 + tour::HIGH).max(r.bottom).max(self.tip.1 + 22.0);
-        (wide + 14.0, down + 14.0)
+    /// All of the places it takes up.
+    pub fn reach(&self) -> Area {
+        let (r, tip, says) = (self.ring, self.tip, self.says);
+        Area {
+            left: r.left.min(tip.0).min(says.0) - 14.0,
+            top: r.top.min(tip.1).min(says.1) - 14.0,
+            right: r.right.max(tip.0 + 20.0).max(says.0 + tour::WIDE) + 14.0,
+            bottom: r.bottom.max(tip.1 + 22.0).max(says.1 + tour::HIGH) + 14.0,
+        }
     }
 }
 
@@ -1481,6 +1560,7 @@ pub struct Ink {
 /// What to fill: the first island as it is and as it's bent, the second one, and
 /// both in one once they're joined.
 pub struct Shapes {
+    pub edge: Edge,
     pub mask: ID2D1PathGeometry,
     pub first: ID2D1PathGeometry,
     pub sides: [Option<ID2D1PathGeometry>; 2],
@@ -1901,7 +1981,11 @@ impl Ink {
         world: Matrix3x2,
         middle: f32,
     ) -> Result<()> {
-        let Shapes { mask: shape, first, sides, joined } = shapes;
+        let Shapes { edge, mask: shape, first, sides, joined } = shapes;
+        let (edge, hung) = (*edge, edge.hung(scene.pose));
+        let moved = |a: Area| Area { left: a.left + middle, right: a.right + middle, ..a };
+        // from a place as it hangs from the top
+        let turned = |a: Area| moved(edge.turn_area(scene.pose, a));
         self.accent = scene.accent;
         unsafe {
             let brush = t.CreateSolidColorBrush(&solid(full(BLACK)), None)?;
@@ -1919,8 +2003,8 @@ impl Ink {
                     (Some(flow), Some(colours)) if i == 0 && scene.bent.is_none() => {
                         let s = scene.sides[0];
                         let flow = Flow { colours, time: flow.time + 9.0, ..flow };
-                        let at = (middle + s.x - s.width / 2.0, gap);
-                        let see = scene.tint * s.clear(width);
+                        let a = moved(edge.beside(scene.pose, s, 1.0));
+                        let (at, see) = ((a.left, a.top), scene.tint * s.clear(scene.pose, edge));
                         let brush = self.flow_brush(t, flow, 1, (s.width, s.height), at, see)?;
                         t.FillGeometry(side, &brush, None);
                     }
@@ -1931,30 +2015,33 @@ impl Ink {
             if let Some(mut flow) = colours {
                 // painted only once, or its soft edge would get harder
                 // joined, they flow on into those beside it
+                let long = |s: Side| edge.hung(s.pose(scene.pose)).width / 2.0;
                 let [right, left] = scene.sides.map(|s| match joined {
-                    Some(_) if s.out() => (s.x + s.width / 2.0).max(width / 2.0),
-                    _ => width / 2.0,
+                    Some(_) if s.out() => (s.x + long(s)).max(hung.width / 2.0),
+                    _ => hung.width / 2.0,
                 });
-                let (at, wide) = ((middle - left, gap), left + right);
+                let wide = left + right;
                 if let (Some(colours), Some(_)) = (theirs, joined)
                     && right > width / 2.0
+                    && !edge.sideways()
                 {
                     // in the middle of the neck between them
                     let s = scene.sides[0];
                     let meet = left + (width / 2.0 + s.x - s.width / 2.0) / 2.0;
                     flow.then = Some(Meeting { colours, at: meet / wide, soft: 44.0 / wide });
                 }
-                let (at, size) = match scene.bent {
+                let a = match scene.bent {
                     // they spread along with everything else
                     Some(b) => {
                         let (by, low) = b.size();
-                        let left = b.at(-left, 0.0).0.min(-width / 2.0 * by);
-                        let right = b.at(right, 0.0).0;
-                        let high = (gap + height) * low.max(1.0) + 8.0;
-                        ((middle + left, 0.0), (right - left, high))
+                        let left = b.at(-left, 0.0).0.min(-hung.width / 2.0 * by);
+                        let high = (gap + hung.height) * low.max(1.0) + 8.0;
+                        Area::new(left, 0.0, b.at(right, 0.0).0, high)
                     }
-                    None => (at, (wide, height)),
+                    None => Area::new(-left, gap, right, gap + hung.height),
                 };
+                let a = turned(a);
+                let (at, size) = ((a.left, a.top), (a.right - a.left, a.bottom - a.top));
                 let brush = self.flow_brush(t, flow, 0, size, at, scene.tint)?;
                 t.FillGeometry(whole, &brush, None);
             } else {
@@ -1965,14 +2052,14 @@ impl Ink {
             let strong = strong * (1.0 - (height - 46.0) / 30.0).clamp(0.0, 1.0);
             if strong > 0.0 && scene.bent.is_none() {
                 let out = scene.pose.shoulder.max(0.0);
-                let half = width / 2.0 + out;
-                let all = Area::new(middle - half, 0.0, middle + half, gap + height + 1.0);
+                let half = hung.width / 2.0 + out;
+                let all = turned(Area::new(-half, 0.0, half, gap + hung.height + 1.0));
                 fill_up(t, &first.cast()?, all, part, strong)?;
             }
             let (seen, on) = scene.handle;
             let left = scene.bent.map_or(1.0, |b| b.seen());
             if seen * left > 0.0 {
-                let bottom = gap + height;
+                let bottom = gap + hung.height;
                 let bottom = scene.bent.map_or(bottom, |b| b.at(0.0, bottom).1);
                 let top = bottom + BELOW - 4.0 * (1.0 - seen);
                 let (wide, high) = (HANDLE.0 + 6.0 * on, HANDLE.1);
@@ -1982,8 +2069,10 @@ impl Ink {
                     t.FillRoundedRectangle(&r, &brush);
                     Ok(())
                 };
-                let around =
-                    |x: f32, a: f32, b: f32| rect(middle - x, top + a, middle + x, top + b);
+                let around = |x: f32, a: f32, b: f32| {
+                    let a = turned(Area::new(-x, top + a, x, top + b));
+                    rect(a.left, a.top, a.right, a.bottom)
+                };
                 // too faint to see, but clicks don't fall through it
                 paint([0.0, 0.0, 0.0, 0.012], around(wide / 2.0 + 8.0, -BELOW, high + 5.0), 6.0)?;
                 paint(thin(full(BLACK), seen * left), around(wide / 2.0, 0.0, high), high / 2.0)?;
@@ -2011,13 +2100,20 @@ impl Ink {
             let (world, clear) = match scene.bent {
                 Some(b) => {
                     let ((wide, low), rise) = (b.size(), b.rise());
+                    let squash = |x: f32, y: f32| {
+                        let (along, deep) = edge.back(scene.pose, (x - middle, y));
+                        let to = (along * wide, (deep - rise) * low);
+                        let (x, y) = edge.turn(scene.pose, to);
+                        (x + middle, y)
+                    };
+                    let (o, x, y) = (squash(0.0, 0.0), squash(1.0, 0.0), squash(0.0, 1.0));
                     let to = Matrix3x2 {
-                        m11: wide,
+                        m11: x.0 - o.0,
                         m12: 0.0,
                         m21: 0.0,
-                        m22: low,
-                        m31: middle * (1.0 - wide),
-                        m32: -rise * low,
+                        m22: y.1 - o.1,
+                        m31: o.0,
+                        m32: o.1,
                     };
                     (then(to, world), b.seen())
                 }
@@ -2056,15 +2152,15 @@ impl Ink {
             done?;
             for (i, second) in [&scene.second, &scene.left].into_iter().enumerate() {
                 let (Some(second), true) = (second, sides[i].is_some()) else { continue };
-                let Side { x, width, height } = scene.sides[i];
-                let left = middle + if i == 0 { x } else { -x } - width / 2.0;
-                let bounds = rect(left, gap, left + width, gap + height);
+                let (side, sign) = (scene.sides[i], if i == 0 { 1.0 } else { -1.0 });
+                let (a, width) = (moved(edge.beside(scene.pose, side, sign)), side.width);
+                let bounds = rect(a.left, a.top, a.right, a.bottom);
                 t.PushAxisAlignedClip(&bounds, D2D1_ANTIALIAS_MODE_ALIASED);
                 let brush = t.CreateSolidColorBrush(&solid(WHITE), None)?;
                 // arrives as it gets clear of the first one
                 let read = clear;
-                let see = scene.sides[i].clear(scene.pose.width) * read;
-                let place = then(stretch(1.0, left, gap + height / 2.0 - 20.0), world);
+                let see = side.clear(scene.pose, edge) * read;
+                let place = then(stretch(1.0, a.left, a.middle().1 - 20.0), world);
                 t.SetTransform(&place);
                 let mut pen = Pen { ink: self, t, brush, see, place, seen: see, age: 9.0 };
                 let done = match second {
@@ -2223,6 +2319,8 @@ impl Ink {
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
         let hub = scene.hub.iter().flat_map(HubFace::emblems);
         let inside = scene.inside.iter().flat_map(InsideFace::emblems);
+        let slip = scene.slip.iter().filter_map(|s| s.by.as_ref());
+        let by = by.chain(slip);
         let by = by.chain(chat).chain(more).chain(hub).chain(inside).filter_map(Emblem::picture);
         let page = scene.stats.iter().flat_map(|s| {
             s.picture.iter().chain(&s.soft).chain(&s.faded).chain(s.icons.iter().map(|(_, p)| p))
@@ -2506,7 +2604,7 @@ impl<'a> Pen<'a> {
                     }
                 }
                 12 => {
-                    let page = Page::Going(scene.going.len(), scene.closed.is_some());
+                    let page = scene.going_page();
                     at(self, WIDTH, page.height());
                     self.going(scene)?;
                 }
@@ -2548,6 +2646,12 @@ impl<'a> Pen<'a> {
                         self.text(&s.warm, &texts.small_title, WHITE, r);
                     }
                 }
+                32 => {
+                    if let Some(s) = &scene.slip {
+                        at(self, WIDTH, s.size.height());
+                        self.slip(s, scene)?;
+                    }
+                }
                 20 => {
                     if let Some(h) = &scene.home {
                         at(self, WIDTH, Page::Home(h.cards).height());
@@ -2580,11 +2684,21 @@ impl<'a> Pen<'a> {
                     if let Some(c) = &scene.call {
                         let wide = self.ink.measure_task(&c.task);
                         let joins = c.muted.is_none();
+                        let wide = wide + if c.stops { SPOKEN } else { 0.0 };
                         let all = wide + if joins { JOIN } else { MUTE };
                         at(self, all, 40.0);
                         let end = wide - 14.0 - self.ink.counter(&c.task);
                         let words = rect(before(&c.task), 0.0, end, 40.0);
-                        self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
+                        match &c.hears {
+                            Some(h) => {
+                                let r = rect(words.left + 2.0, 10.0, end - 4.0, 30.0);
+                                self.hears(h, r, WHITE);
+                            }
+                            None => {
+                                let title = &self.ink.texts.small_title;
+                                self.text(&c.task.words, title, WHITE, words);
+                            }
+                        }
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
                         self.call_button(c, View::Call(all, joins), scene);
                     }
@@ -3315,10 +3429,21 @@ impl<'a> Pen<'a> {
 
     /// A bit of everything, each on a card that leads to its page.
     fn home(&mut self, h: &HomeFace, scene: &Scene) -> Result<()> {
-        for (i, card) in h.cards.all() {
-            let (a, over) = (h.cards.place(i), scene.over(Button::Card(i)));
+        let mut all: Vec<_> = h.cards.all().collect();
+        all.sort_by_key(|(i, _)| h.lifted == Some(*i));
+        for (i, card) in all {
+            let over = scene.over(Button::Card(i)) || h.lifted == Some(i);
+            let a = h.at.get(i).copied().unwrap_or(h.cards.place(i));
             self.arrive(i);
             let grey = if over { 1.0 } else { 0.6 };
+            if h.lifted == Some(i) {
+                // what's below it doesn't shine through
+                for by in [6.0, 3.0] {
+                    let r = rect(a.left - by, a.top - by + 3.0, a.right + by, a.bottom + by + 3.0);
+                    self.rounded([0.0, 0.0, 0.0, 0.25], r, 16.0 + by);
+                }
+                self.rounded([0.0, 0.0, 0.0, 1.0], of(a), 16.0);
+            }
             let r = self.back(Button::Card(i), a, thin(TILE, grey), scene);
             let (y, x) = ((r.top + r.bottom) / 2.0, r.left + 34.0);
             let texts = &self.ink.texts;
@@ -3356,6 +3481,20 @@ impl<'a> Pen<'a> {
                     };
                     self.sky(Sky::of(f.code), f.day, (x, y), 1.5, grey);
                     let left = r.left + 64.0;
+                    // a wide one has room for what's coming
+                    let coming = if r.right - r.left > 300.0 { 4 } else { 0 };
+                    let coming: Vec<_> =
+                        f.hours.iter().zip(&w.hours).skip(1).take(coming).collect();
+                    let first = end - 46.0 * coming.len() as f32;
+                    for (i, (h, name)) in coming.iter().enumerate() {
+                        let x = first + 46.0 * (i as f32 + 0.5);
+                        let line = |y: f32| rect(x - 23.0, y - 11.0, x + 23.0, y + 11.0);
+                        self.text(name, &texts.time_middle, GREY, line(y - 23.0));
+                        self.sky(Sky::of(h.code), h.day, (x, y), 0.7, grey);
+                        let warm = degrees(h.warm, w.fahrenheit);
+                        self.text(&warm, &texts.label, WHITE, line(y + 23.0));
+                    }
+                    let end = first;
                     let warm = degrees(f.warm, w.fahrenheit);
                     self.text(&warm, &texts.big, WHITE, rect(left, y - 34.0, end, y + 10.0));
                     let about = match f.days.first() {
@@ -3505,6 +3644,28 @@ impl<'a> Pen<'a> {
                         self.text(&words, &texts.time, thin(WHITE, 0.8), r);
                     }
                 }
+                Card::Yours => match h.yours.as_slice() {
+                    [] => {
+                        self.sign(sign::TERMINAL, true, GREY, x, y);
+                        lines(self, r.left + 60.0, end, "No cards yet", "From island show");
+                    }
+                    [one] if one.part.is_none() && !one.value.is_empty() => {
+                        let left = r.left + 16.0;
+                        let above = rect(left, y - 30.0, end, y + 8.0);
+                        self.own(&one.value, &texts.title, WHITE, above);
+                        let below = rect(left, y + 9.0, end, y + 29.0);
+                        let words = format!("{}, {}", h.title, one.name);
+                        let words = if one.name == h.title { &one.name } else { &words };
+                        self.own(words, &texts.time, GREY, below);
+                    }
+                    all => {
+                        let room = self.slip_room(all);
+                        for (i, l) in all.iter().enumerate() {
+                            let y = y + 23.0 * (i as f32 - (all.len() as f32 - 1.0) / 2.0);
+                            self.slip_line(l, room, rect(r.left + 16.0, y - 11.0, end, y + 11.0));
+                        }
+                    }
+                },
                 Card::Batteries => {
                     if h.batteries.is_empty() {
                         self.sign(sign::HEADPHONES, true, GREY, x, y);
@@ -4164,7 +4325,9 @@ impl<'a> Pen<'a> {
         let texts = &self.ink.texts;
         let leaves = area(view, Button::Leave);
         let right = leaves.map_or(420.0, |a| a.left - 8.0);
-        self.text(&b.head, &texts.time_right, GREY, rect(170.0, 11.0, right, 35.0));
+        if !board.records {
+            self.text(&b.head, &texts.time_right, GREY, rect(170.0, 11.0, right, 35.0));
+        }
         if let Some(a) = leaves {
             let over = scene.over(Button::Leave);
             self.back(Button::Leave, a, thin(TILE, 0.0), scene);
@@ -4192,11 +4355,24 @@ impl<'a> Pen<'a> {
                 rect(r.left, r.top, end, r.bottom),
             );
         }
+        if let Some(h) = b.hears.as_ref().filter(|_| board.records) {
+            let line = area(view, Button::Record).map_or(382.0, |a| a.left - 6.0);
+            let r = Board::hears();
+            self.rounded(TILE, rect(16.0, r.top - 7.0, line, r.bottom + 7.0), 12.0);
+            if let Some(a) = area(view, Button::Delete) {
+                let over = scene.over(Button::Delete);
+                let (x, y) = a.middle();
+                self.sign(sign::BIN, false, if over { RED } else { GREY }, x, y);
+            }
+            let time = rect(58.0, r.top - 7.0, r.left - 4.0, r.bottom + 7.0);
+            self.text(&b.head, &self.ink.texts.small_title, RED, time);
+            self.hears(h, of(r), WHITE);
+        }
         if let Some(a) = area(view, Button::Record) {
-            let back = if b.records { thin(RED, 0.25) } else { TILE };
+            let back = if board.records { thin(RED, 0.25) } else { TILE };
             self.back(Button::Record, a, back, scene);
             let (x, y) = a.middle();
-            if b.records {
+            if board.records {
                 self.rounded(RED, rect(x - 5.5, y - 5.5, x + 5.5, y + 5.5), 3.0);
             } else {
                 let c = if scene.over(Button::Record) { WHITE } else { GREY };
@@ -4529,6 +4705,15 @@ impl<'a> Pen<'a> {
         for (n, leaf) in i.leaves.iter().enumerate() {
             self.arrive(n / 3 + 1);
             self.leaf(leaf, n, i, &paints, scene);
+        }
+        for (n, (words, stage)) in i.acts.iter().enumerate() {
+            let (back, ink) = match stage {
+                Stage::Usual => (TILE, WHITE),
+                Stage::Sure => (GREEN, full(BLACK)),
+                Stage::Busy => (TILE, GREY),
+                Stage::No => (TILE, RED),
+            };
+            self.button(Button::Act(n), words, back, ink, view, scene);
         }
         self.settle();
         if let Some(at) = i.at {
@@ -5026,6 +5211,9 @@ impl<'a> Pen<'a> {
             ItemIcon::Snippet => self.sign(sign::TEXT, true, ink, x, y),
             ItemIcon::Save => self.sign(sign::SAVE, true, ink, x, y),
             ItemIcon::List => self.sign(sign::MUSIC, true, ink, x, y),
+            ItemIcon::Kept => self.sign(sign::PAGE, true, ink, x, y),
+            ItemIcon::Copied => self.sign(sign::COPY, true, ink, x, y),
+            ItemIcon::Setting => self.sign(sign::CONTROLS, true, ink, x, y),
         }
         let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
@@ -5059,7 +5247,7 @@ impl<'a> Pen<'a> {
             }
         } else {
             let r = rect(a.left + 36.0, a.top, end, a.bottom);
-            if item.icon == ItemIcon::List {
+            if matches!(item.icon, ItemIcon::List | ItemIcon::Kept | ItemIcon::Copied) {
                 self.own(&item.title, &texts.small_title, c, r);
             } else {
                 self.text(&item.title, &texts.small_title, c, r);
@@ -5130,6 +5318,66 @@ impl<'a> Pen<'a> {
         self.line((x - 4.0, y + 4.0), (x + 4.0, y - 4.0), 1.6, c);
     }
 
+    /// What's heard right now: it comes in at the right and wanders to the left. Where
+    /// nothing was heard yet, or nobody speaks, there are dots.
+    fn hears(&self, h: &Spoken, r: D2D_RECT_F, c: Paint) {
+        let (step, wide, high) = (4.5, 2.5, r.bottom - r.top);
+        let y = (r.top + r.bottom) / 2.0;
+        for i in 0.. {
+            let x = r.right - step * (i as f32 + h.on);
+            if x < r.left {
+                break;
+            }
+            let loud = h.bars.len().checked_sub(i + 1).map(|i| h.bars[i]);
+            // it grows while it comes in
+            let grown = if i == 0 { h.on } else { 1.0 };
+            let tall = (high * loud.unwrap_or(0.0) * grown).max(wide) / 2.0;
+            let near = ((x - r.left) / 24.0).min(1.0);
+            let c = thin(c, if loud.is_some() { 0.3 + 0.7 * near } else { 0.25 });
+            self.pill(c, rect(x - wide / 2.0, y - tall, x + wide / 2.0, y + tall));
+        }
+    }
+
+    /// A voice note in its line, after the circle to tick it off.
+    fn voice(&self, i: usize, v: &VoiceFace, row: &RowFace, view: View, scene: &Scene) {
+        let View::Open(Page::Board(b)) = view else { return };
+        let (Some(t), Some(play)) = (b.voice(i), area(view, Button::RowEnd(i))) else { return };
+        let texts = &self.ink.texts;
+        let fades = if row.done { 0.45 } else { 1.0 };
+        let over = scene.over(Button::RowEnd(i));
+        let (x, y) = play.middle();
+        self.back(Button::RowEnd(i), play, if v.counts { self.tint() } else { GROOVE }, scene);
+        let c = if v.counts { full(BLACK) } else { thin(WHITE, if over { 1.0 } else { fades }) };
+        let _ = self.icon(Button::Toggle, v.plays, c, x, y, 0.55);
+        let step = (t.right - t.left) / BARS as f32;
+        let at = t.left + (t.right - t.left) * v.part;
+        for (i, high) in v.bars.iter().enumerate() {
+            let x = t.left + step * (i as f32 + 0.5);
+            let tall = (22.0 * *high as f32 / 100.0).max(2.4) / 2.0;
+            let c = match v.counts && x <= at {
+                true => self.tint(),
+                false => thin(WHITE, 0.38 * fades),
+            };
+            self.pill(c, rect(x - 1.2, y - tall, x + 1.2, y + tall));
+        }
+        if v.counts || scene.over_bar(Slider::Voice(i)) {
+            self.dot(if v.counts { self.tint() } else { WHITE }, at, y, 5.0);
+        }
+        let c = if v.counts { WHITE } else { thin(WHITE, 0.8 * fades) };
+        let time = rect(t.right + 10.0, y - 12.0, t.right + 56.0, y + 12.0);
+        self.text(&v.text, &texts.time, c, time);
+        match area(view, Button::Faster).filter(|_| b.ends[i] == End::Plays) {
+            Some(a) => {
+                self.back(Button::Faster, a, GROOVE, scene);
+                self.own(v.fast, &texts.hint, WHITE, of(a));
+            }
+            None => {
+                let said = rect(t.right + 52.0, y - 12.0, 418.0, y + 12.0);
+                self.text(&row.text, &texts.time_right, thin(GREY, fades), said);
+            }
+        }
+    }
+
     fn row(&self, i: usize, row: &RowFace, a: Area, view: View, scene: &Scene) -> Result<()> {
         let over = scene.over(Button::Row(i));
         if over {
@@ -5170,6 +5418,14 @@ impl<'a> Pen<'a> {
                 let r = rect(x - 20.0, a.top, x + 20.0, a.bottom);
                 self.text(&n.to_string(), &texts.label, c, r);
             }
+            RowIcon::App(_, name) if name.is_empty() => {}
+            RowIcon::App(by, name) => {
+                self.likeness(by.as_ref(), name, rect(x - 13.0, y - 13.0, x + 13.0, y + 13.0), 7.0);
+            }
+        }
+        if let Some(v) = &row.voice {
+            self.voice(i, v, row, view, scene);
+            return Ok(());
         }
         // a time with its day is longer than a number
         let wide = match row.icon {
@@ -5205,7 +5461,11 @@ impl<'a> Pen<'a> {
             let over = scene.over(Button::Pin(i));
             self.back(Button::Pin(i), a, thin(TILE, 0.0), scene);
             let (x, y) = a.middle();
+            let lasts = !matches!(view, View::Open(Page::Board(b)) if b.pane == Pane::Missed);
             match row.pinned {
+                _ if !lasts => {
+                    self.sign(sign::CLOCK, false, if over { WHITE } else { GREY }, x, y);
+                }
                 true => self.sign(sign::PINNED, false, self.tint(), x, y),
                 false => self.sign(sign::UNPINNED, false, if over { WHITE } else { GREY }, x, y),
             }
@@ -5224,7 +5484,11 @@ impl<'a> Pen<'a> {
 
     /// Everything that's going on, with a line for each.
     fn going(&mut self, scene: &Scene) -> Result<()> {
-        let view = View::Open(Page::Going(scene.going.len(), scene.closed.is_some()));
+        let view = View::Open(scene.going_page());
+        let down = if scene.misses { places::HEADS } else { 0.0 };
+        if scene.misses {
+            self.heads(Panes::going(), Pane::Now, scene);
+        }
         let texts = &self.ink.texts;
         if let (Some(title), Some(a)) = (&scene.closed, area(view, Button::Reopen)) {
             let r = rect(20.0, a.top + 4.0, a.left - 8.0, a.bottom);
@@ -5232,9 +5496,14 @@ impl<'a> Pen<'a> {
             self.button(Button::Reopen, "Bring back", TILE, WHITE, view, scene);
         }
         if scene.going.is_empty() {
-            self.text("Nothing going on", &texts.note, WHITE, rect(0.0, 18.0, WIDTH, 42.0));
+            self.text(
+                "Nothing going on",
+                &texts.note,
+                WHITE,
+                rect(0.0, 18.0 + down, WIDTH, 42.0 + down),
+            );
             let hint = "Songs, timers, Claude, Codex and your terminal show up here";
-            self.text(hint, &texts.hint, GREY, rect(0.0, 42.0, WIDTH, 62.0));
+            self.text(hint, &texts.hint, GREY, rect(0.0, 42.0 + down, WIDTH, 62.0 + down));
             return Ok(());
         }
         for (i, g) in scene.going.iter().enumerate() {
@@ -5861,6 +6130,85 @@ impl<'a> Pen<'a> {
         }
     }
 
+    /// The widest of what they say beside a bar, so that bars below each other are
+    /// as long.
+    fn slip_room(&self, all: &[Line]) -> f32 {
+        let texts = &self.ink.texts;
+        let wide = |l: &Line| texts.width(&l.value, &texts.time).unwrap_or(0.0);
+        all.iter().filter(|l| l.part.is_some()).map(wide).fold(0.0, f32::max)
+    }
+
+    /// A name, its bar if it has one, and what it says at the end.
+    fn slip_line(&self, l: &Line, room: f32, r: D2D_RECT_F) {
+        let texts = &self.ink.texts;
+        let all = r.right - r.left;
+        let wide = texts.width(&l.value, &texts.time).unwrap_or(0.0).min(all * 0.6);
+        let value = rect(r.right - wide - 2.0, r.top, r.right, r.bottom);
+        self.own(&l.value, &texts.time_right, WHITE, value);
+        let Some(part) = l.part else {
+            let name = rect(r.left, r.top, value.left - 8.0, r.bottom);
+            return self.own(&l.name, &texts.time, thin(WHITE, 0.8), name);
+        };
+        let (left, right) = (r.left + all * 0.4, r.right - room.min(all * 0.6) - 12.0);
+        self.own(&l.name, &texts.time, thin(WHITE, 0.8), rect(r.left, r.top, left - 6.0, r.bottom));
+        let y = (r.top + r.bottom) / 2.0;
+        if right - left > 12.0 {
+            self.rounded(GROOVE, rect(left, y - 2.0, right, y + 2.0), 2.0);
+            if part > 0.0 {
+                let to = left + ((right - left) * part).max(4.0);
+                self.rounded(self.tint(), rect(left, y - 2.0, to, y + 2.0), 2.0);
+            }
+        }
+    }
+
+    /// The page of a card that a script fills.
+    fn slip(&mut self, s: &SlipFace, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Slip(s.size));
+        if s.size.lines == 0 {
+            let texts = &self.ink.texts;
+            self.text("No cards yet", &texts.hint, GREY, rect(20.0, 18.0, 420.0, 42.0));
+            let words = "island show in a terminal makes one";
+            self.text(words, &texts.time_middle, thin(WHITE, 0.45), rect(20.0, 42.0, 420.0, 64.0));
+            return Ok(());
+        }
+        for b in [Button::Turn(false), Button::Turn(true), Button::Site, Button::Forget] {
+            let Some(a) = area(view, b) else { continue };
+            let ((x, y), over) = (a.middle(), scene.over(b));
+            if over {
+                self.back(b, a, TILE, scene);
+            }
+            let c = if over { WHITE } else { GREY };
+            match b {
+                Button::Turn(next) => {
+                    let by = if next { 2.4 } else { -2.4 };
+                    self.line((x - by, y - 5.0), (x + by, y), 1.7, c);
+                    self.line((x + by, y), (x - by, y + 5.0), 1.7, c);
+                }
+                Button::Site => self.sign(sign::GLOBE, false, c, x, y),
+                _ => {
+                    self.line((x - 4.0, y - 4.0), (x + 4.0, y + 4.0), 1.6, c);
+                    self.line((x + 4.0, y - 4.0), (x - 4.0, y + 4.0), 1.6, c);
+                }
+            }
+        }
+        self.arrive(0);
+        match &s.by {
+            Some(e) => self.emblem(e, 36.0, 30.0, 26.0)?,
+            None => self.sign(sign::TERMINAL, true, self.tint(), 36.0, 30.0),
+        }
+        let (texts, end) = (&self.ink.texts, s.size.end());
+        self.own(&s.title, &texts.title, WHITE, rect(62.0, 9.0, end, 33.0));
+        self.text(&s.about, &texts.time, GREY, rect(62.0, 32.0, end, 50.0));
+        let room = self.slip_room(&s.lines);
+        for (i, l) in s.lines.iter().enumerate() {
+            self.arrive(i + 1);
+            let a = s.size.line(i);
+            self.slip_line(l, room, rect(a.left + 8.0, a.top, a.right - 8.0, a.bottom));
+        }
+        self.settle();
+        Ok(())
+    }
+
     /// The page with the weather of one place.
     fn weather(&mut self, w: &WeatherFace, scene: &Scene) {
         let view = View::Open(Page::Weather(w.size));
@@ -6283,6 +6631,7 @@ impl<'a> Pen<'a> {
                 Tab::Busy => Some(sign::PROCESSOR),
                 Tab::Weather => Some(sign::CLOUD),
                 Tab::Calendar => Some(sign::CALENDAR),
+                Tab::Yours => Some(sign::TERMINAL),
             };
             // the marked one is longer, so the others make room for it
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);
@@ -6376,6 +6725,7 @@ impl<'a> Pen<'a> {
                 Thing::Time => {
                     self.text(&clock(p.position), &texts.time_middle, thin(WHITE, 0.72), r);
                 }
+                Thing::Left => self.text(&p.left, &texts.time_middle, thin(WHITE, 0.72), r),
                 Thing::Cover | Thing::Nothing => {}
             }
         }
@@ -6470,10 +6820,12 @@ impl<'a> Pen<'a> {
         self.see = self.seen;
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);
-            let length = p.what.timeline.map_or(0.0, |t| t.length);
             let r = rect(left, t.y + 6.0, right, t.y + 24.0);
-            self.text(&clock(p.position), &texts.time, SOFTER, r);
-            self.text(&clock(length), &texts.time_right, SOFTER, r);
+            if !p.end.is_empty() {
+                let c = if scene.over(Button::Times) { WHITE } else { SOFTER };
+                self.text(&clock(p.position), &texts.time, SOFTER, r);
+                self.text(&p.end, &texts.time_right, c, r);
+            }
         }
         self.steer(p, view, scene)?;
         if let Some(a) = area(view, Button::Smaller) {
@@ -6786,11 +7138,13 @@ impl<'a> Pen<'a> {
         }
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);
-            let length = clock(p.what.timeline.map_or(0.0, |t| t.length));
-            let start = rect(20.0, t.y - 10.0, t.left, t.y + 10.0);
-            self.text(&clock(p.position), &texts.time, GREY, start);
-            let end = rect(t.right, t.y - 10.0, WIDTH - 20.0, t.y + 10.0);
-            self.text(&length, &texts.time_right, GREY, end);
+            if !p.end.is_empty() {
+                let start = rect(20.0, t.y - 10.0, t.left, t.y + 10.0);
+                self.text(&clock(p.position), &texts.time, GREY, start);
+                let end = rect(t.right, t.y - 10.0, WIDTH - 20.0, t.y + 10.0);
+                let c = if scene.over(Button::Times) { WHITE } else { GREY };
+                self.text(&p.end, &texts.time_right, c, end);
+            }
         }
         self.steer(p, view, scene)?;
         if let Some(a) = area(view, Button::Larger) {
