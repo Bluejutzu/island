@@ -1282,6 +1282,24 @@ Tan grande como el texto en Windows
 If you made that larger under Accessibility
 Si lo agrandaste en Accesibilidad
 
+Easier on your PC
+Más ligero para tu PC
+
+Performance mode
+Modo de rendimiento
+
+Nothing moves by itself, and the graphics card has less to do
+Nada se mueve solo y la tarjeta gráfica tiene menos trabajo
+
+Nothing moves in performance mode
+En el modo de rendimiento nada se mueve
+
+Performance mode is on
+El modo de rendimiento está activado
+
+Performance mode is off
+El modo de rendimiento está desactivado
+
 Short notes
 Avisos cortos
 

@@ -902,6 +902,7 @@ fn speak(settings: &Settings) -> bool {
 
 fn wants_motion(settings: &Settings) -> bool {
     match settings.motion {
+        _ if settings.performance => false,
         Motion::Windows => screens::wants_motion(),
         Motion::Full => true,
         Motion::Less => false,
@@ -1189,6 +1190,7 @@ impl App {
     fn run(mut self) -> Result<()> {
         self.listen();
         self.follow_more();
+        self.see_motion();
         let mut look_around = Instant::now();
         loop {
             let since = Instant::now();
@@ -3015,11 +3017,13 @@ impl App {
         if self.dances(view, playing) || self.flows(view, playing) || drifts {
             within(DANCE.as_secs_f64());
         }
+        let gone = self.listening.last().map_or(0.0, |s| s.position(now) as f64);
+        let to_second = 1.0 - gone.fract() + 0.01;
         if let View::Open(places::Page::Player(l) | places::Page::Large(l)) = view
             && playing
             && l.length.is_some()
         {
-            within(PROGRESS.as_secs_f64());
+            within(if self.settings.performance { to_second } else { PROGRESS.as_secs_f64() });
         }
         if let (true, true, Some(h)) = (playing, self.sings(), self.heard()) {
             let (time, small) = (self.sung_to(), view == View::Song);
@@ -3046,8 +3050,7 @@ impl App {
             }
         }
         if view == View::Song && playing && self.small().of(Thing::Time).is_some() {
-            let gone = self.listening.last().map_or(0.0, |s| s.position(now) as f64);
-            within(1.0 - gone.fract() + 0.01);
+            within(to_second);
         }
         if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
             within(s);
@@ -3209,9 +3212,12 @@ impl App {
         // what isn't on show is no reason to draw
         self.listening.last().filter(|_| song || player).map(|s| {
             let length = s.timeline.map_or(0.0, |t| t.length);
+            let at = s.position(time);
+            // from second to second, so it's drawn less often
+            let at = if self.settings.performance { at.floor() + 0.5 } else { at };
             let part = match self.held {
                 Some(Hit::Bar(Slider::Progress, part)) if player => part,
-                _ if player && length > 0.0 => s.position(time) / length,
+                _ if player && length > 0.0 => at / length,
                 _ => 0.0,
             };
             let level = self.fades.dancing.now();
@@ -4459,6 +4465,7 @@ impl App {
 
     fn see_motion(&mut self) {
         self.motion = wants_motion(&self.settings);
+        self.canvas.in_software(self.settings.performance);
         if let Some(s) = &mut self.settings_window {
             s.moves(self.motion);
         }
@@ -6942,6 +6949,11 @@ impl App {
         if part == Some(Part::Toggle(Toggle::Smileys)) {
             let words = if self.settings.smileys { "Smileys are on" } else { "Smileys are off" };
             self.say(self.smile(words, ":)"), Icon::Look, Tap::Nothing, None);
+        }
+        if part == Some(Part::Toggle(Toggle::Performance)) {
+            let on = self.settings.performance;
+            let words = if on { "Performance mode is on" } else { "Performance mode is off" };
+            self.say(words.into(), Icon::Look, Tap::Nothing, None);
         }
         let toasts = matches!(part, Some(Part::Toggle(Toggle::Toasts | Toggle::ToastWords)));
         if toasts && self.settings.toasts {

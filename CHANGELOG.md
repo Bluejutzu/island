@@ -6,6 +6,14 @@ shows all of it with pictures.
 
 ## Next
 
+A lighter island for when your PC is busy with something else.
+
+### New
+
+- **Performance mode.** Nothing on the island moves by itself any more, and it's drawn without your
+  graphics card, which leaves more of it for games. It's off until you turn it on under *Settings ›
+  General*.
+
 ## 0.4.1, 27 December 2026
 
 Notifications of your apps and voice notes on the island, Claude's questions answered with a click, and

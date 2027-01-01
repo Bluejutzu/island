@@ -262,7 +262,7 @@ impl Easel {
             let target = match &self.target {
                 Some(t) => t.clone(),
                 None => {
-                    let t = unsafe { self.factory.CreateDCRenderTarget(&properties())? };
+                    let t = unsafe { self.factory.CreateDCRenderTarget(&properties(false))? };
                     self.target.insert(t).clone()
                 }
             };

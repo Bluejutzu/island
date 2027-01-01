@@ -573,6 +573,7 @@ pub enum Toggle {
     Details,
     Reads,
     Smileys,
+    Performance,
     /// What a button without words does, next to it.
     Tips,
     Centred,
@@ -607,7 +608,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 60;
+    const EXTRAS: usize = 61;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -656,6 +657,7 @@ impl Toggle {
             Self::Details => s.details,
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
+            Self::Performance => s.performance,
             Self::Tips => s.tips,
             Self::Centred => s.centred,
             Self::Doings => s.doings,
@@ -716,6 +718,7 @@ impl Toggle {
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
+            Self::Performance => &mut s.performance,
             Self::Tips => &mut s.tips,
             Self::Centred => &mut s.centred,
             Self::Doings => &mut s.doings,
@@ -816,6 +819,7 @@ impl Toggle {
             Self::ToastWords,
             Self::Rates,
             Self::Outside,
+            Self::Performance,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -882,6 +886,7 @@ impl Toggle {
             Self::ToastWords => 57,
             Self::Rates => 58,
             Self::Outside => 59,
+            Self::Performance => 60,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2329,6 +2334,9 @@ impl Line {
                 "cache images covers photos offline internet"
             }
             Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
+            Self::Toggle(Toggle::Performance, ..) => {
+                "gpu graphics card resources games lag slow fps power saver battery animation"
+            }
             Self::Toggle(Toggle::Smileys, ..) => "emoji emoticons faces happy sad",
             Self::Toggle(Toggle::Tips, ..) => "tooltips hints help labels icons hover meaning",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
@@ -3311,6 +3319,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Say what buttons do",
                 "Once the pointer rests on one that has no words",
             ),
+            Head("Easier on your PC"),
+            toggle(
+                Toggle::Performance,
+                "Performance mode",
+                "Nothing moves by itself, and the graphics card has less to do",
+            ),
             Head("Short notes"),
             toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
             Count(Dial::Notes, "How long notes stay", "For what you plug in, copy, or get done"),
@@ -3599,6 +3613,13 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
     let words = Sings::PLACES.iter().any(|t| t.of(s));
     let sides = s.second || s.next != Next::Never || [s.left, s.right] != [Lip::Nothing; 2];
     let (does, why) = match row {
+        Line::Pick(Pick::Motion, ..)
+        | Line::Dial(Dial::Bounce | Dial::Pace | Dial::Speed | Dial::Lively | Dial::Glide, ..)
+        | Line::Count(Dial::Every, ..)
+            if s.performance =>
+        {
+            (false, "Nothing moves in performance mode")
+        }
         Line::Pick(Pick::From | Pick::Black, ..) | Line::Dial(Dial::Strength | Dial::Waves, ..) => {
             (s.colours != Colours::Off, "Needs a background that isn’t off")
         }
