@@ -5,7 +5,7 @@ use crate::large;
 use crate::motion::{Art, Pose, Side};
 use crate::places::{
     self, Agenda, BARE, Back, Board, Cards, Chat, Event, HINT, Hub, Inside, Layout, Monitor, Page,
-    Panes, Quick, Slider, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
+    Panes, Quick, Slider, Slip, Small, Stats, Step, TABS, Tab, WIDTH, Weather,
 };
 use crate::settings::{Look, Pair, Tabs, Thing};
 
@@ -59,7 +59,7 @@ pub enum View {
 }
 
 impl View {
-    pub const COUNT: usize = 32;
+    pub const COUNT: usize = 33;
 
     /// Each kind of view has a number, whatever is in it.
     pub fn slot(self) -> usize {
@@ -94,6 +94,7 @@ impl View {
             Self::Open(Page::Event(_)) => 29,
             Self::Open(Page::Busy(_)) => 30,
             Self::Open(Page::Peek(_)) => 31,
+            Self::Open(Page::Slip(_)) => 32,
             Self::Call(..) => 23,
             Self::Quick(_) => 24,
         }
@@ -206,6 +207,8 @@ pub struct Signals {
     pub inside: Option<Inside>,
     /// The overview, and whether it's what opens whatever is going on.
     pub cards: Cards,
+    /// The card of a script.
+    pub slip: Slip,
     pub home: bool,
 }
 
@@ -232,6 +235,7 @@ impl Signals {
             Tab::Busy => Page::Busy(self.monitor),
             Tab::Weather => Page::Weather(self.weather),
             Tab::Hub => self.inside.map_or(Page::Hub(self.hub), Page::Inside),
+            Tab::Yours => Page::Slip(self.slip),
             Tab::Controls => Page::Controls {
                 volume: self.volume,
                 light: self.light,
@@ -908,6 +912,7 @@ mod tests {
         all.push(View::Open(Page::Event(Event::default())));
         all.push(View::Open(Page::Busy(Monitor::default())));
         all.push(View::Open(Page::Peek(true)));
+        all.push(View::Open(Page::Slip(Slip::default())));
         assert_eq!(all.len(), View::COUNT);
         assert!(all.iter().enumerate().all(|(i, v)| v.slot() == i));
     }

@@ -64,6 +64,7 @@ fn page(t: Tab) -> &'static str {
         Tab::Weather => "Weather",
         Tab::Calendar => "Calendar",
         Tab::Hub => "GitHub",
+        Tab::Yours => "From your scripts",
     }
 }
 
@@ -121,6 +122,8 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Turn(next) => match (open?, next) {
             (Page::Weather(_), false) => "Previous place",
             (Page::Weather(_), true) => "Next place",
+            (Page::Slip(_), false) => "Previous card",
+            (Page::Slip(_), true) => "Next card",
             (Page::Peek(_), false) => "Previous file",
             (Page::Peek(_), true) => "Next file",
             (Page::Wrap(_), false) => "Previous page",
@@ -130,7 +133,9 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         },
         Button::Write if matches!(open?, Page::Agenda(_)) => "Add an event",
         Button::Delete => "Delete",
-        Button::Site if matches!(open?, Page::Hub(_) | Page::Inside(_)) => "Open in the browser",
+        Button::Site if matches!(open?, Page::Hub(_) | Page::Inside(_) | Page::Slip(_)) => {
+            "Open in the browser"
+        }
         Button::Chart => "Open in the browser",
         Button::Actions if matches!(open?, Page::Hub(h) if !h.large) => "Actions",
         Button::Person | Button::Face(_) => "Who made it",
@@ -292,6 +297,7 @@ mod tests {
             View::Open(Page::Weather(Default::default())),
             View::Open(Page::Wrap(Default::default())),
             View::Open(Page::Peek(true)),
+            View::Open(Page::Slip(Default::default())),
             View::Open(Page::Hub(Hub::default())),
             View::Open(Page::Inside(folded)),
             View::Open(Page::Inside(Inside { panel: Panel::Open, ..folded })),

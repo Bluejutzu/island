@@ -51,6 +51,7 @@ use island::settings::{
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
+use island::slips::Slips;
 use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, clock, lifted, shades};
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
@@ -128,6 +129,7 @@ mod more;
 mod outputs;
 mod peek;
 mod quick;
+mod slips;
 mod toasts;
 mod tour;
 mod voice;
@@ -390,7 +392,6 @@ struct Typing {
     before: HWND,
 }
 
-#[derive(Default)]
 struct Fades {
     views: [Fade; View::COUNT],
     /// The title and cover of a new song.
@@ -404,6 +405,14 @@ struct Fades {
     dots: [Fade; 3],
     /// One dot for each thing going on.
     acts: Fade,
+}
+
+impl Default for Fades {
+    fn default() -> Self {
+        let [fresh, badge, dancing, tint, hue, acts] = Default::default();
+        let (views, dots) = ([Fade::default(); View::COUNT], Default::default());
+        Self { views, fresh, badge, dancing, tint, hue, dots, acts }
+    }
 }
 
 impl Fades {
@@ -573,6 +582,8 @@ enum Reach {
 }
 
 struct App {
+    /// What scripts show.
+    slips: Slips,
     /// Notes, downloads, calls, meetings and more of that kind.
     more: More,
     /// GitHub.
@@ -979,6 +990,7 @@ impl App {
             let _ = store::start_from_here();
         }
         Ok(Self {
+            slips: Slips::default(),
             more: More::new(window, &store),
             hub: Hub::new(window, &store),
             peek: Peek::default(),
@@ -1327,6 +1339,7 @@ impl App {
             hub: self.hub_size(),
             inside: self.inside(),
             cards: self.cards(),
+            slip: self.slip_size(),
             home: self.settings.home,
         }
     }
@@ -1376,6 +1389,8 @@ impl App {
             },
             clocks: if shows(Card::Clocks) { self.clocks() } else { Vec::new() },
             load: self.meter.now,
+            yours: if shows(Card::Yours) { self.slips.short(3) } else { Vec::new() },
+            title: self.slips.all().next().map(|s| s.title.clone()).unwrap_or_default(),
         }
     }
 
@@ -1743,6 +1758,7 @@ impl App {
 
     /// Which pages are in the row at the bottom.
     fn line_up(&mut self) {
+        self.see_slips();
         let left_out = |t: &Tab| self.settings.left_out.contains(t);
         match self.brain.page_open() {
             // one that's opened another way has a place there until the island closes
@@ -1751,10 +1767,12 @@ impl App {
             _ => {}
         }
         let (calendar, hub) = (self.has_calendars(), self.has_hub());
+        let yours = self.slips.count() > 0 || self.brain.page_open() == Some(Tab::Yours);
         Tab::with(|t| match t {
             Tab::Weather => self.settings.weather,
             Tab::Calendar => calendar,
             Tab::Hub => hub,
+            Tab::Yours => yours,
             t => self.also == Some(t) || !left_out(&t),
         });
     }
@@ -3320,6 +3338,7 @@ impl App {
             event,
             busy,
             peek,
+            slip,
         ] = seen.map(|s| s > 0.0);
         let both = player || large;
         // while the button is down only the thing under it reacts
@@ -3402,6 +3421,7 @@ impl App {
             agenda: agenda.then(|| self.agenda_face()),
             event: if event { self.event_face() } else { None },
             peek: if peek { self.peek_face() } else { None },
+            slip: slip.then(|| self.slip_face()),
             wrap: if wrap { self.wrap_face().or_else(|| self.old_wrap.clone()) } else { None },
             call: call.then(|| self.call_face()).flatten(),
             quick: self.quick_face().or_else(|| self.old_bar.clone()).filter(|_| quick),
@@ -4147,7 +4167,12 @@ impl App {
 
     fn click(&mut self, b: Button) {
         crash::detail(|| format!("clicked {b:?}"));
-        if self.click_peek(b) || self.click_agenda(b) || self.click_more(b) || self.click_hub(b) {
+        if self.click_slip(b)
+            || self.click_peek(b)
+            || self.click_agenda(b)
+            || self.click_more(b)
+            || self.click_hub(b)
+        {
             return;
         }
         let now = self.now();
@@ -4371,6 +4396,7 @@ impl App {
                     Some(Card::Meeting) => Tab::Calendar,
                     Some(Card::Batteries) => Tab::Controls,
                     Some(Card::Busy) => Tab::Busy,
+                    Some(Card::Yours) => Tab::Yours,
                     Some(Card::Clocks) if self.settings.clocks.is_empty() => {
                         if let Err(e) = self.show_settings(Section::Overview) {
                             super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
@@ -4813,6 +4839,7 @@ impl App {
             Deed::Calendar => Some(Tab::Calendar),
             Deed::Hub if !self.has_hub() => return self.show_settings(Section::GitHub),
             Deed::Hub => Some(Tab::Hub),
+            Deed::Yours => Some(Tab::Yours),
             Deed::Notes => return self.call_pane(places::Pane::Notes),
             Deed::Copied => return self.call_pane(places::Pane::Copied),
             Deed::Loads => return self.call_pane(places::Pane::Loads),
@@ -4971,7 +4998,7 @@ impl App {
             }
             Deed::Join => _ = self.click_more(Button::Join),
             Deed::Controls | Deed::Weather | Deed::Calendar | Deed::Hub | Deed::Notes => {}
-            Deed::Copied | Deed::Loads | Deed::Busy => {}
+            Deed::Copied | Deed::Loads | Deed::Busy | Deed::Yours => {}
         }
         Ok(())
     }
@@ -5503,6 +5530,11 @@ impl App {
 
     /// Whether that worked.
     fn hear_news(&mut self, said: Said, from: u64, mut entry: Entry) -> bool {
+        // the same goes for a card, which may change every minute
+        if matches!(&said, Said::Show(s) if self.slips.has(&s.id)) || matches!(said, Said::Hide(_))
+        {
+            return self.obey(said, from);
+        }
         // a task has one line, however often it's spoken of
         let task = match &said {
             Said::Task(n) => Some(n.id.clone()),
@@ -5570,7 +5602,8 @@ impl App {
                 (Kind::Did, what, clean(&names.join(", "), 300), history::DONE)
             }
             Said::Timer(text) => (Kind::Did, "Started a timer".into(), text.clone(), history::DONE),
-            Said::Drop(_) | Said::Settings { .. } | Said::Quit => {
+            Said::Show(s) => (Kind::Told, s.title.clone(), String::new(), history::SHOWN),
+            Said::Drop(_) | Said::Hide(_) | Said::Settings { .. } | Said::Quit => {
                 (Kind::Told, String::new(), String::new(), history::OVER)
             }
         };
@@ -5710,6 +5743,17 @@ impl App {
                 Some(timer) => self.start_timer(timer),
                 None => return false,
             },
+            Said::Show(slip) => {
+                let room = self.slips.hear(*slip, unix() as i64);
+                self.line_up();
+                return room;
+            }
+            Said::Hide(id) => {
+                let there = self.slips.has(&id);
+                self.slips.drop(&id);
+                self.line_up();
+                return there;
+            }
             Said::Ask(_) | Said::Left(_) | Said::Settings { .. } | Said::Quit => return false,
         }
         true
@@ -5913,7 +5957,8 @@ impl App {
         let note = self.saying.as_ref().and_then(|s| s.logo.as_ref());
         let tasks = self.tasks.all().iter().filter_map(|t| t.logo.as_ref());
         let asked = self.asked.as_ref().and_then(|a| a.question.logo.as_ref());
-        let mut all: Vec<_> = tasks.chain(note).chain(asked).cloned().collect();
+        let slips = self.slips.all().filter_map(|s| s.logo.as_ref());
+        let mut all: Vec<_> = tasks.chain(note).chain(asked).chain(slips).cloned().collect();
         if self.more.told_by.looks {
             all.extend(self.missed().map(|m| Logo::App(m.toast.app.clone())));
         }
@@ -5997,6 +6042,11 @@ impl App {
             && self.spot.1 < large::WORDS.bottom + 8.0
         {
             self.browse(-notches * SCROLLS);
+        } else if view.tab() == Some(Tab::Yours) {
+            if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {
+                self.skipped = Some(Instant::now());
+                self.slips.turn(by < 0);
+            }
         } else if view.tab() == Some(Tab::Weather) {
             // one place for each turn of the wheel
             if self.skipped.is_none_or(|t| t.elapsed() > SKIPS) {

@@ -57,6 +57,7 @@ pub mod roam;
 pub mod settings;
 pub mod shelf;
 pub mod slime;
+pub mod slips;
 pub mod snippets;
 pub mod song;
 pub mod sounds;

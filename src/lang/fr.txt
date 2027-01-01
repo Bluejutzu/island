@@ -5490,3 +5490,24 @@ Là où tu peux. Une question de plus avant que d’autres le voient
 
 To approve, merge and run again from here, connect with gh instead.
 Pour approuver, fusionner et relancer d’ici, connecte-toi plutôt avec gh.
+
+From your scripts
+De tes scripts
+
+The cards that island show makes
+Les cartes que crée island show
+
+Previous card
+Carte précédente
+
+Next card
+Carte suivante
+
+No cards yet
+Pas encore de cartes
+
+From island show
+Avec island show
+
+island show in a terminal makes one
+island show dans un terminal en crée une

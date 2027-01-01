@@ -5490,3 +5490,24 @@ Donde puedas. Pregunta otra vez antes de que lo vea alguien más
 
 To approve, merge and run again from here, connect with gh instead.
 Para aprobar, fusionar y repetir desde aquí, conéctate con gh.
+
+From your scripts
+De tus scripts
+
+The cards that island show makes
+Las tarjetas que hace island show
+
+Previous card
+Tarjeta anterior
+
+Next card
+Tarjeta siguiente
+
+No cards yet
+Aún no hay tarjetas
+
+From island show
+Con island show
+
+island show in a terminal makes one
+island show en un terminal crea una

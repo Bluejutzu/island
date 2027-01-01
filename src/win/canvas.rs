@@ -787,6 +787,7 @@ mod tests {
             dropping: scene.shelf.as_ref().is_some_and(|s| s.dropping),
             presets: scene.clock.as_ref().map_or(0, |c| c.presets.len()),
             cards: scene.home.as_ref().map(|h| h.cards).unwrap_or_default(),
+            slip: scene.slip.as_ref().map(|s| s.size).unwrap_or_default(),
             home: false,
             light: scene.light.is_some(),
             volume,
@@ -1881,6 +1882,29 @@ mod tests {
             Tab::with(Tab::is_usual);
             s
         };
+        let slip_lines = [
+            "Disk|91 %|91",
+            "Memory|3.1 of 8 GB|39",
+            "Visitors|1,204 today",
+            "Last backup|last night at 3",
+        ];
+        let slip_lines = slip_lines.map(|l| island::slips::Line::read(l).unwrap());
+        let mut slips = island::slips::Slips::default();
+        slips.hear(island::slips::Slip { lines: slip_lines.to_vec(), ..Default::default() }, 0);
+        let slip = |lines: usize, others, hover| {
+            Tab::with(|t| t.is_usual() || t == Tab::Yours);
+            let face = SlipFace {
+                size: places::Slip { lines, others, link: others },
+                by: Mark::named("docker").map(Emblem::Mark).filter(|_| others),
+                title: "Server".into(),
+                about: "5 min ago".into(),
+                lines: slip_lines.iter().take(lines).cloned().collect(),
+            };
+            let s = Scene { slip: Some(face), hover: over(hover), ..empty(LIP) };
+            let s = settle(edge, Some(Tab::Yours), None, s);
+            Tab::with(Tab::is_usual);
+            s
+        };
         let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
             let sky = weather(Knows::Weather, None).weather;
             let face = HomeFace {
@@ -1892,6 +1916,8 @@ mod tests {
                 weather: sky,
                 going: (3, "Fix the login".into(), "Claude Code is working".into()),
                 files: (2, "Holiday photo.png".into()),
+                yours: slips.short(3),
+                title: "Server".into(),
                 batteries: vec![("This PC".into(), 82), ("Headphones".into(), 15)],
                 clocks: [
                     ("Tokyo", "04:12", "Tomorrow", false),
@@ -3050,6 +3076,11 @@ mod tests {
                     None,
                 ),
             ),
+            ("home-yours", home([Card::Yours, Card::Time, Card::Busy, Card::Song], None, None)),
+            ("slip", slip(4, true, Button::Turn(true))),
+            ("slip-one", slip(2, false, Button::Forget)),
+            ("slip-none", slip(0, false, Button::Forget)),
+            ("big-slip", enlarged(slip(4, true, Button::Site))),
             ("home-off", home([Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
             ("home-busy", home([Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
             ("busy-windows", monitor(Gauges::Windows, false, 12, None)),

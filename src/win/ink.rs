@@ -37,6 +37,7 @@ use island::settings::{
     Sung, Thing,
 };
 use island::slime::{BELOW, HANDLE, Splash};
+use island::slips::Line;
 use island::song::{Colour, Cover, PEACH, Repeat, Song, clock};
 use island::stats::{Goal, Kind as Sort, Sheet, grouped, short};
 use island::talk::Question;
@@ -296,6 +297,7 @@ pub struct Scene {
     pub inside: Option<InsideFace>,
     pub agenda: Option<AgendaFace>,
     pub event: Option<EventFace>,
+    pub slip: Option<SlipFace>,
     /// A call or a meeting on the small island.
     pub call: Option<CallFace>,
     pub quick: Option<QuickFace>,
@@ -363,6 +365,7 @@ impl Scene {
             inside: None,
             agenda: None,
             event: None,
+            slip: None,
             call: None,
             quick: None,
             large: None,
@@ -501,8 +504,21 @@ pub struct HomeFace {
     pub batteries: Vec<(String, u8)>,
     pub clocks: Vec<TownFace>,
     pub load: Load,
+    /// What scripts show, and what the first of that is called.
+    pub yours: Vec<Line>,
+    pub title: String,
     /// The next meeting, the notes, and what was listened to.
     pub more: [(String, String); 3],
+}
+
+/// A card that a script fills.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SlipFace {
+    pub size: places::Slip,
+    pub by: Option<Emblem>,
+    pub title: String,
+    pub about: String,
+    pub lines: Vec<Line>,
 }
 
 /// What time it is in another town.
@@ -2276,6 +2292,8 @@ impl Ink {
         let chat = scene.chat.iter().filter_map(|c| c.by.as_ref());
         let hub = scene.hub.iter().flat_map(HubFace::emblems);
         let inside = scene.inside.iter().flat_map(InsideFace::emblems);
+        let slip = scene.slip.iter().filter_map(|s| s.by.as_ref());
+        let by = by.chain(slip);
         let by = by.chain(chat).chain(more).chain(hub).chain(inside).filter_map(Emblem::picture);
         let page = scene.stats.iter().flat_map(|s| {
             s.picture.iter().chain(&s.soft).chain(&s.faded).chain(s.icons.iter().map(|(_, p)| p))
@@ -2599,6 +2617,12 @@ impl<'a> Pen<'a> {
                         self.sky(Sky::of(s.code), s.day, (wide - 57.0, 17.0), 0.9, 0.0);
                         let r = rect(wide - 44.0, 0.0, wide - 6.0, 34.0);
                         self.text(&s.warm, &texts.small_title, WHITE, r);
+                    }
+                }
+                32 => {
+                    if let Some(s) = &scene.slip {
+                        at(self, WIDTH, s.size.height());
+                        self.slip(s, scene)?;
                     }
                 }
                 20 => {
@@ -3568,6 +3592,28 @@ impl<'a> Pen<'a> {
                         self.text(&words, &texts.time, thin(WHITE, 0.8), r);
                     }
                 }
+                Card::Yours => match h.yours.as_slice() {
+                    [] => {
+                        self.sign(sign::TERMINAL, true, GREY, x, y);
+                        lines(self, r.left + 60.0, end, "No cards yet", "From island show");
+                    }
+                    [one] if one.part.is_none() && !one.value.is_empty() => {
+                        let left = r.left + 16.0;
+                        let above = rect(left, y - 30.0, end, y + 8.0);
+                        self.own(&one.value, &texts.title, WHITE, above);
+                        let below = rect(left, y + 9.0, end, y + 29.0);
+                        let words = format!("{}, {}", h.title, one.name);
+                        let words = if one.name == h.title { &one.name } else { &words };
+                        self.own(words, &texts.time, GREY, below);
+                    }
+                    all => {
+                        let room = self.slip_room(all);
+                        for (i, l) in all.iter().enumerate() {
+                            let y = y + 23.0 * (i as f32 - (all.len() as f32 - 1.0) / 2.0);
+                            self.slip_line(l, room, rect(r.left + 16.0, y - 11.0, end, y + 11.0));
+                        }
+                    }
+                },
                 Card::Batteries => {
                     if h.batteries.is_empty() {
                         self.sign(sign::HEADPHONES, true, GREY, x, y);
@@ -6029,6 +6075,85 @@ impl<'a> Pen<'a> {
         }
     }
 
+    /// The widest of what they say beside a bar, so that bars below each other are
+    /// as long.
+    fn slip_room(&self, all: &[Line]) -> f32 {
+        let texts = &self.ink.texts;
+        let wide = |l: &Line| texts.width(&l.value, &texts.time).unwrap_or(0.0);
+        all.iter().filter(|l| l.part.is_some()).map(wide).fold(0.0, f32::max)
+    }
+
+    /// A name, its bar if it has one, and what it says at the end.
+    fn slip_line(&self, l: &Line, room: f32, r: D2D_RECT_F) {
+        let texts = &self.ink.texts;
+        let all = r.right - r.left;
+        let wide = texts.width(&l.value, &texts.time).unwrap_or(0.0).min(all * 0.6);
+        let value = rect(r.right - wide - 2.0, r.top, r.right, r.bottom);
+        self.own(&l.value, &texts.time_right, WHITE, value);
+        let Some(part) = l.part else {
+            let name = rect(r.left, r.top, value.left - 8.0, r.bottom);
+            return self.own(&l.name, &texts.time, thin(WHITE, 0.8), name);
+        };
+        let (left, right) = (r.left + all * 0.4, r.right - room.min(all * 0.6) - 12.0);
+        self.own(&l.name, &texts.time, thin(WHITE, 0.8), rect(r.left, r.top, left - 6.0, r.bottom));
+        let y = (r.top + r.bottom) / 2.0;
+        if right - left > 12.0 {
+            self.rounded(GROOVE, rect(left, y - 2.0, right, y + 2.0), 2.0);
+            if part > 0.0 {
+                let to = left + ((right - left) * part).max(4.0);
+                self.rounded(self.tint(), rect(left, y - 2.0, to, y + 2.0), 2.0);
+            }
+        }
+    }
+
+    /// The page of a card that a script fills.
+    fn slip(&mut self, s: &SlipFace, scene: &Scene) -> Result<()> {
+        let view = View::Open(Page::Slip(s.size));
+        if s.size.lines == 0 {
+            let texts = &self.ink.texts;
+            self.text("No cards yet", &texts.hint, GREY, rect(20.0, 18.0, 420.0, 42.0));
+            let words = "island show in a terminal makes one";
+            self.text(words, &texts.time_middle, thin(WHITE, 0.45), rect(20.0, 42.0, 420.0, 64.0));
+            return Ok(());
+        }
+        for b in [Button::Turn(false), Button::Turn(true), Button::Site, Button::Forget] {
+            let Some(a) = area(view, b) else { continue };
+            let ((x, y), over) = (a.middle(), scene.over(b));
+            if over {
+                self.back(b, a, TILE, scene);
+            }
+            let c = if over { WHITE } else { GREY };
+            match b {
+                Button::Turn(next) => {
+                    let by = if next { 2.4 } else { -2.4 };
+                    self.line((x - by, y - 5.0), (x + by, y), 1.7, c);
+                    self.line((x + by, y), (x - by, y + 5.0), 1.7, c);
+                }
+                Button::Site => self.sign(sign::GLOBE, false, c, x, y),
+                _ => {
+                    self.line((x - 4.0, y - 4.0), (x + 4.0, y + 4.0), 1.6, c);
+                    self.line((x + 4.0, y - 4.0), (x - 4.0, y + 4.0), 1.6, c);
+                }
+            }
+        }
+        self.arrive(0);
+        match &s.by {
+            Some(e) => self.emblem(e, 36.0, 30.0, 26.0)?,
+            None => self.sign(sign::TERMINAL, true, self.tint(), 36.0, 30.0),
+        }
+        let (texts, end) = (&self.ink.texts, s.size.end());
+        self.own(&s.title, &texts.title, WHITE, rect(62.0, 9.0, end, 33.0));
+        self.text(&s.about, &texts.time, GREY, rect(62.0, 32.0, end, 50.0));
+        let room = self.slip_room(&s.lines);
+        for (i, l) in s.lines.iter().enumerate() {
+            self.arrive(i + 1);
+            let a = s.size.line(i);
+            self.slip_line(l, room, rect(a.left + 8.0, a.top, a.right - 8.0, a.bottom));
+        }
+        self.settle();
+        Ok(())
+    }
+
     /// The page with the weather of one place.
     fn weather(&mut self, w: &WeatherFace, scene: &Scene) {
         let view = View::Open(Page::Weather(w.size));
@@ -6451,6 +6576,7 @@ impl<'a> Pen<'a> {
                 Tab::Busy => Some(sign::PROCESSOR),
                 Tab::Weather => Some(sign::CLOUD),
                 Tab::Calendar => Some(sign::CALENDAR),
+                Tab::Yours => Some(sign::TERMINAL),
             };
             // the marked one is longer, so the others make room for it
             let room = 5.0 * (1.0 - out) * (i as f32 - scene.tab).clamp(-1.0, 1.0);

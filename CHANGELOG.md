@@ -19,6 +19,8 @@ Voice notes you can see, and the time of a song the way you like it.
 - **Approve, merge and run again.** A pull request on the GitHub page has *Approve* and *Merge*, and a run
   that failed can start again. It asks once more before anyone else sees it. This needs the sign-in of
   GitHub's command line, `gh`.
+- **Your own cards.** `island show` in a script keeps a card on the island, such as how full a disk is, with
+  a page of its own and a place on the overview. `island help` has an example.
 
 ### Improved
 

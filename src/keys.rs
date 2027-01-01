@@ -247,6 +247,7 @@ deeds! {
         Weather = "page weather", "Weather", "";
         Calendar = "page calendar", "Calendar", "";
         Hub = "page github", "GitHub page", "";
+        Yours = "page yours", "From your scripts", "The cards that island show makes";
         Notes = "notes", "Write a note", "Type it right away";
         Copied = "copied", "What you copied", "Enter copies one of them again";
         Loads = "downloads", "Downloads", "";
@@ -317,6 +318,7 @@ impl Deed {
             Self::Weather => Tab::Weather,
             Self::Calendar => Tab::Calendar,
             Self::Hub => Tab::Hub,
+            Self::Yours => Tab::Yours,
             _ => return None,
         })
     }

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::agents::Agent;
 use crate::brain::Asking;
 use crate::marks::Logo;
+use crate::slips::{self, Slip};
 use crate::tasks::{News, State};
 use crate::turn::Detail;
 
@@ -40,6 +41,9 @@ pub enum Said {
     Shelf(Vec<PathBuf>),
     /// Such as `tea 5`.
     Timer(String),
+    /// A card of its own, and when that goes.
+    Show(Box<Slip>),
+    Hide(String),
     /// Opens the settings.
     Settings {
         /// The island was started once more, rather than asked for them.
@@ -174,6 +178,7 @@ impl Said {
         match self {
             Self::Note { logo, .. } | Self::End { logo, .. } => logo.as_ref(),
             Self::Task(news) => news.logo.as_ref(),
+            Self::Show(slip) => slip.logo.as_ref(),
             Self::Ask(q) | Self::Left(q) => q.logo.as_ref(),
             _ => None,
         }
@@ -235,6 +240,18 @@ impl Said {
                 files.iter().for_each(|f| line("file", &f.to_string_lossy()));
             }
             Self::Timer(text) => line("timer", text),
+            Self::Show(slip) => {
+                line("show", &slip.id);
+                line("title", &slip.title);
+                slip.lines.iter().for_each(|l| line("line", &l.write()));
+                if !slip.link.is_empty() {
+                    line("link", &slip.link);
+                }
+                if let Some(m) = slip.lasts {
+                    line("for", &m.to_string());
+                }
+            }
+            Self::Hide(id) => line("hide", id),
             Self::Settings { again } => line("settings", if *again { "again" } else { "" }),
             Self::Quit => line("quit", ""),
         }
@@ -305,6 +322,22 @@ impl Said {
                 Self::Shelf(files.filter(|f| f.is_absolute()).collect())
             }
             "timer" => Self::Timer(clean(value, TITLE)),
+            "show" => {
+                let lines = all("line");
+                let lines: Vec<_> = lines.iter().filter_map(|l| slips::Line::read(l)).collect();
+                if lines.is_empty() {
+                    return None;
+                }
+                Self::Show(Box::new(Slip {
+                    id: clean(value, TITLE),
+                    title: title("title")?,
+                    lines: lines.into_iter().take(slips::LINES).collect(),
+                    link: Some(one("link")).filter(|l| slips::is_site(l)).unwrap_or_default(),
+                    lasts: one("for").parse().ok(),
+                    logo,
+                }))
+            }
+            "hide" => Self::Hide(clean(value, TITLE)),
             "settings" => Self::Settings { again: value == "again" },
             "quit" => Self::Quit,
             _ => return None,
@@ -343,6 +376,13 @@ island shelf photo.png notes.pdf
 island timer tea 5
     Starts a timer. \"sleep 30\" pauses the music at the end instead of ringing,
     and \"focus 25 5\" goes from work to a break and back.
+island show server --title \"Server\" --line \"Disk|91 %|91\" --line \"Up|12 days\"
+    Keeps a card on the island, with a page of its own. Each line has a name, what
+    it says and, if you like, how full its bar is. Show it again to change it.
+    --link https://... adds a way there, and --for 30 takes the card away when it
+    wasn't shown again for 30 minutes.
+island hide server
+    Takes the card away.
 island settings
     Opens the settings.
 island claude, island codex, island copilot
@@ -350,7 +390,7 @@ island claude, island codex, island copilot
     first two also allow or deny with a click.
 island --version
 
-push, ask and run take --icon with a name such as claude, github or docker, or
+push, ask, run and show take --icon with a name such as claude, github or docker, or
 with the file of a program.
 ";
 
@@ -368,6 +408,9 @@ pub fn command(words: &[String]) -> Result<Command, String> {
         }
         "timer" if rest.is_empty() => Err("How long? For example: island timer tea 5".into()),
         "timer" => Ok(Command::Say(Said::Timer(rest.join(" ")))),
+        "show" => show(rest),
+        "hide" if rest.is_empty() => Err("Which card? For example: island hide server".into()),
+        "hide" => Ok(Command::Say(Said::Hide(rest.join(" ")))),
         "claude" => Ok(Command::Hook(Agent::Claude)),
         "codex" => Ok(Command::Hook(Agent::Codex)),
         "copilot" => Ok(Command::Hook(Agent::Copilot)),
@@ -451,6 +494,49 @@ fn ask(words: &[String]) -> Result<Command, String> {
     Ok(Command::Ask(Question { title, detail, answers: list, whole: false, logo }))
 }
 
+fn show(words: &[String]) -> Result<Command, String> {
+    let (mut slip, mut name) = (Slip::default(), Vec::new());
+    let mut rest = words.iter();
+    while let Some(w) = rest.next() {
+        match w.as_str() {
+            "--icon" => slip.logo = icon(&after(w, &mut rest)?)?,
+            "--title" => slip.title = after(w, &mut rest)?,
+            "--link" => {
+                slip.link = after(w, &mut rest)?;
+                if !slips::is_site(&slip.link) {
+                    return Err(format!("{} is not a link to a site.", slip.link));
+                }
+            }
+            "--for" => {
+                let v = after(w, &mut rest)?;
+                let minutes = v.parse().ok().filter(|m| *m > 0);
+                slip.lasts = Some(minutes.ok_or(format!("{v} is not a number of minutes."))?);
+            }
+            "--line" => {
+                let text = after(w, &mut rest)?;
+                let line = slips::Line::read(&text);
+                slip.lines.push(line.ok_or(format!("“{text}” is no line, such as Disk|91 %|91."))?);
+            }
+            flag if flag.starts_with("--") => return Err(format!("There is no {flag}.")),
+            _ => name.push(w.as_str()),
+        }
+    }
+    slip.id = name.join(" ");
+    if slip.id.is_empty() {
+        return Err("Which card? For example: island show server --line \"Up|12 days\"".into());
+    }
+    if slip.lines.is_empty() {
+        return Err("What should be on it? For example: --line \"Up|12 days\"".into());
+    }
+    if slip.lines.len() > slips::LINES {
+        return Err(format!("{} lines are the most that fit.", slips::LINES));
+    }
+    if slip.title.is_empty() {
+        slip.title = slip.id.clone();
+    }
+    Ok(Command::Say(Said::Show(Box::new(slip))))
+}
+
 fn run(words: &[String]) -> Result<Command, String> {
     let mut rest = words.iter();
     let (mut title, mut logo) = (None, None);
@@ -522,6 +608,18 @@ mod tests {
             }),
             Said::Shelf(vec![file]),
             Said::Timer("tea 5".into()),
+            Said::Show(Box::new(Slip {
+                id: "nas".into(),
+                title: "At home".into(),
+                lines: ["Disk|91 %|25", "Up|a = b"]
+                    .iter()
+                    .filter_map(|l| slips::Line::read(l))
+                    .collect(),
+                link: "https://example.com/a?b=c".into(),
+                lasts: Some(30),
+                logo: Agent::Claude.logo(),
+            })),
+            Said::Hide("nas".into()),
             Said::Settings { again: false },
             Said::Settings { again: true },
             Said::Quit,
@@ -555,7 +653,16 @@ mod tests {
         };
         assert!(!below(&["Allow", "Deny", "In the terminal"]) && !below(&["Yes", "No"]));
         assert!(below(&["Push both (Recommended)", "Not yet", "In the terminal"]));
-        for bad in ["", "\n", "note=", "what=x", "ask=\nanswer=x", "task=x", "task=x\nabout=y"] {
+        for bad in [
+            "",
+            "\n",
+            "note=",
+            "what=x",
+            "ask=\nanswer=x",
+            "task=x",
+            "task=x\nabout=y",
+            "show=x\ntitle=x",
+        ] {
             assert_eq!(Said::read(bad), None, "{bad:?}");
         }
         assert_eq!(Said::read("shelf=\nfile=notes.txt\n"), Some(Said::Shelf(vec![])));
@@ -581,6 +688,15 @@ mod tests {
         assert_eq!(typed("timer|tea|5"), say(Said::Timer("tea 5".into())));
         let Ok(Command::Ask(q)) = typed("ask|Deploy?|--text|now") else { panic!() };
         assert_eq!((q.detail.as_str(), q.answers.len()), ("now", 2));
+        let Ok(Command::Say(Said::Show(s))) =
+            typed("show|nas|--line|All good|--for|30|--link|https://example.com")
+        else {
+            panic!()
+        };
+        assert_eq!((s.id.as_str(), s.title.as_str(), s.lasts), ("nas", "nas", Some(30)));
+        for bad in ["show", "show|nas", "show|nas|--line", "show|nas|--for|x", "hide"] {
+            assert!(typed(bad).is_err(), "{bad}");
+        }
         let run = |title: &str, program: &[&str]| {
             let program = program.iter().map(|p| p.to_string()).collect();
             Ok(Command::Run { title: title.into(), program, logo: None })

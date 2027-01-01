@@ -60,6 +60,8 @@ pub enum Tab {
     Calendar,
     /// GitHub.
     Hub,
+    /// What scripts show, while they do.
+    Yours,
 }
 
 /// So many of them are in sight at once.
@@ -71,7 +73,7 @@ thread_local! {
 }
 
 impl Tab {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Home,
         Self::Music,
         Self::Going,
@@ -82,6 +84,7 @@ impl Tab {
         Self::Weather,
         Self::Calendar,
         Self::Hub,
+        Self::Yours,
     ];
     /// Those that can be left out of the row. The last ones go with what they're about.
     pub const EXTRA: [Self; 6] =
@@ -89,7 +92,7 @@ impl Tab {
 
     /// Everyone has it to begin with.
     pub fn is_usual(self) -> bool {
-        !matches!(self, Self::Weather | Self::Calendar | Self::Hub)
+        !matches!(self, Self::Weather | Self::Calendar | Self::Hub | Self::Yours)
     }
 
     /// What it's called in the settings file.
@@ -105,6 +108,7 @@ impl Tab {
             Self::Weather => "weather",
             Self::Calendar => "calendar",
             Self::Hub => "github",
+            Self::Yours => "yours",
         }
     }
 
@@ -1910,6 +1914,7 @@ pub enum Page {
     Inside(Inside),
     Agenda(Agenda),
     Event(Event),
+    Slip(Slip),
 }
 
 /// The cards of the overview that have something to show, from the first on.
@@ -1971,6 +1976,54 @@ impl Cards {
     }
 }
 
+/// A card that a script fills.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Slip {
+    /// None while there's no card.
+    pub lines: usize,
+    pub others: bool,
+    pub link: bool,
+}
+
+impl Slip {
+    const FIRST: f32 = 58.0;
+    const LINE: f32 = 30.0;
+
+    pub fn height(self) -> f32 {
+        if self.lines == 0 { 86.0 } else { self.line(self.lines - 1).bottom + 8.0 }
+    }
+
+    pub fn line(self, i: usize) -> Area {
+        let top = Self::FIRST + Self::LINE * i as f32;
+        Area::new(12.0, top, 424.0, top + Self::LINE)
+    }
+
+    /// Where the title ends.
+    pub fn end(self) -> f32 {
+        self.buttons().iter().map(|(_, a)| a.left).fold(WIDTH, f32::min) - 12.0
+    }
+
+    fn buttons(self) -> Vec<(Button, Area)> {
+        if self.lines == 0 {
+            return Vec::new();
+        }
+        let mut right = 424.0;
+        let mut put = |b| {
+            let a = Area::new(right - 32.0, 14.0, right, 46.0);
+            right -= 34.0;
+            (b, a)
+        };
+        let mut list = vec![put(Button::Forget)];
+        if self.link {
+            list.push(put(Button::Site));
+        }
+        if self.others {
+            list.extend([put(Button::Turn(true)), put(Button::Turn(false))]);
+        }
+        list
+    }
+}
+
 /// What's on the page with the weather.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Weather {
@@ -2007,6 +2060,7 @@ impl Page {
             Self::Weather(_) => Tab::Weather,
             Self::Hub(_) | Self::Inside(_) => Tab::Hub,
             Self::Agenda(_) | Self::Event(_) => Tab::Calendar,
+            Self::Slip(_) => Tab::Yours,
         }
     }
 
@@ -2042,6 +2096,7 @@ impl Page {
             Self::Inside(i) => i.height(),
             Self::Agenda(a) => a.height(),
             Self::Event(e) => e.height(),
+            Self::Slip(s) => s.height(),
             Self::Controls { gadgets, .. } => {
                 self.chips() + 44.0 + if gadgets { 36.0 } else { 6.0 }
             }
@@ -2418,6 +2473,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
         Page::Inside(i) => list.extend(i.buttons()),
         Page::Agenda(a) => list.extend(a.buttons()),
         Page::Event(e) => list.extend(e.buttons()),
+        Page::Slip(s) => list.extend(s.buttons()),
         Page::Shelf(count, panes) => {
             let heads = panes.heads(Tab::Shelf);
             let all = heads.first().map_or(Area::new(12.0, 11.0, 200.0, 35.0), |(_, a)| *a);
@@ -2817,6 +2873,11 @@ mod tests {
                 }
             }
         }
+        for lines in 0..=crate::slips::LINES {
+            for (others, link) in [(false, false), (true, false), (true, true)] {
+                list.push(View::Open(Page::Slip(Slip { lines, others, link })));
+            }
+        }
         for chart in [Chart::None, Chart::Off, Chart::Shown] {
             for (large, on) in [(false, false), (false, true), (true, false), (true, true)] {
                 for sight in Sight::ALL.iter().copied() {
@@ -2976,7 +3037,7 @@ mod tests {
         let ends = |open| (list(open)[0].0, list(open).last().unwrap().0, list(open).len());
         assert_eq!(ends(Tab::Home), (Tab::Home, Tab::Weather, SIGHT + 1));
         assert_eq!(ends(Tab::Clock), (Tab::Home, Tab::Calendar, SIGHT + 2));
-        assert_eq!(ends(Tab::Hub), (Tab::Going, Tab::Hub, SIGHT + 1));
+        assert_eq!(ends(Tab::Yours), (Tab::Shelf, Tab::Yours, SIGHT + 1));
         assert_eq!(
             (Tab::seen(7.0, 0.0), Tab::seen(6.0, 0.0), Tab::seen(0.0, 3.5)),
             (0.0, 1.0, 0.5)

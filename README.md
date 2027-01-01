@@ -315,7 +315,7 @@ with a password in it is too.
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
 | `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
-| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc` or `nothing` | time, weather |
+| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc`, `yours` or `nothing` | time, weather |
 | `clocks`      | The towns on that card with their time zones, such as `Tokyo = Tokyo Standard Time`, with `;` between them | none |
 | `opens`       | With the `overview`, or with the `song` if there is one  | song         |
 | `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery`, `processor`, `memory`, `network` or `nothing` | nothing |
@@ -590,7 +590,7 @@ In the settings file they're `keys` and one of these words:
 
 - The island: `hide`, `enlarge`, `rest`, `turn`, `chat`, `settings`
 - Music: `play`, `next`, `previous`, `louder`, `quieter`, `mute`, `shuffle`, `repeat`, `player`, `genius`, `stats`, `like`, `playlist`, `big`, `lyrics`, `lyrics small`, `lyrics open`, `lyrics big`
-- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `notes`, `copied`, `downloads`, `week`
+- Straight to a page: `page overview`, `page music`, `page going`, `page shelf`, `page clock`, `page controls`, `page pc`, `page weather`, `page calendar`, `page github`, `page yours`, `notes`, `copied`, `downloads`, `week`
 - Timers: `focus`, `stopwatch`, `hold`, `minute`, `stop`
 - Your PC: `join`, `microphone`, `output`, `awake`, `brighter`, `darker`, `colour`, `text`, `voice`, `quick`
 
@@ -636,11 +636,31 @@ island ask "Deploy?" Yes No              waits for a click and prints the answer
 island shelf photo.png                   puts a file on the shelf
 island timer tea 5                       starts a timer
 island timer focus 50 10                 works in rounds, with breaks
+island show server --line "Up|12 days"   keeps a card on the island
+island hide server                       takes it away
 island settings                          opens the settings
 ```
 
 Known programs, such as `npm` or `docker`, come with their logo, and others with their own
 icon. `--icon github` or `--icon C:\Tools\backup.exe` picks one.
+
+### Your own cards
+
+A script can keep a card on the island, such as how full a disk is or how many people are on a site:
+
+```
+island show server --title "Server" --icon docker --line "Disk|91 %|91" --line "Last backup|last night"
+```
+
+Each `--line` has a name, what it says, and if you like, how full its bar is from 0 to 100. Eight lines
+fit, and twelve cards. `server` is its name: show it again to change it, such as every few minutes from
+Windows' Task Scheduler. `--link https://...` adds a globe that goes there. With `--for 30` the card goes
+when nobody showed it again for 30 minutes, and without it, it stays until you take it off or the island
+closes. Nothing of it is saved.
+
+While there are cards, they have a page of their own. Below *Settings › Overview* you can choose *From
+your scripts* as a card there: with one card it shows its first three lines, with several the first line
+of each.
 
 `island help` has the rest. Only programs you run yourself can reach it, and nothing
 goes over the network.

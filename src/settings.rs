@@ -138,6 +138,7 @@ choice! {
         Week = "week", "Your listening";
         Clocks = "clocks", "World clocks";
         Busy = "pc", "How busy the PC is";
+        Yours = "yours", "From your scripts";
     }
 }
 choice! {
@@ -1382,7 +1383,7 @@ impl Settings {
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
              # overview: its four cards, out of time, weather, song, timer, going, shelf,\n\
-             # batteries, calendar, notes, week, clocks, pc and nothing\noverview = {cards}\n\n\
+             # batteries, calendar, notes, week, clocks, pc, yours for what your scripts show, and nothing\noverview = {cards}\n\n\
              # clocks: up to three towns with what Windows calls their time zone, such as\n\
              # Tokyo = Tokyo Standard Time, with ; between them\nclocks = {clocks}\n\n\
              # opens: with the song or what's going on, or always with the overview\nopens = {opens}\n\n\
