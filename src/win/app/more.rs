@@ -6,7 +6,7 @@ use island::calls::Calls;
 use island::clips::{self, What};
 use island::ease::{DECEL, ease};
 use island::loads::{self, Loads, News as LoadNews};
-use island::notes::{LONGEST, Line, Notes, Voice};
+use island::notes::{self, LONGEST, Line, Notes, Voice};
 use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
 use island::settings;
@@ -396,7 +396,9 @@ impl App {
         let typed = self.typing.as_ref().filter(|_| types);
         let (head, empty) = self.board_words(pane);
         let noted = typed.filter(|_| pane == Pane::Notes);
+        let full = self.more.notes.all().len() >= notes::MOST;
         let comes = match noted.and_then(|t| self.reminder(&t.text)) {
+            _ if full && noted.is_some_and(|t| t.wrong) => "There are too many notes".into(),
             Some(r) if r.every.is_some() => when(r.at, r.every),
             Some(r) => format!("{}, {}", day_at(r.at), now::clock(&stamp(r.at))),
             None => String::new(),
@@ -581,11 +583,12 @@ impl App {
         self.calls_until = self.now() + self.settings.notes as f64;
         let words = match read {
             Read::Words(text) => {
-                self.more.own_copy = true;
-                others::copy_words(self.windows.island, &text);
                 let listed = self.settings.clipboard;
                 if listed {
                     self.more.copied.clips.add(What::Text(text.clone()));
+                }
+                if !self.copy(&text) {
+                    return;
                 }
                 let words = match text.lines().count() {
                     1 => "The text is copied".to_string(),
@@ -605,14 +608,14 @@ impl App {
 
     fn keep_colour(&mut self, c: [u8; 3]) {
         let code = self.settings.code.write(c);
-        self.more.own_copy = true;
-        others::copy_words(self.windows.island, &code);
         self.more.picks.retain(|p| *p != code);
         self.more.picks.insert(0, code.clone());
         self.more.picks.truncate(PICKS);
         self.keep_picks();
         self.calls_until = self.now() + self.settings.notes as f64;
-        self.say(format!("{code} is copied"), Icon::Swatch(c), Tap::Copied, None);
+        if self.copy(&code) {
+            self.say(format!("{code} is copied"), Icon::Swatch(c), Tap::Copied, None);
+        }
     }
 
     pub(super) fn keep_snippets(&mut self) {
@@ -695,7 +698,7 @@ impl App {
         self.keep_notes();
         self.stage.pick(Going::Task(note_id(last)));
         self.calls_until = self.now() + self.settings.notes as f64;
-        self.say(last.text.clone(), Icon::Clock, Tap::Notes, None);
+        self.say_needed(None, last.text.clone(), Icon::Clock, Tap::Notes);
         self.chime();
         self.see_tasks();
     }
@@ -952,10 +955,10 @@ impl App {
             }
             Pane::Notes if self.end_of(pane, i) == End::Sign => {
                 let text = self.more.notes.all()[i].text.clone();
-                self.more.own_copy = true;
-                others::copy_words(self.windows.island, &text);
                 self.brain.close();
-                self.say("The note is copied".into(), Icon::Ended(true), Tap::Nothing, None);
+                if self.copy(&text) {
+                    self.say("The note is copied".into(), Icon::Ended(true), Tap::Nothing, None);
+                }
             }
             Pane::Notes => {
                 self.quiet_note(i);
@@ -1212,7 +1215,7 @@ impl App {
                     Some(l) => (format!("Click to join {}", m.title), Tap::Link(l)),
                     None => (format!("{} starts now", m.title), Tap::Open(Tab::Calendar)),
                 };
-                self.say(words, Icon::Clock, tap, None);
+                self.say_needed(None, words, Icon::Clock, tap);
             }
         }
     }
@@ -1335,7 +1338,7 @@ impl App {
         }
         // not in the middle of something else
         let busy = self.notice.is_some() || self.brain.is_open() || self.now() < 20.0;
-        if !self.settings.wraps || busy || self.more.asked == today {
+        if !self.settings.wraps || busy || !self.is_seen() || self.more.asked == today {
             return;
         }
         self.more.asked = today;

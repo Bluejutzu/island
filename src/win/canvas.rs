@@ -2293,6 +2293,7 @@ mod tests {
                 typed: typed.map(writes),
                 comes: match typed {
                     Some(t) if t.contains("at 9") => "Tomorrow, 09:00",
+                    Some(t) if t.contains("tickets") => "There are too many notes",
                     _ => "",
                 }
                 .into(),
@@ -2936,6 +2937,10 @@ mod tests {
             (
                 "board-notes-reminder",
                 board(Pane::Notes, Some("take the parcel to the post office tomorrow at 9"), None),
+            ),
+            (
+                "board-notes-full",
+                board(Pane::Notes, Some("get tickets for the two of us before Friday"), None),
             ),
             ("board-copied", board(Pane::Copied, None, over(Button::RowEnd(1)))),
             ("board-copied-search", board(Pane::Copied, Some("harb"), None)),

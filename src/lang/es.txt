@@ -4030,6 +4030,9 @@ Está en tus notas
 There are too many notes
 Hay demasiadas notas
 
+That couldn’t be copied
+Eso no se pudo copiar
+
 The note is copied
 La nota está copiada
 

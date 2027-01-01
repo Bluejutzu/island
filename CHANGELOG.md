@@ -6,6 +6,20 @@ shows all of it with pictures.
 
 ## Next
 
+### Fixed
+
+- "Copied" is only said when it worked. If another app is in the way, the island tries again for a moment,
+  and then tells you.
+- Enter in the quick bar no longer takes a row you had picked for other words.
+- Without internet, a forecast that's more than an hour old goes away, and the island asks again sooner.
+- The shortcut for the stats of a song brings a hidden island out, and the page stays open.
+- A click meant for what was there before doesn't open a note that just came up.
+- Caps Lock or the battery no longer takes the place of a note that needs you, such as a chat that waits.
+- News from GitHub and your week in music wait until you can see the island.
+- When the island had to start again, it asks about that until you answer.
+- With 40 notes, the island says that there are too many when you write another one, or want to hear of a
+  notification again later.
+
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in

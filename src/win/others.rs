@@ -425,23 +425,35 @@ pub fn copied(window: HWND) -> Option<Clip> {
     read(&pasted(window)?)
 }
 
-/// Puts a few words where pasting finds them.
-pub fn copy_words(window: HWND, words: &str) {
+/// Puts a few words where pasting finds them. False if that didn't work.
+pub fn copy_words(window: HWND, words: &str) -> bool {
     let wide = words.encode_utf16().chain([0]).flat_map(u16::to_le_bytes);
-    copy(window, &[(CF_UNICODETEXT.0 as u32, &wide.collect::<Vec<_>>())]);
+    copy(window, &[(CF_UNICODETEXT.0 as u32, &wide.collect::<Vec<_>>())])
 }
 
 /// The same for a picture.
-pub fn copy_picture(window: HWND, png: &[u8], dib: &[u8]) {
+pub fn copy_picture(window: HWND, png: &[u8], dib: &[u8]) -> bool {
     let kind = unsafe { RegisterClipboardFormatW(w!("PNG")) };
-    copy(window, &[(kind, png), (CF_DIB.0 as u32, dib)]);
+    copy(window, &[(kind, png), (CF_DIB.0 as u32, dib)])
 }
 
-fn copy(window: HWND, all: &[(u32, &[u8])]) {
-    unsafe {
-        if OpenClipboard(Some(window)).is_err() {
-            return;
+/// Someone else may be reading or writing at the same time.
+fn open_clipboard(window: HWND) -> bool {
+    (0..10).any(|_| {
+        let open = unsafe { OpenClipboard(Some(window)) }.is_ok();
+        if !open {
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
+        open
+    })
+}
+
+fn copy(window: HWND, all: &[(u32, &[u8])]) -> bool {
+    if !open_clipboard(window) {
+        return false;
+    }
+    let mut done = false;
+    unsafe {
         let _ = EmptyClipboard();
         for (kind, what) in all {
             let Ok(data) = GlobalAlloc(GMEM_MOVEABLE, what.len()) else { continue };
@@ -449,11 +461,12 @@ fn copy(window: HWND, all: &[(u32, &[u8])]) {
             if !at.is_null() {
                 std::ptr::copy_nonoverlapping(what.as_ptr(), at, what.len());
                 let _ = GlobalUnlock(data);
-                let _ = SetClipboardData(*kind, Some(HANDLE(data.0)));
+                done |= SetClipboardData(*kind, Some(HANDLE(data.0))).is_ok();
             }
         }
         let _ = CloseClipboard();
     }
+    done
 }
 
 /// What pasting would give, unless it's a secret.
@@ -486,14 +499,9 @@ fn look<T>(window: HWND, kind: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> 
         {
             return None;
         }
-        // someone else may be reading it at the same time
-        (0..5).find(|_| {
-            let open = OpenClipboard(Some(window)).is_ok();
-            if !open {
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            open
-        })?;
+        if !open_clipboard(window) {
+            return None;
+        }
         let number = |name: PCWSTR| {
             let data = GetClipboardData(RegisterClipboardFormatW(name)).ok()?;
             let data = HGLOBAL(data.0);

@@ -41,6 +41,8 @@ const BESIDE: usize = 34;
 
 #[derive(Default)]
 pub(super) struct Bar {
+    /// What was typed when these were found.
+    text: String,
     found: Vec<Found>,
     picked: usize,
     pub size: Quick,
@@ -83,6 +85,15 @@ enum Found {
     /// Where this song goes.
     Into(String, Playlist),
     Note,
+}
+
+impl Found {
+    /// Whether it's still the same row. A few go on with the clock, twice a second.
+    fn is_same(&self, old: &Self) -> bool {
+        let clock = |f: &Self| matches!(f, Self::Time(..) | Self::Timer(_) | Self::Reminder(_));
+        let kind = std::mem::discriminant(self) == std::mem::discriminant(old);
+        self == old || kind && clock(self)
+    }
 }
 
 impl App {
@@ -157,9 +168,12 @@ impl App {
         let Some(mut bar) = self.bar.take() else { return };
         let text = self.typing.as_ref().map_or("", |t| t.text.trim()).to_owned();
         let found = self.work_out(&text, &mut bar);
-        if found.len() != bar.found.len() {
+        let same = found.len() == bar.found.len()
+            && found.iter().zip(&bar.found).all(|(new, old)| new.is_same(old));
+        if text != bar.text || !same {
             bar.picked = usual(&found);
         }
+        bar.text = text;
         let large = !matches!(
             found.first(),
             None | Some(
@@ -334,9 +348,10 @@ impl App {
             Found::Colour(c, code) => self.copy_found(&code, Icon::Swatch(c)),
             Found::Timer(t) => self.start_timer(t),
             Found::Snippet(s, _) => {
-                others::copy_words(self.windows.island, &s.text);
-                self.more.own_copy = true;
-                self.say(format!(";{} is copied", s.name), Icon::Ended(true), Tap::Nothing, None);
+                if self.copy(&s.text) {
+                    let words = format!(";{} is copied", s.name);
+                    self.say(words, Icon::Ended(true), Tap::Nothing, None);
+                }
             }
             Found::Save(s) => self.save_snippet(s),
             Found::Into(uri, list) => self.scout.add(uri, list),
@@ -363,12 +378,13 @@ impl App {
                 let _ = self.show_settings(s);
             }
             Found::Match(Match::Copied(text)) => {
-                others::copy_words(self.windows.island, &text);
-                self.more.own_copy = true;
+                let done = self.copy(&text);
                 if self.settings.clipboard {
                     self.more.copied.clips.add(clips::What::Text(text));
                 }
-                self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+                if done {
+                    self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+                }
             }
             Found::Deed(_) | Found::Match(_) | Found::NoRates(_) => {}
         }
@@ -393,9 +409,9 @@ impl App {
     }
 
     fn copy_found(&mut self, words: &str, icon: Icon) {
-        others::copy_words(self.windows.island, words);
-        self.more.own_copy = true;
-        self.say(format!("{words} is copied"), icon, Tap::Nothing, None);
+        if self.copy(words) {
+            self.say(format!("{words} is copied"), icon, Tap::Nothing, None);
+        }
     }
 
     fn kept(&mut self, kept: bool, words: String, icon: Icon) {
@@ -523,8 +539,8 @@ impl App {
             ),
             Found::Into(_, p) => (ItemIcon::List, p.name.clone(), String::new(), "Add"),
             Found::Note => {
-                let first = self.bar.as_ref().map_or(0, |b| usual(&b.found));
-                let keys = if i == first { "Enter" } else { "Ctrl + Enter" };
+                let picked = self.bar.as_ref().is_some_and(|b| b.picked == i);
+                let keys = if picked { "Enter" } else { "Ctrl + Enter" };
                 (ItemIcon::Note, "Keep it as a note".into(), String::new(), keys)
             }
         };
@@ -553,4 +569,30 @@ fn date(text: &str) -> Option<Found> {
         }
         dates::Answer::Day(d) => Found::Date(answer(day(d), day(d)), text.into()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_another_row_is_another() {
+        let sum = |s: &str| Found::Sum(sums::Answer { shown: s.into(), value: s.into() });
+        assert!(sum("4").is_same(&sum("4")) && !sum("4").is_same(&sum("5")));
+        assert!(Found::Note.is_same(&Found::Note) && !Found::Note.is_same(&sum("4")));
+        let copied = |s: &str| Found::Match(Match::Copied(s.into()));
+        assert!(!copied("milk").is_same(&copied("bread")));
+        // half a second later
+        let timer = |now| Found::Timer(Timer::read("tea 5", [25, 5], now).unwrap());
+        assert!(timer(1.0) != timer(1.5) && timer(1.0).is_same(&timer(1.5)));
+        let time = |t: &str| Found::Time("Tokyo".into(), t.into(), true);
+        assert!(time("14:59").is_same(&time("15:00")) && !time("14:59").is_same(&timer(1.0)));
+    }
+
+    #[test]
+    fn words_that_are_only_alike_leave_enter_to_the_note() {
+        let note = Found::Match(Match::Note("buy milk".into()));
+        assert_eq!(usual(&[note, Found::Note]), 1);
+        assert_eq!(usual(&[Found::Deed(Deed::Notes), Found::Note]), 0);
+    }
 }
