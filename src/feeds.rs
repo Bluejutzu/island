@@ -3,7 +3,9 @@
 
 use std::path::PathBuf;
 
+use crate::google::Event;
 use crate::marks::{Logo, Mark};
+use crate::microsoft::Task;
 use crate::slips::{Line, is_site};
 use crate::talk::clean;
 
@@ -17,10 +19,11 @@ pub enum Feed {
     Ntfy,
     Home,
     GitLab,
+    Microsoft,
 }
 
 impl Feed {
-    pub const ALL: [Self; 4] = [Self::Obs, Self::Ntfy, Self::Home, Self::GitLab];
+    pub const ALL: [Self; 5] = [Self::Obs, Self::Ntfy, Self::Home, Self::GitLab, Self::Microsoft];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -28,6 +31,7 @@ impl Feed {
             Self::Ntfy => "ntfy",
             Self::Home => "Home Assistant",
             Self::GitLab => "GitLab",
+            Self::Microsoft => "Microsoft",
         }
     }
 
@@ -38,6 +42,7 @@ impl Feed {
             Self::Ntfy => "ntfy",
             Self::Home => "home-assistant",
             Self::GitLab => "gitlab",
+            Self::Microsoft => "microsoft",
         }
     }
 
@@ -47,17 +52,13 @@ impl Feed {
             Self::Ntfy => "ntfy",
             Self::Home => "homeassistant",
             Self::GitLab => "gitlab",
+            Self::Microsoft => "microsoft",
         };
         Mark::named(mark).map(Logo::Mark)
     }
 
     pub fn file(self) -> String {
         format!("{}.key", self.word())
-    }
-
-    /// It needs something that was copied, and not only a click.
-    pub fn needs_copy(self) -> bool {
-        matches!(self, Self::Ntfy | Self::GitLab)
     }
 }
 
@@ -98,6 +99,9 @@ pub enum Word {
     Ends(&'static str),
     /// What's on its card, and where that leads. Without lines there's none.
     Card(Vec<Line>, String),
+    /// Everything in its calendar, and on its lists.
+    Days(Vec<Event>),
+    Tasks(Vec<Task>),
 }
 
 /// Whether that's the PC itself or something in the same house, where nobody has certificates.

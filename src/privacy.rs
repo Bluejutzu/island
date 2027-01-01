@@ -274,19 +274,33 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Globe,
                 "Google Calendar",
                 "Only if you connect it: every 5 minutes, and after you change something, the \
-                 island asks www.googleapis.com for what’s in your main calendar. What you add, \
-                 change or delete there goes to Google too. You can keep new events on this PC \
+                 island asks www.googleapis.com for what’s in the calendars that are ticked \
+                 there, up to three years back. What you add, change or delete goes to Google \
+                 too. You can keep new events on this PC \
                  instead. You sign in at accounts.google.com in your browser, and the island \
                  never sees your password. Google lets it see and change the events of all your \
-                 calendars, but it only uses the main one. Your events are gone once the island \
-                 quits. The key for it is encrypted for your Windows account and swapped at \
+                 calendars, but it only changes events in the main one. Your events are gone once \
+                 the island quits. The key for it is encrypted for your Windows account and swapped at \
                  oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All \
                  of that uses HTTPS, and Google sees your IP address, as any site does.",
             ),
             item(
                 Sign::Globe,
+                "Outlook and To Do",
+                "Only if you connect them: every 5 minutes the island asks graph.microsoft.com \
+                 for the events of your calendars, up to three years back, and for your open \
+                 tasks. It can’t change your calendar. When you tick off a task, it tells \
+                 Microsoft that it’s done. You sign in at Microsoft in your browser, and the \
+                 island never sees your password. Events and tasks are gone once the island \
+                 quits. The key is encrypted for your Windows account and swapped at \
+                 login.microsoftonline.com every hour. Disconnect deletes it here, and \
+                 account.live.com/consent/Manage takes it back at Microsoft. All of that uses \
+                 HTTPS, and Microsoft sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
                 "Once something is connected",
-                "After you connect Spotify, Google Calendar or Home Assistant, your browser goes \
+                "After you connect Spotify, Google Calendar, Outlook or Home Assistant, your browser goes \
                  on to islandapp.dev, which shows what you can do with it. That site learns which \
                  of them it was, but not who you are or what’s in your account. Vercel, who \
                  hosts it, sees your IP address, as any site does. Click Stay here on the page \

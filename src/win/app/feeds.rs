@@ -1,9 +1,10 @@
-//! What OBS, ntfy, Home Assistant and GitLab say, on the island.
+//! What OBS, ntfy, Home Assistant, GitLab and Microsoft say, on the island.
 
 use std::collections::VecDeque;
 
 use island::feeds::{Feed, Note, Word};
 use island::gitlab::{self, Token};
+use island::google::Event;
 use island::home;
 use island::ntfy::Topic;
 use island::slips::Slip;
@@ -20,12 +21,14 @@ pub(super) struct Feeds {
     lines: [Line; Feed::ALL.len()],
     /// What's still to be said, one after the other.
     waits: VecDeque<(Feed, Note)>,
+    /// What's in Outlook's calendar.
+    pub(super) events: Vec<Event>,
 }
 
 impl Feeds {
     pub(super) fn new(window: HWND, store: &Store) -> Self {
         let line = |f: Feed| Line::new(f, window, store.path.with_file_name(f.file()));
-        Self { lines: Feed::ALL.map(line), waits: VecDeque::new() }
+        Self { lines: Feed::ALL.map(line), waits: VecDeque::new(), events: Vec::new() }
     }
 
     pub(super) fn link(&self, feed: Feed) -> next::Link {
@@ -61,6 +64,10 @@ impl App {
             Feed::Home => {
                 let usual = home::USUAL.to_owned();
                 line.sign_in(home::address(&copied).into_iter().chain([usual]).collect(), tint);
+                None
+            }
+            Feed::Microsoft => {
+                line.sign_in(Vec::new(), tint);
                 None
             }
             Feed::Ntfy => match Topic::read(&copied) {
@@ -113,6 +120,10 @@ impl App {
             Feed::Obs => island::obs::gone().into_iter().for_each(|w| self.hear_word(feed, w)),
             Feed::Home => self.hear_word(feed, Word::Card(Vec::new(), String::new())),
             Feed::Ntfy | Feed::GitLab => {}
+            Feed::Microsoft => {
+                self.more.feeds.events.clear();
+                self.hear_word(feed, Word::Tasks(Vec::new()));
+            }
         }
     }
 
@@ -165,6 +176,24 @@ impl App {
                 }
                 self.line_up();
             }
+            Word::Days(events) => {
+                self.more.feeds.events = events;
+                self.see_days();
+            }
+            Word::Tasks(tasks) => {
+                let tasks = tasks.into_iter().map(|t| (t.title, t.there)).collect();
+                self.more.notes.bring(tasks);
+                // those with a day are in the calendar as well
+                self.see_days();
+            }
+        }
+    }
+
+    /// Ticks off a line of the notes where it's from, if that's somewhere else.
+    pub(super) fn tick_there(&self, i: usize) {
+        let Some(l) = self.more.notes.all().get(i) else { return };
+        if let Some(there) = &l.there {
+            self.more.feeds.lines[Feed::Microsoft as usize].tick(there.id.clone(), l.done);
         }
     }
 

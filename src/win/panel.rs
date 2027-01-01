@@ -550,6 +550,7 @@ fn sign_at(row: Line) -> Option<char> {
             Part::Feed(Feed::Ntfy) => '\u{EA8F}',
             Part::Feed(Feed::Home) => '\u{E80F}',
             Part::Feed(Feed::GitLab) => '\u{EF90}',
+            Part::Feed(Feed::Microsoft) => sign::CALENDAR,
             Part::Dashboard | Part::Towns => sign::GLOBE,
             Part::Address => '\u{E71B}',
             Part::Rename => '\u{E70F}',
@@ -991,6 +992,7 @@ pub struct Facts {
     pub spotify: next::Link,
     /// And whether someone's calendar at Google is here.
     pub google: next::Link,
+    pub only_main: bool,
     /// The same for those that tell something by themselves, and where they are.
     pub feeds: [(next::Link, String); Feed::ALL.len()],
     /// And whether songs can be liked there, once it said so.
@@ -1322,6 +1324,7 @@ impl Lists {
             branches: self.watch.and_then(|i| f.hub.watched.get(i)).map_or(0, |w| w.branches.len()),
             calendars: f.calendars.len(),
             google: f.google == next::Link::On,
+            only_main: f.only_main,
             outputs: f.outputs.len(),
             senders: f.senders.len(),
             snippets: f.snippets.len(),
@@ -3963,16 +3966,22 @@ impl Frame<'_> {
                         ("Connected. It shows while you record or stream", "Disconnect")
                     }
                     (next::Link::On, _) => ("Connected", "Disconnect"),
-                    (next::Link::Waits, Feed::Home) => ("Say yes in your browser", "Cancel"),
+                    (next::Link::Waits, Feed::Home | Feed::Microsoft) => {
+                        ("Say yes in your browser", "Cancel")
+                    }
                     (next::Link::Waits, _) => ("Trying to reach it …", "Cancel"),
                     (next::Link::No(why), _) => (*why, "Connect"),
                     (_, Feed::Obs) => ("It finds the one on this PC by itself", "Connect"),
                     (_, Feed::Ntfy) => ("Copy the address of a topic first, then", "Connect"),
-                    (_, Feed::Home) => ("You sign in in your browser", "Connect"),
+                    (_, Feed::Home | Feed::Microsoft) => ("You sign in in your browser", "Connect"),
                     (_, Feed::GitLab) => ("With a token that may only read", "Connect"),
                 };
                 let on = *link == next::Link::On && !at.is_empty();
-                let name = if on { format!("{}, {at}", feed.name()) } else { feed.name().into() };
+                let name = match feed {
+                    Feed::Microsoft => say("Outlook and To Do").into_owned(),
+                    _ if on => format!("{}, {at}", feed.name()),
+                    _ => feed.name().into(),
+                };
                 return (name, about, go);
             }
             Part::Dashboard => (
@@ -4891,6 +4900,7 @@ mod tests {
             tells: Tell::USUAL,
             spotify: next::Link::Off,
             google: next::Link::Off,
+            only_main: false,
             feeds: Default::default(),
             likes: None,
             keys_taken: [false; Deed::COUNT],
@@ -5053,7 +5063,7 @@ mod tests {
             (s.section, s.hover) = (section, None);
             show(&mut s, &works, &format!("{section:?}-waits").to_lowercase());
         }
-        works.google = next::Link::On;
+        (works.google, works.only_main) = (next::Link::On, true);
         s.section = Section::Calendar;
         show(&mut s, &works, "calendar-google");
         works.feeds = [
@@ -5061,6 +5071,7 @@ mod tests {
             (next::Link::On, "ntfy.sh/front-door".into()),
             (next::Link::Waits, String::new()),
             (next::Link::No("GitLab doesn’t take that token. Make another one"), String::new()),
+            (next::Link::On, String::new()),
         ];
         s.section = Section::Feeds;
         show(&mut s, &works, "feeds-some");

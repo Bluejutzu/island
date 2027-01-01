@@ -44,6 +44,7 @@ pub mod log;
 pub mod lyrics;
 pub mod maps;
 pub mod marks;
+pub mod microsoft;
 pub mod money;
 pub mod motion;
 pub mod next;

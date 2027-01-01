@@ -56,6 +56,7 @@ export default defineConfig({
         "music/index.html",
         "app/spotify/index.html",
         "app/google-calendar/index.html",
+        "app/microsoft/index.html",
         "app/github/index.html",
         "app/gitlab/index.html",
         "app/obs/index.html",

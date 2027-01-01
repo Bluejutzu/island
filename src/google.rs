@@ -20,14 +20,21 @@ pub const TOKENS: &str = "https://oauth2.googleapis.com/token";
 pub const REVOKE: &str = "https://oauth2.googleapis.com/revoke";
 /// Those of the main calendar.
 pub const EVENTS: &str = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+pub const MAIN: &str = "primary";
+pub const CALENDARS: &str = "https://www.googleapis.com/calendar/v3/users/me/calendarList\
+                             ?maxResults=250&fields=items(id,primary,selected)";
+/// More calendars than anyone looks at.
+const MANY: usize = 20;
 const SCOPE: &str = "https://www.googleapis.com/auth/calendar.events";
+/// Which calendars there are.
+const LIST: &str = "https://www.googleapis.com/auth/calendar.calendarlist.readonly";
 const DAY: i64 = 86_400;
 /// More guests than anyone looks at.
 const PEOPLE: usize = 60;
 
 /// Where someone tells Google that the island may look, which sends the browser `back`.
 pub fn asks(challenge: &str, state: &str, back: &str) -> String {
-    let (back, scope) = (encoded(back), encoded(SCOPE));
+    let (back, scope) = (encoded(back), encoded(&format!("{SCOPE} {LIST}")));
     format!(
         "https://accounts.google.com/o/oauth2/v2/auth?client_id={CLIENT}&response_type=code\
          &redirect_uri={back}&state={state}&scope={scope}&access_type=offline&prompt=consent\
@@ -54,19 +61,37 @@ pub fn with_token(refresh: &str, secret: &str) -> String {
 
 /// Whether the box for the calendar was ticked there.
 pub fn may(answer: &[u8]) -> bool {
-    let v: Value = serde_json::from_slice(answer).unwrap_or_default();
-    v["scope"].as_str().is_some_and(|s| s.split_whitespace().any(|s| s == SCOPE))
+    allows(answer, SCOPE)
 }
 
-/// Everything between two times, and with `more` the next page of it.
-pub fn list(from: i64, to: i64, more: Option<&str>) -> String {
+/// And the one for the other calendars. Keys from before 0.5 don't have it.
+pub fn sees_others(answer: &[u8]) -> bool {
+    allows(answer, LIST)
+}
+
+fn allows(answer: &[u8], scope: &str) -> bool {
+    let v: Value = serde_json::from_slice(answer).unwrap_or_default();
+    v["scope"].as_str().is_some_and(|s| s.split_whitespace().any(|s| s == scope))
+}
+
+/// The calendars that are ticked there, besides the main one.
+pub fn ticked(page: &[u8]) -> Option<Vec<String>> {
+    let v: Value = serde_json::from_slice(page).ok()?;
+    let ticked = |c: &&Value| c["selected"] == true && c["primary"] != true;
+    let all = v["items"].as_array()?.iter().filter(ticked);
+    Some(all.filter_map(|c| c["id"].as_str().map(str::to_owned)).take(MANY).collect())
+}
+
+/// Everything in a calendar between two times, and with `more` the next page of it.
+pub fn list(calendar: &str, from: i64, to: i64, more: Option<&str>) -> String {
     const WHAT: &str = "summary,timeZone,nextPageToken,items(id,status,eventType,summary,\
         location,description,hangoutLink,htmlLink,start,end,organizer,attendees,\
         conferenceData/entryPoints)";
     let at = |t: i64| encoded(&written(t, true));
     let more = more.map(|m| format!("&pageToken={}", encoded(m))).unwrap_or_default();
+    let events = EVENTS.replace(MAIN, &encoded(calendar));
     format!(
-        "{EVENTS}?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin={}&timeMax={}\
+        "{events}?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin={}&timeMax={}\
          &fields={}{more}",
         at(from),
         at(to),
@@ -99,6 +124,8 @@ pub struct Listed {
     pub events: Vec<Event>,
     /// There's another page of it.
     pub more: Option<String>,
+    /// The key isn't good for the other calendars.
+    pub only_main: bool,
 }
 
 /// `offset` knows how far the clock here is from UTC, as whole days start at midnight.
@@ -113,6 +140,7 @@ pub fn read(page: &[u8], offset: Offset) -> Option<Listed> {
         whose: items.iter().find(own).map(|i| text(&i["organizer"]["email"])).unwrap_or_default(),
         events: items.iter().filter_map(|i| event(i, offset)).collect(),
         more: v["nextPageToken"].as_str().map(str::to_owned),
+        only_main: false,
     })
 }
 
@@ -168,7 +196,7 @@ fn person(g: &Value) -> Option<Person> {
 }
 
 /// When that is in UTC, and whether it's only a day.
-fn time(v: &Value, offset: Offset) -> Option<(i64, bool)> {
+pub(crate) fn time(v: &Value, offset: Offset) -> Option<(i64, bool)> {
     let day = |t: &str| {
         let n = |from: usize, to: usize| t.get(from..to)?.parse::<i64>().ok();
         let (y, m, d) = (n(0, 4)?, n(5, 7)?, n(8, 10)?);
@@ -192,7 +220,7 @@ fn time(v: &Value, offset: Offset) -> Option<(i64, bool)> {
 }
 
 /// `2027-01-03T12:00:00Z`, or only the day.
-fn written(t: i64, timed: bool) -> String {
+pub(crate) fn written(t: i64, timed: bool) -> String {
     let ((y, m, d), s) = (date(t.div_euclid(DAY)), t.rem_euclid(DAY));
     let day = format!("{y:04}-{m:02}-{d:02}");
     match timed {
@@ -375,7 +403,7 @@ mod tests {
     fn asks_for_no_more_than_it_needs() {
         let link = asks("hash", "word", "http://127.0.0.1:5000/island");
         assert!(
-            link.contains("calendar.events&") && link.matches("auth%2F").count() == 1,
+            link.contains("calendar.events%20") && link.matches("auth%2F").count() == 2,
             "{link}"
         );
         assert!(link.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A5000%2Fisland&"));
@@ -383,7 +411,14 @@ mod tests {
         assert!(form.contains("code=4%2F0Ab&") && form.contains("client_secret=shh"));
         assert!(may(format!(r#"{{"scope":"openid {SCOPE}"}}"#).as_bytes()));
         assert!(!may(br#"{"scope":"openid"}"#) && !may(b"no"));
-        let all = list(at(2027, 1, 1, 0), at(2027, 2, 1, 0), Some("n/1"));
+        assert!(sees_others(format!(r#"{{"scope":"{SCOPE} {LIST}"}}"#).as_bytes()));
+        assert!(!sees_others(format!(r#"{{"scope":"{SCOPE}"}}"#).as_bytes()));
+        let page = br#"{"items":[{"id":"sam@example.com","primary":true,"selected":true},
+            {"id":"days#holiday@example.com","selected":true},{"id":"unticked"}]}"#;
+        assert_eq!(ticked(page), Some(vec!["days#holiday@example.com".into()]));
+        let other = list("days#holiday@example.com", 0, 1, None);
+        assert!(other.contains("/calendars/days%23holiday%40example.com/events?"), "{other}");
+        let all = list(MAIN, at(2027, 1, 1, 0), at(2027, 2, 1, 0), Some("n/1"));
         assert!(
             all.contains("timeMin=2027-01-01T00%3A00%3A00Z&") && all.ends_with("pageToken=n%2F1")
         );

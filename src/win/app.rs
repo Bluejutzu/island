@@ -6991,6 +6991,7 @@ impl App {
             hub: self.hub_facts(),
             spotify: self.scout.link,
             google: self.more.google.link,
+            only_main: self.more.google.listed.only_main,
             feeds: self.more.feeds.facts(),
             likes: self.scout.likes,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {

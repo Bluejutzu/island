@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
-use std::{env, fs, thread};
+use std::time::{Duration, Instant};
+use std::{env, fs, mem, thread};
 
-use island::feeds::{Feed, Word};
+use island::feeds::{Feed, Note, Word};
 use island::gitlab::{self, Token};
+use island::google::Event;
 use island::home::{self, Talk};
+use island::microsoft;
 use island::next::{base64, keys};
 use island::ntfy::{self, Topic};
 use island::obs::{self, Door};
@@ -20,11 +22,14 @@ use island::talk::clean;
 use island::welcome::App;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{PCWSTR, w};
 
+use super::calendars::{AHEAD, now, offset};
+use super::google::Past;
 use super::lock::{lock, random};
-use super::next::{Link, SAID_NO, hear_browser};
+use super::next::{Link, SAID_NO, Visitor, hear_browser};
 use super::socket::{Closed, Socket};
-use super::update::{ask, sha256};
+use super::update::{ask, ask_to, sha256};
 use super::window::FEED_MESSAGE;
 use super::{crash, others};
 
@@ -32,6 +37,10 @@ use super::{crash, others};
 const MOST: usize = 4 << 20;
 /// How often GitLab is asked, as it doesn't say anything by itself.
 const EVERY: Duration = Duration::from_secs(2 * 60);
+/// A calendar changes less often.
+const LOOKS_AGAIN: Duration = Duration::from_secs(5 * 60);
+/// Nobody has more pages of events or tasks than this.
+const PAGES: usize = 8;
 /// Until the next try, from the first one to the longest.
 const SOON: Duration = Duration::from_secs(5);
 const LATE: Duration = Duration::from_secs(2 * 60);
@@ -40,6 +49,7 @@ const LOOKS: Duration = Duration::from_secs(10);
 const KNOCKS: Duration = Duration::from_millis(300);
 
 const UNSAVED: &str = "The key couldn’t be saved";
+const ODD: &str = "Something went wrong. Try again";
 
 pub enum News {
     Link(Link),
@@ -47,6 +57,7 @@ pub enum News {
 }
 
 /// Why there's nothing to hear.
+#[derive(Debug)]
 enum End {
     /// For now, so it tries again.
     Away(&'static str),
@@ -59,6 +70,8 @@ enum End {
 struct Rope {
     over: AtomicBool,
     socket: Mutex<Option<Arc<Socket>>>,
+    /// Which tasks were ticked off, or weren't after all.
+    ticks: Mutex<Vec<(String, bool)>>,
     bell: Condvar,
 }
 
@@ -82,11 +95,23 @@ impl Rope {
         !self.is_cut()
     }
 
-    /// The same after this long, or right away if not.
+    /// The same after this long, or right away if not. It's sooner if there's something to do.
     fn rest(&self, long: Duration) -> bool {
         let held = self.socket.lock().unwrap_or_else(PoisonError::into_inner);
-        drop(self.bell.wait_timeout_while(held, long, |_| !self.is_cut()));
+        drop(self.bell.wait_timeout_while(held, long, |_| {
+            !self.is_cut() && self.ticks.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+        }));
         !self.is_cut()
+    }
+
+    fn tick(&self, id: String, done: bool) {
+        let _held = self.socket.lock().unwrap_or_else(PoisonError::into_inner);
+        self.ticks.lock().unwrap_or_else(PoisonError::into_inner).push((id, done));
+        self.bell.notify_all();
+    }
+
+    fn ticked(&self) -> Vec<(String, bool)> {
+        mem::take(&mut *self.ticks.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
 
@@ -131,7 +156,7 @@ impl Line {
         thread::spawn(move || desk.run());
     }
 
-    /// Signs in to Home Assistant in the browser, at the first of these where there's one.
+    /// Signs in in the browser. Home Assistant is at the first of these where there's one.
     pub fn sign_in(&mut self, sites: Vec<String>, tint: Colour) {
         self.link = Link::Waits;
         let mut desk = self.desk(String::new(), true);
@@ -162,13 +187,34 @@ impl Line {
         (self.link, self.name) = (Link::Off, String::new());
     }
 
+    /// A task was ticked off, or wasn't after all.
+    pub fn tick(&self, id: String, done: bool) {
+        if let Some(rope) = &self.rope {
+            rope.tick(id, done);
+        }
+    }
+
     fn desk(&mut self, key: String, new: bool) -> Desk {
         self.hang_up();
         let (tell, news) = channel();
         let rope = Arc::new(Rope::default());
         (self.news, self.rope) = (news, Some(rope.clone()));
         let (feed, file, window) = (self.feed, self.file.clone(), self.window);
-        Desk { feed, file, key, new, opened: false, rope, tell, window, last: None, seen: None }
+        Desk {
+            feed,
+            file,
+            key,
+            new,
+            opened: false,
+            rope,
+            tell,
+            window,
+            last: None,
+            seen: None,
+            at: [microsoft::LOGIN, microsoft::GRAPH].map(String::from),
+            access: None,
+            past: Past::default(),
+        }
     }
 }
 
@@ -180,7 +226,7 @@ fn kept(file: &Path) -> Option<String> {
 fn named(feed: Feed, key: &str) -> String {
     let bare = |site: &str| site.split("://").nth(1).unwrap_or_default().to_owned();
     let name = match feed {
-        Feed::Obs => String::new(),
+        Feed::Obs | Feed::Microsoft => String::new(),
         Feed::Ntfy => Topic::read(key).map(|t| t.name()).unwrap_or_default(),
         Feed::Home => bare(key.lines().next().unwrap_or_default()),
         Feed::GitLab => Token::read(key).map(|t| bare(&t.site)).unwrap_or_default(),
@@ -189,6 +235,8 @@ fn named(feed: Feed, key: &str) -> String {
 }
 
 const FORM: &str = "Content-Type: application/x-www-form-urlencoded";
+/// There's nothing to say to Microsoft for now.
+const AWAY: &str = "There’s no way to Microsoft right now";
 
 /// Home Assistant forgets the key as well.
 fn revoke(key: &str) {
@@ -213,6 +261,11 @@ struct Desk {
     /// The last message of ntfy, and the newest line of GitLab's list.
     last: Option<String>,
     seen: Option<u64>,
+    /// Where Microsoft lets someone in, and where their things are.
+    at: [String; 2],
+    /// What opens them, and until when.
+    access: Option<(String, Instant)>,
+    past: Past,
 }
 
 impl Desk {
@@ -238,6 +291,7 @@ impl Desk {
                 Feed::Ntfy => self.ntfy(),
                 Feed::Home => self.home(),
                 Feed::GitLab => self.gitlab(),
+                Feed::Microsoft => self.microsoft(),
             };
             if !self.rope.hold(None) {
                 return;
@@ -280,7 +334,11 @@ impl Desk {
     }
 
     fn keep(&self) -> bool {
-        lock(self.key.as_bytes(), false).is_some_and(|all| fs::write(&self.file, all).is_ok())
+        // whoever lets go of it cuts the rope first, and then no key may come back
+        let _held = self.rope.socket.lock().unwrap_or_else(PoisonError::into_inner);
+        !self.rope.is_cut()
+            && lock(self.key.as_bytes(), false)
+                .is_some_and(|all| fs::write(&self.file, all).is_ok())
     }
 
     /// The line to this address, which can be cut from the other end.
@@ -358,28 +416,21 @@ impl Desk {
         tint: Colour,
         open: &dyn Fn(&str),
     ) -> Result<(), &'static str> {
-        const ODD: &str = "Something went wrong. Try again";
+        if self.feed == Feed::Microsoft {
+            return self.enter_microsoft(tint, open);
+        }
         let there = |site: &&String| {
             let page = ask(&format!("{site}/auth/providers"), "", None, MOST, |_| {});
             page.is_ok_and(|(said, page)| said == 200 && page.windows(6).any(|w| w == b"\"type\""))
         };
         let site = sites.iter().find(there);
         let site = site.ok_or("There’s no Home Assistant. Copy its address, then connect")?;
-        let (verifier, state) = random::<48>().zip(random::<16>()).ok_or(ODD)?;
-        let (verifier, state) = (base64(&verifier), base64(&state));
-        let hash = sha256(verifier.as_bytes()).ok_or(ODD)?;
-        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| ODD)?;
-        door.set_nonblocking(true).map_err(|_| ODD)?;
-        let client = format!("http://{}/", door.local_addr().map_err(|_| ODD)?);
-        if self.rope.is_cut() {
-            return Err(ODD);
-        }
-        open(&home::asks(site, &client, &format!("{client}island"), &base64(&hash), &state));
-        let (code, visitor) = match hear_browser(&door, &state, &self.rope.over, tint) {
-            Some(Ok(all)) => all,
-            Some(Err(())) => return Err(SAID_NO),
-            None => return Err("Nobody said yes in the browser"),
-        };
+        let client = |port: u16| format!("http://{}:{port}/", Ipv4Addr::LOCALHOST);
+        let (port, code, verifier, visitor) = self.browse(tint, &|port, hash, state| {
+            let client = client(port);
+            open(&home::asks(site, &client, &format!("{client}island"), hash, state));
+        })?;
+        let client = client(port);
         let form = home::with_code(&client, &code, &verifier);
         let page = ask(&format!("{site}/auth/token"), FORM, Some(&form), MOST, |_| {});
         let refresh = page.ok().and_then(|(_, page)| keys(&page)?.refresh);
@@ -391,6 +442,157 @@ impl Desk {
         visitor.yes(App::Home);
         self.key = format!("{site}\n{client}\n{refresh}");
         Ok(())
+    }
+
+    /// Sends someone to a page with a port to come back to, and waits for the code.
+    fn browse(
+        &self,
+        tint: Colour,
+        open: &dyn Fn(u16, &str, &str),
+    ) -> Result<(u16, String, String, Visitor), &'static str> {
+        let (verifier, state) = random::<48>().zip(random::<16>()).ok_or(ODD)?;
+        let (verifier, state) = (base64(&verifier), base64(&state));
+        let hash = sha256(verifier.as_bytes()).ok_or(ODD)?;
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| ODD)?;
+        door.set_nonblocking(true).map_err(|_| ODD)?;
+        let port = door.local_addr().map_err(|_| ODD)?.port();
+        if self.rope.is_cut() {
+            return Err(ODD);
+        }
+        open(port, &base64(&hash), &state);
+        match hear_browser(&door, &state, &self.rope.over, tint) {
+            Some(Ok((code, visitor))) => Ok((port, code, verifier, visitor)),
+            Some(Err(())) => Err(SAID_NO),
+            None => Err("Nobody said yes in the browser"),
+        }
+    }
+
+    fn enter_microsoft(&mut self, tint: Colour, open: &dyn Fn(&str)) -> Result<(), &'static str> {
+        // the only address Microsoft lets programs have, with any port
+        let back = |port: u16| format!("http://localhost:{port}");
+        let (port, code, verifier, visitor) = self.browse(tint, &|port, hash, state| {
+            open(&microsoft::asks(hash, state, &back(port)));
+        })?;
+        match self.exchange(&microsoft::with_code(&code, &verifier, &back(port))) {
+            Ok(()) if !self.key.is_empty() => {
+                visitor.yes(App::Microsoft);
+                Ok(())
+            }
+            _ => {
+                const NO: &str = "Microsoft turned that down";
+                visitor.no(NO);
+                Err(NO)
+            }
+        }
+    }
+
+    /// Gets what opens everything at Microsoft for an hour, and the next key with it.
+    fn exchange(&mut self, form: &str) -> Result<(), End> {
+        const LOST: &str = "Microsoft wants you to sign in again";
+        let page = match ask(&format!("{}/token", self.at[0]), FORM, Some(form), MOST, |_| {}) {
+            Ok((200, page)) => page,
+            Ok((400, page)) if page.windows(13).any(|w| w == b"invalid_grant") => {
+                return Err(End::Lost(LOST));
+            }
+            _ => return Err(End::Away(AWAY)),
+        };
+        let k = keys(&page).ok_or(End::Away(AWAY))?;
+        // a minute early, so it's never too late
+        let until = Instant::now() + Duration::from_secs(k.seconds.saturating_sub(60));
+        self.access = Some((k.access, until));
+        if let Some(refresh) = k.refresh
+            && refresh != self.key
+        {
+            self.key = refresh;
+            if !self.new {
+                self.keep();
+            }
+        }
+        Ok(())
+    }
+
+    /// Something of theirs, or `None` if it isn't there or can't be seen.
+    fn graph(&mut self, how: PCWSTR, to: &str, body: Option<&str>) -> Result<Option<Vec<u8>>, End> {
+        for _ in 0..2 {
+            if self.access.as_ref().is_none_or(|(_, until)| Instant::now() >= *until) {
+                self.exchange(&microsoft::with_token(&self.key.clone()))?;
+            }
+            let Some((key, _)) = &self.access else { break };
+            let kind = if body.is_some() { "\r\nContent-Type: application/json" } else { "" };
+            let header = format!("Authorization: Bearer {key}{kind}");
+            match ask_to(how, to, &header, body, MOST, |_| {}) {
+                Ok((200..=299, page)) => return Ok(Some(page)),
+                Ok((401, _)) => self.access = None,
+                Ok((400..=428, _)) => return Ok(None),
+                _ => break,
+            }
+        }
+        Err(End::Away(AWAY))
+    }
+
+    /// Everything on all pages of a list there, read with `read`.
+    fn pages<T>(
+        &mut self,
+        to: &str,
+        read: impl Fn(&[u8]) -> Option<Vec<T>>,
+    ) -> Result<Vec<T>, End> {
+        let (mut all, mut next) = (Vec::new(), Some(format!("{}{to}", self.at[1])));
+        for _ in 0..PAGES {
+            let Some(to) = next else { break };
+            let Some(page) = self.graph(w!("GET"), &to, None)? else { break };
+            all.extend(read(&page).into_iter().flatten());
+            next = microsoft::more(&page, &self.at[1]);
+        }
+        Ok(all)
+    }
+
+    fn events(&mut self, calendars: &[String], from: i64, to: i64) -> Result<Vec<Event>, End> {
+        let mut all = Vec::new();
+        for id in calendars {
+            let view = microsoft::view(id, from, to);
+            all.extend(self.pages(&view, |p| microsoft::events(p, &offset))?);
+        }
+        Ok(all)
+    }
+
+    fn look(&mut self) -> Result<Vec<Word>, End> {
+        let calendars = self.pages(microsoft::CALENDARS, microsoft::ids)?;
+        let mut past = mem::take(&mut self.past);
+        let from = past.renew(&calendars, |from, to| self.events(&calendars, from, to))?;
+        let days = past.and(self.events(&calendars, from, now() + AHEAD)?);
+        self.past = past;
+        let mut tasks = Vec::new();
+        for id in self.pages(microsoft::LISTS, microsoft::ids)? {
+            let list = |p: &[u8]| microsoft::open(p, &id, &offset);
+            tasks.extend(self.pages(&microsoft::tasks(&id), list)?);
+        }
+        Ok(vec![Word::Days(days), Word::Tasks(tasks)])
+    }
+
+    fn microsoft(&mut self) -> End {
+        loop {
+            for (id, done) in self.rope.ticked() {
+                let to = format!("{}{id}", self.at[1]);
+                let said = self.graph(w!("PATCH"), &to, Some(&microsoft::ticked(done)));
+                if !matches!(said, Ok(Some(_))) {
+                    let own = "That couldn’t be changed at Microsoft";
+                    self.says(vec![Word::Note(Note { own, ..Note::default() })]);
+                }
+            }
+            let words = match self.look() {
+                Ok(words) => words,
+                Err(end) => return end,
+            };
+            if !self.opened
+                && let Err(end) = self.open()
+            {
+                return end;
+            }
+            self.says(words);
+            if !self.rope.rest(LOOKS_AGAIN) {
+                return End::Away(AWAY);
+            }
+        }
     }
 
     fn home(&mut self) -> End {
@@ -702,6 +904,111 @@ mod tests {
     }
 
     #[test]
+    fn shows_outlook_and_ticks_off_tasks() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = format!("http://{}", door.local_addr().unwrap());
+        let (site, done) = (at.clone(), Arc::new(AtomicBool::new(false)));
+        let ticked = done.clone();
+        let other = thread::spawn(move || {
+            let keys = |n: u8| {
+                format!(r#"{{"access_token":"short","refresh_token":"long{n}","expires_in":3600}}"#)
+            };
+            let day = |id: &str, day: &str| {
+                format!(
+                    r#"{{"id":"{id}","subject":"{id}","isAllDay":true,"start":{{"dateTime":"{day}T00:00:00"}},"end":{{"dateTime":"{day}T00:00:00"}}}}"#
+                )
+            };
+            let asked = serve(&door, "200 OK", &keys(1));
+            assert!(asked.starts_with("POST /token ") && asked.contains("&code=M.C5_a%21b&"));
+            let look = |first: bool| {
+                let asked = serve(&door, "200 OK", r#"{"value":[{"id":"c="}]}"#);
+                assert!(asked.starts_with("GET /calendars?"), "{asked}");
+                assert!(asked.contains("Authorization: Bearer short\r\n"), "{asked}");
+                // what's over is only asked for once, and has two pages here
+                if first {
+                    let next = format!(
+                        r#"{{"value":[{}],"@odata.nextLink":"{site}/second"}}"#,
+                        day("Old", "2025-03-01")
+                    );
+                    let asked = serve(&door, "200 OK", &next);
+                    assert!(asked.starts_with("GET /calendars/c%3D/calendarView?start"), "{asked}");
+                    let page = format!(r#"{{"value":[{}]}}"#, day("Older", "2025-02-01"));
+                    assert!(serve(&door, "200 OK", &page).starts_with("GET /second "));
+                }
+                let page = format!(r#"{{"value":[{}]}}"#, day("Lunch", "2027-01-03"));
+                serve(&door, "200 OK", &page);
+                serve(&door, "200 OK", r#"{"value":[{"id":"l"}]}"#);
+                let task = r#"{"id":"t","title":"Buy milk","status":"notStarted"}"#;
+                let task = if first { task } else { "" };
+                let asked = serve(&door, "200 OK", &format!(r#"{{"value":[{task}]}}"#));
+                assert!(asked.starts_with("GET /todo/lists/l/tasks?"), "{asked}");
+            };
+            look(true);
+            let asked = serve(&door, "200 OK", "{}");
+            assert!(asked.starts_with("PATCH /todo/lists/l/tasks/t "), "{asked}");
+            assert!(asked.ends_with(r#"{"status":"completed"}"#), "{asked}");
+            ticked.store(true, Relaxed);
+            look(false);
+        });
+        let mut line = line(Feed::Microsoft, "microsoft");
+        let mut desk = line.desk(String::new(), true);
+        desk.at = [at.clone(), at];
+        let browser = |page: &str| {
+            let of = |name: &str| {
+                let all = page.split('?').nth(1).unwrap().split('&');
+                all.into_iter().find_map(|p| p.strip_prefix(name)).unwrap().to_owned()
+            };
+            let back = of("redirect_uri=").replace("%3A", ":").replace("%2F", "/");
+            let state = of("state=");
+            thread::spawn(move || {
+                ask(&format!("{back}/?code=M.C5_a!b&state={state}"), "", None, MOST, |_| {})
+            });
+        };
+        desk.enter(&[], island::song::PEACH, &browser).unwrap();
+        thread::spawn(move || desk.run());
+        assert_eq!(link(&line), Link::On);
+        assert_eq!(kept(&line.file).as_deref(), Some("long1"));
+        let heard = words(&line);
+        let [Word::Days(days), Word::Tasks(tasks)] = &heard[..] else { panic!("{heard:?}") };
+        let titles: Vec<_> = days.iter().map(|d| d.meeting.title.as_str()).collect();
+        assert_eq!((titles, tasks.len()), (vec!["Old", "Older", "Lunch"], 1));
+        // it's told right away, and not in five minutes
+        line.tick(tasks[0].there.id.clone(), true);
+        let heard = words(&line);
+        let [Word::Days(days), Word::Tasks(tasks)] = &heard[..] else { panic!("{heard:?}") };
+        assert!(done.load(Relaxed) && days.len() == 3 && tasks.is_empty());
+        line.unlink();
+        other.join().unwrap();
+        assert!(!line.file.exists());
+    }
+
+    #[test]
+    fn swaps_the_key_and_forgets_one_that_is_no_good() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = format!("http://{}", door.local_addr().unwrap());
+        let other = thread::spawn(move || {
+            let keys = r#"{"access_token":"short","refresh_token":"next","expires_in":3600}"#;
+            assert!(serve(&door, "200 OK", keys).contains("refresh_token=first&"));
+            // it was let go of over there
+            serve(&door, "401 Unauthorized", "{}");
+            let gone = r#"{"error":"invalid_grant"}"#;
+            assert!(serve(&door, "400 Bad Request", gone).contains("refresh_token=next&"));
+        });
+        let mut line = line(Feed::Microsoft, "swaps");
+        fs::write(&line.file, lock(b"first", false).unwrap()).unwrap();
+        let mut desk = line.desk("first".into(), false);
+        desk.at = [at.clone(), at];
+        thread::spawn(move || desk.run());
+        assert!(matches!(link(&line), Link::No(_)));
+        other.join().unwrap();
+        assert!(!line.file.exists());
+        // nothing comes back once someone let go of it
+        let desk = line.desk("late".into(), false);
+        line.unlink();
+        assert!(!desk.keep() && !line.file.exists());
+    }
+
+    #[test]
     fn asks_gitlab_until_it_says_no() {
         let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let at = door.local_addr().unwrap();
@@ -757,21 +1064,63 @@ mod tests {
         assert!(!rope.rest(Duration::from_secs(60)));
     }
 
+    /// How long the processor was busy with this so far, in milliseconds.
+    fn busy() -> u64 {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+        let mut t = [FILETIME::default(); 4];
+        let [a, b, c, d] = &mut t;
+        unsafe { GetProcessTimes(GetCurrentProcess(), a, b, c, d) }.unwrap();
+        let ms = |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
+        ms(t[2]) + ms(t[3])
+    }
+
+    /// What a look at a full calendar costs, which it has every five minutes:
+    /// cargo test --profile checks looks_cost -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn looks_cost_little() {
+        const MANY: u64 = 200;
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = format!("http://{}", door.local_addr().unwrap());
+        let of = |n: usize, one: &str| format!(r#"{{"value":[{}]}}"#, vec![one; n].join(","));
+        let day = r#"{"id":"e","subject":"Lunch with everyone","isAllDay":false,"bodyPreview":"Bring something","start":{"dateTime":"2027-01-03T12:00:00.0000000"},"end":{"dateTime":"2027-01-03T13:00:00.0000000"}}"#;
+        let task = r#"{"id":"t","title":"Buy milk","status":"notStarted"}"#;
+        let (ids, days, tasks) = (of(1, r#"{"id":"c"}"#), of(500, day), of(100, task));
+        let other = thread::spawn(move || {
+            serve(&door, "200 OK", &ids);
+            serve(&door, "200 OK", &days);
+            for i in 0..=MANY {
+                if i > 0 {
+                    serve(&door, "200 OK", &ids);
+                }
+                for page in [&days, &ids, &tasks] {
+                    serve(&door, "200 OK", page);
+                }
+            }
+        });
+        let mut line = line(Feed::Microsoft, "costs");
+        let mut desk = line.desk(String::new(), false);
+        desk.at = [at.clone(), at];
+        desk.access = Some(("short".into(), Instant::now() + Duration::from_secs(600)));
+        desk.look().ok().unwrap();
+        let from = busy();
+        for _ in 0..MANY {
+            let Ok(words) = desk.look() else { panic!("no answer") };
+            assert!(
+                matches!(&words[..], [Word::Days(d), Word::Tasks(t)] if d.len() == 1000 && t.len() == 100)
+            );
+        }
+        println!("{} ms of the processor for {MANY} looks", busy() - from);
+        line.unlink();
+        other.join().unwrap();
+    }
+
     /// What it costs to have lines open that are silent, and that silence isn't the end:
     /// cargo test --profile checks costs_nothing -- --ignored --nocapture
     #[test]
     #[ignore]
     fn costs_nothing_while_it_is_quiet() {
-        use windows::Win32::Foundation::FILETIME;
-        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
-        let busy = || {
-            let mut t = [FILETIME::default(); 4];
-            let [a, b, c, d] = &mut t;
-            unsafe { GetProcessTimes(GetCurrentProcess(), a, b, c, d) }.unwrap();
-            let ms =
-                |f: FILETIME| ((f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64) / 10_000;
-            ms(t[2]) + ms(t[3])
-        };
         let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let at = door.local_addr().unwrap();
         let other = thread::spawn(move || {

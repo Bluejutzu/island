@@ -467,7 +467,11 @@ impl App {
                 // one that comes back has its next time already
                 soon: l.rang || self.tasks.get(&note_id(l)).is_some(),
                 done: l.done,
-                text: l.at.filter(|_| !l.done).map(|at| when(at, l.every)).unwrap_or_default(),
+                text: match &l.there {
+                    _ if l.done => String::new(),
+                    Some(t) => t.due.map(|d| day_at(d * DAY)).unwrap_or_default(),
+                    None => l.at.map(|at| when(at, l.every)).unwrap_or_default(),
+                },
                 end: if l.rang { "In 10 min" } else { "copy" },
                 ..row(RowIcon::Tick(l.done), l.text.clone(), String::new())
             }),
@@ -931,6 +935,7 @@ impl App {
                     return;
                 }
                 self.more.notes.tick(i);
+                self.tick_there(i);
                 self.keep_notes();
             }
             Pane::Copied => self.copy_again(i),

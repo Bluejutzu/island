@@ -276,7 +276,9 @@ pub fn asks(client: &str, challenge: &str, state: &str, likes: bool) -> String {
 /// What the browser brought back in the first line of what it asks: a code, or `Err` if
 /// someone said no. `None` if it's about something else.
 pub fn brought(request: &str, state: &str) -> Option<Result<String, ()>> {
-    let path = request.strip_prefix("GET /island?")?.split_whitespace().next()?;
+    // Microsoft only comes back without a path
+    let path = ["GET /island?", "GET /?"].iter().find_map(|p| request.strip_prefix(p));
+    let path = path?.split_whitespace().next()?;
     let part = |name: &str| {
         path.split('&').find_map(|p| p.split_once('=').filter(|(n, _)| *n == name)).map(|p| p.1)
     };
@@ -284,11 +286,12 @@ pub fn brought(request: &str, state: &str) -> Option<Result<String, ()>> {
         return None;
     }
     let fine = |c: &str| {
-        !c.is_empty() && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+        !c.is_empty() && c.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_/.!*$".contains(&b))
     };
-    // there's one in those of Google
-    let code = part("code").map(|c| c.replace("%2F", "/"));
-    Some(code.filter(|c| fine(&c.replace('/', ""))).ok_or(()))
+    // those of Google and Microsoft have more in them than letters
+    let signs = [("%2F", "/"), ("%21", "!"), ("%2A", "*"), ("%24", "$")];
+    let plain = |c: &str| signs.iter().fold(c.to_owned(), |c, (from, to)| c.replace(from, to));
+    Some(part("code").map(plain).filter(|c| fine(c)).ok_or(()))
 }
 
 /// What's sent for a code, and for more time later on.
@@ -442,6 +445,8 @@ mod tests {
         let line = |q: &str| format!("GET /island?{q} HTTP/1.1\r\nHost: 127.0.0.1");
         assert_eq!(brought(&line("code=a-1_b&state=word"), "word"), Some(Ok("a-1_b".into())));
         assert_eq!(brought(&line("state=word&code=4%2F0A"), "word"), Some(Ok("4/0A".into())));
+        let other = "GET /?code=M.C5_a%21b*c%24%24&state=word HTTP/1.1";
+        assert_eq!(brought(other, "word"), Some(Ok("M.C5_a!b*c$$".into())));
         assert_eq!(brought(&line("error=access_denied&state=word"), "word"), Some(Err(())));
         assert_eq!(brought(&line("code=a%26b&state=word"), "word"), Some(Err(())));
         assert_eq!(brought(&line("code=ab&state=other"), "word"), None);

@@ -69,6 +69,22 @@ const APPS: Record<string, App> = {
     ],
     off: "*Settings › Calendar › Disconnect* deletes the key, on your PC and at Google.",
   },
+  microsoft: {
+    name: "Outlook and To Do",
+    mark: "microsoft",
+    colours: ["#0f8ce0", "#2564cf", "#17408f", "#101f4d"],
+    about: "Your calendar and tasks at Microsoft.",
+    connect: "Click *Connect* under *Settings › More apps* and sign in in your browser. It’s for personal accounts, not those from work or school.",
+    shows: "meeting",
+    picture: ["calendar", "A week with meetings and a trip, and the day you picked beside it"],
+    steps: [
+      { title: "See what’s on", text: "Events from all your Outlook calendars are on the island, with the next one counting down.", at: [405, 45] },
+      { title: "Join a meeting", text: "A button beside it opens the call, in Teams, Zoom, Meet and others.", at: [1607, 326], ring: true },
+      { title: "Open it in Outlook", text: "Click an event, then the pen, to change it in your browser.", at: [1417, 488] },
+      { title: "Tick off your tasks", text: "They’re with your notes on the shelf, and a tick there is one in To Do. Those with a day are in the calendar as well.", at: [1000, 150] },
+    ],
+    off: "*Settings › More apps › Disconnect* deletes the key from your PC.",
+  },
   github: {
     name: "GitHub",
     mark: "github",

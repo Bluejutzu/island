@@ -437,7 +437,7 @@ impl Section {
             Self::Chats => "Claude Code, Codex, and how long you’re in a call",
             Self::GitHub => "Your repositories: pull requests, checks and pushes, as they happen",
             Self::Changes => "What a commit changed, and how its code looks",
-            Self::Feeds => "OBS, ntfy, Home Assistant and GitLab",
+            Self::Feeds => "Outlook, To Do, OBS, ntfy, Home Assistant and GitLab",
             Self::Notifications => "What your other apps tell you, and the island’s short notes",
             Self::History => "What apps did on the island",
             Self::General => "Language, start with Windows, and resetting everything",
@@ -2065,6 +2065,8 @@ pub struct Counts {
     pub calendars: usize,
     /// Google Calendar is connected.
     pub google: bool,
+    /// But with a key that’s only good for the main calendar.
+    pub only_main: bool,
     pub outputs: usize,
     pub senders: usize,
     pub snippets: usize,
@@ -2230,6 +2232,9 @@ impl Line {
             Self::Do(Part::Feed(Feed::Ntfy)) => ("Connect ntfy", "Messages from your own scripts"),
             Self::Do(Part::Feed(Feed::Home)) => ("Connect Home Assistant", "What goes on at home"),
             Self::Do(Part::Feed(Feed::GitLab)) => ("Connect GitLab", "Your to-do list there"),
+            Self::Do(Part::Feed(Feed::Microsoft)) => {
+                ("Connect Outlook and To Do", "Your calendar and tasks at Microsoft")
+            }
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Text) => {
                 ("Copy text from the screen", "Drag a box around it. Windows reads it on your PC")
@@ -2400,6 +2405,9 @@ impl Line {
             Self::Do(Part::Feed(Feed::Ntfy)) => "push notifications topic server phone alerts",
             Self::Do(Part::Feed(Feed::Home)) => "smart home hass lights sensors doors sign in",
             Self::Do(Part::Feed(Feed::GitLab)) => "git merge requests reviews pipelines todo token",
+            Self::Do(Part::Feed(Feed::Microsoft)) => {
+                "microsoft 365 hotmail live account calendar events tasks sync sign in"
+            }
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
             Self::Pick(Pick::Dye | Pick::Beside, ..) => {
@@ -3247,7 +3255,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Otherwise they stay on this PC",
                 ));
             }
-            list.push(Note("This is your main calendar there. For others, add their link above."));
+            list.push(Note(match n.only_main {
+                true => "Only your main calendar. Disconnect and connect again to see the others.",
+                false => "You see the calendars that are ticked at Google.",
+            }));
+            list.extend([
+                Head("Outlook"),
+                Go(Section::Feeds, "Outlook and To Do", "Connect it under More apps"),
+            ]);
             list.extend([
                 Head("Days and places"),
                 pick(
@@ -3364,6 +3379,10 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
         ],
         Section::Feeds => vec![
+            Head("Your calendar and tasks at Microsoft"),
+            Do(Part::Feed(Feed::Microsoft)),
+            Note("Outlook’s events are in your calendar, and tasks from To Do with your notes."),
+            Note("For personal accounts. Those from work or school can’t be connected."),
             Head("When you record or stream"),
             Do(Part::Feed(Feed::Obs)),
             Note("Switch on the WebSocket server in OBS first. It’s under Tools."),
@@ -4537,6 +4556,7 @@ mod tests {
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
                             google: mine > 0,
+                            only_main: mine > 1,
                             outputs: timers.min(crate::outputs::MOST),
                             senders: timers.min(crate::toasts::MOST),
                             snippets: timers.min(crate::snippets::MOST),

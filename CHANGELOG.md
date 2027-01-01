@@ -10,6 +10,8 @@ More apps to connect, and it starts where you read about them.
 
 ### New
 
+- **Your Outlook calendar and To Do tasks.** Connect a personal Microsoft account under *Settings › More apps*.
+  Its events are in your calendar, and its tasks are with your notes, where you tick them off.
 - **See how long you've been recording or live.** Connect OBS with one click under *Settings › More apps*. A
   note tells you when a recording or replay is saved, and a click shows the file.
 - **Get messages from your own scripts.** Connect a topic of ntfy, and what's sent there comes up on the island.
@@ -19,6 +21,17 @@ More apps to connect, and it starts where you read about them.
   GitLab of your own.
 - **Connect an app from the website.** Each one on [islandapp.dev/apps](https://islandapp.dev/apps) has a
   *Connect* button. It opens the island, which asks you first and then goes on to sign in.
+
+### Improved
+
+- **More time to read after you connect something.** The page in your browser stays for ten seconds before it
+  goes on, instead of three.
+
+### Fixed
+
+- **Google Calendar shows all your events.** Only your main calendar was there, and nothing older than two
+  months. Now it goes back three years, and has every calendar you ticked at Google, such as your family's.
+  Connect it once more to see those.
 
 ## 0.4.2, 1 January 2027
 

@@ -29,11 +29,15 @@ const MOST: usize = 24 << 20;
 const EVERY: Duration = Duration::from_secs(5 * 60);
 /// Nobody has more pages of events than this.
 const PAGES: usize = 4;
+/// What's long over hardly ever changes, so it's only asked for now and then.
+const LONG_AGO: i64 = 3 * 365 * 86_400;
+const DAILY: Duration = Duration::from_secs(24 * 3600);
 
 const AWAY: &str = "There’s no way to Google right now";
 const REFUSED: &str = "Google turned that down";
 const UNTICKED: &str = "Tick the box for your calendar on Google’s page";
 const EXPIRED: &str = "Google wants you to sign in again";
+const GONE: &str = "It isn’t in your calendar any more";
 
 enum Ask {
     Look,
@@ -84,12 +88,16 @@ impl Google {
         let link = if file.exists() { Link::On } else { Link::Off };
         let to = tell.clone();
         thread::spawn(move || {
-            let mut desk = Desk { file, access: None, zone: String::new(), lost: None };
+            let mut desk = Desk { file, ..Desk::default() };
             loop {
                 let what = match desk.file.exists() {
                     false => asked.recv().map_err(|_| RecvTimeoutError::Disconnected),
                     true => asked.recv_timeout(EVERY),
                 };
+                // it may have been something from back then
+                if matches!(what, Ok(Ask::Add(_) | Ask::Change(..) | Ask::Delete(_))) {
+                    desk.past = None;
+                }
                 let mut all = match what {
                     Ok(Ask::Code { code, verifier, back, visitor }) => {
                         let link = desk.sign_in(&code, &verifier, &back);
@@ -108,7 +116,7 @@ impl Google {
                         Err(why) => vec![News::Lost(p, why)],
                     },
                     Ok(Ask::Change(id, both)) => {
-                        desk.change(&id, &both).err().into_iter().collect()
+                        desk.change(&id, &both).err().map(News::Not).into_iter().collect()
                     }
                     Ok(Ask::Delete(id)) => {
                         let gone = desk.call(w!("DELETE"), &one(&id), None);
@@ -195,6 +203,38 @@ impl Google {
     }
 }
 
+/// Everything that was over when it was asked for.
+#[derive(Default)]
+pub(super) struct Past {
+    at: Option<Instant>,
+    /// What came after that is asked for each time.
+    until: i64,
+    calendars: Vec<String>,
+    events: Vec<Event>,
+}
+
+impl Past {
+    /// Gets it with `look` if it's old or from other calendars, and says where it ends.
+    pub(super) fn renew<E>(
+        &mut self,
+        calendars: &[String],
+        look: impl FnOnce(i64, i64) -> Result<Vec<Event>, E>,
+    ) -> Result<i64, E> {
+        if self.at.is_none_or(|at| at.elapsed() > DAILY) || self.calendars != calendars {
+            let until = now() - BACK;
+            let events = look(now() - LONG_AGO, until)?;
+            *self = Self { at: Some(Instant::now()), until, calendars: calendars.into(), events };
+        }
+        Ok(self.until)
+    }
+
+    /// The same with what came after it.
+    pub(super) fn and(&self, events: Vec<Event>) -> Vec<Event> {
+        self.events.iter().cloned().chain(events).collect()
+    }
+}
+
+#[derive(Default)]
 struct Desk {
     file: PathBuf,
     /// What opens the calendar, and until when.
@@ -202,6 +242,9 @@ struct Desk {
     zone: String,
     /// Why there's no way to it any more.
     lost: Option<&'static str>,
+    /// The key is good for the other calendars as well.
+    others: bool,
+    past: Option<Past>,
 }
 
 impl Desk {
@@ -222,6 +265,7 @@ impl Desk {
         // a minute early, so it's never too late
         let until = Instant::now() + Duration::from_secs(k.seconds.saturating_sub(60));
         self.access = Some((k.access, until));
+        self.others = sees_others(&page);
         Ok(page)
     }
 
@@ -247,7 +291,7 @@ impl Desk {
     fn sign_out(&mut self) {
         let kept = self.kept();
         let _ = fs::remove_file(&self.file);
-        (self.access, self.lost) = (None, None);
+        (self.access, self.lost, self.past) = (None, None, None);
         if let Some(refresh) = kept {
             let kind = "Content-Type: application/x-www-form-urlencoded";
             let form = format!("token={}", island::lyrics::encoded(&refresh));
@@ -287,7 +331,7 @@ impl Desk {
             match said {
                 200..=299 => return Ok(page),
                 // somebody else took it off already
-                404 | 410 => return Err("It isn’t in your calendar any more"),
+                404 | 410 => return Err(GONE),
                 401 => self.access = None,
                 429 | 500.. => return Err("Google is busy"),
                 _ => return Err(REFUSED),
@@ -300,10 +344,44 @@ impl Desk {
         if !self.file.exists() {
             return Err(EXPIRED);
         }
-        let (from, to) = (now() - BACK, now() + AHEAD);
+        self.open()?;
+        let others = match self.others {
+            true => ticked(&self.call(w!("GET"), CALENDARS, None)?).ok_or(REFUSED)?,
+            false => Vec::new(),
+        };
+        let mut past = self.past.take().unwrap_or_default();
+        let look = |from, to| self.events(&others, from, to).map(|l| l.events);
+        let from = past.renew(&others, look)?;
+        let mut all = self.events(&others, from, now() + AHEAD)?;
+        all.events = past.and(all.events);
+        all.only_main = !self.others;
+        self.past = Some(past);
+        self.zone.clone_from(&all.zone);
+        Ok(all)
+    }
+
+    /// The main calendar with its name, and what's in the others.
+    fn events(&mut self, others: &[String], from: i64, to: i64) -> Result<Listed, &'static str> {
+        let mut all = self.pages(MAIN, from, to)?;
+        for id in others {
+            match self.pages(id, from, to) {
+                // a change there could be for others, so that's up to Google
+                Ok(l) => {
+                    all.events.extend(l.events.into_iter().map(|e| Event { mine: false, ..e }))
+                }
+                // one that can't be read doesn't hide the rest
+                Err(REFUSED | GONE) => {}
+                Err(why) => return Err(why),
+            }
+        }
+        Ok(all)
+    }
+
+    fn pages(&mut self, calendar: &str, from: i64, to: i64) -> Result<Listed, &'static str> {
         let mut all = Listed::default();
         for _ in 0..PAGES {
-            let page = self.call(w!("GET"), &list(from, to, all.more.as_deref()), None)?;
+            let address = list(calendar, from, to, all.more.as_deref());
+            let page = self.call(w!("GET"), &address, None)?;
             let mut next = read(&page, &offset).ok_or(REFUSED)?;
             let whose = std::mem::take(&mut all.whose);
             next.whose = if whose.is_empty() { next.whose } else { whose };
@@ -313,7 +391,6 @@ impl Desk {
                 break;
             }
         }
-        self.zone.clone_from(&all.zone);
         Ok(all)
     }
 
@@ -325,9 +402,9 @@ impl Desk {
         self.call(w!("POST"), EVENTS, Some(&new(p, &self.zone, &offset)))
     }
 
-    fn change(&mut self, id: &str, [was, now]: &[Plan; 2]) -> Result<(), News> {
+    fn change(&mut self, id: &str, [was, now]: &[Plan; 2]) -> Result<(), &'static str> {
         let Some(body) = changed(was, now, &self.zone, &offset) else { return Ok(()) };
-        self.call(w!("PATCH"), &one(id), Some(&body)).map(|_| ()).map_err(News::Not)
+        self.call(w!("PATCH"), &one(id), Some(&body)).map(|_| ())
     }
 }
 
@@ -340,7 +417,7 @@ mod tests {
         let file = std::env::temp_dir().join(format!("island-google-{}.key", std::process::id()));
         fs::write(&file, lock(b"1//refresh", false).unwrap()).unwrap();
         assert!(!String::from_utf8_lossy(&fs::read(&file).unwrap()).contains("refresh"));
-        let mut desk = Desk { file: file.clone(), access: None, zone: String::new(), lost: None };
+        let mut desk = Desk { file: file.clone(), ..Desk::default() };
         assert_eq!(desk.kept().as_deref(), Some("1//refresh"));
         let soon = Instant::now() + Duration::from_secs(60);
         desk.access = Some(("open".into(), soon));
@@ -348,5 +425,30 @@ mod tests {
         let _ = fs::remove_file(&file);
         assert_eq!(desk.list(), Err(EXPIRED));
         assert_eq!(Google::new(HWND::default(), file).link, Link::Off);
+    }
+
+    #[test]
+    fn asks_for_the_past_once_a_day() {
+        let of = |ids: &[&str]| ids.iter().map(|i| i.to_string()).collect::<Vec<_>>();
+        let event = |id: &str| {
+            let page = format!(
+                r#"{{"items":[{{"id":"{id}","start":{{"date":"2026-01-02"}},"end":{{"date":"2026-01-03"}}}}]}}"#
+            );
+            read(page.as_bytes(), &|_| 0).unwrap().events
+        };
+        let mut past = Past::default();
+        assert_eq!(past.renew(&of(&["a"]), |_, _| Err("away")), Err("away"));
+        let until = past.renew(&of(&["a"]), |from, to| {
+            assert!(to - from > 2 * 365 * 86_400 && to < now());
+            Ok::<_, ()>(event("old"))
+        });
+        // the rest goes on right where it ends
+        let again = past.renew(&of(&["a"]), |_, _| -> Result<_, ()> { panic!("asked again") });
+        assert_eq!(until, again);
+        let ids = |all: Vec<Event>| all.into_iter().map(|e| e.meeting.id).collect::<Vec<_>>();
+        assert_eq!(ids(past.and(event("new"))), ["old", "new"]);
+        // another calendar has a past of its own
+        past.renew(&of(&["a", "b"]), |_, _| Ok::<_, ()>(event("other"))).unwrap();
+        assert_eq!(ids(past.and(Vec::new())), ["other"]);
     }
 }

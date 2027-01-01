@@ -5680,8 +5680,14 @@ Añadir los eventos nuevos a Google
 Otherwise they stay on this PC
 Si no, se quedan en este PC
 
-This is your main calendar there. For others, add their link above.
-Es tu calendario principal allí. Para otros, añade su enlace arriba.
+Only your main calendar. Disconnect and connect again to see the others.
+Solo tu calendario principal. Desconecta y vuelve a conectar para ver los demás.
+
+You see the calendars that are ticked at Google.
+Ves los calendarios que están marcados en Google.
+
+Connect it under More apps
+Conéctalo en Más apps
 
 There’s no way to Google right now
 Ahora mismo no se llega a Google
@@ -5704,20 +5710,20 @@ Ya no está en tu calendario
 {}. {} is only on this PC
 {}. {} solo está en este PC
 
-Only if you connect it: every 5 minutes, and after you change something, the island asks www.googleapis.com for what’s in your main calendar. What you add, change or delete there goes to Google too. You can keep new events on this PC instead. You sign in at accounts.google.com in your browser, and the island never sees your password. Google lets it see and change the events of all your calendars, but it only uses the main one. Your events are gone once the island quits. The key for it is encrypted for your Windows account and swapped at oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All of that uses HTTPS, and Google sees your IP address, as any site does.
-Solo si lo conectas: cada 5 minutos, y después de que cambies algo, la isla pregunta a www.googleapis.com qué hay en tu calendario principal. Lo que añades, cambias o borras allí también va a Google. Si prefieres, los eventos nuevos se quedan en este PC. Inicias sesión en accounts.google.com en tu navegador, y la isla nunca ve tu contraseña. Google le deja ver y cambiar los eventos de todos tus calendarios, pero solo usa el principal. Tus eventos desaparecen al cerrar la isla. La clave está cifrada para tu cuenta de Windows y se cambia cada hora en oauth2.googleapis.com. Desconectar la borra, aquí y en Google. Todo eso va por HTTPS, y Google ve tu dirección IP, como cualquier sitio.
+Only if you connect it: every 5 minutes, and after you change something, the island asks www.googleapis.com for what’s in the calendars that are ticked there, up to three years back. What you add, change or delete goes to Google too. You can keep new events on this PC instead. You sign in at accounts.google.com in your browser, and the island never sees your password. Google lets it see and change the events of all your calendars, but it only changes events in the main one. Your events are gone once the island quits. The key for it is encrypted for your Windows account and swapped at oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All of that uses HTTPS, and Google sees your IP address, as any site does.
+Solo si lo conectas: cada 5 minutos, y después de que cambies algo, la isla pregunta a www.googleapis.com qué hay en los calendarios marcados allí, hasta tres años atrás. Lo que añades, cambias o borras también va a Google. Si prefieres, los eventos nuevos se quedan en este PC. Inicias sesión en accounts.google.com en tu navegador, y la isla nunca ve tu contraseña. Google le deja ver y cambiar los eventos de todos tus calendarios, pero solo cambia eventos del principal. Tus eventos desaparecen al cerrar la isla. La clave está cifrada para tu cuenta de Windows y se cambia cada hora en oauth2.googleapis.com. Desconectar la borra, aquí y en Google. Todo eso va por HTTPS, y Google ve tu dirección IP, como cualquier sitio.
 
 Once something is connected
 Cuando algo está conectado
 
-After you connect Spotify, Google Calendar or Home Assistant, your browser goes on to islandapp.dev, which shows what you can do with it. That site learns which of them it was, but not who you are or what’s in your account. Vercel, who hosts it, sees your IP address, as any site does. Click Stay here on the page before, and it doesn’t open.
-Después de conectar Spotify, Google Calendar o Home Assistant, tu navegador sigue a islandapp.dev, que muestra lo que puedes hacer con ello. Ese sitio sabe cuál de ellos era, pero no quién eres ni lo que hay en tu cuenta. Vercel, que lo aloja, ve tu dirección IP, como cualquier sitio. Haz clic en Quedarse aquí en la página anterior y no se abrirá.
+After you connect Spotify, Google Calendar, Outlook or Home Assistant, your browser goes on to islandapp.dev, which shows what you can do with it. That site learns which of them it was, but not who you are or what’s in your account. Vercel, who hosts it, sees your IP address, as any site does. Click Stay here on the page before, and it doesn’t open.
+Después de conectar Spotify, Google Calendar, Outlook o Home Assistant, tu navegador sigue a islandapp.dev, que muestra lo que puedes hacer con ello. Ese sitio sabe cuál de ellos era, pero no quién eres ni lo que hay en tu cuenta. Vercel, que lo aloja, ve tu dirección IP, como cualquier sitio. Haz clic en Quedarse aquí en la página anterior y no se abrirá.
 
 More apps
 Más apps
 
-OBS, ntfy, Home Assistant and GitLab
-OBS, ntfy, Home Assistant y GitLab
+Outlook, To Do, OBS, ntfy, Home Assistant and GitLab
+Outlook, To Do, OBS, ntfy, Home Assistant y GitLab
 
 Connect OBS
 Conectar OBS
@@ -5832,6 +5838,39 @@ Home Assistant ya no conoce la isla. Conéctalo de nuevo
 
 There’s no way to GitLab right now
 Ahora no se llega a GitLab
+
+Outlook and To Do
+Outlook y To Do
+
+Connect Outlook and To Do
+Conectar Outlook y To Do
+
+Your calendar and tasks at Microsoft
+Tu calendario y tus tareas en Microsoft
+
+microsoft 365 hotmail live account calendar events tasks sync sign in
+microsoft 365 hotmail live cuenta calendario eventos tareas sincronizar iniciar sesión
+
+Outlook’s events are in your calendar, and tasks from To Do with your notes.
+Los eventos de Outlook están en tu calendario, y las tareas de To Do con tus notas.
+
+For personal accounts. Those from work or school can’t be connected.
+Para cuentas personales. Las del trabajo o los estudios no se pueden conectar.
+
+Microsoft turned that down
+Microsoft lo ha rechazado
+
+Microsoft wants you to sign in again
+Microsoft quiere que inicies sesión otra vez
+
+There’s no way to Microsoft right now
+Ahora no se llega a Microsoft
+
+That couldn’t be changed at Microsoft
+Eso no se pudo cambiar en Microsoft
+
+Only if you connect them: every 5 minutes the island asks graph.microsoft.com for the events of your calendars, up to three years back, and for your open tasks. It can’t change your calendar. When you tick off a task, it tells Microsoft that it’s done. You sign in at Microsoft in your browser, and the island never sees your password. Events and tasks are gone once the island quits. The key is encrypted for your Windows account and swapped at login.microsoftonline.com every hour. Disconnect deletes it here, and account.live.com/consent/Manage takes it back at Microsoft. All of that uses HTTPS, and Microsoft sees your IP address, as any site does.
+Solo si los conectas: cada 5 minutos la isla pregunta a graph.microsoft.com por los eventos de tus calendarios, hasta tres años atrás, y por tus tareas abiertas. No puede cambiar tu calendario. Cuando marcas una tarea, le dice a Microsoft que está hecha. Inicias sesión en Microsoft en tu navegador, y la isla nunca ve tu contraseña. Los eventos y las tareas desaparecen al cerrar la isla. La clave está cifrada para tu cuenta de Windows y se cambia cada hora en login.microsoftonline.com. Desconectar la borra aquí, y account.live.com/consent/Manage la retira en Microsoft. Todo eso va por HTTPS, y Microsoft ve tu dirección IP, como cualquier sitio.
 
 GitLab doesn’t take that token. Make another one
 GitLab no acepta ese token. Crea otro
