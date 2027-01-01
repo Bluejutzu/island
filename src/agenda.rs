@@ -5,7 +5,7 @@
 
 use crate::calendar::{Calendar, date, days, weekday};
 use crate::places::{Agenda, Area, Sight};
-use crate::remind::{Every, Plan};
+use crate::remind::Plan;
 
 const HOUR: i64 = 3600;
 const DAY: i64 = 86_400;
@@ -313,12 +313,9 @@ impl Own {
         } else {
             lines += &format!("DTSTART:{}\nDTEND:{}\n", stamp(p.start), stamp(p.start + p.long));
         }
-        lines += match p.every {
-            Some(Every::Day) => "RRULE:FREQ=DAILY\n",
-            Some(Every::Workday) => "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR\n",
-            Some(Every::Week) => "RRULE:FREQ=WEEKLY\n",
-            None => "",
-        };
+        if let Some(e) = p.every {
+            lines += &format!("RRULE:{}\n", e.rule());
+        }
         self.0.push((id.into(), lines));
         true
     }
@@ -350,6 +347,7 @@ fn stamp(at: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remind::Every;
 
     /// A Friday.
     const TODAY: i64 = 20_812;

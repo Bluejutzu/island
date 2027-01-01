@@ -30,8 +30,11 @@ one list, and settings that are where you'd look for them.
   text again. *Settings › Quick bar and tools* turns it off.
 - **Put it on any edge.** The island can sit at the top, at the bottom on the taskbar, or at the left or
   right of your screen, and opens towards the middle from there. Choose the edge in *Settings › Look*.
-- **Change an event.** Something from your Google or Outlook calendar has a pen now. It opens the event at
-  Google, or its day in Outlook, in your browser.
+- **Connect Google Calendar.** See your main calendar without copying a link, and change it right on the
+  island: what you type goes there, the pen changes an event, and the bin deletes it. Connect it under
+  *Settings › Calendar*. Google only lets a few people in so far.
+- **Change an event.** What you added yourself has a pen now, to type it again. For a calendar behind a
+  link, the pen opens the event at Google, or its day in Outlook, in your browser.
 - **Performance mode.** Nothing on the island moves by itself any more, and it's drawn without your
   graphics card, which leaves more of it for games. It's off until you turn it on under *Settings ›
   General*.

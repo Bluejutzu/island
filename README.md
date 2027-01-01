@@ -139,8 +139,8 @@ around* in the settings does that again.
 - **Your calendar**: your week at a glance, and on the big island a day, a week, a month or a map
   of where you're going. Each event has a page with its notes, guests and place, which opens in Google
   Maps, Apple Maps, Bing Maps or OpenStreetMap. Type `lunch with Sam tomorrow at 1` to add your own. The next meeting
-  counts down, with a button to join for Teams, Zoom, Meet and others. Works with
-  [the link of any calendar](#your-calendar), or without one.
+  counts down, with a button to join for Teams, Zoom, Meet and others. Connect Google Calendar to
+  change your events right there, or use [the link of any calendar](#your-calendar), or none.
 - **Calls** in Discord, Teams, Zoom, your browser or any other app: a small island beside your
   song shows its icon, whether your microphone is on and how long you've been talking. Click the
   microphone to mute yourself, or the rest to go to the call. In Discord that's the same as its
@@ -403,6 +403,7 @@ with a password in it is too.
 | `in call`     | `show` calls, or `hide`                                  | show         |
 | `ahead`       | Minutes to count down before a meeting, up to 30, or 0   | 10           |
 | `calendar`    | `show` its page always, or only once one is `linked`     | linked       |
+| `new events`  | What you add goes to `google` once that's connected, or stays `here` | google |
 | `calendar view` | What the big island starts with: `day`, `week`, `month` or `map` | week |
 | `maps`        | `on` shows where something in the calendar is, on a map from OpenStreetMap, or `off` | off |
 | `places in`   | What opens a place: `google`, `apple`, `bing` or `openstreetmap` | google |
@@ -514,7 +515,14 @@ album in order: it asks Deezer for the songs on that album.
 
 ### Your calendar
 
-Every calendar on the web has a link that other apps can read. Copy yours, then click *Add a
+**Google Calendar** can be connected: *Settings › Calendar › Google Calendar › Connect* opens
+Google's own page to sign in. Your main calendar is on the island then. What you add goes there,
+unless you switch off *Add new events to Google*, and the pen and the bin on the page of an event
+change or delete it. Of something that repeats, that's only the one you opened. An event with guests opens in your browser
+instead, as they'd have to hear of it. Google is still trying the island out, so for now it only lets
+in people it knows of, and asks them to sign in again every week.
+
+Every calendar on the web also has a link that other apps can read. Copy yours, then click *Add a
 calendar › Paste* under *Settings › Calendar*:
 
 - **Google**: the settings of that calendar, *Secret address in iCal format*.
@@ -529,13 +537,13 @@ there are four views, and a click on the name of a calendar hides it or shows it
 today has a button for a round of focus, and what's at the same time as something else says so.
 
 Click the plus, or just type while the page is open, to add something of your own: `dentist on
-Friday 16:00`, `trip 14-17 May`, `gym every Monday at 7pm`, with `@ Main Street 4` for the place. That stays on your PC,
-encrypted, and doesn't change your calendar at Google or Outlook. Without any link, switch on
+Friday 16:00`, `trip 14-17 May`, `gym every Monday at 7pm`, with `@ Main Street 4` for the place. Unless Google Calendar
+is connected, that stays on your PC, encrypted. Without any calendar, switch on
 *Use it without a link* first.
 
-To change what's in your own calendar, open the event and click the pen: Google opens that event in
-your browser, Outlook the day it's on. The link you added can only be read, so the island itself
-can't change anything there.
+To change something, open the event and click the pen. What's yours you type again, right on the
+island. A link can only be read, so for a calendar behind one, Google opens that event in your
+browser, and Outlook the day it's on.
 
 Maps are off until you turn them on, as OpenStreetMap then sees which area you look at. If a
 calendar says exactly where something is, the map does too. If it only has an address, the map

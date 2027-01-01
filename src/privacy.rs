@@ -257,9 +257,23 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Only if you add one: the island asks the site its link leads to for it every \
                  15 minutes, over HTTPS. That site sees your IP address, and that someone reads \
                  this calendar. Your events, with their notes, places and guests, stay on this \
-                 PC and are gone once the island quits. What you add yourself never leaves it. \
+                 PC and are gone once the island quits. What you add yourself never leaves it, \
+                 unless you connect Google Calendar. \
                  Join opens the link of the meeting in your browser, or in the app for it. The pen \
                  opens an event at Google or Outlook in your browser, so you can change it there.",
+            ),
+            item(
+                Sign::Globe,
+                "Google Calendar",
+                "Only if you connect it: every 5 minutes, and after you change something, the \
+                 island asks www.googleapis.com for what’s in your main calendar. What you add, \
+                 change or delete there goes to Google too. You can keep new events on this PC \
+                 instead. You sign in at accounts.google.com in your browser, and the island \
+                 never sees your password. Google lets it see and change the events of all your \
+                 calendars, but it only uses the main one. Your events are gone once the island \
+                 quits. The key for it is encrypted for your Windows account and swapped at \
+                 oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All \
+                 of that uses HTTPS, and Google sees your IP address, as any site does.",
             ),
             item(
                 Sign::Globe,
@@ -358,7 +372,8 @@ mod tests {
             "clashgram.org",
         ];
         let hub = ["api.github.com", "githubusercontent.com"];
-        for site in others.into_iter().chain(stats).chain(next).chain(hub) {
+        let google = ["www.googleapis.com", "accounts.google.com", "oauth2.googleapis.com"];
+        for site in others.into_iter().chain(stats).chain(next).chain(hub).chain(google) {
             assert!(all.contains(site), "{site}");
         }
         for site in [crate::lyrics::LRCLIB, crate::lyrics::LASTWAVE] {

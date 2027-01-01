@@ -267,33 +267,43 @@ impl Scout {
         let again = self.again;
         let no = move |why| if again { News::Stays(why) } else { News::Link(Link::No(why)) };
         thread::spawn(move || {
-            let until = Instant::now() + PATIENCE;
-            while Instant::now() < until && !stop.load(Relaxed) {
-                let Some(said) = door.accept().ok().and_then(|(s, _)| answer(s, &state)) else {
-                    thread::sleep(Duration::from_millis(50));
-                    continue;
-                };
-                match said {
-                    Ok(code) => {
-                        let _ = ask.send(Ask::Code { client, code, secret });
-                    }
-                    Err(()) => {
-                        let _ = tell.send(no("You said no in the browser"));
-                        wake(window);
-                    }
+            let yes = "The island knows what’s next now. You can close this page.";
+            let why = match hear_browser(&door, &state, &stop, yes) {
+                Some(Ok(code)) => {
+                    let _ = ask.send(Ask::Code { client, code, secret });
+                    return;
                 }
-                return;
-            }
-            if !stop.load(Relaxed) {
-                let _ = tell.send(no("Nobody said yes in the browser"));
-                wake(window);
-            }
+                Some(Err(())) => "You said no in the browser",
+                None if stop.load(Relaxed) => return,
+                None => "Nobody said yes in the browser",
+            };
+            let _ = tell.send(no(why));
+            wake(window);
         });
     }
 }
 
+/// Waits until someone said yes or no in the browser. `None` if that took too long, or
+/// it's not wanted any more.
+pub fn hear_browser(
+    door: &TcpListener,
+    state: &str,
+    stop: &AtomicBool,
+    yes: &str,
+) -> Option<Result<String, ()>> {
+    let until = Instant::now() + PATIENCE;
+    while Instant::now() < until && !stop.load(Relaxed) {
+        let said = door.accept().ok().and_then(|(s, _)| answer(s, state, yes));
+        if said.is_some() {
+            return said;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    None
+}
+
 /// Hears what the browser brings, and tells whoever looks at it.
-fn answer(mut s: TcpStream, state: &str) -> Option<Result<String, ()>> {
+fn answer(mut s: TcpStream, state: &str, yes: &str) -> Option<Result<String, ()>> {
     s.set_nonblocking(false).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut said = Vec::new();
@@ -306,7 +316,7 @@ fn answer(mut s: TcpStream, state: &str) -> Option<Result<String, ()>> {
     }
     let brought = brought(&String::from_utf8_lossy(&said), state);
     let (number, words) = match &brought {
-        Some(Ok(_)) => ("200 OK", "The island knows what’s next now. You can close this page."),
+        Some(Ok(_)) => ("200 OK", yes),
         Some(Err(())) => ("200 OK", "Alright, nothing was connected. You can close this page."),
         None => ("404 Not Found", "There’s nothing here."),
     };
@@ -631,7 +641,9 @@ mod tests {
                 },
             )
         });
-        let heard: Vec<_> = (0..3).map(|_| answer(door.accept().unwrap().0, "word")).collect();
+        let heard: Vec<_> = (0..3)
+            .map(|_| answer(door.accept().unwrap().0, "word", "You can close this page."))
+            .collect();
         assert_eq!(heard, [None, None, Some(Ok("abc".into()))]);
         let pages = browser.join().unwrap();
         assert!(pages[0].starts_with("HTTP/1.1 404") && pages[1].starts_with("HTTP/1.1 404"));

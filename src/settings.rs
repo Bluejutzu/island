@@ -596,6 +596,8 @@ pub struct Settings {
     pub ahead: f32,
     /// The calendar has its page without a link, for what someone types into it.
     pub agenda: bool,
+    /// What someone types into it goes to Google, once that's connected.
+    pub google: bool,
     /// What it starts with on the big island.
     pub sight: Sight,
     /// Maps of where something is, which come from OpenStreetMap, and who opens a place.
@@ -887,6 +889,7 @@ impl Default for Settings {
             listening: false,
             ahead: 10.0,
             agenda: false,
+            google: true,
             sight: Sight::default(),
             maps: false,
             opens: Maps::default(),
@@ -1198,6 +1201,7 @@ impl Settings {
                 "wrap pictures" => s.wrap_pictures = value != "off",
                 "ahead" => s.ahead = number(0.0, AHEAD).unwrap_or(s.ahead).round(),
                 "calendar" => s.agenda = value == "show",
+                "new events" => s.google = value != "here",
                 "calendar view" => s.sight = Sight::read(value).unwrap_or(s.sight),
                 "maps" => s.maps = value == "on",
                 "places in" => s.opens = Maps::read(value).unwrap_or(s.opens),
@@ -1425,6 +1429,7 @@ impl Settings {
         let only_songs = on(self.only_songs);
         let (agenda, sight) = (if self.agenda { "show" } else { "linked" }, self.sight.word());
         let (maps, whose) = (on(self.maps), self.opens.word());
+        let events = if self.google { "google" } else { "here" };
         let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
         let log = if self.details { "detailed" } else { "short" };
         let downloaded = if self.keeps_loads { "shelf" } else { "folder" };
@@ -1574,6 +1579,7 @@ impl Settings {
              # log: short, only when something goes wrong, or detailed to find out why\nlog = {log}\n\n\
              # ahead: minutes before a meeting it counts down, 0 to 30\nahead = {ahead:.0}\n\n\
              # calendar: show its page always, or only once one is linked\ncalendar = {agenda}\n\n\
+             # new events: go to google once it's connected, or stay here\nnew events = {events}\n\n\
              # calendar view: what it starts with on the big island: day, week, month or map\n\
              calendar view = {sight}\n\n\
              # maps: of where something in the calendar is, from OpenStreetMap, on or off\nmaps = {maps}\n\n\
@@ -1940,6 +1946,7 @@ mod tests {
             listening: true,
             ahead: 5.0,
             agenda: true,
+            google: false,
             sight: Sight::Month,
             maps: true,
             opens: Maps::Bing,

@@ -9,6 +9,7 @@ mod discord;
 mod faces;
 mod gadgets;
 mod github;
+mod google;
 mod hear;
 mod images;
 mod ink;

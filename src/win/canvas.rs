@@ -1201,7 +1201,8 @@ mod tests {
                 large,
                 joins: !place && !own,
                 own,
-                changes: !own,
+                changes: true,
+                here: own,
                 place,
                 chart: chart_,
                 people: if own {

@@ -25,6 +25,7 @@ pub mod flow;
 pub mod gadgets;
 pub mod genius;
 pub mod github;
+pub mod google;
 pub mod history;
 pub mod hooks;
 pub mod inbox;

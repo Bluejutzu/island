@@ -23,8 +23,8 @@ const EVERY: Duration = Duration::from_secs(15 * 60);
 const SOONER: Duration = Duration::from_secs(2 * 60);
 const DAY: i64 = 86_400;
 /// How far back and ahead it looks.
-const BACK: i64 = 62 * DAY;
-const AHEAD: i64 = 400 * DAY;
+pub const BACK: i64 = 62 * DAY;
+pub const AHEAD: i64 = 400 * DAY;
 
 /// A calendar someone added.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -98,7 +98,7 @@ fn seconds(t: &SYSTEMTIME) -> i64 {
     day * DAY + t.wHour as i64 * 3600 + t.wMinute as i64 * 60 + t.wSecond as i64
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::SystemTime::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)

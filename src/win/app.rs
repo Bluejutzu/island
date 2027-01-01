@@ -6954,6 +6954,7 @@ impl App {
             refused: self.more.told_by.refused,
             hub: self.hub_facts(),
             spotify: self.scout.link,
+            google: self.more.google.link,
             likes: self.scout.likes,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
@@ -7433,6 +7434,7 @@ impl App {
             }
             Part::Location => others::open(LOCATION),
             Part::Spotify => self.link_spotify(),
+            Part::Google => self.link_google(),
             Part::Dashboard => others::open(island::next::DASHBOARD),
             Part::Address => {
                 others::copy_words(self.windows.island, island::next::BACK);

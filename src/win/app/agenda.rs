@@ -7,13 +7,15 @@ use island::agenda::{
     Block, GAP, Own, SHADES, Span, Time, clashes, first_hour, last_hour, lines, month, sight, time,
     turned, week,
 };
-use island::calendar::{Comes, Meeting, Person, changes, date, room_name};
+use island::calendar::{Comes, Meeting, Person, changes, date, room_name, whose};
 use island::maps::{Frame, RIGHTS, Spot, Stop};
+use island::notes::LONGEST;
 use island::places::{Agenda, Area, Chart, Event as Page, Hub, Pane, Sight};
-use island::remind::{Plan, plan};
+use island::remind::{Plan, plan, sentence};
 use island::weather::{At, within};
 
-use super::super::calendars::{around, offset, stamp, wall};
+use super::super::calendars::{Added, around, offset, stamp, wall};
+use super::super::google;
 use super::super::ink::{
     AgendaFace, ChartFace, DayFace, EntryFace, EventFace, Paint, PieceFace, Pin, REMINDER, full,
 };
@@ -37,8 +39,25 @@ const LINES: usize = 3;
 enum Of {
     /// One of the calendars.
     Link(usize),
+    /// The one of whoever connected Google.
+    Google,
     Own,
     Note,
+}
+
+/// How something can be changed.
+enum Way {
+    /// By typing it again, which starts with this.
+    Here(String),
+    Browser(String),
+}
+
+/// What's being typed again, and how it was.
+#[derive(Clone)]
+struct Edit {
+    id: String,
+    of: Of,
+    was: Plan,
 }
 
 #[derive(Clone, Debug)]
@@ -98,6 +117,7 @@ pub(super) struct Days {
     /// It goes with the next click.
     sure: bool,
     pub(super) writes: bool,
+    edits: Option<Edit>,
     /// The first hour, and what that was for.
     hour: f32,
     shown: Option<Sight>,
@@ -124,6 +144,7 @@ impl Days {
             line: 0,
             sure: false,
             writes: false,
+            edits: None,
             hour: 0.0,
             shown: None,
             first: now::first_weekday(),
@@ -183,6 +204,13 @@ fn paint([r, g, b]: [u8; 3]) -> Paint {
     full(lifted([r, g, b].map(|v| v as f32 / 255.0)))
 }
 
+/// As if someone had typed it.
+fn planned(e: &Entry) -> Plan {
+    let (m, s) = (&e.meeting, e.span);
+    let (what, place) = (m.title.clone(), m.about.address.clone());
+    Plan { what, place, start: s.start, long: s.end - s.start, whole: s.whole, every: None }
+}
+
 /// `Fri 25, 13:00 – 14:00`, for what's being typed.
 fn plan_words(p: &Plan) -> String {
     let end = p.start + p.long;
@@ -216,7 +244,10 @@ fn span_words(s: Span) -> String {
 
 impl App {
     pub(super) fn has_calendars(&self) -> bool {
-        self.settings.agenda || self.days.has_own() || !self.more.calendars.list.is_empty()
+        self.settings.agenda
+            || self.days.has_own()
+            || !self.more.calendars.list.is_empty()
+            || self.more.google.link == next::Link::On
     }
 
     /// Puts everything that's known in order, once some of it changed.
@@ -225,8 +256,15 @@ impl App {
             let [start, end] = [meeting.start, meeting.end].map(wall);
             Entry { span: Span { start, end, whole: meeting.all_day }, meeting, of }
         };
-        let mut all = Vec::new();
-        for (i, c) in self.more.calendars.list.iter().enumerate().filter(|(_, c)| !c.hidden) {
+        let google = &self.more.google.listed;
+        let mut all: Vec<_> =
+            google.events.iter().map(|e| entry(e.meeting.clone(), Of::Google)).collect();
+        // behind its link the same calendar is hours old
+        let old = |address: &str| {
+            !google.whose.is_empty() && whose(address) == Some(google.whose.clone())
+        };
+        let shown = |c: &Added| !c.hidden && !old(&c.address);
+        for (i, c) in self.more.calendars.list.iter().enumerate().filter(|(_, c)| shown(c)) {
             let known = self.more.answers.iter().find(|a| a.address == c.address);
             let meetings = known.and_then(|a| a.meetings.as_ref()).into_iter().flatten();
             all.extend(meetings.map(|m| entry(m.clone(), Of::Link(i))));
@@ -271,6 +309,8 @@ impl App {
             Of::Own => full(self.accent()),
             Of::Note => REMINDER,
             Of::Link(i) => self.calendar_colour(i),
+            // the first one nobody else has
+            Of::Google => paint(SHADES[self.more.calendars.list.len() % SHADES.len()]),
         }
     }
 
@@ -365,12 +405,13 @@ impl App {
 
     pub(super) fn event_size(&self) -> Option<Page> {
         let e = self.days.open.as_ref()?;
-        let large = self.wide;
+        let (large, way) = (self.wide, self.way(e));
         let mut size = Page {
             large,
             joins: e.joins(),
-            own: e.of == Of::Own,
-            changes: self.changes(e).is_some(),
+            own: e.of == Of::Own || self.is_mine(e),
+            changes: way.is_some(),
+            here: matches!(way, Some(Way::Here(_))),
             place: !e.address().is_empty(),
             chart: self.chart(self.days.spot(e).is_some()),
             people: e.meeting.about.people.len().min(Page::most(large).0),
@@ -380,11 +421,29 @@ impl App {
         Some(size)
     }
 
-    /// Where someone changes that.
-    fn changes(&self, e: &Entry) -> Option<String> {
-        let Of::Link(i) = e.of else { return None };
-        let from = self.more.calendars.list.get(i)?;
-        changes(&from.address, &e.meeting, e.span.start.div_euclid(DAY))
+    /// At Google, and nobody else has to hear of a change.
+    fn is_mine(&self, e: &Entry) -> bool {
+        e.of == Of::Google && self.more.google.event(&e.meeting.id).is_some_and(|g| g.mine)
+    }
+
+    fn way(&self, e: &Entry) -> Option<Way> {
+        let typed = || sentence(&planned(e)).filter(|t| t.chars().count() <= LONGEST);
+        match e.of {
+            Of::Link(i) => {
+                let from = self.more.calendars.list.get(i)?;
+                let day = e.span.start.div_euclid(DAY);
+                changes(&from.address, &e.meeting, day).map(Way::Browser)
+            }
+            Of::Own if e.meeting.turn.is_empty() => typed().map(Way::Here),
+            Of::Google => {
+                let here = if self.is_mine(e) { typed() } else { None };
+                here.map(Way::Here).or_else(|| {
+                    let page = self.more.google.event(&e.meeting.id).map(|g| g.page.clone());
+                    page.filter(|p| !p.is_empty()).map(Way::Browser)
+                })
+            }
+            _ => None,
+        }
     }
 
     /// The days and everything on them, between the hours.
@@ -485,7 +544,7 @@ impl App {
             return;
         }
         if self.typing.is_none() {
-            self.days.writes = false;
+            (self.days.writes, self.days.edits) = (false, None);
         }
         match view {
             View::Open(places::Page::Agenda(a)) => {
@@ -712,6 +771,7 @@ impl App {
             when: span_words(e.span),
             from: match e.of {
                 Of::Link(i) => self.more.calendars.list.get(i).map(|c| c.title().to_owned()),
+                Of::Google => Some("Google Calendar".into()),
                 _ => None,
             }
             .unwrap_or_default(),
@@ -882,16 +942,20 @@ impl App {
             Button::Place | Button::Chart => self.open_places(&[&e]),
             Button::Allow => self.change(|s| s.maps = true),
             Button::Site => others::open(RIGHTS),
-            Button::Write => {
-                if let Some(link) = self.changes(&e) {
-                    others::open(&link);
-                }
-            }
+            Button::Write => match self.way(&e) {
+                Some(Way::Here(text)) => self.type_again(e, &text),
+                Some(Way::Browser(link)) => others::open(&link),
+                None => {}
+            },
             Button::Delete if !sure => self.days.sure = true,
             Button::Delete => {
                 self.leave_event();
-                self.days.own.remove(&e.meeting.id);
-                self.keep_days();
+                if e.of == Of::Google {
+                    self.more.google.delete(e.meeting.id);
+                } else {
+                    self.days.own.remove(&e.meeting.id);
+                    self.keep_days();
+                }
             }
             _ => return false,
         }
@@ -909,7 +973,18 @@ impl App {
     /// Someone types something new.
     pub(super) fn write_day(&mut self) {
         self.start_typing();
-        self.days.writes = true;
+        (self.days.writes, self.days.edits) = (true, None);
+    }
+
+    fn type_again(&mut self, e: Entry, text: &str) {
+        let Some(was) = plan(text, e.span.start, 0) else { return };
+        self.leave_event();
+        self.pick_day(e.span.start.div_euclid(DAY));
+        self.write_day();
+        if let Some(t) = &mut self.typing {
+            t.text.insert(text, LONGEST);
+        }
+        self.days.edits = Some(Edit { id: e.meeting.id, of: e.of, was });
     }
 
     pub(super) fn is_on_agenda(&self) -> bool {
@@ -919,9 +994,26 @@ impl App {
     /// Enter was pressed there.
     pub(super) fn write_event(&mut self) {
         let Some(text) = self.typing.as_ref().map(|t| t.text.clone()) else { return };
-        let plan = plan(&text, wall(utc()), self.days.day());
-        let id = format!("own-{}-{}", utc(), self.days.all.len());
-        match plan.filter(|p| self.days.own.add(&id, p)) {
+        let edit = self.days.edits.clone();
+        // one that's there already can't start to come back
+        let plan = plan(&text, wall(utc()), self.days.day())
+            .filter(|p| edit.is_none() || p.every.is_none());
+        let done = plan.filter(|p| match &edit {
+            None if self.adds_to_google() => {
+                self.more.google.add(p.clone());
+                true
+            }
+            None => self.add_own(p),
+            Some(e) if e.of == Of::Google => {
+                self.more.google.change(e.id.clone(), e.was.clone(), p.clone());
+                true
+            }
+            Some(e) => {
+                self.days.own.remove(&e.id);
+                self.add_own(p)
+            }
+        });
+        match done {
             Some(p) => {
                 self.stop_typing();
                 self.pick_day(p.start.div_euclid(DAY));
@@ -930,6 +1022,57 @@ impl App {
             None => {
                 if let Some(t) = &mut self.typing {
                     t.wrong = true;
+                }
+            }
+        }
+    }
+
+    fn add_own(&mut self, p: &Plan) -> bool {
+        let id = format!("own-{}-{}", utc(), self.days.all.len());
+        self.days.own.add(&id, p)
+    }
+
+    fn adds_to_google(&self) -> bool {
+        self.settings.google && self.more.google.link == next::Link::On
+    }
+
+    /// Connects Google Calendar, or lets go of it.
+    pub(super) fn link_google(&mut self) {
+        if matches!(self.more.google.link, next::Link::On | next::Link::Waits) {
+            self.more.google.unlink();
+            return self.see_days();
+        }
+        self.more.google.link();
+        // without a way for the browser to answer, that's it already
+        self.see_link(Ally::Google, next::Link::Waits, self.more.google.link);
+    }
+
+    pub(super) fn hear_google(&mut self) {
+        for news in self.more.google.news.try_iter().collect::<Vec<_>>() {
+            let now = self.more.google.link;
+            match news {
+                // someone connects it again already
+                google::News::Link(next::Link::Off) if now == next::Link::Waits => {}
+                google::News::Link(link) => {
+                    self.more.google.link = link;
+                    if link != next::Link::On {
+                        self.more.google.listed = Default::default();
+                    }
+                    self.see_link(Ally::Google, now, link);
+                }
+                google::News::Listed(all) if now == next::Link::On => self.more.google.listed = all,
+                google::News::Listed(_) => {}
+                google::News::Lost(p, why) => {
+                    // nobody has to type it twice
+                    let words = match self.add_own(&p) {
+                        true => format!("{}. {} is only on this PC", say(why), p.what),
+                        false => why.into(),
+                    };
+                    self.store.keep(EVENTS, &self.days.own.write());
+                    self.say(words, Icon::Ended(false), Tap::Nothing, None);
+                }
+                google::News::Not(why) => {
+                    self.say(why.into(), Icon::Ended(false), Tap::Nothing, None);
                 }
             }
         }
