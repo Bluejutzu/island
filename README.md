@@ -434,6 +434,7 @@ with a password in it is too.
 | `history`     | `keep` a list of the apps that used it, or `off`         | keep         |
 | `kept`        | Days that list goes back: `7`, `30`, `90` or `all`       | all          |
 | `motion`      | Animations like in `windows`, `full` or `less`           | windows      |
+| `performance` | Nothing moves and the graphics card has less to do, `on` or `off` | off |
 | `texts`       | As large as `windows` makes text for you, or `usual`     | windows      |
 | `tips`        | Say what a button does when the pointer rests on it, `on` or `off` | on |
 | `profile`     | `none`, `by app`, or the name of one                     | none         |

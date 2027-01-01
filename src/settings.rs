@@ -707,6 +707,8 @@ pub struct Settings {
     pub profiles: Vec<Profile>,
     pub uses: Uses,
     pub motion: Motion,
+    /// Nothing moves, and the graphics card has less to do.
+    pub performance: bool,
     pub tongue: Tongue,
     /// As large as Windows makes text.
     pub texts: bool,
@@ -877,6 +879,7 @@ impl Default for Settings {
             profiles: Profile::usual(),
             uses: Uses::default(),
             motion: Motion::default(),
+            performance: false,
             tongue: Tongue::default(),
             texts: true,
             kept: Kept::default(),
@@ -1191,6 +1194,7 @@ impl Settings {
                 n if n.starts_with("keys ") => s.keys.read(n[5..].trim(), value, &mut keyed),
                 "language" => s.tongue = Tongue::read(value).unwrap_or(s.tongue),
                 "motion" => s.motion = Motion::read(value).unwrap_or(s.motion),
+                "performance" => s.performance = value == "on",
                 "texts" => s.texts = value != "usual",
                 "kept" => s.kept = Kept::read(value).unwrap_or(s.kept),
                 // the file has all there are, or none any more
@@ -1312,6 +1316,7 @@ impl Settings {
         let [aside, chimes] = [self.aside, self.chimes].map(on);
         let (reads, smileys) = (shows(self.reads), on(self.smileys));
         let (centred, tips) = (on(self.centred), on(self.tips));
+        let performance = on(self.performance);
         let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let [badges, syntax] = [self.badges, self.syntax].map(on);
@@ -1507,6 +1512,7 @@ impl Settings {
              # focus: minutes of work and of a break\nfocus = {}, {}\n\n\
              # language: windows, english, deutsch, español or français\nlanguage = {tongue}\n\n\
              # motion: like windows has it, full or less\nmotion = {motion}\n\n\
+             # performance: nothing moves and the graphics card has less to do, on or off\nperformance = {performance}\n\n\
              # texts: as large as windows makes them, or usual\ntexts = {texts}\n\n\
              # kept: days the history goes back, 7, 30 or 90, or all\nkept = {kept}\n\n\
              # profile: none, by app, or the name of one. Each has its apps, then |, and then\n\
@@ -1859,6 +1865,7 @@ mod tests {
             profiles: Profile::usual()[1..].to_vec(),
             uses: Uses::One(1),
             motion: Motion::Less,
+            performance: true,
             tongue: Tongue::Spanish,
             texts: false,
             kept: Kept::Month,
