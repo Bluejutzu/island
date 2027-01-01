@@ -595,20 +595,8 @@ Quand il apparaît, ici et dans le grand lecteur, se règle sous Titres
 Cards on the overview
 Cartes de l’aperçu
 
-Top left card
-Carte en haut à gauche
-
 A click on a card opens its page
 Un clic sur une carte ouvre sa page
-
-Top right card
-Carte en haut à droite
-
-Bottom left card
-Carte en bas à gauche
-
-Bottom right card
-Carte en bas à droite
 
 When you open the island
 Quand tu ouvres l’île
@@ -5511,3 +5499,18 @@ Avec island show
 
 island show in a terminal makes one
 island show dans un terminal en crée une
+
+Choose one
+Choisis-en une
+
+Add a card
+Ajouter une carte
+
+Drag them to where you like, also on the island
+Glisse-les où tu veux, aussi sur l’île
+
+No room for another, so remove one first
+Plus de place, retires-en une d’abord
+
+As wide as one or as two
+Aussi large qu’une ou que deux

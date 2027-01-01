@@ -21,6 +21,9 @@ Voice notes you can see, and the time of a song the way you like it.
   GitHub's command line, `gh`.
 - **Your own cards.** `island show` in a script keeps a card on the island, such as how full a disk is, with
   a page of its own and a place on the overview. `island help` has an example.
+- **Arrange the overview.** It has room for eight cards now, and each can be as wide as two. Drag them to
+  where you like, right on the island or under *Settings › Overview*. A wide card of the weather shows the
+  next hours too.
 
 ### Improved
 

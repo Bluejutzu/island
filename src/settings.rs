@@ -125,7 +125,7 @@ choice! {
 choice! {
     /// What there is a card for on the overview.
     Card {
-        Nothing = "nothing", "Nothing";
+        Nothing = "nothing", "Choose one";
         Time = "time", "Time";
         Weather = "weather", "Weather";
         Song = "song", "Song";
@@ -654,7 +654,7 @@ pub struct Settings {
     /// The time shows while nothing else does.
     pub clock: bool,
     /// The cards of the overview, and whether it opens even with something going on.
-    pub cards: [Card; 4],
+    pub cards: Vec<Tile>,
     pub home: bool,
     /// Whose time a card shows.
     pub clocks: Vec<City>,
@@ -757,8 +757,65 @@ pub const ROUND: (u32, u32) = (1, 180);
 /// How much smaller or larger it can be.
 pub const SIZES: (f32, f32) = (0.8, 1.5);
 
+/// One of the cards on the overview, and whether it's as wide as two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tile {
+    pub card: Card,
+    pub wide: bool,
+}
+
+impl Tile {
+    pub const fn of(card: Card) -> Self {
+        Self { card, wide: false }
+    }
+
+    fn read(text: &str) -> Option<Self> {
+        let text = text.trim();
+        let (name, wide) = text.strip_suffix(" wide").map_or((text, false), |t| (t, true));
+        Some(Self { card: Card::read(name.trim_end())?, wide })
+    }
+
+    fn write(self) -> String {
+        format!("{}{}", self.card.word(), if self.wide { " wide" } else { "" })
+    }
+}
+
+/// The most cards, and the most rows of them.
+pub const TILES: usize = 8;
+pub const TILE_ROWS: usize = 4;
+
+/// Whether they all have room, which doesn't depend on their order.
+pub fn has_room(all: &[Tile]) -> bool {
+    let wide = all.iter().filter(|t| t.wide).count();
+    wide + (all.len() - wide).div_ceil(2) <= TILE_ROWS
+}
+
+/// Whether there's room for another one that isn't wide.
+pub fn has_space(all: &[Tile]) -> bool {
+    has_room(&[all, &[Tile::default()]].concat())
+}
+
+/// The same cards, with one of them at another place.
+pub fn moved(all: &[Tile], from: usize, to: usize) -> Vec<Tile> {
+    let mut all = all.to_vec();
+    if from < all.len() && to < all.len() {
+        let t = all.remove(from);
+        all.insert(to, t);
+    }
+    all
+}
+
+/// Puts a card below the others. False if it's there already, or there's no room.
+pub fn add_card(all: &mut Vec<Tile>, card: Card) -> bool {
+    let new = card != Card::Nothing && all.iter().all(|t| t.card != card) && has_space(all);
+    if new {
+        all.push(Tile::of(card));
+    }
+    new
+}
+
 /// What the overview came with.
-pub const CARDS: [Card; 4] = [Card::Time, Card::Weather, Card::Nothing, Card::Nothing];
+pub const CARDS: [Tile; 2] = [Tile::of(Card::Time), Tile::of(Card::Weather)];
 
 /// The longest a chat can stay, in minutes.
 pub const STAYS: f32 = 30.0;
@@ -841,7 +898,7 @@ impl Default for Settings {
             size: 1.0,
             place: 0.5,
             clock: false,
-            cards: CARDS,
+            cards: CARDS.to_vec(),
             home: false,
             left: Lip::Nothing,
             right: Lip::Nothing,
@@ -976,6 +1033,10 @@ pub fn join(text: &str, own: &str) -> String {
 }
 
 impl Settings {
+    pub fn has_card(&self, card: Card) -> bool {
+        self.cards.iter().any(|t| t.card == card)
+    }
+
     pub fn parse(text: &str) -> Self {
         let mut s = Self::default();
         s.take(text);
@@ -1147,9 +1208,18 @@ impl Settings {
                     }
                 }
                 "overview" => {
-                    let all: Vec<_> = value.split(',').map(|v| Card::read(v.trim())).collect();
-                    if let [Some(a), Some(b), Some(c), Some(d)] = all[..] {
-                        s.cards = [a, b, c, d];
+                    let all: Option<Vec<_>> = value.split(',').map(Tile::read).collect();
+                    let mut cards = Vec::new();
+                    for t in all.unwrap_or_default() {
+                        if add_card(&mut cards, t.card) {
+                            cards.last_mut().unwrap().wide = t.wide;
+                            if !has_room(&cards) {
+                                cards.last_mut().unwrap().wide = false;
+                            }
+                        }
+                    }
+                    if !cards.is_empty() {
+                        s.cards = cards;
                     }
                 }
                 "clocks" => s.clocks = City::list(value),
@@ -1355,7 +1425,7 @@ impl Settings {
         let (dye, beside) = (self.dye.word(), self.beside.word());
         let slider = if self.slider { "spotify" } else { "windows" };
         let letters = self.letters;
-        let cards = self.cards.map(Card::word).join(", ");
+        let cards = self.cards.iter().map(|t| t.write()).collect::<Vec<_>>().join(", ");
         let clocks = City::write(&self.clocks);
         let opens = if self.home { "overview" } else { "song" };
         let (left, right) = (self.left.word(), self.right.word());
@@ -1382,8 +1452,9 @@ impl Settings {
              # size: 1 is the usual one, 0.8 to 1.5\nsize = {size:.2}\n\n\
              # place: along the top edge, from 0 at the left to 1 at the right\nplace = {place:.2}\n\n\
              # clock: show the time while nothing else does, or hide\nclock = {clock}\n\n\
-             # overview: its four cards, out of time, weather, song, timer, going, shelf,\n\
-             # batteries, calendar, notes, week, clocks, pc, yours for what your scripts show, and nothing\noverview = {cards}\n\n\
+             # overview: its cards, up to eight in four rows, each with wide behind it if it has\n\
+             # a row to itself. There are time, weather, song, timer, going, shelf,\n\
+             # batteries, calendar, notes, week, clocks, pc, and yours for what your scripts show\noverview = {cards}\n\n\
              # clocks: up to three towns with what Windows calls their time zone, such as\n\
              # Tokyo = Tokyo Standard Time, with ; between them\nclocks = {clocks}\n\n\
              # opens: with the song or what's going on, or always with the overview\nopens = {opens}\n\n\
@@ -1704,6 +1775,27 @@ mod tests {
 
     /// Nobody chose to do without what wasn't there yet.
     #[test]
+    fn the_overview_has_four_rows() {
+        let read = |text: &str| Settings::parse(&format!("overview = {text}")).cards;
+        let words =
+            |text: &str| read(text).iter().map(|t| t.write()).collect::<Vec<_>>().join(", ");
+        // as it was written before there could be more than four
+        assert_eq!(words("song, nothing, time, nothing"), "song, time");
+        assert_eq!(words("song wide, time, song, pc"), "song wide, time, pc");
+        assert_eq!(
+            (words("song, tides"), words("nothing")),
+            ("time, weather".into(), "time, weather".into())
+        );
+        let many = "time, weather, song, timer, going, shelf, batteries, calendar, notes";
+        assert_eq!(read(many).len(), TILES);
+        let wide = "time wide, weather wide, song wide, timer wide, going";
+        assert_eq!(words(wide), "time wide, weather wide, song wide, timer wide");
+        let mut all = read("time wide, weather wide, song wide, going");
+        assert!(add_card(&mut all, Card::Shelf) && !add_card(&mut all, Card::Notes));
+        assert!(!add_card(&mut all, Card::Shelf) && all.len() == 5);
+    }
+
+    #[test]
     fn older_files_have_the_stats_button() {
         let has = |text| Extras::parse(text).has(Extra::Stats);
         assert!(has("bars, genius") && has("bars, stats") && !has("bars, no stats"));
@@ -1825,7 +1917,13 @@ mod tests {
             size: 1.25,
             place: 0.0,
             clock: true,
-            cards: [Card::Song, Card::Time, Card::Batteries, Card::Going],
+            cards: vec![
+                Tile { card: Card::Song, wide: true },
+                Tile::of(Card::Time),
+                Tile::of(Card::Batteries),
+                Tile::of(Card::Going),
+                Tile::of(Card::Yours),
+            ],
             home: true,
             clocks: City::list("Tokyo = Tokyo Standard Time; Porto = GMT Standard Time"),
             left: Lip::Time,

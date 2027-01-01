@@ -8,7 +8,7 @@ use crate::brain::{Asking, View};
 use crate::large;
 use crate::offer::Offer;
 use crate::settings::{
-    self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, Thing, Times, WIDE,
+    self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, TILES, Thing, Tile, Times, WIDE,
 };
 use crate::stats::Kind;
 use crate::turn::TurnFace;
@@ -1920,7 +1920,7 @@ pub enum Page {
 /// The cards of the overview that have something to show, from the first on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cards {
-    list: [Card; 4],
+    list: [Tile; TILES],
     /// There's a song to pause.
     pub plays: bool,
 }
@@ -1929,50 +1929,89 @@ pub struct Cards {
 const CARD: f32 = 84.0;
 const BETWEEN: f32 = 8.0;
 
+/// The order that brings a card to where the pointer is, with as little moved as can be.
+/// `None` if it's there already, or can't get there.
+pub fn carried(
+    all: &[Tile],
+    card: Card,
+    (x, y): (f32, f32),
+    shown: impl Fn(&[Tile]) -> Cards,
+) -> Option<Vec<Tile>> {
+    let from = all.iter().position(|t| t.card == card)?;
+    let there = |all: &[Tile]| {
+        let c = shown(all);
+        c.find(card).is_some_and(|i| c.place(i).holds(x, y, 0.0))
+    };
+    if there(all) {
+        return None;
+    }
+    let mut ways: Vec<_> = (0..all.len()).collect();
+    ways.sort_by_key(|to| to.abs_diff(from));
+    ways.into_iter().map(|to| settings::moved(all, from, to)).find(|all| there(all))
+}
+
 impl Cards {
     /// `lacks` says which of them have nothing to show for this person at all.
-    pub fn new(wanted: [Card; 4], lacks: impl Fn(Card) -> bool, plays: bool) -> Self {
-        let mut list = [Card::Nothing; 4];
-        let mut n = 0;
-        let mut put = |c: Card| {
-            if c != Card::Nothing && !list.contains(&c) && !lacks(c) {
-                list[n] = c;
-                n += 1;
-            }
-        };
-        wanted.into_iter().for_each(&mut put);
+    pub fn new(wanted: &[Tile], lacks: impl Fn(Card) -> bool, plays: bool) -> Self {
+        let mut all: Vec<Tile> = wanted.iter().copied().filter(|t| !lacks(t.card)).collect();
         // without the weather, there's room for something else
-        if wanted.iter().any(|c| lacks(*c)) {
-            put(Card::Song);
+        if all.len() < wanted.len() && !lacks(Card::Song) {
+            settings::add_card(&mut all, Card::Song);
         }
-        if list == [Card::Nothing; 4] {
-            list[0] = Card::Time;
+        if all.is_empty() {
+            all.push(Tile::of(Card::Time));
         }
+        let mut list = [Tile::default(); TILES];
+        list.iter_mut().zip(all).for_each(|(to, t)| *to = t);
         Self { list, plays }
     }
 
+    fn tiles(self) -> impl Iterator<Item = Tile> {
+        self.list.into_iter().filter(|t| t.card != Card::Nothing)
+    }
+
     pub fn all(self) -> impl Iterator<Item = (usize, Card)> {
-        self.list.into_iter().enumerate().filter(|(_, c)| *c != Card::Nothing)
+        self.tiles().map(|t| t.card).enumerate()
     }
 
     pub fn get(self, i: usize) -> Option<Card> {
-        self.list.get(i).copied().filter(|c| *c != Card::Nothing)
+        self.tiles().nth(i).map(|t| t.card)
     }
 
-    /// Two next to each other, and the last one alone if there's none beside it.
+    /// Two next to each other, and a wide one has the next row that's free. So does the
+    /// last one if there's none beside it.
     pub fn place(self, i: usize) -> Area {
-        let n = self.all().count();
-        let alone = i + 1 == n && i.is_multiple_of(2);
-        let left = if i.is_multiple_of(2) { 14.0 } else { WIDTH / 2.0 + BETWEEN / 2.0 };
-        let right =
-            if alone || !i.is_multiple_of(2) { WIDTH - 14.0 } else { WIDTH / 2.0 - BETWEEN / 2.0 };
-        let top = 14.0 + (CARD + BETWEEN) * (i / 2) as f32;
+        let (mut rows, mut open) = (0, None);
+        let (mut row, mut first, mut wide) = (0, true, false);
+        for (n, t) in self.tiles().enumerate() {
+            let at = match open.take_if(|_| !t.wide) {
+                Some(at) => (at, false),
+                None => {
+                    rows += 1;
+                    if !t.wide {
+                        open = Some(rows - 1);
+                    }
+                    (rows - 1, true)
+                }
+            };
+            if n == i {
+                ((row, first), wide) = (at, t.wide);
+            }
+        }
+        let alone = wide || first && open == Some(row);
+        let left = if first { 14.0 } else { WIDTH / 2.0 + BETWEEN / 2.0 };
+        let right = if alone || !first { WIDTH - 14.0 } else { WIDTH / 2.0 - BETWEEN / 2.0 };
+        let top = 14.0 + (CARD + BETWEEN) * row as f32;
         Area::new(left, top, right, top + CARD)
     }
 
     fn height(self) -> f32 {
-        let rows = self.all().count().div_ceil(2);
-        self.place(2 * (rows - 1)).bottom + 6.0
+        self.all().map(|(i, _)| self.place(i).bottom).fold(0.0, f32::max) + 6.0
+    }
+
+    /// Where a card is, if it's there.
+    pub fn find(self, card: Card) -> Option<usize> {
+        self.all().find(|(_, c)| *c == card).map(|(i, _)| i)
     }
 }
 
@@ -2796,9 +2835,13 @@ mod tests {
             let style = settings::Gauges::ALL[style];
             list.push(View::Open(Page::Busy(Monitor { style, large })));
         }
-        list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], |_| false, true))));
-        let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
-        list.push(View::Open(Page::Home(Cards::new(four, |_| false, true))));
+        let song = Tile { card: Card::Song, wide: true };
+        list.push(View::Open(Page::Home(Cards::new(&[song], |_| false, true))));
+        let eight = &Card::ALL[1..=TILES];
+        let eight: Vec<_> = eight.iter().copied().map(Tile::of).collect();
+        list.push(View::Open(Page::Home(Cards::new(&eight, |_| false, true))));
+        let four = [Card::Time, Card::Song, Card::Shelf, Card::Going].map(Tile::of);
+        list.push(View::Open(Page::Home(Cards::new(&four, |_| false, true))));
         for missed in [false, true] {
             list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0, missed))));
         }
@@ -2929,21 +2972,30 @@ mod tests {
 
     #[test]
     fn the_overview_only_has_cards_with_something_on_them() {
-        use Card::{Going, Nothing, Shelf, Song, Time, Weather};
-        let list = |wanted, weather: bool| {
-            Cards::new(wanted, |c| c == Card::Weather && !weather, false)
+        use Card::{Batteries, Going, Shelf, Song, Time, Weather};
+        let list = |wanted: &[Card], weather: bool| {
+            let wanted: Vec<_> = wanted.iter().copied().map(Tile::of).collect();
+            Cards::new(&wanted, |c| c == Card::Weather && !weather, false)
                 .all()
                 .map(|(_, c)| c)
                 .collect::<Vec<_>>()
         };
-        let usual = settings::CARDS;
-        assert_eq!(list(usual, true), [Time, Weather]);
-        assert_eq!(list(usual, false), [Time, Song]);
-        assert_eq!(list([Weather, Song, Nothing, Nothing], false), [Song]);
-        assert_eq!(list([Nothing; 4], true), [Time]);
-        assert_eq!(list([Nothing, Shelf, Nothing, Shelf], true), [Shelf]);
+        let usual = settings::CARDS.map(|t| t.card);
+        assert_eq!(list(&usual, true), [Time, Weather]);
+        assert_eq!(list(&usual, false), [Time, Song]);
+        assert_eq!(list(&[Weather, Song], false), [Song]);
+        assert_eq!(list(&[], true), [Time]);
+        // a wide one doesn't tear apart those around it
+        let tile = |card| Tile { card, wide: card == Shelf };
+        let all = [Time, Shelf, Song, Going, Batteries].map(tile);
+        let all = Cards::new(&all, |_| false, false);
+        let [a, wide, b, c, d] = [0, 1, 2, 3, 4].map(|i| all.place(i));
+        assert!(a.top == b.top && a.right < b.left && wide.top > a.bottom);
+        assert!(
+            c.top == d.top && c.top > wide.bottom && (wide.left, wide.right) == (a.left, b.right)
+        );
         // the odd one out has a line for itself
-        let three = Cards::new([Time, Song, Going, Nothing], |_| false, true);
+        let three = Cards::new(&[Time, Song, Going].map(Tile::of), |_| false, true);
         let [a, b, c] = [0, 1, 2].map(|i| three.place(i));
         assert!(a.right < b.left && a.top == b.top && c.top > a.bottom);
         assert_eq!((c.left, c.right), (a.left, b.right));
@@ -2952,6 +3004,31 @@ mod tests {
         let view = View::Open(Page::Home(three));
         assert_eq!(hit(view, b.right - 28.0, b.middle().1), Some(Hit::Button(Button::Toggle)));
         assert_eq!(hit(view, b.left + 30.0, b.middle().1), Some(Hit::Button(Button::Card(1))));
+    }
+
+    #[test]
+    fn a_card_goes_where_it_is_carried() {
+        use Card::{Going, Shelf, Song, Time};
+        let all = [Time, Song, Going, Shelf].map(|card| Tile { card, wide: card == Going });
+        let shown = |all: &[Tile]| Cards::new(all, |_| false, false);
+        let to = |card, at| {
+            let all = carried(&all, card, at, shown)?;
+            Some(all.iter().map(|t| t.card).collect::<Vec<_>>())
+        };
+        let rows = [0, 2, 3].map(|i| shown(&all).place(i).middle().1);
+        assert_eq!(to(Time, (60.0, rows[0])), None);
+        assert_eq!(to(Time, (WIDTH - 60.0, rows[0])), Some(vec![Song, Time, Going, Shelf]));
+        assert_eq!(to(Going, (60.0, rows[0])), Some(vec![Going, Time, Song, Shelf]));
+        // between two cards, or below all of them, nothing moves
+        assert_eq!(to(Time, (WIDTH / 2.0, rows[0])), None);
+        assert_eq!(to(Time, (60.0, 900.0)), None);
+        // and it stays where it got to
+        for card in [Time, Song, Going, Shelf] {
+            for (x, y) in rows.iter().flat_map(|y| [(60.0, *y), (WIDTH - 60.0, *y)]) {
+                let Some(new) = carried(&all, card, (x, y), shown) else { continue };
+                assert_eq!(carried(&new, card, (x, y), shown), None);
+            }
+        }
     }
 
     #[test]

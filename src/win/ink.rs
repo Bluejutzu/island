@@ -495,6 +495,9 @@ pub struct SkyFace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct HomeFace {
     pub cards: Cards,
+    /// Where they are right now, and the one that's carried, which is above the others.
+    pub at: Vec<Area>,
+    pub lifted: Option<usize>,
     pub weather: Option<WeatherFace>,
     pub timer: Option<Face>,
     /// How many things are going on, and what the first is called and does, that already in
@@ -3402,10 +3405,21 @@ impl<'a> Pen<'a> {
 
     /// A bit of everything, each on a card that leads to its page.
     fn home(&mut self, h: &HomeFace, scene: &Scene) -> Result<()> {
-        for (i, card) in h.cards.all() {
-            let (a, over) = (h.cards.place(i), scene.over(Button::Card(i)));
+        let mut all: Vec<_> = h.cards.all().collect();
+        all.sort_by_key(|(i, _)| h.lifted == Some(*i));
+        for (i, card) in all {
+            let over = scene.over(Button::Card(i)) || h.lifted == Some(i);
+            let a = h.at.get(i).copied().unwrap_or(h.cards.place(i));
             self.arrive(i);
             let grey = if over { 1.0 } else { 0.6 };
+            if h.lifted == Some(i) {
+                // what's below it doesn't shine through
+                for by in [6.0, 3.0] {
+                    let r = rect(a.left - by, a.top - by + 3.0, a.right + by, a.bottom + by + 3.0);
+                    self.rounded([0.0, 0.0, 0.0, 0.25], r, 16.0 + by);
+                }
+                self.rounded([0.0, 0.0, 0.0, 1.0], of(a), 16.0);
+            }
             let r = self.back(Button::Card(i), a, thin(TILE, grey), scene);
             let (y, x) = ((r.top + r.bottom) / 2.0, r.left + 34.0);
             let texts = &self.ink.texts;
@@ -3443,6 +3457,20 @@ impl<'a> Pen<'a> {
                     };
                     self.sky(Sky::of(f.code), f.day, (x, y), 1.5, grey);
                     let left = r.left + 64.0;
+                    // a wide one has room for what's coming
+                    let coming = if r.right - r.left > 300.0 { 4 } else { 0 };
+                    let coming: Vec<_> =
+                        f.hours.iter().zip(&w.hours).skip(1).take(coming).collect();
+                    let first = end - 46.0 * coming.len() as f32;
+                    for (i, (h, name)) in coming.iter().enumerate() {
+                        let x = first + 46.0 * (i as f32 + 0.5);
+                        let line = |y: f32| rect(x - 23.0, y - 11.0, x + 23.0, y + 11.0);
+                        self.text(name, &texts.time_middle, GREY, line(y - 23.0));
+                        self.sky(Sky::of(h.code), h.day, (x, y), 0.7, grey);
+                        let warm = degrees(h.warm, w.fahrenheit);
+                        self.text(&warm, &texts.label, WHITE, line(y + 23.0));
+                    }
+                    let end = first;
                     let warm = degrees(f.warm, w.fahrenheit);
                     self.text(&warm, &texts.big, WHITE, rect(left, y - 34.0, end, y + 10.0));
                     let about = match f.days.first() {

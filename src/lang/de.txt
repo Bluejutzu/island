@@ -595,20 +595,8 @@ Wann er hier und im großen Player erscheint, steht unter Songs
 Cards on the overview
 Karten der Übersicht
 
-Top left card
-Karte oben links
-
 A click on a card opens its page
 Ein Klick auf eine Karte öffnet ihre Seite
-
-Top right card
-Karte oben rechts
-
-Bottom left card
-Karte unten links
-
-Bottom right card
-Karte unten rechts
 
 When you open the island
 Wenn du die Insel öffnest
@@ -5511,3 +5499,18 @@ Von island show
 
 island show in a terminal makes one
 island show im Terminal macht eine
+
+Choose one
+Aussuchen
+
+Add a card
+Karte dazunehmen
+
+Drag them to where you like, also on the island
+Zieh sie dorthin, wo du sie willst, auch auf der Insel
+
+No room for another, so remove one first
+Kein Platz für noch eine, nimm erst eine weg
+
+As wide as one or as two
+So breit wie eine oder wie zwei

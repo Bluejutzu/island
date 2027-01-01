@@ -210,11 +210,13 @@ pub fn part(p: Part) -> Option<&'static str> {
         Part::Grip(_) => "Drag it to another line",
         Part::Shade(_) => "Another colour",
         Part::Unplace(_)
+        | Part::Untile(_)
         | Part::Uncalendar(_)
         | Part::Unclock(_)
         | Part::Leaves(_)
         | Part::Without(_) => "Remove",
         Part::Unsnip(_) => "Delete",
+        Part::Wide(_) => "As wide as one or as two",
         // so there's one to see right where it's switched on
         Part::Toggle(Toggle::Tips) => "This is what it looks like",
         _ => return None,
@@ -355,6 +357,7 @@ mod tests {
             Part::Shade(0),
             Part::Unclock(0),
             Part::Unsnip(0),
+            Part::Wide(0),
             Part::Toggle(Toggle::Tips),
         ];
         all.extend(parts.into_iter().filter_map(part));

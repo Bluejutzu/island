@@ -1296,7 +1296,8 @@ mod tests {
             s.speak(true);
         }
         use island::settings::{
-            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing, Times,
+            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing, Tile,
+            Times,
         };
         use island::slime::Slime;
         use island::wraps::{Plays, Sheet as Leaf, Span};
@@ -1905,14 +1906,24 @@ mod tests {
             Tab::with(Tab::is_usual);
             s
         };
-        let home = |cards: [Card; 4], timer: Option<island::timer::Face>, hover| {
+        let arranged = |cards: &[Tile],
+                        lifted: Option<(usize, f32, f32)>,
+                        timer: Option<island::timer::Face>,
+                        hover| {
             let sky = weather(Knows::Weather, None).weather;
+            let has = |card| cards.iter().any(|t| t.card == card);
+            let all = Cards::new(cards, |_| false, has(Card::Song) && !has(Card::Timer));
+            let moved = |i| match lifted {
+                Some((n, x, y)) if n == i => {
+                    let a = all.place(i);
+                    Area::new(a.left + x, a.top + y, a.right + x, a.bottom + y)
+                }
+                _ => all.place(i),
+            };
             let face = HomeFace {
-                cards: Cards::new(
-                    cards,
-                    |_| false,
-                    cards.contains(&Card::Song) && !cards.contains(&Card::Timer),
-                ),
+                cards: all,
+                at: all.all().map(|(i, _)| moved(i)).collect(),
+                lifted: lifted.map(|l| l.0),
                 weather: sky,
                 going: (3, "Fix the login".into(), "Claude Code is working".into()),
                 files: (2, "Holiday photo.png".into()),
@@ -1929,7 +1940,7 @@ mod tests {
                     time: time.into(),
                     day,
                     light,
-                })[..if cards.contains(&Card::Shelf) { 1 } else { 3 }]
+                })[..if has(Card::Shelf) { 1 } else { 3 }]
                     .to_vec(),
                 timer,
                 load: Load {
@@ -1948,6 +1959,11 @@ mod tests {
             let s = Scene { home: Some(face), now: now(), playing, hover, ..empty(LIP) };
             settle(edge, Some(Tab::Home), None, s)
         };
+        let home = |cards: &[Card], timer: Option<island::timer::Face>, hover| {
+            let cards: Vec<_> = cards.iter().copied().map(Tile::of).collect();
+            arranged(&cards, None, timer, hover)
+        };
+        let wide = |card| Tile { card, wide: true };
         let pinned = |look, playing: Option<Playing>, left, right| {
             let (second, left) = (Some(Second::Always(right)), Some(Second::Always(left)));
             settle(look, None, None, Scene { playing, second, left, ..empty(LIP) })
@@ -2993,7 +3009,7 @@ mod tests {
             ("quick-lists-asks", lists("", &[], "Looking for your playlists")),
             ("quick-note", quick(long, false, &only, 0)),
             ("quick-note-marked", quick(&format!("{long}\u{1}"), false, &only, 0)),
-            ("home-more", home([Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
+            ("home-more", home(&[Card::Meeting, Card::Notes, Card::Week, Card::Song], None, None)),
             ("player-stats", by_stats),
             ("stats-looks", looks(true)),
             ("stats-nothing", looks(false)),
@@ -3019,7 +3035,7 @@ mod tests {
             ("big-artist-on", artist(edge, 130.0, true)),
             ("big-artist-float", artist(float, 0.0, true)),
             ("big-song", enlarged(about(edge, Sort::Song, 0.0))),
-            ("big-home", enlarged(home(CARDS, None, over(Button::Card(1))))),
+            ("big-home", enlarged(arranged(&CARDS, None, None, over(Button::Card(1))))),
             ("big-weather", enlarged(weather(Knows::Weather, None))),
             ("big-clock", {
                 let s = enlarged(clock(None, false));
@@ -3054,35 +3070,58 @@ mod tests {
             ("next-long", next(edge, "A Title That Goes On and On and On", false)),
             ("next-joined", joined(next(edge, "Paper Planes", true), edge)),
             ("next-joined-float", joined(next(float, "Paper Planes", true), float)),
-            ("home", home(CARDS, None, over(Button::Card(1)))),
+            ("home", arranged(&CARDS, None, None, over(Button::Card(1)))),
             (
                 "home-clocks",
-                home([Card::Clocks, Card::Time, Card::Song, Card::Batteries], None, None),
+                home(&[Card::Clocks, Card::Time, Card::Song, Card::Batteries], None, None),
             ),
-            (
-                "home-clock",
-                home([Card::Shelf, Card::Clocks, Card::Time, Card::Nothing], None, None),
-            ),
-            ("home-one", home([Card::Song; 4], None, None)),
-            (
-                "home-three",
-                home([Card::Time, Card::Song, Card::Batteries, Card::Nothing], None, None),
-            ),
+            ("home-clock", home(&[Card::Shelf, Card::Clocks, Card::Time], None, None)),
+            ("home-one", home(&[Card::Song], None, None)),
+            ("home-three", home(&[Card::Time, Card::Song, Card::Batteries], None, None)),
             (
                 "home-four",
                 home(
-                    [Card::Weather, Card::Timer, Card::Going, Card::Shelf],
+                    &[Card::Weather, Card::Timer, Card::Going, Card::Shelf],
                     Some(face(48.0)),
                     None,
                 ),
             ),
-            ("home-yours", home([Card::Yours, Card::Time, Card::Busy, Card::Song], None, None)),
+            ("home-eight", home(&Card::ALL[1..9], None, None)),
+            (
+                "home-wide",
+                arranged(
+                    &[
+                        wide(Card::Weather),
+                        Tile::of(Card::Time),
+                        Tile::of(Card::Batteries),
+                        wide(Card::Song),
+                    ],
+                    None,
+                    None,
+                    None,
+                ),
+            ),
+            (
+                "home-carried",
+                arranged(
+                    &[
+                        wide(Card::Weather),
+                        Tile::of(Card::Batteries),
+                        Tile::of(Card::Going),
+                        wide(Card::Song),
+                    ],
+                    Some((1, 60.0, 34.0)),
+                    None,
+                    None,
+                ),
+            ),
+            ("home-yours", home(&[Card::Yours, Card::Time, Card::Busy, Card::Song], None, None)),
             ("slip", slip(4, true, Button::Turn(true))),
             ("slip-one", slip(2, false, Button::Forget)),
             ("slip-none", slip(0, false, Button::Forget)),
             ("big-slip", enlarged(slip(4, true, Button::Site))),
-            ("home-off", home([Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
-            ("home-busy", home([Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
+            ("home-off", home(&[Card::Song, Card::Timer, Card::Time, Card::Batteries], None, None)),
+            ("home-busy", home(&[Card::Busy, Card::Time, Card::Batteries, Card::Song], None, None)),
             ("busy-windows", monitor(Gauges::Windows, false, 12, None)),
             ("busy-windows-big", monitor(Gauges::Windows, true, 16, None)),
             ("busy-terminal", monitor(Gauges::Terminal, false, 12, None)),

@@ -45,9 +45,9 @@ use island::profiles::{self, Profile, Steps, Uses, code, decode};
 use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
-    Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip, Look,
-    Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue, Turns,
-    Wheel, same_app,
+    self, Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip,
+    Look, Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue,
+    Turns, Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -130,6 +130,7 @@ mod outputs;
 mod peek;
 mod quick;
 mod slips;
+mod tiles;
 mod toasts;
 mod tour;
 mod voice;
@@ -628,6 +629,7 @@ struct App {
     /// What the left button went down on, until it's released, and where the
     /// pointer was then.
     held: Option<Hit>,
+    tiles: tiles::Tiles,
     held_at: (i32, i32),
     hover: Option<Hit>,
     /// Tasks that end when whoever started them is gone.
@@ -1054,6 +1056,7 @@ impl App {
             guide_step: Step::Welcome,
             touring: None,
             held: None,
+            tiles: tiles::Tiles::default(),
             held_at: (0, 0),
             held_tasks: Vec::new(),
             task_lines: Vec::new(),
@@ -1350,6 +1353,10 @@ impl App {
     }
 
     fn cards(&self) -> Cards {
+        self.cards_of(&self.settings.cards)
+    }
+
+    fn cards_of(&self, all: &[settings::Tile]) -> Cards {
         let set = &self.settings;
         let lacks = |c: Card| match c {
             Card::Weather => !set.weather,
@@ -1358,7 +1365,7 @@ impl App {
             Card::Week => !set.listening,
             _ => false,
         };
-        Cards::new(set.cards, lacks, self.listening.song(self.now()).is_some())
+        Cards::new(all, lacks, self.listening.song(self.now()).is_some())
     }
 
     fn home_face(&self) -> HomeFace {
@@ -1374,6 +1381,8 @@ impl App {
         let others = self.gadgets.iter().map(|g| (g.name.clone(), g.percent));
         HomeFace {
             cards,
+            at: self.tiles.places(cards),
+            lifted: self.tiles.lifted(cards),
             weather: shows(Card::Weather).then(|| self.weather_face(0)),
             more: self.home_more(),
             timer: self.timer.as_ref().filter(|_| shows(Card::Timer)).map(|t| t.face(self.now())),
@@ -1736,7 +1745,7 @@ impl App {
     fn wants_weather(&self) -> [Option<usize>; 2] {
         let set = &self.settings;
         let looks = self.brain.page_open() == Some(Tab::Weather);
-        let home = self.brain.page_open() == Some(Tab::Home) && set.cards.contains(&Card::Weather);
+        let home = self.brain.page_open() == Some(Tab::Home) && set.has_card(Card::Weather);
         let first = set.sky || set.rain || home || self.pins(Lip::Weather);
         [first.then_some(0), looks.then_some(self.place)]
     }
@@ -2397,6 +2406,7 @@ impl App {
             self.glides.all().for_each(Glide::jump);
             self.slime.jump();
         }
+        self.see_tiles();
         let now = Instant::now();
         if self.moving() {
             // the first frame after a rest has nothing to measure from
@@ -2405,6 +2415,7 @@ impl App {
             self.body.step(dt, self.settings.feel);
             self.fades.all().for_each(|f| f.step(dt));
             self.glides.all().for_each(|g| g.step(dt));
+            self.tiles.step(dt);
             self.slime.step(dt);
             self.step_tour(dt);
         }
@@ -2680,7 +2691,7 @@ impl App {
     fn see_load(&mut self) {
         let beside = [Lip::Processor, Lip::Memory, Lip::Network].iter().any(|l| self.pins(*l));
         let page = self.brain.page_open();
-        let home = page == Some(Tab::Home) && self.settings.cards.contains(&Card::Busy);
+        let home = page == Some(Tab::Home) && self.settings.has_card(Card::Busy);
         if beside || home || page == Some(Tab::Busy) {
             self.meter.look(page == Some(Tab::Busy));
         } else {
@@ -3161,6 +3172,7 @@ impl App {
         self.body.moving()
             || self.fades.all().any(|f| f.moving())
             || self.glides.all().any(|g| g.moving())
+            || self.tiles.moving()
             || self.slime.moving()
             || self.hand.is_some()
             || self.age() < LOOKED
@@ -3722,6 +3734,10 @@ impl App {
                     self.drag(b);
                 }
             }
+            Some(Hit::Button(Button::Card(i))) => {
+                let far = units(px - self.held_at.0).hypot(units(py - self.held_at.1));
+                self.carry_tile(i, far > DRAG);
+            }
             _ => {}
         }
     }
@@ -4147,6 +4163,10 @@ impl App {
                     None => self.open(self.signals().first()),
                 },
             }
+        }
+        if self.put_tile_down() {
+            self.held = None;
+            return;
         }
         match self.held.take() {
             Some(Hit::Button(b)) if over == Some(Hit::Button(b)) => self.click(b),
@@ -7011,7 +7031,7 @@ impl App {
                 | Part::More(_)
                 | Part::UsualTimes(_)),
             ) => (None, Some(*p)),
-            Wish::Places(_) | Wish::Clocks(_) | Wish::Watches(_) => (None, None),
+            Wish::Places(_) | Wish::Tiles(_) | Wish::Clocks(_) | Wish::Watches(_) => (None, None),
             Wish::Click(p @ (Part::UsualPick(_) | Part::NoKeys(_))) => {
                 self.named_change = name_of(None, Some(*p)).map(|n| self.names_change(n));
                 return self.fulfil(wish);
@@ -7213,6 +7233,11 @@ impl App {
                 self.change(|s| s.places = all);
                 return Ok(());
             }
+            Wish::Tiles(all) => {
+                self.change(|s| s.cards = all);
+                self.sample(Sample::Page(Tab::Home));
+                return Ok(());
+            }
             Wish::Watches(all) => {
                 self.change(|s| s.watches = all);
                 return Ok(());
@@ -7220,9 +7245,8 @@ impl App {
             Wish::Clocks(all) => {
                 self.change(|s| {
                     // a town without a card would be for nothing
-                    if !all.is_empty() && !s.cards.contains(&Card::Clocks) {
-                        let free = s.cards.iter_mut().find(|c| **c == Card::Nothing);
-                        free.into_iter().for_each(|c| *c = Card::Clocks);
+                    if !all.is_empty() {
+                        settings::add_card(&mut s.cards, Card::Clocks);
                     }
                     s.clocks = all;
                 });
@@ -7246,6 +7270,7 @@ impl App {
                 self.put(base)?;
                 self.undo.note(before);
             }
+            Part::UsualPick(Pick::Deal) => self.change(|s| s.cards = settings::CARDS.to_vec()),
             Part::UsualPick(p @ Pick::Profile) => {
                 self.fulfil(Wish::Click(Part::Pick(p, 0)))?;
             }
@@ -7367,6 +7392,8 @@ impl App {
             | Part::Place(_)
             | Part::Grip(_)
             | Part::Unplace(_)
+            | Part::Wide(_)
+            | Part::Untile(_)
             | Part::Unclock(_)
             | Part::Find
             | Part::Found(_)

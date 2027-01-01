@@ -595,20 +595,8 @@ Cuándo aparece, aquí y en el reproductor grande, está en Canciones
 Cards on the overview
 Tarjetas del resumen
 
-Top left card
-Tarjeta de arriba a la izquierda
-
 A click on a card opens its page
 Un clic en una tarjeta abre su página
-
-Top right card
-Tarjeta de arriba a la derecha
-
-Bottom left card
-Tarjeta de abajo a la izquierda
-
-Bottom right card
-Tarjeta de abajo a la derecha
 
 When you open the island
 Cuando abres la isla
@@ -5511,3 +5499,18 @@ Con island show
 
 island show in a terminal makes one
 island show en un terminal crea una
+
+Choose one
+Elige una
+
+Add a card
+Añadir una tarjeta
+
+Drag them to where you like, also on the island
+Arrástralas adonde quieras, también en la isla
+
+No room for another, so remove one first
+No cabe otra, así que quita una primero
+
+As wide as one or as two
+Tan ancha como una o como dos

@@ -152,9 +152,10 @@ around* in the settings does that again.
   pauses the music at the end instead of ringing. *Focus* goes from 25 minutes of work
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
-- **An overview** opens while nothing is going on, with up to four cards: the time, the
+- **An overview** opens while nothing is going on, with up to eight cards: the time, the
   weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music, up to three world
-  clocks or how busy the PC is. You choose which, and a click on one goes to its page.
+  clocks or how busy the PC is. You choose which, how wide each is, and drag them to where you like.
+  A click on one goes to its page.
 - **How busy your PC is**: the processor with each core, memory, drive, network and the apps that
   need the most, on a page of their own. It looks like Windows or like a terminal (*Settings › Look ›
   Pages*), and the big island shows more of it.
@@ -315,7 +316,7 @@ with a password in it is too.
 | `size`        | How large everything on it is, from 0.8 to 1.5           | 1.00         |
 | `place`       | Where on the top edge it is, from 0 (left) to 1 (right)  | 0.50         |
 | `screen`      | The name of the screen it's on, or `pointer` to go along with you | the main one |
-| `overview`    | The cards on the first page: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc`, `yours` or `nothing` | time, weather |
+| `overview`    | The cards on the first page, in their order: `time`, `weather`, `song`, `timer`, `going`, `shelf`, `batteries`, `calendar`, `notes`, `week`, `clocks`, `pc`, `yours`. With `wide` behind it, a card has a row to itself. Four rows fit | time, weather |
 | `clocks`      | The towns on that card with their time zones, such as `Tokyo = Tokyo Standard Time`, with `;` between them | none |
 | `opens`       | With the `overview`, or with the `song` if there is one  | song         |
 | `left`, `right` | Always beside the island: `time`, `day`, `weather`, `battery`, `processor`, `memory`, `network` or `nothing` | nothing |

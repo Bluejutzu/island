@@ -83,6 +83,11 @@ function Click($button = "left") {
   [Win]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60
   [Win]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
 }
+function Drag-To($x, $y, $tox, $toy) {
+  Move-To ($middle + $x) $y 500; [Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
+  foreach ($i in 1..8) { [void][Win]::SetCursorPos($middle + $x + ($tox - $x) * $i / 8, $y + ($toy - $y) * $i / 8); Start-Sleep -Milliseconds 40 }
+  Start-Sleep -Milliseconds 300; [Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 900
+}
 function Press($key) { [Win]::keybd_event($key, 0, 0, [UIntPtr]::Zero); [Win]::keybd_event($key, 0, 2, [UIntPtr]::Zero); Start-Sleep -Milliseconds 350 }
 # all of them down, then up again
 function Chord([byte[]]$keys) {
@@ -269,7 +274,9 @@ try {
     Move-To $middle 600 1500
     Set-Island "overview" "time, song, going, shelf"; Click-At 0 6 1200; Picture "5b-overview-four"
     Shows "four cards make it taller" 0 180
-    Move-To $middle 600 1500; Set-Island "overview" "time, weather, nothing, nothing"
+    Drag-To -100 50 100 50; Picture "5ba-overview-dragged"
+    Check "a card goes where it's dragged" ((Settings) -match "overview = song, time, going, shelf") "settings file"
+    Move-To $middle 600 1500; Set-Island "overview" "time, weather"
     Set-Island "left" "time"; Set-Island "right" "day"; Move-To $middle 600 800; Picture "5c-always-beside"
     Shows "the time can always be there" -125 20
     Shows "and the day on the other side" 125 20
@@ -624,8 +631,10 @@ try {
     [Win]::Wheel(-9); Pump 900; Picture "26c-settings-privacy-end" 768
     In-Settings 899 90 1300; Picture "26d-settings-privacy-history" 768
     In-Settings 60 117 1300; In-Settings 745 34 1300; Picture "26i-settings-overview" 700
-    Pick-Setting 146 3; Check "the overview shows what you like" ((Settings) -match "overview = song, weather, nothing, nothing") "settings file"
-    Pick-Setting 146 1; Check "and what it had again" ((Settings) -match "overview = time, weather, nothing, nothing") "settings file"
+    # its list covers the row, as there's no room for all of it on either side
+    In-Settings 828 250 400; In-Settings 828 369; Check "a card can be added to the overview" ((Settings) -match "overview = time, weather, song") "settings file"
+    In-Settings 930 246; Check "and be as wide as two" ((Settings) -match "overview = time, weather, song wide") "settings file"; Picture "26ja-settings-overview-wide" 700
+    In-Settings 1010 246; Check "and go again" ((Settings) -match "(?m)^overview = time, weather\s*$") "settings file"
     In-Settings 850 34 1300; Picture "26ia-settings-pages" 700
     In-Settings 640 34 1300; Picture "26j-settings-side-islands" 700
     Pick-Above 526 1 8 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"

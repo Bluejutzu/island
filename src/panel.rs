@@ -16,7 +16,8 @@ use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
     Dye, EARLY, EVERY, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle,
     Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES,
-    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue, Turns, WIDE, Wheel,
+    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tile, Times, Tongue, Turns, WIDE, Wheel,
+    add_card, has_room, has_space,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -1007,16 +1008,6 @@ fn spot(s: &mut Settings, foot: bool, to: Spot) {
     }
 }
 
-/// The same for the cards of the overview.
-fn deal(s: &mut Settings, i: usize, c: Card) {
-    if c != Card::Nothing
-        && let Some(from) = s.cards.iter().position(|o| *o == c)
-    {
-        s.cards[from] = s.cards[i];
-    }
-    s.cards[i] = c;
-}
-
 /// And for what's always beside the island.
 fn stay(s: &mut Settings, left: bool, l: Lip) {
     let (here, there) =
@@ -1113,11 +1104,8 @@ pub enum Pick {
     /// How exactly it's told where the PC is, and in which degrees.
     Near,
     Degrees,
-    /// The cards of the overview, in the order one reads.
-    Card1,
-    Card2,
-    Card3,
-    Card4,
+    /// One more card for the overview.
+    Deal,
     /// What's always beside the island.
     Left,
     Right,
@@ -1239,24 +1227,9 @@ macro_rules! picked {
                 let $at = $s.degrees;
                 $do
             }
-            Pick::Card1 => {
+            Pick::Deal => {
                 type $kind = Card;
-                let $at = $s.cards[0];
-                $do
-            }
-            Pick::Card2 => {
-                type $kind = Card;
-                let $at = $s.cards[1];
-                $do
-            }
-            Pick::Card3 => {
-                type $kind = Card;
-                let $at = $s.cards[2];
-                $do
-            }
-            Pick::Card4 => {
-                type $kind = Card;
-                let $at = $s.cards[3];
+                let $at = Card::Nothing;
                 $do
             }
             Pick::Left => {
@@ -1460,7 +1433,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 64] = [
+    pub const ALL: [Self; 61] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1497,10 +1470,7 @@ impl Pick {
         Self::Next,
         Self::Near,
         Self::Degrees,
-        Self::Card1,
-        Self::Card2,
-        Self::Card3,
-        Self::Card4,
+        Self::Deal,
         Self::Left,
         Self::Right,
         Self::Profile,
@@ -1552,7 +1522,7 @@ impl Pick {
     /// Someone wants this one, and what it shows has to be on for that.
     pub fn choose(self, s: &mut Settings, i: usize) {
         match self {
-            Self::Card1 | Self::Card2 | Self::Card3 | Self::Card4 => match Card::ALL[i] {
+            Self::Deal => match Card::ALL[i] {
                 Card::Weather => s.weather = true,
                 Card::Notes => s.notebook = true,
                 Card::Week => s.listening = true,
@@ -1594,10 +1564,7 @@ impl Pick {
             Self::Censor => s.censor = Censor::ALL[i],
             Self::Next => s.next = Next::ALL[i],
             Self::Near => s.near = Near::ALL[i],
-            Self::Card1 => deal(s, 0, Card::ALL[i]),
-            Self::Card2 => deal(s, 1, Card::ALL[i]),
-            Self::Card3 => deal(s, 2, Card::ALL[i]),
-            Self::Card4 => deal(s, 3, Card::ALL[i]),
+            Self::Deal => _ = add_card(&mut s.cards, Card::ALL[i]),
             Self::Left => stay(s, true, Lip::ALL[i]),
             Self::Right => stay(s, false, Lip::ALL[i]),
             Self::Degrees => s.degrees = Degrees::ALL[i],
@@ -1960,6 +1927,9 @@ pub enum Part {
     Place(usize),
     Grip(usize),
     Unplace(usize),
+    /// Makes a card of the overview as wide as two or as one, and takes it off.
+    Wide(usize),
+    Untile(usize),
     /// Towns to look for, one that was found, and wherever the PC is.
     Find,
     Found(usize),
@@ -2060,6 +2030,8 @@ pub struct Counts {
     /// Places to have the weather of, whether one is where the PC is, and what
     /// was found of others.
     pub places: usize,
+    /// The cards of the overview.
+    pub tiles: usize,
     pub here: bool,
     pub found: usize,
     pub calendars: usize,
@@ -2126,6 +2098,8 @@ pub enum Line {
     Note(&'static str),
     /// A place to have the weather of, where to look for others, and those.
     Place(usize),
+    /// A card of the overview.
+    Tile(usize),
     /// The page it's on says what for.
     Find(Section),
     /// A program the island stays over, and one that runs.
@@ -2163,6 +2137,7 @@ impl Line {
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
             Self::Profile(_) | Self::Watch(_) => ROW,
+            Self::Tile(_) => 52.0,
             Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
             Self::City(_) | Self::Output(_) | Self::Sender(_) | Self::Snippet(_) => 52.0,
             Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 46.0,
@@ -2385,7 +2360,7 @@ impl Line {
             Self::Do(Part::Report) => "bug feedback issue github help",
             Self::Do(Part::Written) => "debug logs crash error bug file",
             Self::Pick(Pick::Names, ..) => "music track artist text name small",
-            Self::Pick(Pick::Card1 | Pick::Card2 | Pick::Card3 | Pick::Card4, ..) => {
+            Self::Pick(Pick::Deal, ..) => {
                 "home widget dashboard tile time weather song timer battery calendar notes week \
                  clocks pc cpu ram start page"
             }
@@ -2725,12 +2700,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
         ],
         Section::Overview => {
-            let mut list = vec![
-                Head("Cards on the overview"),
-                pick(Pick::Card1, "Top left card", "A click on a card opens its page"),
-                pick(Pick::Card2, "Top right card", ""),
-                pick(Pick::Card3, "Bottom left card", ""),
-                pick(Pick::Card4, "Bottom right card", ""),
+            let mut list = vec![Head("Cards on the overview")];
+            list.extend((0..n.tiles).map(Line::Tile));
+            list.push(pick(
+                Pick::Deal,
+                "Add a card",
+                "Drag them to where you like, also on the island",
+            ));
+            list.extend([
                 Head("When you open the island"),
                 toggle(
                     Toggle::Home,
@@ -2738,7 +2715,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Otherwise only while nothing is going on",
                 ),
                 Head("World clocks, on a card"),
-            ];
+            ]);
             list.extend((0..n.clocks).map(Line::City));
             if n.clocks < CITIES {
                 list.push(Line::Find(section));
@@ -3542,7 +3519,11 @@ pub fn changed(s: &Settings) -> (u32, u64, [bool; 2]) {
     let usual = Settings::default();
     let dials = Dial::ALL.iter().filter(|d| (d.of(s) - d.usual()).abs() > 1e-3);
     // whatever is first there isn't better than others
-    let picks = Pick::ALL.iter().filter(|p| **p != Pick::Screen && p.of(s) != p.of(&usual));
+    let picks = Pick::ALL.iter().filter(|p| match p {
+        Pick::Screen => false,
+        Pick::Deal => s.cards != usual.cards,
+        _ => p.of(s) != p.of(&usual),
+    });
     (
         dials.fold(0, |all, d| all | 1 << *d as u32),
         picks.fold(0, |all, p| all | 1 << *p as u32),
@@ -3565,7 +3546,10 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
         Line::Count(d, ..) if dials & 1 << d as u32 != 0 => {
             Some((Part::Usual(d), left_of(steps(a)[0].left)))
         }
-        Line::Pick(p, ..) if picks & 1 << p as u32 != 0 => {
+        Line::Tile(0) if picks & 1 << Pick::Deal as u32 != 0 => {
+            Some((Part::UsualPick(Pick::Deal), above))
+        }
+        Line::Pick(p, ..) if p != Pick::Deal && picks & 1 << p as u32 != 0 => {
             Some((Part::UsualPick(p), left_of(value(a).left)))
         }
         Line::Show(p, ..) if picks & 1 << p as u32 != 0 => {
@@ -3581,6 +3565,9 @@ pub fn usual(row: Line, a: Area, n: &Counts) -> Option<(Part, Area)> {
 
 /// What the setting is called that was just changed.
 pub fn name_of(dial: Option<Dial>, part: Option<Part>) -> Option<&'static str> {
+    if matches!(part, Some(Part::Pick(Pick::Deal, _) | Part::UsualPick(Pick::Deal))) {
+        return Some("Cards on the overview");
+    }
     let is = |row: &Line| match (*row, part) {
         (Line::Dial(d, ..) | Line::Count(d, ..), None) => dial == Some(d),
         (Line::Toggle(t, ..), Some(Part::Toggle(o))) => t == o,
@@ -3601,9 +3588,24 @@ pub fn name_of(dial: Option<Dial>, part: Option<Part>) -> Option<&'static str> {
 }
 
 /// Which line a place gets that's dragged to this height.
-pub fn dropped(n: &Counts, y: f32) -> usize {
-    let above = |(row, a): &(Line, Area)| matches!(row, Line::Place(_)) && a.bottom < y;
-    laid(Section::Weather, n).iter().filter(|l| above(l)).count().min(n.places.saturating_sub(1))
+pub fn dropped(section: Section, n: &Counts, y: f32) -> usize {
+    let is = |row: &Line| matches!(row, Line::Place(_) | Line::Tile(_));
+    let rows: Vec<_> = laid(section, n).into_iter().filter(|(row, _)| is(row)).collect();
+    rows.iter().filter(|(_, a)| a.bottom < y).count().min(rows.len().saturating_sub(1))
+}
+
+/// The button for how wide a card is.
+pub fn width(row: Area) -> Area {
+    let (right, y) = (row.right - 50.0, row.middle().1);
+    Area { left: right - 104.0, top: y - 15.0, right, bottom: y + 15.0 }
+}
+
+/// A narrow card can only get wide if there's room for that.
+pub fn may_turn(all: &[Tile], i: usize) -> bool {
+    let mut all = all.to_vec();
+    let Some(t) = all.get_mut(i) else { return false };
+    t.wide = !t.wide;
+    has_room(&all)
 }
 
 /// The buttons beside a number.
@@ -3705,6 +3707,9 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
         Line::Toggle(Toggle::Said | Toggle::Replies, ..)
         | Line::Pick(Pick::Turns, ..)
         | Line::Count(Dial::Stays, ..) => (s.chats, "Needs your chats to show"),
+        Line::Pick(Pick::Deal, ..) => {
+            (has_space(&s.cards), "No room for another, so remove one first")
+        }
         Line::Pick(Pick::Near, ..) | Line::Do(Part::Location) => (
             s.weather && s.places.contains(&Place::Here),
             "Only if “Where you are” is one of your places",
@@ -3987,6 +3992,13 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     put(Part::Place(i), Area { left, right, ..a });
                     put(Part::Unplace(i), Area { left: right, ..a });
                 }
+                Line::Tile(i) => {
+                    if n.tiles > 1 {
+                        put(Part::Grip(i), Area { right: a.left + 44.0, ..a });
+                        put(Part::Untile(i), Area { left: a.right - 44.0, ..a });
+                    }
+                    put(Part::Wide(i), width(a));
+                }
                 Line::Find(_) => put(Part::Find, a),
                 Line::Found(_, i) => put(Part::Found(i), a),
                 Line::Profile(i) => put(Part::Profile(i), a),
@@ -4204,6 +4216,7 @@ pub fn stepped(minutes: u32, up: bool) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::{CARDS, TILES};
 
     fn menus() -> Vec<Menu> {
         let becomes = crate::shelf::becomes(std::path::Path::new("a.png"));
@@ -4254,8 +4267,8 @@ mod tests {
         let n = Counts { places: 3, room: Room::default(), ..Counts::default() };
         let rows = laid(Section::Weather, &n);
         let at = |i| rows.iter().find(|(r, _)| *r == Line::Place(i)).unwrap().1.middle().1;
-        assert_eq!([0, 1, 2].map(|i| dropped(&n, at(i))), [0, 1, 2]);
-        assert_eq!((dropped(&n, -50.0), dropped(&n, 9e3)), (0, 2));
+        assert_eq!([0, 1, 2].map(|i| dropped(Section::Weather, &n, at(i))), [0, 1, 2]);
+        assert_eq!([-50.0, 9e3].map(|y| dropped(Section::Weather, &n, y)), [0, 2]);
     }
 
     #[test]
@@ -4298,6 +4311,7 @@ mod tests {
                             opened,
                             words: 900.0,
                             places: timers.min(PLACES),
+                            tiles: timers.min(TILES),
                             here: timers > 4,
                             found: screens % 4,
                             calendars: timers.min(CALENDARS),
@@ -4492,7 +4506,7 @@ mod tests {
         }
         for p in Pick::ALL {
             // who's connected and which screens there are belongs to the PC
-            if matches!(p, Pick::Screen | Pick::Who | Pick::Profile) {
+            if matches!(p, Pick::Screen | Pick::Who | Pick::Profile | Pick::Deal) {
                 continue;
             }
             let mut s = Settings::default();
@@ -4545,7 +4559,7 @@ mod tests {
         assert_eq!(of(Section::Timers, None, Some(Part::More(0))), clock);
         assert_eq!(of(Section::Weather, None, None), Some(Sample::Page(Tab::Weather)));
         assert_eq!(
-            of(Section::Overview, None, Some(Part::Pick(Pick::Card1, 1))),
+            of(Section::Overview, None, Some(Part::Pick(Pick::Deal, 1))),
             Some(Sample::Page(Tab::Home))
         );
         assert_eq!(of(Section::Beside, None, Some(Part::Pick(Pick::Pair, 1))), Some(Sample::Small));
@@ -4699,7 +4713,8 @@ mod tests {
             let own = |s: &Section| (p == Pick::Who && *s == Section::Apps) as usize;
             let on = |s: &Section| rows(*s, &n).iter().filter(|r| is(r)).count() + own(s);
             assert_eq!(Section::ALL.iter().map(on).sum::<usize>(), 1, "{p:?}");
-            for i in 0..p.names().len() {
+            // that one adds to a list
+            for i in (0..p.names().len()).filter(|_| p != Pick::Deal) {
                 let mut s = Settings::default();
                 p.set(&mut s, i);
                 assert_eq!((p.of(&s), p.of(&Settings::parse(&s.write()))), (i, i), "{p:?}");
@@ -4756,19 +4771,15 @@ mod tests {
         }
     }
 
-    /// Even where the weather is what's there at first.
     #[test]
-    fn who_picks_the_weather_gets_it() {
+    fn who_adds_the_weather_gets_it() {
         let sky = Card::ALL.iter().position(|c| *c == Card::Weather).unwrap();
-        for p in [Pick::Card1, Pick::Card2, Pick::Card3, Pick::Card4] {
-            let mut s = Settings { weather: false, ..Settings::default() };
-            p.set(&mut s, sky); // only reset
-            assert!(!s.weather);
-            p.choose(&mut s, 0);
-            assert!(!s.weather);
-            p.choose(&mut s, sky);
-            assert!(s.weather && p.of(&s) == sky);
-        }
+        let mut s =
+            Settings { weather: false, cards: vec![Tile::of(Card::Time)], ..Settings::default() };
+        Pick::Deal.choose(&mut s, 0);
+        assert!(!s.weather && s.cards.len() == 1);
+        Pick::Deal.choose(&mut s, sky);
+        assert!(s.weather && s.cards == CARDS);
     }
 
     #[test]
