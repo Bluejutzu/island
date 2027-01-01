@@ -28,13 +28,16 @@ better in German, Spanish and French.
   Now the island waits a moment, leaves the file alone if that's not enough, and tells you.
 - **Timers in your language.** `1 Stunde`, `10 minutos pasta` and `1 heure` take as long as they say, and
   `2,5 min`, `1h30` and `half an hour` work too. `Schlafen 30` and `dormir 30` pause the music like `sleep 30`.
+  Where you type a timer, `pasta 1h30` and `4:30 eggs` are one now and no reminder.
 - **Reminders on a date.** `dentist 5 jan 9:30` reminds you on that day and not today. With a day it doesn't
-  know, such as `on weekends`, it stays a note. `remind me at 6 to call mom` now just says *call mom*.
+  know, such as `on weekends`, it stays a note. `the day after tomorrow` no longer means tomorrow, and
+  `remind me at 6 to call mom` now just says *call mom*.
 - **Repeating meetings end on the right day.** One with an end showed a day too long.
 - **"Copied" is only said when it worked.** If another app is in the way, the island tries again for a
   moment, and then tells you.
-- **What needs you stays.** Caps Lock or the battery no longer takes the place of a chat that waits, and a
-  click meant for what was there before doesn't open a note that just came up.
+- **What needs you stays.** Caps Lock or the battery no longer takes the place of a chat that waits, and
+  after you change the volume it comes back. A click meant for what was there before doesn't open a note
+  that just came up.
 - **Nothing is said while you can't see it.** News from GitHub and your week in music wait until you can. When
   the island had to start again, it asks about that until you answer.
 - **Enter in the quick bar** no longer takes a row you had picked for other words.

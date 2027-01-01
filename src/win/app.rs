@@ -780,6 +780,8 @@ struct App {
     saying: Option<Saying>,
     /// The last one that has to wait for the one on show.
     said_next: Option<Saying>,
+    /// Someone has to see it, and a bar took its place for a moment.
+    cut_off: Option<Saying>,
     screen: Screen,
     /// All of them, for the settings window.
     screens: Vec<Screen>,
@@ -1161,6 +1163,7 @@ impl App {
             quiet_at: None,
             saying: None,
             said_next: None,
+            cut_off: None,
             screen,
             screens: Vec::new(),
             screenshots: settings.screenshots.then(Screenshots::new).flatten(),
@@ -2414,6 +2417,12 @@ impl App {
         self.see_tour();
         if self.hand.is_none() {
             self.slime.let_go(); // however that ended
+        }
+        if self.notice.is_none_or(|(_, until)| self.now() >= until)
+            && let Some(s) = self.cut_off.take()
+        {
+            self.calls_until = self.now() + self.settings.notes as f64;
+            self.say_note(s);
         }
         let view = self.view();
         self.turn_to(view);
@@ -3855,7 +3864,7 @@ impl App {
         self.glides.pulled.aim(0.0);
         // whatever it had to say was seen
         (self.hint_until, self.calls_until, self.peeks_until) = (None, 0.0, 0.0);
-        self.notice = None;
+        (self.notice, self.cut_off) = (None, None);
         self.stop_typing();
         self.let_keys_go();
         self.tuck.put_away();
@@ -6007,6 +6016,9 @@ impl App {
 
     /// Shows a bar for a moment.
     fn show_level(&mut self, slider: Slider) {
+        if self.is_needed() {
+            self.cut_off = self.saying.clone();
+        }
         self.level = slider;
         self.notice = Some((Notice::Level(slider), self.now() + LEVEL_SHOWS));
     }
@@ -6054,10 +6066,11 @@ impl App {
         }
     }
 
-    /// The note on show is one that someone has to see.
+    /// The note on show is one that someone has to see, or it comes back after the bar.
     fn is_needed(&self) -> bool {
         let note = |(n, until)| matches!(n, Notice::Note(_)) && self.now() < until;
-        self.notice.is_some_and(note) && self.saying.as_ref().is_some_and(|s| s.needed)
+        self.cut_off.is_some()
+            || self.notice.is_some_and(note) && self.saying.as_ref().is_some_and(|s| s.needed)
     }
 
     /// The icons of those who are on show.

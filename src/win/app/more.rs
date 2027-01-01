@@ -665,6 +665,9 @@ impl App {
     pub(super) fn reminds(&mut self) -> bool {
         let Some(t) = self.typing.as_ref().filter(|_| self.settings.notebook) else { return false };
         let Some(r) = self.reminder(&t.text).filter(|r| r.clock) else { return false };
+        if Timer::is_long(&t.text, &r.what) {
+            return false;
+        }
         if !self.more.notes.remind(&r.what, r.at, r.every) {
             return false;
         }

@@ -470,14 +470,30 @@ impl<'a> Finder<'a> {
             }
             let ahead = AHEAD.iter().find(|(all, _)| is(all, w)).map(|(_, n)| Day::Ahead(*n));
             let week = || WEEK.iter().position(|all| is(all, w)).map(|n| Day::Week(n as i64));
-            let Some(day) = ahead.or_else(week) else { continue };
-            let said = i > 0 && is(ON, self.word(i - 1)) && !self.used[i - 1];
-            if timed || said || self.is_edge(i, i + 1) {
-                self.take(if said { i - 1 } else { i }, i + 1);
+            let Some(mut day) = ahead.or_else(week) else { continue };
+            let mut from = i;
+            if day == Day::Ahead(1)
+                && let Some(start) = self.day_after(i)
+            {
+                (day, from) = (Day::Ahead(2), start);
+            }
+            let said = from > 0 && is(ON, self.word(from - 1)) && !self.used[from - 1];
+            if timed || said || self.is_edge(from, i + 1) {
+                self.take(if said { from - 1 } else { from }, i + 1);
                 return Some(day);
             }
         }
         None
+    }
+
+    /// Where `the day after tomorrow` or `pasado mañana` begins, if `tomorrow` ends it.
+    fn day_after(&self, i: usize) -> Option<usize> {
+        let back = |n: usize| i.checked_sub(n).map_or("", |i| self.word(i));
+        match back(1) {
+            "after" if back(2) == "day" => Some(if back(3) == "the" { i - 3 } else { i - 2 }),
+            "pasado" | "après" => Some(i - 1),
+            _ => None,
+        }
     }
 
     /// `mañana` is tomorrow, but `la mañana` is the morning.
@@ -576,6 +592,12 @@ mod tests {
             ("leave in 1h 30min", "1225 1530 leave"),
             ("pay rent tomorrow", "1226 0900 pay rent"),
             ("tomorrow at 7 gym", "1226 0700 gym"),
+            ("pay rent the day after tomorrow", "1227 0900 pay rent"),
+            ("day after tomorrow at 7 gym", "1227 0700 gym"),
+            ("trash the day after tomorrow evening", "1227 1900 trash"),
+            ("comprar pan pasado mañana a las 9", "1227 0900 comprar pan"),
+            ("pasado mañana por la mañana gimnasio", "1227 0900 gimnasio"),
+            ("courses après demain à 9h", "1227 0900 courses"),
             ("tomorrow at 5 gym", "1226 1700 gym"),
             ("dentist on monday at 9:30", "1228 0930 dentist"),
             ("party friday 8pm", "1225 2000 party"),

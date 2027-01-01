@@ -85,6 +85,17 @@ impl Timer {
         (words.len() <= 4 || left.len() <= 2) && (named || sure)
     }
 
+    /// In the field for a timer, a time alone is how long: `4:30 eggs` or `pasta 1h30`.
+    /// `what` is what's left of it as a reminder, so `eggs at 4:30` and `4:30 pm` still are
+    /// one, and so is `14h30 dentist`.
+    pub fn is_long(text: &str, what: &str) -> bool {
+        let late = |w| amount(w).is_some_and(|(n, more)| n >= 12.0 && more.starts_with([':', 'h']));
+        let left = scan(text).0.join(" ");
+        left.trim_matches([',', ' ', ':', '-']) == what
+            && !text.split_whitespace().any(late)
+            && parse(text).is_some()
+    }
+
     pub fn focus(work: u32, rest: u32, now: f64) -> Self {
         Self::round(Rounds { work, rest, round: 1, resting: false }, now)
     }
@@ -415,6 +426,29 @@ mod tests {
             "1 Tag Porto",
         ] {
             assert!(!Timer::is_meant(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_time_alone_is_how_long() {
+        // a Friday, at two in the afternoon
+        let now = crate::calendar::days(2026, 12, 25) * 86_400 + 14 * 3600;
+        let long = |text| Timer::is_long(text, &crate::remind::read(text, now).unwrap().what);
+        for text in ["pasta 1h30", "4:30 eggs", "Pasta, 1h30", "1h30 pâtes", "1h30 pasta bake"] {
+            assert!(long(text), "{text}");
+        }
+        for text in [
+            "eggs at 4:30",
+            "call Sam at 6",
+            "4:30 pm eggs",
+            "4:30pm eggs",
+            "tomorrow 4:30 eggs",
+            "eggs 4:30 every day",
+            "remind me 4:30 eggs",
+            "18:30 dinner",
+            "dentiste 14h30",
+        ] {
+            assert!(!long(text), "{text}");
         }
     }
 

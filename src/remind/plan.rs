@@ -518,6 +518,7 @@ mod tests {
             ("party on Friday, 1 January 8pm", "0101 2000 60 party"),
             ("Dinner 2027-01-03 19:00", "0103 1900 60 Dinner"),
             ("hiking tomorrow for 3 days", "1226 3 hiking"),
+            ("lunch with Sam the day after tomorrow 1pm", "1227 1300 60 lunch with Sam"),
             ("dinner tomorrow evening with Nora", "1226 1900 60 dinner with Nora"),
             ("yoga every Tuesday 7-8pm", "1229 1900 60 yoga (weekly)"),
             ("standup every weekday at 9:30", "1228 0930 60 standup (weekdays)"),
