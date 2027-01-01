@@ -12,7 +12,7 @@ use windows::Win32::System::Time::{
 };
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
-use super::lock::lock;
+use super::store::{keep_key, mark, take_key};
 use super::update::get;
 use super::window::CALENDAR_MESSAGE;
 
@@ -62,6 +62,8 @@ pub enum Said {
 pub struct Calendars {
     pub list: Vec<Added>,
     file: PathBuf,
+    /// Those in the file couldn't be read yet.
+    unread: bool,
     ask: Sender<Vec<String>>,
     pub said: Receiver<(String, Said)>,
 }
@@ -121,6 +123,17 @@ fn look(address: &str) -> Said {
     }
 }
 
+fn read(open: &[u8]) -> Vec<Added> {
+    let one = |l: &str| {
+        let mut parts = l.split('\t');
+        let address = address(parts.next()?)?;
+        let name = parts.next().unwrap_or_default().into();
+        let shade = parts.next().and_then(|s| s.parse().ok());
+        Some(Added { address, name, shade, hidden: parts.next() == Some("hidden") })
+    };
+    String::from_utf8_lossy(open).lines().filter_map(one).collect()
+}
+
 impl Calendars {
     /// The window gets a `CALENDAR_MESSAGE` with each answer.
     pub fn new(window: HWND, file: PathBuf) -> Self {
@@ -155,27 +168,32 @@ impl Calendars {
                 }
             }
         });
-        let mut new = Self { list: Vec::new(), file, ask, said };
-        new.list = new.read();
+        let mut new = Self { list: Vec::new(), file, unread: true, ask, said };
+        new.catch_up();
         if !new.list.is_empty() {
             new.look();
         }
         new
     }
 
-    fn read(&self) -> Vec<Added> {
-        let open = fs::read(&self.file).ok().and_then(|f| lock(&f, true)).unwrap_or_default();
-        let one = |l: &str| {
-            let mut parts = l.split('\t');
-            let address = address(parts.next()?)?;
-            let name = parts.next().unwrap_or_default().into();
-            let shade = parts.next().and_then(|s| s.parse().ok());
-            Some(Added { address, name, shade, hidden: parts.next() == Some("hidden") })
-        };
-        String::from_utf8_lossy(&open).lines().filter_map(one).collect()
+    /// Gets those from the file, behind any that were added meanwhile. True once that's done.
+    fn catch_up(&mut self) -> bool {
+        if self.unread {
+            let open = take_key(&self.file);
+            mark(&self.file, open.is_ok());
+            let Ok(open) = open else { return false };
+            self.unread = false;
+            let mut kept = read(&open.unwrap_or_default());
+            kept.retain(|k| !self.list.iter().any(|a| a.address == k.address));
+            self.list.append(&mut kept);
+        }
+        true
     }
 
-    fn write(&self) {
+    fn write(&mut self) {
+        if !self.catch_up() {
+            return;
+        }
         if self.list.is_empty() {
             let _ = fs::remove_file(&self.file);
             return;
@@ -187,10 +205,7 @@ impl Calendars {
             format!("{}\t{name}\t{shade}\t{hidden}\n", a.address)
         };
         let text: String = self.list.iter().map(line).collect();
-        if let Some(locked) = lock(text.as_bytes(), false) {
-            let _ = fs::create_dir_all(self.file.parent().unwrap_or(&self.file));
-            let _ = fs::write(&self.file, locked);
-        }
+        keep_key(&self.file, text.as_bytes());
     }
 
     /// Asks for all of them right away.
@@ -233,6 +248,8 @@ impl Calendars {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use super::*;
 
     #[test]
@@ -250,7 +267,7 @@ mod tests {
         // as an older island wrote it
         let old = b"https://calendar.invalid/a.ics\tHome\nhttps://calendar.invalid/b.ics";
         let other = file.with_extension("old");
-        fs::write(&other, lock(old, false).unwrap()).unwrap();
+        assert!(keep_key(&other, old));
         let list = Calendars::new(HWND::default(), other.clone()).list;
         let known: Vec<_> = list.iter().map(|a| (a.title(), a.shade, a.hidden)).collect();
         assert_eq!(known, [("Home", None, false), ("calendar.invalid", None, false)]);
@@ -258,6 +275,29 @@ mod tests {
         assert_eq!((again.list[0].title(), again.list[0].from()), ("Work", "calendar.invalid"));
         again.remove(0);
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn links_that_cant_be_read_right_now_stay() {
+        let file = std::env::temp_dir().join(format!("island-held-{}.key", std::process::id()));
+        let at = |name: &str| format!("https://calendar.invalid/{name}.ics");
+        assert!(keep_key(&file, format!("{}\tHome\n", at("a")).as_bytes()));
+        let held = fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let mut c = Calendars::new(HWND::default(), file.clone());
+        c.add(at("b"));
+        assert_eq!(c.list.len(), 1);
+        drop(held);
+        c.add(at("c"));
+        let all: Vec<_> = c.list.iter().map(|a| a.address.clone()).collect();
+        assert_eq!(all, [at("b"), at("c"), at("a")]);
+        assert_eq!(Calendars::new(HWND::default(), file.clone()).list, c.list);
+        // these can't be read by anyone any more
+        fs::write(&file, "from another PC").unwrap();
+        let mut c = Calendars::new(HWND::default(), file.clone());
+        assert!(c.list.is_empty() && !c.unread);
+        c.add(at("b"));
+        assert_eq!(Calendars::new(HWND::default(), file.clone()).list, c.list);
+        let _ = fs::remove_file(file);
     }
 
     #[test]

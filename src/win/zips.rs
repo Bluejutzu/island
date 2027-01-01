@@ -1,17 +1,18 @@
 //! Zips what's on the shelf, on a thread of its own, and keeps the zips until nobody
-//! needs them.
+//! needs them. The same goes for converted pictures.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use island::shelf::is_picture;
 use island::zips::{Wall, name, pack};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use super::calendars::stamp;
-use super::others::wall_clock;
+use super::others::{converted, wall_clock};
 use super::store;
 use super::window::CONVERTED_MESSAGE;
 
@@ -25,9 +26,11 @@ pub struct Zipper {
 }
 
 impl Zipper {
-    pub fn start(shelf: &[PathBuf]) -> Self {
-        let shelf = shelf.to_vec();
-        std::thread::spawn(move || tidy(&folder(), &shelf, SystemTime::now()));
+    /// Without knowing what's on the shelf, nothing is deleted.
+    pub fn start(shelf: Option<Vec<PathBuf>>) -> Self {
+        if let Some(shelf) = shelf {
+            std::thread::spawn(move || tidy_all(&shelf, SystemTime::now()));
+        }
         let (tell, done) = channel();
         Self { tell, done }
     }
@@ -46,7 +49,12 @@ impl Zipper {
 
 /// Deletes all of them.
 pub fn forget() {
-    tidy(&folder(), &[], SystemTime::now() + STAYS * 2);
+    tidy_all(&[], SystemTime::now() + STAYS * 2);
+}
+
+fn tidy_all(shelf: &[PathBuf], now: SystemTime) {
+    tidy(&folder(), |p| p.extension().is_some_and(|e| e == "zip"), shelf, now);
+    tidy(&converted(), is_picture, shelf, now);
 }
 
 fn folder() -> PathBuf {
@@ -77,15 +85,16 @@ fn wall(at: SystemTime) -> Option<Wall> {
     Some([t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond])
 }
 
-/// Deletes the zips that left the shelf a while ago. Whatever else someone put next to
-/// one stays.
-fn tidy(folder: &Path, shelf: &[PathBuf], now: SystemTime) {
+/// Deletes those of `ours` that left the shelf a while ago. Whatever else someone put next
+/// to one stays.
+fn tidy(folder: &Path, ours: impl Fn(&Path) -> bool, shelf: &[PathBuf], now: SystemTime) {
     for inner in fs::read_dir(folder).into_iter().flatten().flatten() {
         for file in fs::read_dir(inner.path()).into_iter().flatten().flatten() {
             let path = file.path();
-            let made = file.metadata().and_then(|m| m.modified()).ok();
+            // a converted one may be as old as the original otherwise
+            let made = file.metadata().and_then(|m| m.created()).ok();
             let old = made.and_then(|t| now.duration_since(t).ok()).is_some_and(|d| d > STAYS);
-            if old && path.extension().is_some_and(|e| e == "zip") && !shelf.contains(&path) {
+            if old && ours(&path) && !shelf.contains(&path) {
                 let _ = fs::remove_file(path);
             }
         }
@@ -99,7 +108,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_old_zips_that_left_the_shelf_go() {
+    fn only_old_ones_that_left_the_shelf_go() {
         let folder = std::env::temp_dir().join(format!("island-zipped-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         let put = |name: &str| {
@@ -108,11 +117,12 @@ mod tests {
             fs::write(&file, "x").unwrap();
             file
         };
-        let all = ["1/left.zip", "2/kept.zip", "3/left.zip", "3/own.txt"].map(put);
+        let all = ["1/left.webp", "2/kept.png", "3/left.jpeg", "3/own.txt"].map(put);
         let shelf = [all[1].clone()];
-        tidy(&folder, &shelf, SystemTime::now());
+        tidy(&folder, is_picture, &shelf, SystemTime::now());
         assert!(all.iter().all(|f| f.exists()));
-        tidy(&folder, &shelf, SystemTime::now() + STAYS + Duration::from_secs(60));
+        let later = SystemTime::now() + STAYS + Duration::from_secs(60);
+        tidy(&folder, is_picture, &shelf, later);
         assert_eq!(all.each_ref().map(|f| f.exists()), [false, true, false, true]);
         assert!(!folder.join("1").exists() && folder.join("3").exists());
         let _ = fs::remove_dir_all(folder);

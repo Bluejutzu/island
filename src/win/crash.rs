@@ -50,6 +50,10 @@ pub fn log_before() -> PathBuf {
 
 /// Adds a line to the log.
 pub fn note(what: &str) {
+    // it would be the log of whoever runs the tests
+    if cfg!(test) {
+        return println!("{what}");
+    }
     let path = log();
     let _ = fs::create_dir_all(path.parent().unwrap_or(&path));
     if fs::metadata(&path).is_ok_and(|m| m.len() > LARGEST) {

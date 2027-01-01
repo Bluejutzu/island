@@ -519,6 +519,11 @@ fn look<T>(window: HWND, kind: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> 
 /// Converts files in the browser, without sending them anywhere.
 pub const PRESS: &str = "https://press.bluejutzu.dev";
 
+/// Where converted pictures are, until nobody needs them.
+pub fn converted() -> PathBuf {
+    super::store::aside().join("converted")
+}
+
 /// The user's own command line tool for pictures.
 pub struct Bmux {
     program: Option<PathBuf>,
@@ -550,7 +555,7 @@ impl Bmux {
             let made = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |t| t.as_millis());
-            let folder = super::store::aside().join("converted").join(made.to_string());
+            let folder = converted().join(made.to_string());
             let _ = fs::create_dir_all(&folder);
             let _ = Command::new(program)
                 .arg("convert")

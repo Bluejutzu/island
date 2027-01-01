@@ -97,7 +97,9 @@ fn fulfil(wish: Wish) -> Option<Done> {
             shot(id.finish(), &file, true).ok().map(Done::Kept)
         }
         Wish::Load(id, from) => {
-            let shot = store::take_bytes(&from).and_then(|png| shot(id, &png, false).ok());
+            // one that only can't be read right now isn't lost
+            let png = store::take_bytes(&from).ok()?;
+            let shot = png.and_then(|png| shot(id, &png, false).ok());
             Some(shot.map_or(Done::Lost(id), Done::Loaded))
         }
         Wish::Give(png) => {
