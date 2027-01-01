@@ -83,10 +83,8 @@ impl App {
         let ours = words.is_none();
         let words = words.unwrap_or_else(|| format!("Something new from {}", t.name));
         let note = Note { words, icon: Icon::Words, by: None, ours };
-        self.say_note(note, Tap::App(t.app.clone()), None);
-        if let Some(s) = &mut self.saying {
-            s.logo = Some(Logo::App(t.app.clone()));
-        }
+        let (tap, logo) = (Tap::App(t.app.clone()), Some(Logo::App(t.app.clone())));
+        self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }
 
     /// There's something on the list with those.
@@ -156,6 +154,10 @@ impl App {
         if self.more.notes.remind(&text, wall(utc()) + LATER, None) {
             self.keep_notes();
             self.take_off_missed(vec![m.id]);
+        } else {
+            // it can't be read below an open page
+            self.brain.close();
+            self.say("There are too many notes".into(), Icon::Ended(false), Tap::Notes, None);
         }
     }
 

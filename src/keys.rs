@@ -1,6 +1,7 @@
 //! The keys that do things from anywhere, and getting around on the island with
 //! the arrows.
 
+use crate::lang::say;
 use crate::places::{Area, Hit, Tab};
 use crate::quick::Sought;
 
@@ -61,7 +62,7 @@ impl Wrong {
         match self {
             Self::Alone => "Hold Ctrl, Alt or Win as well, or you couldn’t type it any more".into(),
             Self::Common => {
-                format!("Apps need {} themselves. Hold one more key with it", keys.write())
+                format!("Apps need {} themselves. Hold one more key with it", keys.shown())
             }
             Self::Windows => "Windows needs those itself. Try others".into(),
             Self::Unknown => "That key can’t be part of it. Try others".into(),
@@ -167,14 +168,23 @@ impl Shortcut {
         }
     }
 
-    /// As it's shown and saved.
-    pub fn write(self) -> String {
+    fn names(self) -> Vec<String> {
         let held =
             [(self.win, "Win"), (self.ctrl, "Ctrl"), (self.alt, "Alt"), (self.shift, "Shift")];
         let mut all: Vec<_> =
             held.iter().filter(|(on, _)| *on).map(|(_, n)| n.to_string()).collect();
         all.extend(self.name());
-        all.join(" + ")
+        all
+    }
+
+    /// As it's saved.
+    pub fn write(self) -> String {
+        self.names().join(" + ")
+    }
+
+    /// As it's shown, with what the keys are called in the language of the island.
+    pub fn shown(self) -> String {
+        self.names().iter().map(|n| say(n)).collect::<Vec<_>>().join(" + ")
     }
 }
 

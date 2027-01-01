@@ -168,9 +168,15 @@ impl Updater {
     /// Hands over to the installer, which asks this copy to quit when it's ready
     /// and starts the new one.
     pub fn install(&mut self) -> io::Result<()> {
-        let Some((setup, _still)) = self.ready.take() else { return Ok(()) };
-        Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn()?;
-        Ok(())
+        let Some((setup, _)) = &self.ready else { return Ok(()) };
+        let started =
+            Command::new(setup).args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]).spawn();
+        if started.is_err() {
+            // it's downloaded again, as this one may be the reason
+            (self.status, self.next) = (Status::Failed, Instant::now() + SOONER);
+        }
+        self.ready = None;
+        started.map(|_| ())
     }
 }
 
@@ -330,6 +336,16 @@ fn ask_quietly(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_setup_that_doesnt_start_is_got_again() {
+        let mut u = Updater::new(HWND::default());
+        u.status = Status::Ready(Version::this());
+        let here = env::current_exe().unwrap();
+        u.ready = Some((here.with_file_name("no such setup.exe"), File::open(here).unwrap()));
+        assert!(u.install().is_err() && u.ready.is_none());
+        assert!(u.status == Status::Failed && !u.is_due());
+    }
 
     #[test]
     fn hashes() {

@@ -1,5 +1,6 @@
 //! The menu, the settings window and what buttons do, drawn with the island's own ink.
 
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -13,7 +14,7 @@ use island::flow::Flow;
 use island::github::{self, Tell, Watch, repository};
 use island::history::{self, Entry, Id, Which};
 use island::keys::{Deed, Shortcut, Wrong};
-use island::lang::say;
+use island::lang::{say, say_where, say_with};
 use island::lyrics::Lyrics;
 use island::motion::Pose;
 use island::next::Heart;
@@ -28,8 +29,10 @@ use island::settings::{
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
+use island::talk::how_it_ended;
 use island::title::{Ride, When};
 use island::toasts;
+use island::turn::told;
 use island::typed::{Did, Typed};
 use island::update;
 use island::weather::{At, NAME, PLACES, Place, land, search, town};
@@ -1053,6 +1056,13 @@ impl Facts {
         all
     }
 
+    /// One of them in the language of the island, unless it's the name you gave a profile.
+    fn named(&self, p: Pick, i: usize) -> String {
+        let name = self.names(p).into_iter().nth(i).unwrap_or_default();
+        let yours = p == Pick::Profile && i >= p.names().len();
+        if yours { name } else { say(&name).into_owned() }
+    }
+
     fn is_on(&self, c: &Card) -> bool {
         let linked = |a| matches!(self.link(a), Link::On | Link::Old);
         c.on && self.agent(c).is_none_or(linked) && (!c.is_github() || self.has_github())
@@ -1357,7 +1367,7 @@ impl No {
     fn words(&self, keys: Shortcut) -> String {
         match self {
             Self::Wrong(w) => w.words(keys),
-            Self::Types(c) => format!("{} types {c} on your keyboard. Try others", keys.write()),
+            Self::Types(c) => format!("{} types {c} on your keyboard. Try others", keys.shown()),
             Self::Has(d) => {
                 format!("Those are for “{}”. Press them again to use them here instead", d.name())
             }
@@ -1709,7 +1719,7 @@ impl SettingsWindow {
     fn counts(&self, f: &Facts) -> Counts {
         let n = self.lists.counts(self.section, f, self.room(), self.marks.scroll.now());
         let about = self.section == Section::Privacy;
-        let words = if about { policy(&self.easel.ink, n.room, |_, _| {}) } else { 0.0 };
+        let words = if about { policy(&self.easel.ink, n.room, |_, _, _| {}) } else { 0.0 };
         let hits = match self.section {
             Section::Find => Hits::of(&self.lists.words, &n),
             _ => Hits::default(),
@@ -2743,7 +2753,7 @@ impl Frame<'_> {
         pen.rounded(back, of(button), 11.0);
         let words = match (now, keys) {
             (Some(_), _) => "Press the keys".into(),
-            (_, Some(k)) => k.write(),
+            (_, Some(k)) => k.shown(),
             _ => "Add keys".into(),
         };
         pen.text(&words, &texts.label, front, of(button));
@@ -3125,7 +3135,7 @@ impl Frame<'_> {
         }
         pen.rounded([0.165, 0.165, 0.185, 1.0], of(a), 13.0);
         pen.line_box(of(a), 13.0, 1.0, GROOVE);
-        let (names, now) = (f.names(p), f.now(p));
+        let now = f.now(p);
         for (part, a) in parts(self.section, self.n) {
             let Part::Pick(_, i) = part else { continue };
             if self.over(part) || self.focus == Some(Touch::Part(part)) {
@@ -3142,7 +3152,7 @@ impl Frame<'_> {
                 _ if adds && gone(settings::Card::ALL[i]) => thin(WHITE, 0.35),
                 _ => thin(WHITE, 0.78),
             };
-            pen.text(names.get(i).map_or("", |n| n), &pen.ink.texts.artist, c, r);
+            pen.own(&f.named(p, i), &pen.ink.texts.artist, c, r);
             if now {
                 let (x, y) = (a.right - 17.0, a.middle().1);
                 pen.line((x - 5.0, y + 0.5), (x - 1.5, y + 4.0), 1.8, pen.tint());
@@ -3153,14 +3163,19 @@ impl Frame<'_> {
 
     /// The words at the left of a row, up to `right`.
     fn says(&self, pen: &Pen, a: Area, left: f32, right: f32, name: &str, about: &str) {
+        self.says_own(pen, a, left, right, &say(name), &say(about));
+    }
+
+    /// The same for a name that someone gave, drawn just as it is.
+    fn says_own(&self, pen: &Pen, a: Area, left: f32, right: f32, name: &str, about: &str) {
         let texts = &pen.ink.texts;
         let y = a.middle().1;
         if about.is_empty() {
-            pen.text(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
+            pen.own(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
             return;
         }
-        pen.text(name, &texts.small_title, WHITE, rect(left, y - 22.0, right, y - 1.0));
-        pen.text(about, &texts.said, QUIET, rect(left, y - 1.0, right, y + 21.0));
+        pen.own(name, &texts.small_title, WHITE, rect(left, y - 22.0, right, y - 1.0));
+        pen.own(about, &texts.said, QUIET, rect(left, y - 1.0, right, y + 21.0));
     }
 
     /// What's picked, with the arrow that folds the others out.
@@ -3171,8 +3186,7 @@ impl Frame<'_> {
         pen.rounded(if over { LIT } else { [1.0, 1.0, 1.0, 0.10] }, of(v), 10.0);
         pen.line_box(of(v), 10.0, 1.0, if open { pen.tint() } else { GROOVE });
         let r = rect(v.left + 14.0, v.top, v.right - 30.0, v.bottom);
-        let names = f.names(p);
-        pen.text(names.get(f.now(p)).map_or("", |n| n), &texts.artist, WHITE, r);
+        pen.own(&f.named(p, f.now(p)), &texts.artist, WHITE, r);
         let (x, y) = (v.right - 18.0, v.middle().1);
         let up = if open { -2.5 } else { 2.5 };
         pen.line((x - 4.5, y - up), (x, y + up), 1.8, WHITE);
@@ -3565,14 +3579,15 @@ impl Frame<'_> {
                     return;
                 }
                 let right = if f.profile == Some(i) {
-                    let r = rect(right - 70.0, y - 12.0, right, y + 12.0);
+                    let wide = pen.ink.measure_label("In use") + 24.0;
+                    let r = rect(right - wide, y - 12.0, right, y + 12.0);
                     pen.rounded(thin(pen.tint(), 0.22), r, 12.0);
                     pen.text("In use", &texts.label, pen.tint(), r);
                     r.left - 10.0
                 } else {
                     right
                 };
-                self.says(pen, a, left, right, &p.name, &p.about());
+                self.says_own(pen, a, left, right, &p.name, &say(&p.about()));
             }
             Line::Watch(i) => {
                 let (Some(w), Some(known)) = (set.watches.get(i), f.hub.watched.get(i)) else {
@@ -3587,7 +3602,7 @@ impl Frame<'_> {
                 let icon = rect(x - 15.0, y - 15.0, x + 15.0, y + 15.0);
                 let short = w.name.rsplit('/').next().unwrap_or(&w.name);
                 pen.likeness(known.icon.as_ref(), short, icon, 8.0);
-                self.says(pen, a, left, a.right - 44.0, &w.name, &known.about);
+                self.says_own(pen, a, left, a.right - 44.0, &w.name, &known.about);
             }
             Line::Branch(i) => {
                 let Some(open) = self.n.watch else { return };
@@ -3628,10 +3643,10 @@ impl Frame<'_> {
                 let _ = tile(pen, f, file, sign::APPS, a.left + 29.0, y, 32.0);
                 let left = a.left + 58.0;
                 let r = rect(left, y - 12.0, a.right - 230.0, y + 11.0);
-                pen.text(name, &texts.small_title, c, r);
+                pen.own(name, &texts.small_title, c, r);
                 let short = file.rsplit('\\').next().unwrap_or(file);
                 let r = rect(a.right - 230.0, y - 12.0, a.right - 46.0, y + 11.0);
-                pen.text(short, &texts.time_right, GREY, r);
+                pen.own(short, &texts.time_right, GREY, r);
                 let x = a.right - 24.0;
                 if on {
                     pen.sign(sign::CROSS, false, if over { WHITE } else { GREY }, x, y);
@@ -4236,18 +4251,19 @@ impl Frame<'_> {
         pen.clip(rect(0.0, WORDS - 4.0, self.n.room.wide, self.n.room.high));
         let top = WORDS - self.n.scroll;
         let mut all = Vec::new();
-        policy(pen.ink, self.n.room, |line, y| all.push((line, y)));
-        for (line, y) in all {
-            let y = top + y;
-            if y > self.n.room.high || y < WORDS - 160.0 {
+        policy(pen.ink, self.n.room, |line, y, end| all.push((line, y, end)));
+        for (line, y, end_at) in all {
+            // a little more, or the last line may count as one too many
+            let (y, foot) = (top + y, top + end_at + 1.0);
+            if y > self.n.room.high || foot < WORDS - 4.0 {
                 continue;
             }
             match line {
                 Policy::Words(words) => {
-                    pen.text(words, &texts.about, WHITE, rect(start + 2.0, y, end - 8.0, y + 80.0));
+                    pen.text(words, &texts.about, WHITE, rect(start + 2.0, y, end - 8.0, foot));
                 }
                 Policy::Heading(words) => {
-                    pen.text(words, &texts.title, WHITE, rect(start + 2.0, y, end, y + 28.0));
+                    pen.text(words, &texts.title, WHITE, rect(start + 2.0, y, end, foot));
                 }
                 Policy::Item(item) => {
                     let (x, side) = (start + 18.0, 17.0);
@@ -4257,7 +4273,7 @@ impl Frame<'_> {
                     let left = start + ASIDE;
                     let r = rect(left, y, end - 8.0, y + 20.0);
                     pen.text(item.title, &texts.small_title, WHITE, r);
-                    let r = rect(left, y + 20.0, end - 8.0, y + 160.0);
+                    let r = rect(left, y + 20.0, end - 8.0, foot);
                     pen.text(item.text, &texts.about, GREY, r);
                 }
             }
@@ -4470,18 +4486,15 @@ impl Frame<'_> {
         let left = result(pen, e, right - 116.0, y);
         let x = a.left + 54.0;
         // whose it is, unless the words say so
-        let words = say(&said_of(e)).into_owned();
+        let words = said_of(e);
         let words = if e.times > 1 { format!("{words}  ×{}", e.times) } else { words };
-        let mut below = vec![e.right.as_str()];
-        below.extend([e.detail.as_str()].into_iter().filter(|t| !t.is_empty()));
-        pen.text(
-            &words,
-            &texts.small_title,
-            WHITE,
-            rect(x, a.top + 6.0, left - 10.0, a.top + 28.0),
-        );
+        let mut below = vec![say(&e.right)];
+        if !e.detail.is_empty() {
+            below.push(if e.what == WORKED { told(&e.detail) } else { (&e.detail).into() });
+        }
+        pen.own(&words, &texts.small_title, WHITE, rect(x, a.top + 6.0, left - 10.0, a.top + 28.0));
         let below = below.join("  ·  ");
-        pen.text(&below, &texts.time, GREY, rect(x, a.top + 27.0, left - 10.0, a.bottom - 5.0));
+        pen.own(&below, &texts.time, GREY, rect(x, a.top + 27.0, left - 10.0, a.bottom - 5.0));
         tile(pen, f, &e.logo, sign_for(e), a.left + 28.0, y, 32.0)
     }
 
@@ -4492,7 +4505,7 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         self.head(pen, back);
         let (left, right) = self.n.room.page(self.section);
-        pen.text(&said_of(e), &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
+        pen.own(&said_of(e), &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
         let at = others::wall_clock(e.at);
         let when = history::when(at, others::wall_clock(f.minute * 60 + 59));
         pen.text(&when, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
@@ -4510,12 +4523,12 @@ impl Frame<'_> {
             String::new()
         };
         let all = [
-            ("Who", e.who.as_str()),
-            ("Permission", &e.right),
-            ("Where", &e.folder),
-            ("Its own rules", &e.mode),
-            ("Came through", &e.through),
-            ("How often", &times),
+            ("Who", Cow::Borrowed(e.who.as_str())),
+            ("Permission", say(&e.right)),
+            ("Where", Cow::Borrowed(e.folder.as_str())),
+            ("Its own rules", say(&e.mode)),
+            ("Came through", say(&e.through)),
+            ("How often", say(&times)),
         ];
         let some: Vec<_> = all.into_iter().filter(|(_, v)| !v.is_empty()).collect();
         let high = 34.0 * (some.len() + 1) as f32;
@@ -4523,7 +4536,7 @@ impl Frame<'_> {
         y += 4.0;
         for (name, value) in some {
             pen.text(name, &texts.artist, GREY, rect(left + 16.0, y, left + 140.0, y + 34.0));
-            pen.text(value, &texts.artist, WHITE, rect(left + 146.0, y, right - 16.0, y + 34.0));
+            pen.own(&value, &texts.artist, WHITE, rect(left + 146.0, y, right - 16.0, y + 34.0));
             y += 34.0;
         }
         pen.text(
@@ -4532,7 +4545,7 @@ impl Frame<'_> {
             GREY,
             rect(left + 16.0, y, left + 140.0, y + 34.0),
         );
-        let wide = pen.ink.measure_small(came(e)) + 20.0;
+        let wide = pen.ink.wide_small(&came(e)) + 20.0;
         result(pen, e, left + 146.0 + wide, y + 17.0);
         Ok(())
     }
@@ -4548,19 +4561,21 @@ enum Policy {
 /// What's left of the text beside the icons.
 const ASIDE: f32 = 50.0;
 
-/// Tells where each of them goes, and returns how high they are together.
-fn policy(ink: &Ink, room: Room, mut put: impl FnMut(Policy, f32)) -> f32 {
+/// Tells from where to where each of them goes, and returns how high they are together.
+fn policy(ink: &Ink, room: Room, mut put: impl FnMut(Policy, f32, f32)) -> f32 {
     let (start, end) = room.page(Section::Privacy);
     let wide = end - 8.0 - start;
-    let high = |words: &str, wide: f32| 16.0 * ink.measure_about(words, wide) as f32;
-    put(Policy::Words(privacy::INTRO), 4.0);
-    let mut y = 4.0 + high(privacy::INTRO, wide - 2.0) + 16.0;
+    let high = |words: &str, wide: f32| 16.0 * ink.measure_about(&say(words), wide) as f32;
+    let mut y = 4.0 + high(privacy::INTRO, wide - 2.0);
+    put(Policy::Words(privacy::INTRO), 4.0, y);
+    y += 16.0;
     for (title, items) in privacy::GROUPS {
-        put(Policy::Heading(title), y);
+        put(Policy::Heading(title), y, y + 28.0);
         y += 38.0;
         for item in items {
-            put(Policy::Item(item), y);
-            y += (20.0 + high(item.text, wide - ASIDE)).max(36.0) + 16.0;
+            let end = y + (20.0 + high(item.text, wide - ASIDE)).max(36.0);
+            put(Policy::Item(item), y, end);
+            y = end + 16.0;
         }
         y += 10.0;
     }
@@ -4586,23 +4601,36 @@ fn sign_about(s: Sign) -> char {
     }
 }
 
-/// `Spotify showed its songs`, unless the words say whose they are.
+/// What a chat did, as the history has it.
+const WORKED: &str = "Worked for you";
+
+/// `Spotify showed its songs`, unless the words say whose they are. In the language of the
+/// island, except for what others wrote.
 fn said_of(e: &Entry) -> String {
-    let own = matches!(e.kind, history::Kind::Asked | history::Kind::Told);
-    let mut letters = e.what.chars();
-    match letters.next() {
-        _ if e.what.starts_with(&e.who) => e.what.clone(),
-        Some(first) if !own => format!("{} {}{}", e.who, first.to_lowercase(), letters.as_str()),
-        _ => format!("{}: {}", e.who, e.what),
+    if matches!(e.kind, history::Kind::Asked | history::Kind::Told) {
+        let is_of = |a: &Agent| e.what.strip_prefix(a.name()).is_some_and(|w| w.starts_with(' '));
+        let what = match e.what.as_str() {
+            WORKED => say(WORKED).into_owned(),
+            w if Agent::ALL.iter().any(is_of) => say_where(w),
+            w => how_it_ended(w),
+        };
+        return if e.what.starts_with(&e.who) { what } else { format!("{}: {what}", e.who) };
     }
+    let mut letters = e.what.chars();
+    let first = letters.next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
+    say_with(&format!("{{}} {first}{}", letters.as_str()), &e.who)
 }
 
-/// What came of it, in a word or two.
-fn came(e: &Entry) -> &str {
+/// What came of it, in a word or two. An answer that someone else wrote stays as it is.
+fn came(e: &Entry) -> Cow<'_, str> {
+    use history::*;
+    const KNOWN: [&str; 8] =
+        [ALLOWED, DENIED, TURNED_AWAY, NO_ANSWER, IN_TERMINAL, FAILED, "Yes", "No"];
     match (e.end.as_str(), e.kind) {
-        ("", history::Kind::Asked) => "Waiting",
-        ("", _) => "Going on",
-        (end, _) => end,
+        ("", history::Kind::Asked) => say("Waiting"),
+        ("", _) => say("Going on"),
+        (end, history::Kind::Asked) if !KNOWN.contains(&end) => Cow::Borrowed(end),
+        (end, _) => say(end),
     }
 }
 
@@ -4617,10 +4645,10 @@ fn result(pen: &Pen, e: &Entry, right: f32, y: f32) -> f32 {
         None => WHITE,
     };
     let words = came(e);
-    let left = right - (pen.ink.measure_small(words) + 20.0).min(150.0);
+    let left = right - (pen.ink.wide_small(&words) + 20.0).min(150.0);
     let r = rect(left, y - 11.0, right, y + 11.0);
     pen.rounded(thin(c, 0.14), r, 11.0);
-    pen.text(words, &pen.ink.texts.time_middle, c, r);
+    pen.own(&words, &pen.ink.texts.time_middle, c, r);
     left
 }
 
@@ -4875,7 +4903,7 @@ mod tests {
 
     fn connected() -> HubFacts {
         let watched = |about: &str, all: &[&str]| Watched {
-            about: about.into(),
+            about: say(about).into_owned(),
             icon: None,
             branches: all.iter().map(|b| b.to_string()).collect(),
         };

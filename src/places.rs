@@ -378,7 +378,7 @@ impl Step {
         let foot = self.height() - 46.0;
         let mut list = vec![
             (Button::Back, Area::new(16.0, foot, 86.0, foot + 32.0)),
-            (Button::Go, Area::new(344.0, foot, 424.0, foot + 32.0)),
+            (Button::Go, Area::new(324.0, foot, 424.0, foot + 32.0)),
         ];
         let half = |i: usize| if i.is_multiple_of(2) { (20.0, 215.0) } else { (225.0, 420.0) };
         match self {
@@ -2521,7 +2521,7 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Window, at(350.0, 386.0)));
             }
             if c.pull {
-                list.push((Button::Request, Area::new(Chat::LISTS.0, 19.0, 388.0, 43.0)));
+                list.push((Button::Request, Area::new(256.0, 19.0, 388.0, 43.0)));
             }
             list.extend((0..c.replies).map(|i| (Button::Reply(i), c.reply(i))));
         }

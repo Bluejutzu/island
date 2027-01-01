@@ -11,8 +11,7 @@ use crate::settings::{Edge, Look, Pair, Tabs, Thing};
 
 /// The pointer starts to matter this close.
 pub const REACH: f32 = 140.0;
-/// How wide the island is while a song plays.
-/// The same for the time.
+/// How wide the island is for the time.
 pub const IDLE: f32 = 142.0;
 /// How wide the second island is, unless there's a name on it.
 pub const SIDE: f32 = 96.0;

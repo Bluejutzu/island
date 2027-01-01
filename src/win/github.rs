@@ -22,9 +22,9 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{Error, Result};
 
 use super::carry::Picture;
-use super::lock::lock;
 use super::next::Link;
 use super::stats::sized;
+use super::store::{keep_key, take_key};
 use super::update::ask;
 use super::window::HUB_MESSAGE;
 use super::{badge, images, others};
@@ -296,8 +296,7 @@ impl Desk {
     }
 
     fn keep(&self, kept: &str) -> bool {
-        let _ = self.file.parent().map(fs::create_dir_all);
-        lock(kept.as_bytes(), false).is_some_and(|all| fs::write(&self.file, all).is_ok())
+        keep_key(&self.file, kept.as_bytes())
     }
 
     /// Keeps it for the next time, and looks right away.
@@ -349,16 +348,19 @@ impl Desk {
         }
     }
 
-    /// Gets the key out of its file.
-    fn open(&mut self) -> Option<Key> {
-        let kept = fs::read(&self.file).ok()?;
-        let kept = lock(&kept, true).and_then(|k| String::from_utf8(k).ok()).unwrap_or_default();
+    /// Gets the key out of its file. If that didn't work, how long to wait.
+    fn open(&mut self) -> std::result::Result<Key, Option<Duration>> {
+        let kept = match take_key(&self.file) {
+            Err(_) => return Err(Some(LATER)),
+            Ok(None) if !self.file.exists() => return Err(None),
+            Ok(kept) => kept.and_then(|k| String::from_utf8(k).ok()).unwrap_or_default(),
+        };
         self.say(Said::Own(kept != BORROWED));
         let key = match kept.as_str() {
             BORROWED => borrow(),
             k => Key::open(k).ok_or("The key can’t be read. Connect it again"),
         };
-        key.map_err(|why| self.no(why)).ok()
+        key.map_err(|why| self.no(why))
     }
 
     /// Gets the next key before this one is over. If that didn't work, how long to wait.
@@ -379,7 +381,10 @@ impl Desk {
 
     fn look(&mut self) -> Option<Duration> {
         if self.key.is_none() {
-            self.key = Some(self.open()?);
+            match self.open() {
+                Ok(key) => self.key = Some(key),
+                Err(wait) => return wait,
+            }
         }
         let names = self.names.clone()?;
         if let Err(wait) = self.renew() {
@@ -435,7 +440,7 @@ impl Desk {
     /// The key that works right now, if there is one.
     fn ready(&mut self) -> Option<String> {
         if self.key.is_none() {
-            self.key = self.open();
+            self.key = self.open().ok();
         }
         let renewed = self.renew().is_ok();
         self.key.as_ref().filter(|_| renewed).map(|k| k.key.clone())

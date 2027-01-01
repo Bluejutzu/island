@@ -1,13 +1,12 @@
 //! Connects Google Calendar, gets what's in it, and changes it there.
 
-use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{fs, io, thread};
 
 use island::google::*;
 use island::next::{base64, keys};
@@ -19,14 +18,17 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{PCWSTR, w};
 
 use super::calendars::{AHEAD, BACK, now, offset};
-use super::lock::{lock, random};
+use super::lock::random;
 use super::next::{Link, SAID_NO, Visitor, hear_browser};
 use super::others;
+use super::store::{keep_key, take_key};
 use super::update::{ask, ask_to, sha256};
 use super::window::CALENDAR_MESSAGE;
 
 const MOST: usize = 24 << 20;
 const EVERY: Duration = Duration::from_secs(5 * 60);
+/// Until something new is sent once more.
+const AGAIN: Duration = Duration::from_secs(3);
 /// Nobody has more pages of events than this.
 const PAGES: usize = 4;
 
@@ -47,7 +49,8 @@ enum Ask {
     /// Which one, how it was and how it is now.
     Change(String, Box<[Plan; 2]>),
     Delete(String),
-    Unlink,
+    /// With the key there was, as its file may be gone by then.
+    Unlink(Option<String>),
 }
 
 pub enum News {
@@ -68,6 +71,12 @@ pub struct Google {
     pub listed: Listed,
     stop: Arc<AtomicBool>,
     window: isize,
+    file: PathBuf,
+}
+
+/// The key, if there's one Windows can open.
+fn kept(file: &Path) -> io::Result<Option<String>> {
+    Ok(take_key(file)?.and_then(|k| String::from_utf8(k).ok()))
 }
 
 fn wake(window: isize) {
@@ -82,7 +91,7 @@ impl Google {
         let (tell, news) = channel();
         let window = window.0 as isize;
         let link = if file.exists() { Link::On } else { Link::Off };
-        let to = tell.clone();
+        let (to, own) = (tell.clone(), file.clone());
         thread::spawn(move || {
             let mut desk = Desk { file, access: None, zone: String::new(), lost: None };
             loop {
@@ -99,8 +108,8 @@ impl Google {
                         }
                         vec![News::Link(link)]
                     }
-                    Ok(Ask::Unlink) => {
-                        desk.sign_out();
+                    Ok(Ask::Unlink(kept)) => {
+                        desk.sign_out(kept);
                         vec![News::Link(Link::Off)]
                     }
                     Ok(Ask::Add(p)) => match desk.add(&p) {
@@ -126,8 +135,8 @@ impl Google {
                 wake(window);
             }
         });
-        let new =
-            Self { ask, tell, news, link, listed: Listed::default(), stop: Arc::default(), window };
+        let (listed, stop) = (Listed::default(), Arc::default());
+        let new = Self { ask, tell, news, link, listed, stop, window, file: own };
         if link == Link::On {
             new.send(Ask::Look);
         }
@@ -157,7 +166,7 @@ impl Google {
     pub fn unlink(&mut self) {
         self.stop.store(true, Relaxed);
         (self.link, self.listed) = (Link::Off, Listed::default());
-        self.send(Ask::Unlink);
+        self.send(Ask::Unlink(kept(&self.file).ok().flatten()));
     }
 
     /// Asks in the browser whether the island may see the calendar. `tint` is for the page
@@ -205,10 +214,6 @@ struct Desk {
 }
 
 impl Desk {
-    fn kept(&self) -> Option<String> {
-        String::from_utf8(lock(&fs::read(&self.file).ok()?, true)?).ok()
-    }
-
     /// The keys for that form, as Google sent them.
     fn exchange(&mut self, form: &str) -> Result<Vec<u8>, &'static str> {
         let kind = "Content-Type: application/x-www-form-urlencoded";
@@ -237,15 +242,14 @@ impl Desk {
             return Link::No(UNTICKED);
         }
         let Some(refresh) = keys(&page).and_then(|k| k.refresh) else { return Link::No(REFUSED) };
-        let _ = self.file.parent().map(fs::create_dir_all);
-        let kept =
-            lock(refresh.as_bytes(), false).is_some_and(|all| fs::write(&self.file, all).is_ok());
+        let kept = keep_key(&self.file, refresh.as_bytes());
         if kept { Link::On } else { Link::No("The key couldn’t be saved") }
     }
 
     /// Google forgets the key as well.
-    fn sign_out(&mut self) {
-        let kept = self.kept();
+    fn sign_out(&mut self, before: Option<String>) {
+        // it may also have signed in since
+        let kept = kept(&self.file).ok().flatten().or(before);
         let _ = fs::remove_file(&self.file);
         (self.access, self.lost) = (None, None);
         if let Some(refresh) = kept {
@@ -259,17 +263,23 @@ impl Desk {
         if let Some((key, _)) = self.access.as_ref().filter(|(_, until)| Instant::now() < *until) {
             return Ok(key.clone());
         }
-        let refresh = self.kept().ok_or(EXPIRED)?;
+        let Some(refresh) = kept(&self.file).map_err(|_| AWAY)? else {
+            // without a file it was only disconnected meanwhile
+            return Err(if self.file.exists() { self.lose() } else { EXPIRED });
+        };
         // a build without it can't do anything about that, so the key stays for one that can
         let secret = SECRET.ok_or(AWAY)?;
         if let Err(why) = self.exchange(&with_token(&refresh, secret)) {
-            if why == EXPIRED {
-                let _ = fs::remove_file(&self.file);
-                (self.access, self.lost) = (None, Some(why));
-            }
-            return Err(why);
+            return Err(if why == EXPIRED { self.lose() } else { why });
         }
         self.access.as_ref().map(|(key, _)| key.clone()).ok_or(REFUSED)
+    }
+
+    /// The key is no good any more.
+    fn lose(&mut self) -> &'static str {
+        let _ = fs::remove_file(&self.file);
+        (self.access, self.lost) = (None, Some(EXPIRED));
+        EXPIRED
     }
 
     fn call(
@@ -286,6 +296,8 @@ impl Desk {
                 ask_to(how, address, &header, body, MOST, |_| {}).map_err(|_| AWAY)?;
             match said {
                 200..=299 => return Ok(page),
+                // only something new says its own id, and it's there already
+                409 if address == EVENTS => return Ok(page),
                 // somebody else took it off already
                 404 | 410 => return Err("It isn’t in your calendar any more"),
                 401 => self.access = None,
@@ -322,7 +334,16 @@ impl Desk {
         if p.every.is_some() && self.zone.is_empty() {
             self.list()?;
         }
-        self.call(w!("POST"), EVENTS, Some(&new(p, &self.zone, &offset)))
+        let id: String =
+            random::<16>().ok_or(REFUSED)?.iter().map(|b| format!("{b:02x}")).collect();
+        let body = new(p, &id, &self.zone, &offset);
+        let said = self.call(w!("POST"), EVENTS, Some(&body));
+        if said != Err(AWAY) {
+            return said;
+        }
+        // only the answer may have got lost, and with the same id it's never there twice
+        thread::sleep(AGAIN);
+        self.call(w!("POST"), EVENTS, Some(&body))
     }
 
     fn change(&mut self, id: &str, [was, now]: &[Plan; 2]) -> Result<(), News> {
@@ -333,20 +354,40 @@ impl Desk {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use super::*;
 
     #[test]
     fn keeps_the_key_where_only_you_can_read_it() {
         let file = std::env::temp_dir().join(format!("island-google-{}.key", std::process::id()));
-        fs::write(&file, lock(b"1//refresh", false).unwrap()).unwrap();
+        assert!(keep_key(&file, b"1//refresh"));
         assert!(!String::from_utf8_lossy(&fs::read(&file).unwrap()).contains("refresh"));
         let mut desk = Desk { file: file.clone(), access: None, zone: String::new(), lost: None };
-        assert_eq!(desk.kept().as_deref(), Some("1//refresh"));
+        assert_eq!(kept(&file).unwrap().as_deref(), Some("1//refresh"));
         let soon = Instant::now() + Duration::from_secs(60);
         desk.access = Some(("open".into(), soon));
         assert_eq!(desk.open(), Ok("open".into()));
         let _ = fs::remove_file(&file);
         assert_eq!(desk.list(), Err(EXPIRED));
         assert_eq!(Google::new(HWND::default(), file).link, Link::Off);
+    }
+
+    #[test]
+    fn says_when_the_key_is_no_good() {
+        let file = std::env::temp_dir().join(format!("island-broken-{}.key", std::process::id()));
+        let desk = || Desk { file: file.clone(), access: None, zone: String::new(), lost: None };
+        fs::write(&file, "from another PC").unwrap();
+        let mut broken = desk();
+        assert_eq!((broken.list(), broken.lost), (Err(EXPIRED), Some(EXPIRED)));
+        assert!(!file.exists());
+        // it's only held by another program, so nothing is lost
+        assert!(keep_key(&file, b"1//refresh"));
+        let held = fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+        let mut waits = desk();
+        assert_eq!((waits.list(), waits.lost), (Err(AWAY), None));
+        drop(held);
+        assert!(file.exists());
+        let _ = fs::remove_file(&file);
     }
 }
