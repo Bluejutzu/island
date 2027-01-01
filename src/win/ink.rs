@@ -1644,7 +1644,7 @@ fn outline(factory: &ID2D1Factory, mark: Mark) -> Result<ID2D1PathGeometry> {
 }
 
 /// What a timer is called. What someone typed stays as it is.
-pub fn named(face: &Face) -> Cow<'_, str> {
+pub fn timer_name(face: &Face) -> Cow<'_, str> {
     let ours = ["Timer", "Stopwatch", "Break", "Long break", "Time’s up"];
     match face.label.as_str() {
         "" => say("Timer"),
@@ -3611,7 +3611,7 @@ impl<'a> Pen<'a> {
                             rect(left, y - 34.0, end, y + 10.0),
                         );
                         let below = rect(left + 1.0, y + 9.0, end, y + 29.0);
-                        self.own(&named(face), &texts.time, GREY, below);
+                        self.own(&timer_name(face), &texts.time, GREY, below);
                     }
                     None => {
                         self.sign(sign::CLOCK, true, GREY, x, y);
@@ -6426,7 +6426,7 @@ impl<'a> Pen<'a> {
 
     fn open_timer(&self, face: &Face, scene: &Scene, view: View) {
         let texts = &self.ink.texts;
-        self.own(&named(face), &texts.artist, GREY, rect(20.0, 14.0, 230.0, 34.0));
+        self.own(&timer_name(face), &texts.artist, GREY, rect(20.0, 14.0, 230.0, 34.0));
         self.text(&face.text, &texts.big, AMBER, rect(20.0, 33.0, 230.0, 75.0));
         let light = [1.0, 0.78, 0.486, 1.0];
         let back = thin(AMBER, 0.2);

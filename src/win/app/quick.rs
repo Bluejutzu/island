@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForeground
 use windows::core::Result;
 
 use super::super::calendars::stamp;
-use super::super::ink::{ItemFace, ItemIcon, QuickFace, named};
+use super::super::ink::{ItemFace, ItemIcon, QuickFace, timer_name};
 use super::super::next::NOT;
 use super::super::panel::Wish;
 use super::super::{now, others};
@@ -470,7 +470,7 @@ impl App {
             }
             Found::Timer(t) => {
                 let face = t.face(self.started.elapsed().as_secs_f64());
-                let about = named(&face).into_owned();
+                let about = timer_name(&face).into_owned();
                 (ItemIcon::Clock, face.text, about, "Start it")
             }
             Found::Deed(d) => {

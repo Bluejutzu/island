@@ -91,7 +91,7 @@ use super::ink::{
     AppFace, Asked, Badge, BusyFace, ChatFace, ClockFace, Controls, Emblem, File,
     Going as GoingFace, Guide, HomeFace, Icon, LargeFace, LinkFace, MOMENTS, NAME, NAMED, Note,
     Pinned, Playing, QuickFace, Scene, Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace,
-    Turn, Voices, WeatherFace, WrapFace, named,
+    Turn, Voices, WeatherFace, WrapFace, timer_name,
 };
 use super::light::Light;
 use super::lyrics::Lookup;
@@ -1508,7 +1508,7 @@ impl App {
                     _ if f.stopwatch => "Stopwatch",
                     _ => "Timer",
                 };
-                (named(f).into_owned(), say(about).into_owned(), f.text.clone())
+                (timer_name(f).into_owned(), say(about).into_owned(), f.text.clone())
             }
             Second::Call(c) => {
                 let off = c.muted == Some(true);
