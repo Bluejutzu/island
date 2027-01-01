@@ -313,7 +313,7 @@ impl App {
             false => Some(Logo::App(e.by.picture)),
         };
         let tap = if e.address.is_empty() { Tap::Open(Tab::Hub) } else { Tap::Link(e.address) };
-        self.say_for(logo, words, icon, tap);
+        self.say_own_for(logo, words, icon, tap);
     }
 
     /// Goes to the page if this is one of its tasks.
@@ -466,19 +466,22 @@ impl App {
         let watched = self.settings.watches.iter().map(|w| match known(&w.name) {
             Some(r) => Watched {
                 about: match r.branches.first() {
-                    Some(b) => format!("{} pushed to {}", b.by.name, b.name),
-                    None => "Nothing in there yet".into(),
+                    Some(b) => say("{} pushed to {}")
+                        .replacen("{}", &b.by.name, 1)
+                        .replacen("{}", &b.name, 1),
+                    None => say("Nothing in there yet").into_owned(),
                 },
                 icon: self.hub.icon(r),
                 branches: r.branches.iter().map(|b| b.name.clone()).collect(),
             },
             None => Watched {
-                about: match (self.hub.is_on(), asks) {
-                    (false, _) => "Needs GitHub to be connected".into(),
-                    _ if !self.has_hub() => "It may not use the island right now".into(),
-                    (_, true) => "Asking for it …".into(),
-                    _ => "GitHub doesn’t show this one to you".into(),
-                },
+                about: say(match (self.hub.is_on(), asks) {
+                    (false, _) => "Needs GitHub to be connected",
+                    _ if !self.has_hub() => "It may not use the island right now",
+                    (_, true) => "Asking for it …",
+                    _ => "GitHub doesn’t show this one to you",
+                })
+                .into_owned(),
                 ..Watched::default()
             },
         });

@@ -2591,10 +2591,10 @@ Nobody is listening
 Niemand hört zu
 
 The screen stays on
-Der Bildschirm bleibt an
+Bildschirm bleibt an
 
 Sleeps as usual
-Schläft wie sonst auch
+Schläft wie immer
 
 Keep awake
 Wach halten
@@ -2696,7 +2696,7 @@ Click one, or hold Shift and turn the wheel.
 Klick eine an, oder halt Umschalt und dreh am Mausrad.
 
 Files wait here until you drag them out again. New screenshots can come here too.
-Dateien warten hier, bis du sie wieder herausziehst. Auch neue Screenshots können hierher.
+Dateien warten hier, bis du sie herausziehst. Auch neue Screenshots können hierher.
 
 Turn the wheel on it
 Dreh auf ihr am Mausrad
@@ -3325,6 +3325,9 @@ Das Profil geht jetzt nach der App
 {} is on
 {} ist an
 
+{} failed
+{} hat nicht geklappt
+
 It moves like this now
 So bewegt sie sich jetzt
 
@@ -3715,6 +3718,9 @@ gestern
 {} has a question
 {} hat eine Frage
 
+{} has a question ({} of {})
+{} hat eine Frage ({} von {})
+
 {} needs your OK
 {} braucht dein OK
 
@@ -4045,6 +4051,12 @@ Im Gespräch, Mikrofon aus
 Ctrl + Enter
 Strg + Eingabe
 
+Ctrl
+Strg
+
+Shift
+Umschalt
+
 Start it
 Starten
 
@@ -4061,7 +4073,7 @@ Remembers every play for 100 days, with album, colour and skips. Only on this PC
 Merkt sich 100 Tage lang jedes Lied, mit Album, Farbe und Übersprungenem. Nur auf diesem PC
 
 Keep lyrics for 30 days
-Songtexte 30 Tage behalten
+Liedtexte 30 Tage behalten
 
 A song you play again needs no internet for them
 Hörst du ein Lied noch mal, braucht es dafür kein Internet

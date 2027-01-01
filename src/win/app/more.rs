@@ -478,7 +478,7 @@ impl App {
                 }
                 None => m.recent.get(i - m.loads.list.len()).map(|r| {
                     let gone = r.when.elapsed().map_or(0, |d| d.as_secs());
-                    let mut about = format!("{}, {}", loads::sized(r.size), loads::ago(gone));
+                    let mut about = format!("{}, {}", loads::sized(r.size), say(&loads::ago(gone)));
                     if let Some(site) = &r.from {
                         about = format!("{about}, {site}");
                     }
@@ -490,7 +490,7 @@ impl App {
             },
             Pane::Songs | Pane::Artists => {
                 m.tops[(pane == Pane::Artists) as usize].get(i).map(|t| {
-                    let often = week::often(t.times);
+                    let often = say(&week::often(t.times)).into_owned();
                     let about = if t.by.is_empty() { often } else { format!("{}, {often}", t.by) };
                     RowFace {
                         text: week::lasted(t.seconds),
@@ -684,7 +684,7 @@ impl App {
             let news = tasks::News {
                 id: note_id(l),
                 title: l.text.clone(),
-                about: "Reminder".into(),
+                about: say("Reminder").into_owned(),
                 count: l.at.map(|at| now::clock(&stamp(at))),
                 part: Some(1.0),
                 held: true,
@@ -695,7 +695,7 @@ impl App {
         self.keep_notes();
         self.stage.pick(Going::Task(note_id(last)));
         self.calls_until = self.now() + self.settings.notes as f64;
-        self.say(last.text.clone(), Icon::Clock, Tap::Notes, None);
+        self.say_own(last.text.clone(), Icon::Clock, Tap::Notes, None);
         self.chime();
         self.see_tasks();
     }
@@ -994,11 +994,12 @@ impl App {
 
     /// Words with a smiley at their end, unless those are switched off.
     pub(super) fn smile(&self, words: &str, face: &str) -> String {
-        if self.settings.smileys && !face.is_empty() {
-            format!("{} {face}", island::lang::say(words))
-        } else {
-            words.into()
-        }
+        self.smiling(say(words).into_owned(), face)
+    }
+
+    /// The same for words that are in the language of the island already.
+    pub(super) fn smiling(&self, words: String, face: &str) -> String {
+        if self.settings.smileys && !face.is_empty() { format!("{words} {face}") } else { words }
     }
 
     /// Puts the browser of a download out of sight, or brings it back.
@@ -1052,8 +1053,8 @@ impl App {
             self.put_on_shelf(vec![file.clone()]);
         }
         if shown {
-            let words = self.smile(&format!("{name} is here"), ":)");
-            self.say(words, Icon::Photo(None), Tap::Loads, Some(file));
+            let words = self.smiling(say_with("{} is here", &name), ":)");
+            self.say_own(words, Icon::Photo(None), Tap::Loads, Some(file));
         }
     }
 
@@ -1118,7 +1119,7 @@ impl App {
             let news = tasks::News {
                 id: CALL.into(),
                 title: u.name.clone(),
-                about: "In a call".into(),
+                about: say("In a call").into_owned(),
                 held: true,
                 logo: Some(Logo::App(u.app.clone())),
                 ..tasks::News::default()
@@ -1195,7 +1196,7 @@ impl App {
         let news = tasks::News {
             id: MEET.into(),
             title: m.title.clone(),
-            about: if place.is_empty() { "Next meeting".into() } else { place.into() },
+            about: if place.is_empty() { say("Next meeting").into_owned() } else { place.into() },
             count: Some(count),
             part: Some((left as f32 / ahead as f32).clamp(0.0, 1.0)),
             held: true,
@@ -1209,10 +1210,10 @@ impl App {
             if left > -60 {
                 self.calls_until = self.now() + self.settings.notes as f64;
                 let (words, tap) = match m.link {
-                    Some(l) => (format!("Click to join {}", m.title), Tap::Link(l)),
-                    None => (format!("{} starts now", m.title), Tap::Open(Tab::Calendar)),
+                    Some(l) => (say_with("Click to join {}", &m.title), Tap::Link(l)),
+                    None => (say_with("{} starts now", &m.title), Tap::Open(Tab::Calendar)),
                 };
-                self.say(words, Icon::Clock, tap, None);
+                self.say_own(words, Icon::Clock, tap, None);
             }
         }
     }
@@ -1565,6 +1566,7 @@ impl App {
     /// For the overview: the next meeting, the notes, and what was listened to.
     pub(super) fn home_more(&self) -> [(String, String); 3] {
         let m = &self.more;
+        let own = |words: &str| say(words).into_owned();
         let coming = || self.days.coming(LATE);
         let meeting = match coming().find(|m| !m.all_day).or_else(|| coming().next()) {
             Some(next) => {
@@ -1578,7 +1580,7 @@ impl App {
                 };
                 (next.title.clone(), when)
             }
-            None => ("No meetings".into(), "The next days are free".into()),
+            None => (own("No meetings"), "The next days are free".into()),
         };
         let mut open = m.notes.open();
         let title = |l: &Line| l.voice.map_or_else(|| l.text.clone(), spoken);
@@ -1588,12 +1590,12 @@ impl App {
             }
             (Some(first), 0) => (title(first), "1 note".into()),
             (Some(first), n) => (title(first), format!("{} notes", n + 1)),
-            (None, _) => ("No notes".into(), "Write one".into()),
+            (None, _) => (own("No notes"), "Write one".into()),
         };
         let week = match m.tops[1].first().or(m.tops[0].first()) {
             Some(t) => (t.name.clone(), format!("{} this week", week::lasted(m.total))),
-            None => ("Your week".into(), "Nothing counted yet".into()),
+            None => (own("Your week"), "Nothing counted yet".into()),
         };
-        [meeting, notes, week]
+        [meeting, notes, week].map(|(title, about)| (title, own(&about)))
     }
 }

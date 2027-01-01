@@ -2309,7 +2309,7 @@ Reintentar
 {} usa la cámara
 
 {} is listening
-{} está escuchando
+{} escucha
 
 {} needs you
 {} te necesita
@@ -2585,16 +2585,16 @@ Let go
 Soltar
 
 Off for every app
-Apagado para todas las apps
+Apagado para todas
 
 Nobody is listening
-Nadie está escuchando
+Nadie escucha
 
 The screen stays on
 Pantalla encendida
 
 Sleeps as usual
-Duerme como siempre
+Se duerme solo
 
 Keep awake
 No dormir
@@ -2696,7 +2696,7 @@ Click one, or hold Shift and turn the wheel.
 Haz clic en una, o mantén Mayús y gira la rueda.
 
 Files wait here until you drag them out again. New screenshots can come here too.
-Los archivos esperan aquí hasta que los saques. Las capturas nuevas también pueden llegar.
+Los archivos esperan aquí hasta que los saques. Las capturas nuevas también pueden venir.
 
 Turn the wheel on it
 Gira la rueda encima
@@ -3325,6 +3325,9 @@ El perfil va según la app
 {} is on
 {} está activado
 
+{} failed
+{} ha fallado
+
 It moves like this now
 Ahora se mueve así
 
@@ -3715,6 +3718,9 @@ ayer
 {} has a question
 {} tiene una pregunta
 
+{} has a question ({} of {})
+{} tiene una pregunta ({} de {})
+
 {} needs your OK
 {} necesita tu permiso
 
@@ -4044,6 +4050,12 @@ En una llamada, micrófono apagado
 
 Ctrl + Enter
 Ctrl + Intro
+
+Ctrl
+Ctrl
+
+Shift
+Mayús
 
 Start it
 Iniciar

@@ -110,6 +110,7 @@ impl App {
             Some(Read::Link(..)) => RowIcon::Link,
             None => RowIcon::Words,
         };
+        let about = say(&about).into_owned();
         Some(RowFace { icon, title, about, pinned, ..RowFace::default() })
     }
 

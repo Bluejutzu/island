@@ -6,7 +6,7 @@ use island::clip::{self, Clip};
 use island::clips;
 use island::dates;
 use island::keys::Deed;
-use island::lang::{self, say};
+use island::lang::{self, say, say_with};
 use island::money;
 use island::next::{self, Playlist};
 use island::panel::{Part, Toggle};
@@ -24,7 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForeground
 use windows::core::Result;
 
 use super::super::calendars::stamp;
-use super::super::ink::{ItemFace, ItemIcon, QuickFace};
+use super::super::ink::{ItemFace, ItemIcon, QuickFace, timer_name};
 use super::super::next::NOT;
 use super::super::panel::Wish;
 use super::super::{now, others};
@@ -470,10 +470,11 @@ impl App {
             }
             Found::Timer(t) => {
                 let face = t.face(self.started.elapsed().as_secs_f64());
-                (ItemIcon::Clock, face.text, face.label, "Start it")
+                let about = timer_name(&face).into_owned();
+                (ItemIcon::Clock, face.text, about, "Start it")
             }
             Found::Deed(d) => {
-                let keys = self.settings.keys.of(*d).map(|k| k.write()).unwrap_or_default();
+                let keys = self.settings.keys.of(*d).map(|k| k.shown()).unwrap_or_default();
                 return ItemFace {
                     icon: ItemIcon::Deed,
                     title: d.name().into(),
@@ -492,7 +493,8 @@ impl App {
                     Match::Copied(text) => (ItemIcon::Copied, clips::says(text).0, "Copied"),
                     Match::Deed(_) | Match::Snippet(_) => return ItemFace::default(),
                 };
-                return ItemFace { icon, title, about: String::new(), does: does.into() };
+                let does = say(does).into_owned();
+                return ItemFace { icon, title, about: String::new(), does };
             }
             Found::Snippet(s, true) => {
                 let (short, _) = clips::says(&s.text);
@@ -513,11 +515,11 @@ impl App {
             Found::Save(s) => {
                 let new = !self.more.snippets.has(&s.name);
                 let words = if new { "Save it as ;{}" } else { "Change ;{}" };
-                (ItemIcon::Save, words.replace("{}", &s.name), s.text.clone(), "Save")
+                (ItemIcon::Save, say_with(words, &s.name), s.text.clone(), "Save")
             }
             Found::SaveCopied(name) => (
                 ItemIcon::Save,
-                format!("Save it as ;{name}"),
+                say_with("Save it as ;{}", name),
                 say("What you copied last").into_owned(),
                 "Save",
             ),
@@ -528,7 +530,7 @@ impl App {
                 (ItemIcon::Note, "Keep it as a note".into(), String::new(), keys)
             }
         };
-        ItemFace { icon, title, about, does: does.into() }
+        ItemFace { icon, title, about, does: say(does).into_owned() }
     }
 }
 

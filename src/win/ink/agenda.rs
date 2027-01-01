@@ -241,7 +241,7 @@ impl Pen<'_> {
     fn opens(&self, name: &str, view: View, scene: &Scene) {
         let Some(a) = area(view, Button::Place) else { return };
         let r = self.back(Button::Place, a, TILE, scene);
-        self.text(&format!("Open in {name}"), &self.ink.texts.label, WHITE, r);
+        self.own(&say_with("Open in {}", name), &self.ink.texts.label, WHITE, r);
     }
 
     /// Where something new is typed, with when that is at its end.
