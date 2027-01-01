@@ -35,7 +35,7 @@ mod command {
             env::args_os().skip(1).map(|w| w.to_string_lossy().into_owned()).collect();
         match talk::command(&words) {
             Ok(Command::Help) => print!("{HELP}"),
-            Ok(Command::Version) => println!("island {}", island::update::Version::this()),
+            Ok(Command::Version) => println!("island {}", island::update::name()),
             Ok(Command::Say(said)) => match say(&said) {
                 Ok(Reply::Ok) => {}
                 Ok(_) => return wrong("The island couldn't do that."),

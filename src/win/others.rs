@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::{env, fs};
 
 use island::clip::{Clip, read};
-use island::update::Version;
+use island::update;
 use island::{apps, genius};
 use windows::Win32::Foundation::{
     CloseHandle, FILETIME, HANDLE, HGLOBAL, HWND, LPARAM, SYSTEMTIME, WPARAM,
@@ -43,7 +43,7 @@ pub fn open(what: &str) {
 pub fn report() {
     open(&format!(
         "https://github.com/Bluejutzu/island/issues/new?template=1-wrong.yml&version={}",
-        Version::this()
+        update::name().replace(' ', "+")
     ));
 }
 

@@ -1,5 +1,6 @@
 //! The icon near the clock.
 
+use island::update;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
@@ -32,7 +33,8 @@ impl Tray {
             hIcon: self.icon,
             ..Default::default()
         };
-        for (to, c) in d.szTip.iter_mut().zip("Island".encode_utf16()) {
+        let name = if update::DEV { "Island, dev build" } else { "Island" };
+        for (to, c) in d.szTip.iter_mut().zip(name.encode_utf16()) {
             *to = c;
         }
         d

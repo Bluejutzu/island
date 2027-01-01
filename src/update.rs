@@ -11,8 +11,10 @@ pub const RELEASES: &str = match option_env!("ISLAND_RELEASES") {
     None => "https://github.com/bluejutzu/island/releases",
 };
 /// The public half of the key that releases are signed with, 64 bytes in hex.
-/// Only builds from the release workflow have one; others never update.
+/// Only releases and what `tools/dev.ps1` builds have one; others never update.
 pub const KEY: Option<&str> = option_env!("ISLAND_UPDATE_KEY");
+/// Whether this isn't a release. Only releases are told their version when they're built.
+pub const DEV: bool = option_env!("ISLAND_VERSION").is_none();
 pub const SETUP: &str = "Island-Setup.exe";
 /// Nothing larger than this is downloaded.
 const LARGEST: usize = 64 << 20;
@@ -50,6 +52,15 @@ impl Version {
     pub fn this() -> Self {
         let text = option_env!("ISLAND_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
         Self::parse(text).unwrap_or_default()
+    }
+}
+
+/// What this program calls itself: its version, or that it's a dev build and of what.
+pub fn name() -> String {
+    match option_env!("ISLAND_BUILD") {
+        _ if !DEV => Version::this().to_string(),
+        Some(build) => format!("dev {build}"),
+        None => "dev".into(),
     }
 }
 
@@ -196,6 +207,12 @@ mod tests {
             assert_eq!(Version::parse(bad), None, "{bad}");
         }
         assert!(Version::this() > Version::default());
+    }
+
+    #[test]
+    fn only_releases_go_by_their_version() {
+        assert_eq!(name().starts_with("dev"), DEV);
+        assert_eq!(name() == Version::this().to_string(), !DEV);
     }
 
     #[test]

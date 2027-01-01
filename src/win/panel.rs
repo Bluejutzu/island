@@ -30,7 +30,7 @@ use island::spectrum::{Dance, spread};
 use island::title::{Ride, When};
 use island::toasts;
 use island::typed::{Did, Typed};
-use island::update::Version;
+use island::update;
 use island::weather::{At, NAME, PLACES, Place, land, search, town};
 use island::zones::{CITIES, City};
 use windows::Win32::Foundation::*;
@@ -961,6 +961,8 @@ pub struct Facts {
     /// How it's going with new versions, and what a click does about it.
     pub update: (String, &'static str),
     pub updating: Work,
+    /// It isn't a release, which the badge says.
+    pub dev: bool,
     /// Whether the island sees to them itself.
     pub updates: bool,
     /// The town Windows says the PC is in, or nothing if it doesn't say. `None`
@@ -2742,6 +2744,11 @@ impl Frame<'_> {
         // the names leave before their room does
         let names = (room.side * 2.0 - 1.0).max(0.0);
         pen.text("Island", &texts.title, thin(WHITE, names), rect(60.0, 17.0, 180.0, 47.0));
+        if f.dev {
+            let badge = rect(122.0, 23.0, 158.0, 41.0);
+            pen.rounded(thin(pen.tint(), names), badge, 9.0);
+            pen.text("Dev", &texts.label, thin(DARK, names), badge);
+        }
         // what folds out comes last, on top of everything
         let still = Counts { open: None, ..self.n };
         let list = parts(self.section, still);
@@ -3767,7 +3774,7 @@ impl Frame<'_> {
                 if self.sure == Some(p) { "Sure?" } else { "Remove" },
             ),
             Part::Check => {
-                return (format!("Island {}", Version::this()), &f.update.0, f.update.1);
+                return (format!("Island {}", update::name()), &f.update.0, f.update.1);
             }
             Part::News => ("What’s new", "Opens the page of this version", "Show"),
             Part::Licences => ("Licences", "It’s open source under the MIT licence", "Open"),
@@ -4678,6 +4685,7 @@ mod tests {
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
             updating: Work::Rests,
             updates: true,
+            dev: false,
             here: Some("Porto".into()),
             bar: None,
             profile: None,
@@ -5007,6 +5015,7 @@ mod tests {
         let update = Status::default().words(Able::Store);
         s.section = Section::Updates;
         show(&mut s, &Facts { update, updates: false, ..facts() }, "updates-store");
+        show(&mut s, &Facts { dev: true, ..facts() }, "updates-dev");
         (s.section, s.lists) = (Section::Apps, Lists::default());
         let mut folded = facts();
         folded.settings.sidebar = false;
