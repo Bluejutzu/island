@@ -77,7 +77,7 @@ around* in the settings does that again.
   takes you back, the cross to the player. Each page links to
   [where it's from](#where-the-numbers-come-from).
 - **Lyrics** that light up word by word, line by line, or show one big word at a time. Put
-  them on the small island or in the player, under *Settings › Music › Lyrics*. They come
+  them on the small island or in the player, under *Settings › Lyrics*. They come
   from [lrclib.net](https://lrclib.net) or [Lastwave Lyrics](https://clashgram.org),
   whichever has more of the song.
   Nothing is guessed: if nobody knows when each word of a song is sung, its lines light up
@@ -155,7 +155,7 @@ around* in the settings does that again.
   weather, your song, a timer, what's going on, the shelf, batteries, your next meeting, notes, week in music, up to three world
   clocks or how busy the PC is. You choose which, and a click on one goes to its page.
 - **How busy your PC is**: the processor with each core, memory, drive, network and the apps that
-  need the most, on a page of their own. It looks like Windows or like a terminal (*Settings › Look ›
+  need the most, on a page of their own. It looks like Windows or like a terminal (*Settings ›
   Pages*), and the big island shows more of it.
 - **Always there**: the time, the day, the weather, a battery, or how busy the processor, memory or
   network is can stay on small islands of their own, to the left and right of the main one.
@@ -170,7 +170,7 @@ around* in the settings does that again.
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
   whoever needs you, or joins the first with the song's colours flowing across (*Settings ›
-  Look › Side islands*). The *Going on* page lists them all. A click there goes to the window.
+  Side islands*). The *Going on* page lists them all. A click there goes to the window.
 - **Claude Code and Codex** show whose turn it is: working, waiting for you, done or
   stopped by an error. Then a page opens with what you asked, the answer, the time it
   took, the steps, and how many files and lines changed. While they work it shows what
@@ -181,16 +181,17 @@ around* in the settings does that again.
 - **Controls**: volume, brightness, a volume for each app that makes sound (click its
   name to mute it), what sound comes out of, muting the microphone for every app, keeping
   the PC awake, and the batteries of Bluetooth devices.
-- **Notifications of your apps**, if you turn that on under *Settings › General › Notifications*: who
+- **Notifications of your apps**, if you turn that on under *Settings › Notifications*: who
   wrote and what, for a moment, and a click opens the app. You choose which apps may, and whether it
   shows what they say. Windows shows its own as well until you turn its banners off.
-- **Short notes** when you plug in or out, the battery runs low, a Bluetooth device
+- **Short notes** when Spotify, GitHub or Claude Code has to be connected again, where a click
+  does that, or when you plug in or out, the battery runs low, a Bluetooth device
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
   copy a colour or a link. Click a link's note to open it.
 
 The dots on the bottom edge stand for its pages. Move there and they turn into tabs. The
 dots can go as well, and then the tabs are out of sight until you move there. Leave out the pages
-you never use under *Settings › Look › Pages*. If there are still more than fit, they move along.
+you never use under *Settings › Pages*. If there are still more than fit, they move along.
 
 Scroll on the island for the volume, of the PC or only of the app that plays, or on the shelf for more files. A dot on the
 lip is amber while an app listens, green while one uses the camera, and grey while
@@ -266,7 +267,7 @@ there's something on the shelf.
 
 Right-click the island, or its icon near the clock, for its menu: timers,
 keeping the PC awake, hiding it for an hour, and *Settings*. Those have a window of
-their own, where everything applies right away. The pages about the player show how it
+their own, where everything applies right away, with all of its pages at the left. Those about the player show how it
 looks at the top, with the song that plays and its lyrics. The button at its top left folds the
 names of the pages in. The settings are kept in a text file, which *General* opens.
 Saving that applies it straight away too. What's about you in there, such as places,
@@ -277,7 +278,7 @@ well.
 Changed something by accident? *Undo* comes up at the lower edge after every change, and
 Ctrl and Z goes back further, even after *Reset all*.
 
-**Profiles** (*Look › Profiles*) give the island another look and other rules for hiding while
+**Profiles** (*Settings › Profiles*) give the island another look and other rules for hiding while
 you play, work or listen to music. Choose one there, or let it go by the app you're in. While
 one is in use, whatever you change about the look and hiding is kept in it, and everything
 else stays the same for all of them.
@@ -300,7 +301,7 @@ your Windows account, so another account, or someone with a copy of the files, c
 which permission that took, through which programs it came, and what you answered. It
 also says who used the microphone and the camera, and for how long. Type to search it. It
 holds the last 2000 things, never leaves your PC (encrypted, next to the settings), and
-can be cleared there. Under *General* you turn it off, or have older entries deleted after a
+can be cleared there. You can also turn it off, or have older entries deleted after a
 week, a month or three. Commands are in it the way they were asked, so one
 with a password in it is too.
 
@@ -338,6 +339,7 @@ with a password in it is too.
 | `notifications` | `show` what other apps tell through Windows, or `hide` | hide        |
 | `notification words` | `show` what they say, or `hide` to only see who it's from | show |
 | `no notifications from` | Apps to leave out, such as `Mail; Phone Link`      | none         |
+| `connections` | `show` when something has to be connected again, or `hide` | show        |
 | `caps`        | `show` when Caps Lock goes on or off, or `hide`          | show         |
 | `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |
 | `strength`    | Of those colours, from 0 to 1                            | 0.85         |
@@ -481,7 +483,7 @@ or were told.
 ### The next song
 
 Windows doesn't tell apps what plays next, but Spotify does if you connect it: turn on *Show
-the next song* under *Settings › Music › Songs*, click *Connect* and say yes in your browser.
+the next song* under *Settings › Spotify*, click *Connect* and say yes in your browser.
 With that you can like songs and add them to playlists too. If you connected it before that was
 possible, click *Connect* there once more.
 
@@ -495,8 +497,8 @@ Premium and about two minutes:
 2. Copy the *Client ID* of that app and click *Connect* in the settings again.
 
 The island may see what plays and what's next, like songs, and add them to playlists. If you switch
-off *Like button* under *Settings › Music › Player* before you connect, it may only see what plays. The
-key to that stays on your PC, encrypted for your account, and *Disconnect* deletes it.
+off *Like button* there before you connect, it may only see what plays. The key to that stays on your
+PC, encrypted for your account, and *Disconnect* deletes it.
 
 For every other player, and without all this, it finds the next song only while you play an
 album in order: it asks Deezer for the songs on that album.
@@ -529,10 +531,10 @@ address, and on a day with several places it opens the way from one to the next.
 
 ### GitHub
 
-It's one of the apps under *Settings › Apps*, with a page of its own. Connect it there and choose
-your repositories: pick one of those it suggests, type `owner/name`, or paste a link. Each can tell
-you about pull requests, reviews, checks, pushes, releases, issues and stars, in a note, only on its
-page, or not at all, and pushes only for the branches you want.
+Connect it under *Settings › GitHub* and choose your repositories: pick one of those it suggests,
+type `owner/name`, or paste a link. Each can tell you about pull requests, reviews, checks, pushes,
+releases, issues and stars, in a note, only on its page, or not at all, and pushes only for the
+branches you want.
 
 Its page has what needs you first: reviews someone waits for, checks that failed, and what's ready
 to merge. The big island also shows the latest version, the branches and who pushed to them. Click
@@ -544,7 +546,7 @@ that is: *Open pull request #128*, *Commit a1b2c3d in #128* for one that belongs
 *Commit a1b2c3d*. A commit has its files as a tree, and what changed in each. The big island shows both
 next to each other. The wheel, the arrow keys, Page Up and Page Down go through the code, Escape goes
 back, and the globe opens it on GitHub. Click a picture to see who someone is. Very long files stop
-after at most 4000 lines, and the rest is on GitHub. Choose the colours under *Settings › Apps › GitHub*.
+after at most 4000 lines, and the rest is on GitHub. Choose the colours under *Settings › Code changes*.
 
 On the big island, a pull request has its description and what people wrote about it on the right, and
 its commits on the left. Click one, or *All changes*, and the description stays where it is. The arrows
@@ -614,7 +616,7 @@ playlists are only from Spotify.
 
 Lyrics come from [lrclib.net](https://lrclib.net) and
 [Lastwave Lyrics](https://clashgram.org). The island isn't affiliated with any of them, nor with
-Spotify or Genius. You find the same links in the settings under *Music* and *Weather*.
+Spotify or Genius. You find the same links in the settings under *Sources*.
 
 ## The island command
 

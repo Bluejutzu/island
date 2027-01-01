@@ -66,8 +66,9 @@ pointer, presses keys and changes the clipboard, so ask before running it on som
 quit their island first. GitHub runs it for every pull request, in the parts `first`, `music`,
 `settings`, `keys`, `chats` and `more`, and keeps what it saw as `pictures-<part>`.
 
-It clicks on fixed positions. **A new row in the settings moves everything below it**, by 60 for
-most rows, so go through the clicks on that page in `smoke.ps1` as well.
+It clicks on fixed positions. **A new row in the settings moves everything below it**, by 72 for
+most rows, so go through the clicks on that page in `smoke.ps1` as well. `Open-Page` goes to a page
+by its name, from `$pages`, which has the same order as `Section::ALL`.
 
 What it prints comes from `tools/checks.ps1`, which the checks for the installer and the Store
 use too. It reads the names of all checks from the script, so a new `Check "it does this" $ok $saw`

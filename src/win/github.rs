@@ -290,6 +290,7 @@ impl Desk {
 
     /// Begins to sign in with the browser.
     fn knock(&mut self) -> Option<Duration> {
+        self.say(Said::Link(Link::Waits));
         let form = format!("client_id={CLIENT}");
         let door = ask(DOOR, FORM, Some(&form), MOST, |_| {}).ok();
         let Some(door) = door.and_then(|(_, page)| Door::read(&page)) else {
@@ -297,7 +298,6 @@ impl Desk {
         };
         let every = Duration::from_secs(door.every);
         let until = Instant::now() + Duration::from_secs(door.lasts);
-        self.say(Said::Link(Link::Waits));
         self.say(Said::Code(door.code.clone()));
         others::open(TYPED);
         self.door = Some((door, until, every));

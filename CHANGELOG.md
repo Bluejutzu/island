@@ -6,13 +6,32 @@ shows all of it with pictures.
 
 ## Next
 
-A lighter island for when your PC is busy with something else.
+Settings that are where you'd look for them, an island that tells you when something has to be
+connected again, and a lighter one for when your PC is busy.
 
 ### New
 
 - **Performance mode.** Nothing on the island moves by itself any more, and it's drawn without your
   graphics card, which leaves more of it for games. It's off until you turn it on under *Settings ›
   General*.
+- **The island says when something lost its connection.** If Spotify, GitHub, Claude Code, Codex or
+  Copilot has to be connected again, or couldn't be, a note tells you, and a click goes on from there.
+  An update that didn't work says so too. Turn it off under *Settings › Notifications*.
+
+### Improved
+
+- **Every page of the settings is at the left.** They're sorted under headings, such as *Music* and
+  *Your apps*, so there are no tabs to look through any more. Long pages became several short ones.
+- **The settings have more room.** Each one is a card with an icon, and space around it.
+- **Buttons show what they do.** They light up and give way, turn a ring while something connects,
+  fill up while an update loads, and end with a tick, or a cross if it didn't work.
+- **Everything about Spotify is on one page.** *Settings › Spotify* connects it, and has the
+  next song, the like button and whether scrolling moves Spotify's own slider.
+- **GitHub has its own name in the settings.** It's in the sidebar now, and no longer only behind its
+  card under *Apps*.
+- **Settings are on the page they're about.** You find the switch for the history above the history, the
+  sound of a timer with the timers, Caps Lock and other short notes under *Notifications*, and
+  animations under *Look*.
 
 ## 0.4.1, 27 December 2026
 

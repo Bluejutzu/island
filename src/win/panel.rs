@@ -19,10 +19,9 @@ use island::motion::Pose;
 use island::next::Heart;
 use island::outputs;
 use island::panel::*;
-use island::places::{Area, Layout, Page, Small, Track, WIDTH};
+use island::places::{Area, Layout, Page, Small, Tab, Track, WIDTH};
 use island::privacy::{self, Item, Sign};
 use island::profiles::{APPS, Profile, Uses};
-use island::settings::Next as Upcoming;
 use island::settings::{
     Accent, Black, Censor, Colours, Drawn, Extra, From, Lines, Look, Settings, same_app,
 };
@@ -78,6 +77,9 @@ const CORAL: Paint = [0.98, 0.53, 0.40, 1.0];
 /// Behind the words of what deletes or resets everything, and under the pointer.
 const DANGER: Paint = [0.76, 0.16, 0.17, 1.0];
 const ALARM: Paint = [0.88, 0.20, 0.21, 1.0];
+const FINE: Paint = [0.16, 0.48, 0.29, 1.0];
+/// How long a button shows how it went, in seconds.
+const ENDED: f32 = 1.6;
 /// Nothing yet, for the first sheet.
 const NO_POSE: Pose = Pose { width: 0.0, height: 0.0, radius: 0.0, shoulder: 0.0, gap: 0.0 };
 const NO_AREA: RECT = RECT { left: 0, top: 0, right: 0, bottom: 0 };
@@ -320,8 +322,238 @@ mod sign {
     pub const SHIELD: char = '\u{EA18}';
     pub const PHOTO: char = '\u{E91B}';
     pub const CHAT: char = '\u{E8BD}';
+    pub const CODE: char = '\u{E943}';
     pub const PC: char = '\u{E7F8}';
     pub const WORDS: char = '\u{E8D2}';
+}
+
+/// Beside the name of a page.
+fn sign_on(s: Section) -> char {
+    match s {
+        Section::Find => sign::SEARCH,
+        Section::Look => sign::LOOK,
+        Section::Small => '\u{E8F9}',
+        Section::Beside => '\u{ED35}',
+        Section::Overview => '\u{F246}',
+        Section::Pages => '\u{E7C4}',
+        Section::Profiles => '\u{E748}',
+        Section::Hiding => sign::HIDE,
+        Section::Player => '\u{E768}',
+        Section::Large => '\u{E740}',
+        Section::Songs => sign::MUSIC,
+        Section::Lyrics => '\u{E90B}',
+        Section::Colours => '\u{E790}',
+        Section::Bars => '\u{F61F}',
+        Section::Wraps => '\u{E9D2}',
+        Section::Spotify => '\u{E95A}',
+        Section::Weather => sign::CLOUD,
+        Section::Calendar => sign::CALENDAR,
+        Section::Timers => sign::CLOCK,
+        Section::Shelf => sign::SHELF,
+        Section::Loads => '\u{E896}',
+        Section::Tools => '\u{E945}',
+        Section::Apps => sign::APPS,
+        Section::Chats => sign::CHAT,
+        Section::GitHub => '\u{EF90}',
+        Section::Changes => sign::CODE,
+        Section::Notifications => '\u{EA8F}',
+        Section::History => sign::HISTORY,
+        Section::General => sign::GEAR,
+        Section::Sound => '\u{E767}',
+        Section::Keys => sign::KEYS,
+        Section::Mouse => '\u{E962}',
+        Section::Updates => '\u{E895}',
+        Section::Sources => sign::GLOBE,
+        Section::Privacy => sign::PRIVACY,
+    }
+}
+
+/// At the left of a row. Those without one have a picture of their own there.
+fn sign_at(row: Line) -> Option<char> {
+    Some(match row {
+        Line::Go(s, ..) => sign_on(s),
+        Line::Accents => '\u{E790}',
+        Line::Toggle(t, ..) => match t {
+            Toggle::Song | Toggle::OnlySongs => sign::MUSIC,
+            Toggle::Peek | Toggle::Details => '\u{E890}',
+            Toggle::Screenshots => sign::PHOTO,
+            Toggle::Copied | Toggle::Clipboard => '\u{E77F}',
+            Toggle::Start => sign::POWER,
+            Toggle::Commands => sign::TERMINAL,
+            Toggle::Caps => sign::KEYS,
+            Toggle::Links => '\u{E71B}',
+            Toggle::Mixer => '\u{E9E9}',
+            Toggle::Outputs => '\u{E7F6}',
+            Toggle::History => sign::HISTORY,
+            Toggle::Chats => '\u{E99A}',
+            Toggle::Said => sign::CHAT,
+            Toggle::Replies => '\u{ED15}',
+            Toggle::Second => '\u{ED35}',
+            Toggle::Swipe => '\u{E8AB}',
+            Toggle::Centred => '\u{E8E3}',
+            Toggle::Comes | Toggle::Toasts | Toggle::Chimes => '\u{EA8F}',
+            Toggle::Throws => '\u{E898}',
+            Toggle::Clock => '\u{E823}',
+            Toggle::Home => '\u{E80F}',
+            Toggle::Along => '\u{E8F9}',
+            Toggle::Within | Toggle::Reads => '\u{E90B}',
+            Toggle::Calls => '\u{E8F2}',
+            Toggle::Aside => '\u{EA37}',
+            Toggle::Gives => '\u{F61F}',
+            Toggle::Intro => '\u{E8EC}',
+            Toggle::Big => '\u{E740}',
+            Toggle::Weather => sign::CLOUD,
+            Toggle::Sky => '\u{E8F9}',
+            Toggle::Rain => '\u{EB42}',
+            Toggle::Outside => '\u{ED39}',
+            Toggle::Texts => sign::TEXT,
+            Toggle::Notebook => '\u{E70B}',
+            Toggle::Loads => '\u{E896}',
+            Toggle::KeepsLoads | Toggle::KeepsWords => sign::SHELF,
+            Toggle::InCall => '\u{E778}',
+            Toggle::Listening => '\u{E9F9}',
+            Toggle::Wraps => '\u{F133}',
+            Toggle::Faces | Toggle::KeepsPictures => '\u{E8B9}',
+            Toggle::Smileys => '\u{E76E}',
+            Toggle::Tips => '\u{E946}',
+            Toggle::Performance => '\u{EC4A}',
+            Toggle::Doings => '\u{E77B}',
+            Toggle::Bots => '\u{E99A}',
+            Toggle::Runs => '\u{E9F5}',
+            Toggle::Slider => '\u{E767}',
+            Toggle::Inside => sign::OPEN,
+            Toggle::Badges => '\u{EB9F}',
+            Toggle::Syntax => sign::CODE,
+            Toggle::Agenda => sign::CALENDAR,
+            Toggle::Maps => '\u{E819}',
+            Toggle::ToastWords => '\u{E8BD}',
+            Toggle::Rates => '\u{E8EF}',
+            Toggle::Extra(e) => match e {
+                Extra::Bars => '\u{F61F}',
+                Extra::Volume => '\u{E767}',
+                Extra::Progress => '\u{EDA2}',
+                Extra::Modes => '\u{E8B1}',
+                Extra::Genius => '\u{EA80}',
+                Extra::Stats => '\u{E9D2}',
+                Extra::Icon => '\u{ECAA}',
+                Extra::Large => '\u{E740}',
+                Extra::Like => '\u{EB51}',
+            },
+            Toggle::Page(t) => match t {
+                Tab::Music => sign::MUSIC,
+                Tab::Shelf => sign::SHELF,
+                Tab::Clock => sign::CLOCK,
+                Tab::Controls => '\u{E9E9}',
+                Tab::Busy => '\u{E950}',
+                _ => '\u{E768}',
+            },
+        },
+        Line::Pick(p, ..) | Line::Show(p, ..) => match p {
+            Pick::Accent | Pick::Colours | Pick::Paint | Pick::Tones | Pick::Dye => '\u{E790}',
+            Pick::Tabs => '\u{E712}',
+            Pick::Cover => '\u{E93C}',
+            Pick::Names => '\u{E8EC}',
+            Pick::First | Pick::Left => '\u{E8E4}',
+            Pick::Middlemost => '\u{E8E3}',
+            Pick::Last | Pick::Right => '\u{E8E2}',
+            Pick::Corner => '\u{E744}',
+            Pick::Foot => '\u{E75B}',
+            Pick::Hand => '\u{E90C}',
+            Pick::Sung => '\u{E793}',
+            Pick::Lines => sign::SEARCH,
+            Pick::From => '\u{EF3C}',
+            Pick::Black => '\u{E745}',
+            Pick::Drawn => '\u{F61F}',
+            Pick::Hears => '\u{F270}',
+            Pick::Pair => '\u{E71B}',
+            Pick::Wheel => '\u{E8CB}',
+            Pick::Middle => '\u{E962}',
+            Pick::Screen => '\u{E7F4}',
+            Pick::Paused => '\u{E769}',
+            Pick::Turns => '\u{EA8F}',
+            Pick::Hides => sign::SHOW,
+            Pick::Titles => '\u{EDE1}',
+            Pick::Own => '\u{E767}',
+            Pick::Below => '\u{E898}',
+            Pick::Updates => '\u{E896}',
+            Pick::Who => sign::APPS,
+            Pick::Adlibs => '\u{E8F2}',
+            Pick::Censor => '\u{E734}',
+            Pick::Next => '\u{E893}',
+            Pick::Near => '\u{F272}',
+            Pick::Degrees => '\u{E9CA}',
+            Pick::Card1 | Pick::Card2 | Pick::Card3 | Pick::Card4 => '\u{F246}',
+            Pick::Profile => '\u{E748}',
+            Pick::Motion => '\u{F4A5}',
+            Pick::Kept => '\u{F738}',
+            Pick::Tongue => '\u{E8C1}',
+            Pick::Behind => sign::HIDE,
+            Pick::Code => sign::COPY,
+            Pick::PlayerCloses | Pick::PageCloses => '\u{E73F}',
+            Pick::Rings => '\u{E781}',
+            Pick::Beside => '\u{EA42}',
+            Pick::Sight => sign::CALENDAR,
+            Pick::Opens => '\u{E819}',
+            Pick::Gauges => '\u{E9D9}',
+            Pick::Pulls => '\u{EF90}',
+            Pick::Reviews => '\u{E890}',
+            Pick::Checks => '\u{E9D5}',
+            Pick::Pushes => '\u{E898}',
+            Pick::Releases => '\u{E8EC}',
+            Pick::Issues => '\u{E783}',
+            Pick::Stars => '\u{E734}',
+        },
+        Line::Dial(d, ..) | Line::Count(d, ..) => match d {
+            Dial::Bounce => '\u{E78A}',
+            Dial::Pace | Dial::Speed | Dial::Glide => '\u{EC4A}',
+            Dial::Strength => '\u{E793}',
+            Dial::Waves => '\u{E9D2}',
+            Dial::Lively | Dial::Bars => '\u{F61F}',
+            Dial::Every | Dial::Soon | Dial::After | Dial::Ahead => '\u{E823}',
+            Dial::Early | Dial::SongEarly | Dial::Stays | Dial::Notes => sign::CLOCK,
+            Dial::PlayerFor | Dial::PageFor => sign::CLOCK,
+            Dial::Size => '\u{E744}',
+            Dial::Place | Dial::Wide | Dial::Roomy => '\u{E8AB}',
+            Dial::Letters => sign::TEXT,
+            Dial::Loud => '\u{E767}',
+        },
+        Line::Do(p) => match p {
+            Part::Hear | Part::Wrap | Part::Week => '\u{E768}',
+            Part::Guide => '\u{E7BE}',
+            Part::File | Part::Written => '\u{E8A5}',
+            Part::Reset => '\u{E777}',
+            Part::Browse | Part::BrowseFor | Part::OpenLook => sign::FOLDER,
+            Part::Unwatch | Part::Unprofile | Part::Unweek => sign::BIN,
+            Part::Site(_) => '\u{E90B}',
+            Part::Origin(_) => '\u{E9D2}',
+            Part::Report => '\u{E789}',
+            Part::News => '\u{F4A5}',
+            Part::Licences => '\u{E8F1}',
+            Part::Here | Part::Location => '\u{F272}',
+            Part::Spotify => '\u{E95A}',
+            Part::Dashboard | Part::Towns => sign::GLOBE,
+            Part::Address => '\u{E71B}',
+            Part::Rename => '\u{E70F}',
+            Part::NewProfile | Part::Calendar => '\u{E710}',
+            Part::CopyLook => sign::COPY,
+            Part::PasteLook => '\u{E77F}',
+            Part::SaveLook => '\u{E896}',
+            Part::Banners => '\u{EA8F}',
+            Part::GitHub => '\u{EF90}',
+            Part::Again => '\u{E72C}',
+            Part::Gh => sign::TERMINAL,
+            Part::Repos => '\u{E8D7}',
+            Part::Colour => sign::PIPETTE,
+            Part::Text => '\u{EF20}',
+            Part::Forecasts => sign::CLOUD,
+            _ => return None,
+        },
+        Line::City(_) => sign::CLOCK,
+        Line::Snippet(_) => sign::TEXT,
+        Line::Find(_) => sign::SEARCH,
+        Line::Profile(_) => '\u{E748}',
+        _ => return None,
+    })
 }
 
 pub struct MenuWindow {
@@ -728,6 +960,7 @@ pub struct Facts {
     pub volume: Option<Volume>,
     /// How it's going with new versions, and what a click does about it.
     pub update: (String, &'static str),
+    pub updating: Work,
     /// Whether the island sees to them itself.
     pub updates: bool,
     /// The town Windows says the PC is in, or nothing if it doesn't say. `None`
@@ -770,6 +1003,17 @@ impl Facts {
 
     fn link(&self, a: Agent) -> Link {
         self.links[a as usize]
+    }
+
+    /// Whether what this button began is still going on.
+    fn work(&self, p: Part) -> Work {
+        let waits = |l: next::Link| if l == next::Link::Waits { Work::Goes } else { Work::Rests };
+        match p {
+            Part::Spotify => waits(self.spotify),
+            Part::GitHub => waits(self.hub.link),
+            Part::Check => self.updating,
+            _ => Work::Rests,
+        }
     }
 
     /// Which of the things to pick it is.
@@ -839,9 +1083,8 @@ pub enum Wish {
 struct Marks {
     /// How far down the name of the page is.
     section: Glide,
-    /// Which of the pages under that name it is.
-    tab: Glide,
-    home: Section,
+    /// How far the names are scrolled.
+    names: Glide,
     picks: [Glide; Pick::ALL.len()],
     look: Glide,
     kind: Glide,
@@ -861,8 +1104,7 @@ impl Marks {
     fn all(&mut self) -> impl Iterator<Item = &mut Glide> {
         let Self {
             section,
-            tab,
-            home: _,
+            names,
             picks,
             look,
             kind,
@@ -877,7 +1119,7 @@ impl Marks {
         } = self;
         [section, look]
             .into_iter()
-            .chain([kind, which, side, scroll, flip, tab, bar])
+            .chain([kind, which, side, scroll, flip, names, bar])
             .chain(switches)
             .chain(outputs)
             .chain(senders)
@@ -886,11 +1128,9 @@ impl Marks {
 
     fn aim(&mut self, section: Section, f: &Facts) {
         let s = &f.settings;
-        self.section.aim(section.top());
-        let tab = section.tabs().iter().position(|t| *t == section).unwrap_or(0);
-        self.tab.aim(tab as f32);
-        if std::mem::replace(&mut self.home, section.home()) != section.home() {
-            self.tab.jump(); // those are other tabs
+        // the search stays above the others, and has a mark of its own
+        if section != Section::Find {
+            self.section.aim(section.top());
         }
         for p in Pick::ALL {
             self.picks[p as usize].aim(f.now(p) as f32);
@@ -908,6 +1148,18 @@ impl Marks {
         }
         self.side.aim(s.sidebar as u8 as f32);
     }
+}
+
+/// How a button feels. It lights up below the pointer, and gives way when it's pressed.
+struct Feel {
+    part: Part,
+    warm: Glide,
+    push: Glide,
+}
+
+/// Somewhere between two colours.
+fn mix(a: Paint, b: Paint, by: f32) -> Paint {
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * by)
 }
 
 /// How the pointer holds the window.
@@ -1045,6 +1297,7 @@ impl Lists {
             clocks: f.settings.clocks.len(),
             words: 0.0,
             scroll,
+            names: 0.0,
             store: !f.updates,
             profiles: f.settings.profiles.len(),
             profile: self.profile,
@@ -1128,6 +1381,12 @@ pub struct SettingsWindow {
     lists: Lists,
     /// What can't be undone takes a second click.
     sure: Option<Part>,
+    /// The one the pointer is on, and those it just left.
+    feels: Vec<Feel>,
+    /// The button that's done with what it began, whether that went well, and when.
+    ended: Option<(Part, bool, Instant)>,
+    /// The pointer is over the names of the pages.
+    aside: bool,
     /// Where the Tab key is.
     focus: Option<Touch>,
     /// What's folded out.
@@ -1180,8 +1439,7 @@ impl SettingsWindow {
         let rest = Glide::resting;
         let mut marks = Marks {
             section: rest(0.0),
-            tab: rest(0.0),
-            home: Section::Look,
+            names: rest(0.0),
             picks: [rest(0.0); Pick::ALL.len()],
             look: rest(0.0),
             kind: rest(0.0),
@@ -1209,6 +1467,9 @@ impl SettingsWindow {
             grab: None,
             lists: Lists::default(),
             sure: None,
+            feels: Vec::new(),
+            ended: None,
+            aside: false,
             focus: None,
             open: None,
             records: None,
@@ -1262,6 +1523,46 @@ impl SettingsWindow {
     /// Someone may have picked another language.
     pub fn name(&self) {
         let _ = unsafe { SetWindowTextW(self.window, &HSTRING::from(&*say(TITLE))) };
+    }
+
+    /// This button is done with what it began.
+    pub fn ended(&mut self, part: Part, well: bool) {
+        self.ended = Some((part, well, Instant::now()));
+        self.dirty = true;
+    }
+
+    /// Lets the buttons light up and give way. True while one of them still does.
+    fn feel(&mut self, dt: f32) -> bool {
+        let over = match self.hover {
+            Some(Touch::Part(p)) if self.held.is_none_or(|h| h == Touch::Part(p)) => Some(p),
+            _ => None,
+        };
+        if let Some(part) = over.filter(|p| !self.feels.iter().any(|f| f.part == *p)) {
+            let rest = Glide::resting(0.0);
+            self.feels.push(Feel { part, warm: rest, push: rest });
+        }
+        let held = self.held.is_some();
+        for f in &mut self.feels {
+            let on = over == Some(f.part);
+            f.warm.aim(on as u8 as f32);
+            f.push.aim((on && held) as u8 as f32);
+            // it has to answer quicker than a page
+            for g in [&mut f.warm, &mut f.push] {
+                g.step(dt.min(0.025) * 2.0);
+                if !self.motion {
+                    g.jump();
+                }
+            }
+        }
+        self.feels.retain(|f| f.warm.to() > 0.0 || f.warm.moving() || f.push.moving());
+        self.ended = self.ended.filter(|(.., at)| at.elapsed().as_secs_f32() < ENDED);
+        self.ended.is_some() || self.feels.iter().any(|f| f.warm.moving() || f.push.moving())
+    }
+
+    /// The page of this tool, on the list with apps.
+    pub fn show_app(&mut self, name: &str) {
+        self.lists.card = Some((name.into(), Kind::Tool));
+        self.dirty = true;
     }
 
     /// To this page, if it isn't open already.
@@ -1379,7 +1680,7 @@ impl SettingsWindow {
             Section::Find => Hits::of(&self.lists.words, &n),
             _ => Hits::default(),
         };
-        Counts { words, hits, open: self.open, ..n }
+        Counts { words, hits, open: self.open, names: self.marks.names.now(), ..n }
     }
 
     /// Where something belongs that was just changed. It may have been found from
@@ -1407,7 +1708,6 @@ impl SettingsWindow {
         let section = self.section;
         let stays = |t: &Touch| match t {
             Touch::Part(Part::Section(_)) => true,
-            Touch::Part(Part::Tab(t)) => section.home() == t.home(),
             Touch::Part(Part::Kind(_)) => section == Section::Apps,
             Touch::Part(Part::Which(_)) => section == Section::History,
             _ => false,
@@ -1425,17 +1725,24 @@ impl SettingsWindow {
         }
     }
 
+    fn scroll_names(&mut self, by: f32) {
+        let to = self.marks.names.to() + by;
+        self.marks.names.aim(to.clamp(0.0, longest_names(self.room())));
+    }
+
+    /// A name in the sidebar that was out of sight, with some room around it.
+    fn see_name(&mut self, s: Section) {
+        if s == Section::Find {
+            return;
+        }
+        let (least, most) = (s.top() + 46.0 - self.room().high, s.top() - NAMES - GROUP);
+        let now = self.marks.names.to();
+        let to = now.clamp(least.max(0.0).min(most.max(0.0)), most.max(0.0));
+        self.scroll_names(to - now);
+    }
+
     /// One step back, if anything is open.
     fn back(&mut self) -> bool {
-        if self.section == Section::GitHub {
-            self.section = Section::Apps;
-            self.lists = Lists { kind: self.lists.kind, ..Lists::default() };
-            self.turn_page(0.0);
-            self.marks.scroll.aim(self.left_at);
-            self.marks.scroll.jump();
-            self.scroll_by(0.0);
-            return true;
-        }
         let l = &mut self.lists;
         let open = self.section.is_list();
         if !open || (l.entry.take().is_none() && l.card.take().is_none()) {
@@ -1473,7 +1780,12 @@ impl SettingsWindow {
                 self.lists = Lists::default();
                 self.section = s;
                 self.left_at = 0.0;
+                if let Some(c) = self.lists.app(s, &f) {
+                    self.marks.flip.aim(c.on as u8 as f32);
+                    self.marks.flip.jump();
+                }
                 self.turn_page(0.0);
+                self.see_name(s);
             }
             Part::Open(p) => {
                 self.open = Some(p);
@@ -1490,11 +1802,6 @@ impl SettingsWindow {
             }
             Part::Pick(..) if self.fold() => return Some(Wish::Click(p)),
             Part::Step(d, up) => return Some(Wish::Step(d, d.next(&f.settings, up))),
-            Part::Tab(s) => {
-                self.section = s;
-                self.lists.words.clear();
-                self.turn_page(56.0);
-            }
             Part::Back => _ = self.back(),
             Part::Search => self.look_for(Typed::default()),
             Part::Find => {
@@ -1651,13 +1958,11 @@ impl SettingsWindow {
                 if matches!(p, Part::Add(_)) && !explain {
                     return Some(Wish::Flip(c.id.clone(), c.kind));
                 }
-                self.left_at = self.marks.scroll.to();
                 if c.is_github() {
-                    self.section = Section::GitHub;
-                    self.lists.words.clear();
-                } else {
-                    self.lists.card = Some((c.name.clone(), c.kind));
+                    return self.click(Part::Go(Section::GitHub));
                 }
+                self.left_at = self.marks.scroll.to();
+                self.lists.card = Some((c.name.clone(), c.kind));
                 self.marks.flip.aim(c.on as u8 as f32);
                 self.marks.flip.jump();
                 self.turn_page(0.0);
@@ -1678,6 +1983,7 @@ impl SettingsWindow {
             Part::Log => {
                 self.left_at = 0.0;
                 self.section = Section::History;
+                self.see_name(self.section);
                 self.turn_page(0.0);
             }
             Part::Usual(d) => return Some(Wish::Step(d, d.usual())),
@@ -1771,13 +2077,16 @@ impl SettingsWindow {
         };
         let (to, a) = all[next];
         self.focus = Some(to);
+        if let Touch::Part(Part::Section(s)) = to {
+            self.see_name(s);
+        }
         // on a list it may be out of sight
         let lists = match to {
             Touch::Part(Part::Card(_) | Part::Add(_)) => Some(CARDS),
             Touch::Part(Part::Entry(_)) if self.section == Section::History => Some(ENTRIES),
             // with the words above the first of them
             Touch::Part(Part::Keys(_) | Part::NoKeys(_)) => Some(KEYS + 42.0),
-            Touch::Part(Part::Section(_) | Part::Tab(_) | Part::Fold) => None,
+            Touch::Part(Part::Section(_) | Part::Fold) => None,
             _ if n.open.is_none() && !self.section.is_list() => Some(upper(self.section) + 38.0),
             _ => None,
         };
@@ -1944,6 +2253,7 @@ impl SettingsWindow {
                 self.move_place(i, to)
             }
             Event::Move(x, y) => {
+                self.aside = x as f32 / self.easel.scale < self.room().aside() + 8.0;
                 self.hover = self.find(x, y);
                 let Some(Touch::Dial(d, _)) = self.held else { return Ok(None) };
                 let Some(f) = &self.seen else { return Ok(None) };
@@ -1952,7 +2262,7 @@ impl SettingsWindow {
                 track.map(|(_, t)| Wish::Dial(d, t.along(x as f32 / self.easel.scale)))
             }
             Event::Leave => {
-                self.hover = None;
+                (self.hover, self.aside) = (None, false);
                 None
             }
             Event::Down(x, y) => {
@@ -1988,7 +2298,11 @@ impl SettingsWindow {
             },
             Event::Wheel(by) => {
                 self.open = None;
-                self.scroll_by(by * -110.0);
+                if self.aside {
+                    self.scroll_names(by * -110.0);
+                } else {
+                    self.scroll_by(by * -110.0);
+                }
                 None
             }
             Event::Typed(c) if let Some((_, name)) = &mut self.lists.names => {
@@ -2151,6 +2465,7 @@ impl SettingsWindow {
             }
         }
         self.scroll_by(0.0);
+        self.scroll_names(0.0);
         Ok(())
     }
 
@@ -2177,7 +2492,8 @@ impl SettingsWindow {
         }
         self.marks.all().for_each(|g| g.step(dt.min(0.05)));
         let age = self.since.elapsed().as_secs_f32();
-        let moving = self.before.is_some() || self.marks.all().any(|g| g.moving());
+        let feels = self.feel(dt);
+        let moving = feels || self.before.is_some() || self.marks.all().any(|g| g.moving());
         let coloured = matches!(self.section, Section::Colours | Section::Player)
             && facts.settings.colours == Colours::Flow;
         // the bars dance even when nothing plays, so there's something to judge
@@ -2187,7 +2503,14 @@ impl SettingsWindow {
             || self.section == Section::Small
             || self.section == Section::Player && Toggle::Within.of(set);
         let bars = self.section == Section::Bars;
-        let flows = self.motion && (coloured || glides || words || bars);
+        let works = match self.section {
+            Section::Spotify | Section::GitHub | Section::Updates | Section::Find => {
+                let all = [Part::Spotify, Part::GitHub, Part::Check];
+                all.into_iter().any(|p| facts.work(p) == Work::Goes)
+            }
+            _ => false,
+        };
+        let flows = self.motion && (coloured || glides || words || bars || works);
         if flows {
             self.flowed = (self.flowed + dt.min(0.1) * facts.settings.speed) % 10_000.0;
         }
@@ -2218,6 +2541,10 @@ impl SettingsWindow {
             section: self.section,
             lists: &self.lists,
             sure: self.sure,
+            feels: &self.feels,
+            ended: self.ended.map(|(p, well, at)| (p, well, at.elapsed().as_secs_f32())),
+            motion: self.motion,
+            aside: self.aside,
             focus: self.focus,
             records: self.records.as_ref(),
             n: self.counts(f),
@@ -2301,6 +2628,11 @@ struct Frame<'a> {
     section: Section,
     lists: &'a Lists,
     sure: Option<Part>,
+    feels: &'a [Feel],
+    /// The button that's done, whether that went well, and for how many seconds.
+    ended: Option<(Part, bool, f32)>,
+    motion: bool,
+    aside: bool,
     focus: Option<Touch>,
     records: Option<&'a Records>,
     n: Counts,
@@ -2373,8 +2705,8 @@ impl Frame<'_> {
         let (start, end) = room.page(self.section);
         // where the colours show, from the top left to the bottom right
         let area = match self.section {
-            Section::Player => rect(start, 66.0, end, 236.0),
-            _ => rect(start, 66.0, end, 186.0),
+            Section::Player => rect(start, 74.0, end, 244.0),
+            _ => rect(start, 74.0, end, 194.0),
         };
         let coloured = matches!(self.section, Section::Colours | Section::Player);
         let set = &f.settings;
@@ -2416,38 +2748,45 @@ impl Frame<'_> {
         let place = |p: Part| list.iter().find(|(o, _)| *o == p).map(|(_, a)| *a);
 
         // the names of the pages
-        if let Some(a) = place(Part::Section(Section::Look)) {
-            let top = self.marks.section.now();
-            pen.rounded(GROOVE, rect(a.left, top, a.right, top + a.bottom - a.top), 11.0);
-        }
-        let home = self.section.home();
-        for s in Section::SIDE.concat() {
-            let Some(a) = place(Part::Section(s)) else { continue };
-            if (self.over(Part::Section(s)) || s == Section::Find) && s != home {
-                pen.rounded(TILE, of(a), 11.0);
+        let (now, aside) = (self.section, room.aside());
+        for s in Section::ALL {
+            let a = named(s, &self.n);
+            if s == Section::Look {
+                // from here on they're scrolled, with one mark for all of them
+                pen.clip(rect(0.0, NAMES - 4.0, aside + 8.0, room.high));
+                if now != Section::Find {
+                    let top = self.marks.section.now() - self.n.names;
+                    pen.rounded(GROOVE, rect(a.left, top, a.right, top + 32.0), 9.0);
+                }
             }
-            let sign = match s {
-                Section::Find => sign::SEARCH,
-                Section::Look => sign::LOOK,
-                Section::Chats => sign::CHAT,
-                Section::Hiding => sign::HIDE,
-                Section::Privacy => sign::PRIVACY,
-                Section::Apps => sign::APPS,
-                Section::History => sign::HISTORY,
-                Section::Calendar => sign::CALENDAR,
-                Section::Shelf => sign::SHELF,
-                Section::Weather => sign::CLOUD,
-                Section::Updates => sign::UPDATES,
-                Section::General => sign::GEAR,
-                Section::Keys => sign::KEYS,
-                _ => sign::MUSIC,
-            };
-            let c = if s == home { WHITE } else { GREY };
-            pen.sign(sign, false, c, a.left + 18.0, a.middle().1);
+            if let Some((words, _)) = Section::GROUPS.iter().find(|(_, first)| *first == s) {
+                let r = rect(a.left + 10.0, a.top - GROUP, a.right, a.top - 4.0);
+                pen.text(words, &texts.time, thin(QUIET, names), r);
+                // folded in, a line is enough
+                let (x, y) = (a.left + 18.0, a.top - 12.0);
+                let line = thin(WHITE, 0.14 * (1.0 - room.side * 2.0).max(0.0));
+                pen.rounded(line, rect(x - 9.0, y, x + 9.0, y + 1.0), 0.0);
+            }
+            let over = self.over(Part::Section(s));
+            if s == Section::Find {
+                pen.rounded(if over || now == s { GROOVE } else { TILE }, of(a), 9.0);
+            } else if over && s != now {
+                pen.rounded(TILE, of(a), 9.0);
+            }
+            let c = if s == now { WHITE } else { GREY };
+            pen.sign(sign_on(s), false, c, a.left + 18.0, a.middle().1);
             if names > 0.0 {
                 let r = rect(a.left + 40.0, a.top, a.right - 4.0, a.bottom);
                 pen.text(s.name(), &texts.artist, thin(c, names), r);
             }
+        }
+        pen.unclip();
+        let (longest, high) = (longest_names(room), room.high - NAMES - 8.0);
+        if longest > 0.0 {
+            let long = high * high / (high + longest);
+            let y = NAMES + (high - long) * (self.n.names / longest).clamp(0.0, 1.0);
+            let c = if self.aside { GROOVE } else { TILE };
+            pen.rounded(c, rect(aside + 5.0, y, aside + 8.0, y + long), 1.5);
         }
         if let Some(a) = place(Part::Fold) {
             if self.over(Part::Fold) {
@@ -2455,15 +2794,16 @@ impl Frame<'_> {
             }
             pen.sign(sign::FOLD, false, GREY, a.middle().0, a.middle().1);
         }
-        let named = self.section != Section::GitHub && has_heading(self.section, room);
-        if self.n.opened == Opened::List && named {
-            let title = rect(start, 14.0, end, 52.0);
-            pen.text(home.name(), &texts.heading, WHITE, title);
+        if self.n.opened == Opened::List {
+            pen.text(now.name(), &texts.heading, WHITE, rect(start, 6.0, end, 38.0));
+            let about = match now {
+                Section::Keys => {
+                    "They work wherever you are, also while the island is out of sight."
+                }
+                s => s.about(),
+            };
+            pen.text(about, &texts.artist, QUIET, rect(start, 35.0, end, 57.0));
         }
-        let tabs = self.section.tabs();
-        let cells: Vec<_> = tabs.iter().filter_map(|s| place(Part::Tab(*s))).collect();
-        let words: Vec<_> = tabs.iter().map(|s| s.tab()).collect();
-        pen.choices(&cells, &words, self.marks.tab.now(), |i| self.over(Part::Tab(tabs[i])));
 
         let colours = |pen: &Pen| {
             pen.rounded(full(island::flow::BLACK), area, 18.0);
@@ -2497,24 +2837,6 @@ impl Frame<'_> {
                 let wide = pen.ink.wide(words);
                 let left = (area.left + area.right - room) / 2.0;
                 let y = (area.top + area.bottom) / 2.0;
-                // the one after it waits beside it
-                let next = set.next != Upcoming::Never;
-                let left = if next { left - 96.0 } else { left };
-                if next {
-                    let r = rect(end - 236.0, y - 20.0, end - 60.0, y + 20.0);
-                    let [_, _, c, dark] = f.palette;
-                    pen.rounded(full(dark), r, 20.0);
-                    pen.rounded(
-                        full(c),
-                        rect(r.left + 8.0, y - 14.0, r.left + 36.0, y + 14.0),
-                        6.0,
-                    );
-                    let words = |top: f32, high: f32| {
-                        rect(r.left + 46.0, y + top, r.right - 12.0, y + top + high)
-                    };
-                    pen.text("Next", &texts.tiny, GREY, words(-16.0, 13.0));
-                    pen.text("The song after it", &texts.small_title, WHITE, words(-6.0, 21.0));
-                }
                 let r = rect(left, y - 10.0, left + room, y + 10.0);
                 let glides = set.titles.when != When::Never && self.time > 0.0;
                 // here it comes round again soon, or there'd be nothing to judge
@@ -2544,9 +2866,6 @@ impl Frame<'_> {
             }
             Section::Privacy => self.privacy(&mut pen, &list)?,
             Section::Keys => {
-                let about = "They work wherever you are, also while the island is out of sight.";
-                let r = rect(start + 2.0, 66.0, end, 90.0);
-                pen.text(about, &texts.artist, GREY, r);
                 pen.clip(rect(0.0, KEYS - 4.0, room.wide, room.high));
                 for (i, (name, all)) in Deed::GROUPS.iter().enumerate() {
                     let y = deeds(&self.n, i);
@@ -2572,13 +2891,13 @@ impl Frame<'_> {
                 Some(Touch::Part(Part::Grip(i))) => Some(Line::Place(i)),
                 _ => None,
             };
-            // what belongs together is in one box, with a thin line in between
+            // what folds out of a row is on its card, with a thin line in between
             let mut boxes: Vec<Area> = Vec::new();
             for (row, a) in rows.iter().filter(|(row, _)| row.boxed()) {
                 match boxes.last_mut().filter(|b| (b.bottom - a.top).abs() < 0.5) {
                     Some(b) => {
                         b.bottom = a.bottom;
-                        let left = a.left + if matches!(row, Line::Find(_)) { 0.0 } else { 18.0 };
+                        let left = a.left + if matches!(row, Line::Find(_)) { 0.0 } else { IN };
                         let thin = rect(left, a.top - 0.5, a.right - 18.0, a.top + 0.5);
                         pen.rounded([1.0, 1.0, 1.0, 0.07], thin, 0.0);
                     }
@@ -2608,14 +2927,17 @@ impl Frame<'_> {
                 pen.line_box(of(a), 14.0, 1.6, pen.tint());
             }
             pen.unclip();
-            self.scrolled(&pen, top);
+            // those scroll on their own, below these
+            if !self.section.is_list() {
+                self.scrolled(&pen, top);
+            }
         }
         match (self.section, self.n.opened) {
             (Section::Apps | Section::History, Opened::Entry) => {
                 self.one_entry(&mut pen, f, &list)?
             }
             (Section::Apps, Opened::Card { .. }) => self.one_app(&mut pen, f, &list)?,
-            (Section::GitHub, _) => self.top_of_app(&mut pen, f, &list)?,
+            (Section::GitHub, _) => self.allowed(&pen, f, &list),
             (Section::Apps, _) => self.directory(&mut pen, f, &list)?,
             (Section::History, _) => self.history(&mut pen, f, &list)?,
             _ => {}
@@ -2791,7 +3113,8 @@ impl Frame<'_> {
 
     fn line_of(&self, pen: &Pen, f: &Facts, row: Line, a: Area) {
         let (set, texts) = (&f.settings, &pen.ink.texts);
-        let (left, y) = (a.left + 18.0, a.middle().1);
+        let (left, y) = (a.left + IN, a.middle().1);
+        let x = a.left + IN / 2.0;
         // the box is there already
         let back = |over: bool| {
             if over {
@@ -2803,6 +3126,12 @@ impl Frame<'_> {
         let lacks = lacks(row, set);
         // what it's called makes room for the arrow
         let undo = usual(row, a, &self.n).map(|(_, a)| a);
+        let sign = |pen: &Pen| {
+            if let Some(s) = sign_at(row) {
+                let y = if matches!(row, Line::Show(..)) { y - 48.0 } else { y };
+                pen.sign(s, true, thin(WHITE, 0.86), x, y);
+            }
+        };
         match row {
             Line::Head(words) => {
                 let r = rect(a.left + 2.0, a.bottom - 32.0, a.right, a.bottom - 8.0);
@@ -2820,6 +3149,7 @@ impl Frame<'_> {
             Line::Go(s, name, about) => {
                 let over = self.over(Part::Go(s));
                 back(over);
+                sign(pen);
                 self.says(pen, a, left, a.right - 44.0, name, about);
                 let (x, c) = (a.right - 24.0, if over { WHITE } else { GREY });
                 pen.line((x - 2.5, y - 5.0), (x + 2.5, y), 1.8, c);
@@ -2830,6 +3160,7 @@ impl Frame<'_> {
             }
             Line::Toggle(t, name, about) => {
                 back(self.over(Part::Toggle(t)));
+                sign(pen);
                 self.says(pen, a, left, a.right - 106.0, name, lacks.unwrap_or(about));
                 let on = self.marks.switches[t.slot()].now();
                 let r = rect(a.right - 106.0, y - 11.0, a.right - 68.0, y + 11.0);
@@ -2838,7 +3169,7 @@ impl Frame<'_> {
                 pen.large_switch(on, a.right - 16.0, y);
             }
             Line::Pick(p, name, about) => {
-                back(false);
+                sign(pen);
                 let v = value(a);
                 let right = undo.map_or(v.left - 10.0, |a| a.left);
                 let stars = match set.censor {
@@ -2853,6 +3184,7 @@ impl Frame<'_> {
             Line::Show(p, name, about) => {
                 let top = Area { bottom: a.bottom - 96.0, ..a };
                 let right = undo.map_or(a.right - 18.0, |a| a.left);
+                sign(pen);
                 self.says(pen, top, left, right, name, lacks.unwrap_or(about));
                 let now = self.marks.picks[p as usize].now();
                 for (i, a) in pictures(a, p.names().len()).into_iter().enumerate() {
@@ -2867,7 +3199,7 @@ impl Frame<'_> {
                 }
             }
             Line::Count(d, name, about) => {
-                back(false);
+                sign(pen);
                 let [less, more] = steps(a);
                 let right = undo.map_or(less.left - 10.0, |a| a.left);
                 self.says(pen, a, left, right, name, lacks.unwrap_or(about));
@@ -2883,7 +3215,7 @@ impl Frame<'_> {
                 }
             }
             Line::Dial(d, name, about) => {
-                back(false);
+                sign(pen);
                 let v = value(a);
                 let track = Track { left: v.left - 70.0, right: v.right - 74.0, y: y - 7.0 };
                 let right = undo.map_or(track.left - 10.0, |a| a.left);
@@ -2911,31 +3243,29 @@ impl Frame<'_> {
                 pen.pill(DARK, rect(x - 3.0, y - 3.0, x + 3.0, y + 3.0));
             }
             Line::Do(p) => {
-                back(false);
+                sign(pen);
                 let (name, about, go) = self.does(f, p);
-                let mut left = left;
                 if p == Part::Check {
                     // the island's own icon
-                    pen.rounded(CORAL, rect(left, y - 9.0, left + 30.0, y + 9.0), 9.0);
-                    let hole = rect(left + 5.0, y - 4.5, left + 14.0, y + 4.5);
+                    let from = x - 15.0;
+                    pen.rounded(CORAL, rect(from, y - 9.0, from + 30.0, y + 9.0), 9.0);
+                    let hole = rect(from + 5.0, y - 4.5, from + 14.0, y + 4.5);
                     pen.rounded(WHITE, hole, 4.5);
                     for (at, high) in [(17.0, 4.5), (20.5, 9.5), (24.0, 6.0)] {
-                        let x = left + at;
+                        let x = from + at;
                         let bar = rect(x, y - high / 2.0, x + 2.0, y + high / 2.0);
                         pen.rounded(WHITE, bar, 1.0);
                     }
-                    left += 44.0;
                 }
                 let b = button(a);
                 self.says(pen, a, left, b.left - 10.0, &name, lacks.unwrap_or(about));
-                let leaves = p == Part::GitHub && f.hub.link == next::Link::On;
-                if matches!(p, Part::Reset | Part::Unprofile | Part::Unwatch) || leaves {
-                    self.danger(pen, p, b, go);
-                    return;
+                let leaves = go == "Disconnect";
+                let gone =
+                    matches!(p, Part::Reset | Part::Unprofile | Part::Unwatch | Part::Unweek);
+                if gone || leaves {
+                    return self.danger(pen, p, b, go);
                 }
-                let over = self.over(p);
-                pen.rounded(if over { pen.tint() } else { GROOVE }, of(b), 10.0);
-                pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(b));
+                self.button(pen, p, b, go, f.work(p), [GROOVE, pen.tint()]);
             }
             Line::Looks => {
                 let half = (a.right - a.left - 12.0) / 2.0;
@@ -2954,7 +3284,7 @@ impl Frame<'_> {
                 }
             }
             Line::Accents => {
-                back(false);
+                sign(pen);
                 let about = Accent::NAMES[set.accent as usize];
                 self.says(pen, a, left, dot(a, 0).left - 10.0, "Accent colour", about);
                 let now = self.marks.picks[Pick::Accent as usize].now();
@@ -3010,12 +3340,14 @@ impl Frame<'_> {
                 if self.n.places > 1 {
                     let c = if self.over(Part::Grip(i)) { WHITE } else { GREY };
                     for dy in [-4.5, 0.0, 4.5] {
-                        pen.line((a.left + 17.0, y + dy), (a.left + 29.0, y + dy), 1.6, c);
+                        pen.line((x - 6.0, y + dy), (x + 6.0, y + dy), 1.6, c);
                     }
+                } else {
+                    pen.sign('\u{E819}', true, thin(WHITE, 0.86), x, y);
                 }
                 let c = if self.over(Part::Unplace(i)) { WHITE } else { GREY };
                 pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
-                let (left, right) = (a.left + 46.0, a.right - 48.0);
+                let right = a.right - 48.0;
                 let names = self.lists.names.as_ref().filter(|(n, _)| *n == i);
                 if let Some((_, name)) = names {
                     pen.line_box(of(a), 14.0, 1.4, pen.tint());
@@ -3038,20 +3370,19 @@ impl Frame<'_> {
             }
             Line::Calendar(i) => {
                 let Some((name, about, colour)) = f.calendars.get(i) else { return };
-                back(false);
                 let round = if self.over(Part::Shade(i)) { 9.0 } else { 7.0 };
-                pen.dot(*colour, a.left + 23.0, y, round);
+                pen.dot(*colour, x, y, round);
                 let c = if self.over(Part::Uncalendar(i)) { WHITE } else { GREY };
                 pen.sign(sign::CROSS, false, c, a.right - 24.0, y);
-                self.says(pen, a, a.left + 46.0, a.right - 48.0, name, about);
+                self.says(pen, a, left, a.right - 48.0, name, about);
             }
             Line::Output(i) => {
                 let Some((kind, name, about, on)) = f.outputs.get(i) else { return };
                 back(self.over(Part::Output(i)));
                 let now = self.marks.outputs[i].now();
                 let c = if *on { WHITE } else { GREY };
-                pen.sign(plays(*kind), false, c, a.left + 23.0, y);
-                self.says(pen, a, a.left + 46.0, a.right - 70.0, name, about);
+                pen.sign(plays(*kind), true, c, x, y);
+                self.says(pen, a, left, a.right - 70.0, name, about);
                 pen.large_switch(now, a.right - 16.0, y);
             }
             Line::Sender(i) => {
@@ -3065,25 +3396,23 @@ impl Frame<'_> {
             }
             Line::Snippet(i) => {
                 let Some((name, text)) = f.snippets.get(i) else { return };
-                back(false);
-                pen.sign(sign::TEXT, false, GREY, a.left + 23.0, y);
+                sign(pen);
                 let cross = if self.over(Part::Unsnip(i)) { WHITE } else { GREY };
                 pen.sign(sign::CROSS, false, cross, a.right - 24.0, y);
-                self.says(pen, a, a.left + 46.0, a.right - 48.0, name, text);
+                self.says(pen, a, left, a.right - 48.0, name, text);
             }
             Line::City(i) => {
                 let Some(c) = set.clocks.get(i) else { return };
-                back(false);
-                pen.sign(sign::CLOCK, false, GREY, a.left + 23.0, y);
+                sign(pen);
                 let cross = if self.over(Part::Unclock(i)) { WHITE } else { GREY };
                 pen.sign(sign::CROSS, false, cross, a.right - 24.0, y);
                 let time = now::clock_there(&c.zone).unwrap_or_default();
-                self.says(pen, a, a.left + 46.0, a.right - 48.0, &c.name, &time);
+                self.says(pen, a, left, a.right - 48.0, &c.name, &time);
             }
             Line::Find(_) => {
                 back(self.over(Part::Find));
-                pen.sign(sign::SEARCH, false, GREY, a.left + 23.0, y);
-                let (left, words) = (a.left + 46.0, &self.lists.words);
+                sign(pen);
+                let words = &self.lists.words;
                 let r = rect(left, a.top, a.right - 40.0, a.bottom);
                 if self.lists.finds {
                     pen.line_box(of(a), 14.0, 1.4, pen.tint());
@@ -3107,6 +3436,7 @@ impl Frame<'_> {
                 let Some(p) = set.profiles.get(i) else { return };
                 let over = self.over(Part::Profile(i));
                 back(over);
+                sign(pen);
                 let (right, c) = (a.right - 44.0, if over { WHITE } else { GREY });
                 let (x, up) = (a.right - 24.0, if self.n.profile == Some(i) { -2.5 } else { 2.5 });
                 pen.line((x - 5.0, y - up), (x, y + up), 1.8, c);
@@ -3134,13 +3464,13 @@ impl Frame<'_> {
                 let over = self.over(Part::Watch(i));
                 back(over);
                 let c = if over { WHITE } else { GREY };
-                let (x, up) = (a.right - 24.0, if self.n.watch == Some(i) { -2.5 } else { 2.5 });
-                pen.line((x - 5.0, y - up), (x, y + up), 1.8, c);
-                pen.line((x, y + up), (x + 5.0, y - up), 1.8, c);
-                let icon = rect(left, y - 15.0, left + 30.0, y + 15.0);
+                let (end, up) = (a.right - 24.0, if self.n.watch == Some(i) { -2.5 } else { 2.5 });
+                pen.line((end - 5.0, y - up), (end, y + up), 1.8, c);
+                pen.line((end, y + up), (end + 5.0, y - up), 1.8, c);
+                let icon = rect(x - 15.0, y - 15.0, x + 15.0, y + 15.0);
                 let short = w.name.rsplit('/').next().unwrap_or(&w.name);
                 pen.likeness(known.icon.as_ref(), short, icon, 8.0);
-                self.says(pen, a, left + 44.0, a.right - 44.0, &w.name, &known.about);
+                self.says(pen, a, left, a.right - 44.0, &w.name, &known.about);
             }
             Line::Branch(i) => {
                 let Some(open) = self.n.watch else { return };
@@ -3150,9 +3480,9 @@ impl Frame<'_> {
                 back(over);
                 let on = w.hears(name);
                 let c = if on || over { WHITE } else { GREY };
-                let left = left + 44.0;
-                pen.own(name, &texts.artist, c, rect(left, a.top, a.right - 60.0, a.bottom));
-                let (x, r) = (left - 22.0, 8.0);
+                let r = rect(left + 24.0, a.top, a.right - 60.0, a.bottom);
+                pen.own(name, &texts.artist, c, r);
+                let (x, r) = (left + 8.0, 8.0);
                 let ring = rect(x - r, y - r, x + r, y + r);
                 if on {
                     pen.pill(pen.tint(), ring);
@@ -3201,7 +3531,7 @@ impl Frame<'_> {
                     let all = self.lists.repositories(f);
                     let Some(name) = all.get(i) else { return };
                     back(over);
-                    let r = rect(a.left + 46.0, a.top, a.right - 46.0, a.bottom);
+                    let r = rect(left, a.top, a.right - 46.0, a.bottom);
                     pen.own(name, &texts.small_title, WHITE, r);
                     pen.line((x - 5.0, y), (x + 5.0, y), 1.7, c);
                     pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
@@ -3209,7 +3539,7 @@ impl Frame<'_> {
                 }
                 let Some((name, land, ..)) = self.lists.found.get(i) else { return };
                 back(over);
-                let r = rect(a.left + 46.0, a.top, a.right - 230.0, a.bottom);
+                let r = rect(left, a.top, a.right - 230.0, a.bottom);
                 pen.text(name, &texts.small_title, WHITE, r);
                 let r = rect(a.right - 230.0, a.top, a.right - 46.0, a.bottom);
                 pen.text(land, &texts.time_right, GREY, r);
@@ -3242,11 +3572,84 @@ impl Frame<'_> {
     /// A button for what can't be undone. It's red, whatever the accent colour is.
     fn danger(&self, pen: &Pen, p: Part, a: Area, words: &str) {
         let sure = self.sure == Some(p);
-        pen.rounded(if sure || self.over(p) { ALARM } else { DANGER }, of(a), 11.0);
+        let now = if sure { ALARM } else { DANGER };
+        self.button(pen, p, a, words, Work::Rests, [now, ALARM]);
         if sure {
             pen.line_box(of(a), 11.0, 1.6, WHITE);
         }
-        pen.text(words, &pen.ink.texts.label, WHITE, of(a));
+    }
+
+    /// A button with words on it, in one colour at rest and another below the pointer. A
+    /// ring turns as long as it takes, and then there's how it went.
+    fn button(&self, pen: &Pen, p: Part, a: Area, words: &str, work: Work, colours: [Paint; 2]) {
+        let label = &pen.ink.texts.label;
+        let feel = self.feels.iter().find(|f| f.part == p);
+        let (warm, push) = feel.map_or((0.0, 0.0), |f| (f.warm.now(), f.push.now()));
+        let ended = self.ended.filter(|(e, ..)| *e == p).map(|(_, well, age)| (well, age));
+        let give = 1.6 * push;
+        let (mut x, y) = a.middle();
+        if let Some((false, age)) = ended.filter(|_| self.motion) {
+            // it shakes its head
+            x += (age * 42.0).sin() * 5.0 * (1.0 - age / 0.45).max(0.0);
+        }
+        let (wide, high) = ((a.right - a.left) / 2.0 - give, (a.bottom - a.top) / 2.0 - give);
+        let r = rect(x - wide, y - high, x + wide, y + high);
+        let words_on = if colours[1] == ALARM { WHITE } else { mix(WHITE, DARK, warm) };
+        // how much of how it went is there
+        let (well, shown, drawn) = ended.map_or((true, 0.0, 0.0), |(well, age)| {
+            let left = ((ENDED - age) / 0.3).clamp(0.0, 1.0);
+            let drawn = if self.motion { ease(DECEL, age / 0.4) } else { 1.0 };
+            (well, (drawn * 1.6).min(left), drawn)
+        });
+        let back = mix(colours[0], colours[1], warm);
+        pen.rounded(mix(back, if well { FINE } else { DANGER }, shown), r, 10.0);
+        if shown > 0.0 {
+            let c = thin(WHITE, shown);
+            let stroke = |from: (f32, f32), to: (f32, f32), part: f32| {
+                let part = part.clamp(0.0, 1.0);
+                let end = (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
+                if part > 0.0 {
+                    pen.line((x + from.0, y + from.1), (x + end.0, y + end.1), 2.2, c);
+                }
+            };
+            let (first, second) = (drawn * 3.0, drawn * 1.5 - 0.5);
+            if well {
+                stroke((-7.0, 0.5), (-2.0, 5.5), first);
+                stroke((-2.0, 5.5), (7.5, -5.0), second);
+            } else {
+                stroke((-5.5, -5.5), (5.5, 5.5), first);
+                stroke((5.5, -5.5), (-5.5, 5.5), second);
+            }
+        }
+        let c = thin(words_on, 1.0 - shown);
+        match work {
+            Work::Rests => pen.text(words, label, c, r),
+            // what's here so far fills it
+            Work::Gets(part) => {
+                let edge = r.left + (r.right - r.left) * part as f32 / 100.0;
+                if edge - r.left > 1.0 {
+                    let full = rect(r.left, r.top, edge.max(r.left + 20.0), r.bottom);
+                    pen.rounded(thin(pen.tint(), 0.42), full, 10.0);
+                }
+                pen.own(&format!("{part}%"), label, WHITE, r);
+            }
+            Work::Goes => {
+                // without a way back there's nothing else to say
+                let alone = p == Part::Check;
+                let at = if alone { x } else { r.left + 15.0 };
+                let far = 6.5;
+                pen.line_box(rect(at - far, y - far, at + far, y + far), far, 1.8, thin(c, 0.22));
+                let from = self.time as f32 * 5.4;
+                let dot = |i: usize| {
+                    let (sin, cos) = (from + i as f32 * 0.2).sin_cos();
+                    (at + sin * far, y - cos * far)
+                };
+                (0..8).for_each(|i| pen.line(dot(i), dot(i + 1), 1.8, c));
+                if !alone {
+                    pen.text(words, label, c, rect(r.left + 24.0, r.top, r.right, r.bottom));
+                }
+            }
+        }
     }
 
     /// What one of a few looks like, around a point.
@@ -3657,9 +4060,7 @@ impl Frame<'_> {
                 self.danger(pen, part, *a, go);
                 continue;
             }
-            let over = self.over(part);
-            pen.rounded(if over { pen.tint() } else { GROOVE }, of(*a), 11.0);
-            pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(*a));
+            self.button(pen, part, *a, go, Work::Rests, [GROOVE, pen.tint()]);
         }
         pen.clip(rect(0.0, WORDS - 4.0, self.n.room.wide, self.n.room.high));
         let top = WORDS - self.n.scroll;
@@ -3731,7 +4132,15 @@ impl Frame<'_> {
         pen.own(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
         pen.text(&c.about, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
         tile(pen, f, &c.logo, sign_of(c.kind), left + 28.0, 93.0, 56.0)?;
-        if let Some(a) = place(Part::Flip) {
+        self.allowed(pen, f, list);
+        Ok(())
+    }
+
+    /// The switch for whether an app may be there.
+    fn allowed(&self, pen: &Pen, f: &Facts, list: &[(Part, Area)]) {
+        let Some(c) = self.lists.app(self.section, f) else { return };
+        let texts = &pen.ink.texts;
+        if let Some(&(_, a)) = list.iter().find(|(p, _)| *p == Part::Flip) {
             pen.rounded(if self.over(Part::Flip) { GROOVE } else { TILE }, of(a), 13.0);
             let (words, about) = if c.is_github() {
                 ("May use the island", "A page of its own, notes, and checks while they run")
@@ -3757,7 +4166,6 @@ impl Frame<'_> {
             );
             pen.switch(self.marks.flip.now(), a.right - 14.0, a.middle().1);
         }
-        Ok(())
     }
 
     /// One app, and what it did.
@@ -3819,9 +4227,12 @@ impl Frame<'_> {
             );
             pen.text(about, &texts.time, GREY, rect(x, a.top + 16.0, a.left - 8.0, a.bottom + 3.0));
             if !go.is_empty() {
-                let over = self.over(Part::Connect);
-                pen.rounded(if over { pen.tint() } else { GROOVE }, of(a), 11.0);
-                pen.text(go, &texts.label, if over { DARK } else { WHITE }, of(a));
+                if go == "Disconnect" {
+                    self.danger(pen, Part::Connect, a, go);
+                } else {
+                    let colours = [GROOVE, pen.tint()];
+                    self.button(pen, Part::Connect, a, go, Work::Rests, colours);
+                }
             }
         }
         let y = first_entry(&self.n) - 32.0;
@@ -3851,7 +4262,7 @@ impl Frame<'_> {
         let (left, right) = self.n.room.page(Section::History);
         if self.n.entries == 0 {
             let words = if !f.settings.history {
-                "The history is off. You can turn it on under General."
+                "The history is off. Once it’s on, whoever uses the island is listed here."
             } else if f.history.is_empty() {
                 "Nobody was here yet. Whoever shows or asks something is listed from now on."
             } else if !self.lists.words.is_empty() {
@@ -4265,6 +4676,7 @@ mod tests {
             voices: None,
             volume: None,
             update: ("Version 1.3.0 is ready to install".into(), "Install"),
+            updating: Work::Rests,
             updates: true,
             here: Some("Porto".into()),
             bar: None,
@@ -4395,6 +4807,8 @@ mod tests {
         let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
         let show = |s: &mut SettingsWindow, f: &Facts, name: &str| {
             s.dirty = true;
+            s.see_name(s.section);
+            s.marks.names.jump();
             s.frame(f).unwrap();
             save(name, &mut s.easel.sheet);
         };
@@ -4420,6 +4834,30 @@ mod tests {
                 .find(|t| matches!(t, Touch::Part(Part::Usual(_) | Part::UsualTimes(_))));
             show(&mut s, &other, &format!("{section:?}-changed").to_lowercase());
         }
+        // a button from the first look to the end of what it began
+        let mut works = facts();
+        works.spotify = next::Link::Waits;
+        works.hub.link = next::Link::Waits;
+        works.updating = Work::Goes;
+        let pages = [Section::Spotify, Section::GitHub, Section::Updates];
+        for section in pages {
+            (s.section, s.hover) = (section, None);
+            show(&mut s, &works, &format!("{section:?}-waits").to_lowercase());
+        }
+        works.updating = Work::Gets(42);
+        show(&mut s, &works, "updates-loads");
+        for (name, well) in [("updates-done", true), ("updates-failed", false)] {
+            let at = Instant::now() - Duration::from_millis(600);
+            s.ended = Some((Part::Check, well, at));
+            show(&mut s, &f, name);
+        }
+        s.ended = None;
+        for (name, held) in [("updates-over", false), ("updates-held", true)] {
+            s.hover = Some(Touch::Part(Part::Check));
+            s.held = s.hover.filter(|_| held);
+            show(&mut s, &f, name);
+        }
+        s.held = None;
         // what was found, and nothing at all
         for (name, words) in
             [("find-joined", "joined"), ("find-lyrics", "lyrics"), ("find-no", "xyz")]
@@ -4439,7 +4877,9 @@ mod tests {
             s.scroll_by(-1e6);
         }
         s.sure = None;
-        for section in [Section::Player, Section::Pages, Section::Lyrics, Section::General] {
+        for section in
+            [Section::Player, Section::Pages, Section::Lyrics, Section::GitHub, Section::General]
+        {
             s.section = section;
             s.scroll_by(1e6);
             show(&mut s, &f, &format!("{section:?}-end").to_lowercase());
@@ -4453,10 +4893,10 @@ mod tests {
         show(&mut s, &told, "notifications-refused");
         // the song after this one, and where that's from
         let mut then = facts();
-        then.settings.next = Upcoming::End;
-        (s.section, s.hover) = (Section::Songs, None);
+        then.settings.next = island::settings::Next::End;
+        (s.section, s.hover) = (Section::Spotify, None);
         s.scroll_by(1e6);
-        show(&mut s, &then, "songs-next");
+        show(&mut s, &then, "spotify-next");
         s.scroll_by(-1e6);
         // a profile with its apps, and what was just changed
         let mut uses = facts();
@@ -4578,8 +5018,14 @@ mod tests {
             show(&mut s, &f, name);
         }
         s.scroll_by(-1e6);
-        s.section = Section::Small;
-        show(&mut s, &f, "narrow-tabs");
+        for (name, section) in [
+            ("narrow-small", Section::Small),
+            ("narrow-music", Section::Spotify),
+            ("narrow-history", Section::History),
+        ] {
+            s.section = section;
+            show(&mut s, &f, name);
+        }
         // and every mark there is
         let card =
             |m: Mark| Card { name: m.name.into(), logo: m.name.into(), ..f.cards[0].clone() };
@@ -4608,7 +5054,7 @@ mod tests {
         assert_eq!(click(floats), Some(Wish::Click(floats)));
         // the player, and its songs
         assert_eq!(click(Part::Section(Section::Player)), None);
-        assert_eq!(click(Part::Tab(Section::Songs)), None);
+        assert_eq!(click(Part::Section(Section::Songs)), None);
         let song = Part::Toggle(Toggle::Song);
         assert_eq!(click(song), Some(Wish::Click(song)));
         // what there is to pick folds out first, and in again
@@ -4618,11 +5064,11 @@ mod tests {
             assert_eq!(click(stays), Some(Wish::Click(stays)));
         }
         // a number goes up by one
-        assert_eq!(click(Part::Tab(Section::Bars)), None);
+        assert_eq!(click(Part::Section(Section::Bars)), None);
         let more = Dial::Bars.next(&f.settings, true);
         assert_eq!(click(Part::Step(Dial::Bars, true)), Some(Wish::Step(Dial::Bars, more)));
         // and a bar is dragged
-        assert_eq!(click(Part::Tab(Section::Colours)), None);
+        assert_eq!(click(Part::Section(Section::Colours)), None);
         s.frame(&f).unwrap();
         let (_, t) = dials(s.section, &s.counts(&f))[0];
         let (x, y) = (((t.left + t.right) / 2.0) as i32, t.y as i32);
@@ -4643,7 +5089,7 @@ mod tests {
         };
         // a click next to it does nothing else
         open(&mut s);
-        let (x, y) = (60, Section::General.top() as i32 + 10);
+        let (x, y) = (60, Section::Hiding.top() as i32 + 10);
         assert_eq!(s.handle(Event::Down(x, y)).unwrap(), None);
         assert_eq!(s.handle(Event::Up(x, y)).unwrap(), None);
         assert_eq!((s.open, s.section), (None, Section::Small));
@@ -4829,8 +5275,7 @@ mod tests {
         };
         let part = |p| Some(Touch::Part(p));
         act(&f, &[]);
-        assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Tab(Section::Look)));
-        assert_eq!(act(&f, &[(VK_TAB, ""); 6]).2, part(Part::Look(Look::Edge)));
+        assert_eq!(act(&f, &[(VK_TAB, "")]).2, part(Part::Look(Look::Edge)));
         let (wish, ..) = act(&f, &[(VK_RIGHT, ""), (VK_SPACE, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Look(Look::Floating))));
         let (wish, _, focus) = act(&f, &[(VK_TAB, ""), (VK_TAB, ""), (VK_LEFT, "")]);
@@ -4839,7 +5284,7 @@ mod tests {
             matches!(wish, Some(Wish::Step(Dial::Place, p)) if p < Dial::Place.of(&f.settings))
         );
         // round to the names of the pages
-        let back = [(VK_TAB, "shift"); 10];
+        let back = [(VK_TAB, "shift"); 4];
         assert_eq!(act(&f, &back).2, part(Part::Section(Section::Privacy)));
         let (_, section, focus) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!((section, focus), (Section::Privacy, part(Part::Section(Section::Privacy))));
@@ -4855,8 +5300,7 @@ mod tests {
         // new keys: the first half of them is not enough
         let to = [(VK_TAB, "ctrl"); Section::Keys as usize];
         assert_eq!(act(&f, &to).1, Section::Keys);
-        // past the two tabs
-        act(&f, &[(VK_TAB, ""); 3]);
+        act(&f, &[(VK_TAB, "")]);
         let (wish, ..) = act(&f, &[(VK_RETURN, "")]);
         assert_eq!(wish, Some(Wish::Click(Part::Keys(Deed::Open))));
         assert_eq!(act(&f, &[(VK_CONTROL, "ctrl"), (VK_K, "")]).0, None);
@@ -4923,11 +5367,16 @@ mod tests {
             [Event::Down(x, y), Event::Up(x, y)]
         };
         let n = Counts { mine: 5, cards: 50, ..Counts::default() };
-        act(&click((60.0, Section::Apps.top() + 16.0)));
+        // both are further down the sidebar
+        let down = [Event::Move(60, 300), Event::Wheel(99.0), Event::Wheel(-4.0)];
+        let [apps, log] =
+            [Section::Apps, Section::History].map(|s| click((60.0, s.top() + 16.0 - 440.0)));
+        act(&down);
+        act(&apps);
         // take off the first, and add it again
         let (wish, ..) = act(&click(add(card(&n, 0)).middle()));
         assert_eq!(wish, Some(Wish::Flip("Spotify.exe".into(), Kind::Music)));
-        let (_, lists, scroll) = act(&[Event::Wheel(-2.0)]);
+        let (_, lists, scroll) = act(&[Event::Move(600, 400), Event::Wheel(-2.0)]);
         assert_eq!((lists, scroll), (Lists::default(), 220.0));
         let (_, lists, scroll) = act(&"net\u{8}tf".chars().map(Event::Typed).collect::<Vec<_>>());
         assert_eq!((&*lists.words, scroll), ("netf", 0.0));
@@ -4945,27 +5394,29 @@ mod tests {
         assert_eq!(lists.card, Some(("Netflix".into(), Kind::Video)));
         act(&[press(VK_ESCAPE.0), press(VK_ESCAPE.0)]);
         assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
-        // this one has a page of its own, and Escape leads back from there as well
-        act(&click((60.0, Section::Apps.top() + 16.0)));
+        // this one has a page of its own
+        act(&down);
+        act(&apps);
         act(&"github".chars().map(Event::Typed).collect::<Vec<_>>());
         let (wish, lists, _) = act(&[press(VK_RETURN.0)]);
         assert_eq!((wish, lists), (None, Lists::default()));
-        let (wish, ..) = act(&click((400.0, 160.0)));
+        let (wish, ..) = act(&click((400.0, 95.0)));
         assert_eq!(wish, Some(Wish::Flip("GitHub".into(), Kind::Tool)));
-        assert_eq!(act(&[press(VK_ESCAPE.0)]).0, None);
         assert_eq!(act(&[press(VK_ESCAPE.0)]).0, Some(Wish::Close));
         // what was opened further down leads back to there
-        act(&click((60.0, Section::Apps.top() + 16.0)));
-        act(&[Event::Wheel(-2.0)]);
+        act(&down);
+        act(&apps);
+        act(&[Event::Move(600, 400), Event::Wheel(-2.0)]);
         let (_, lists, scroll) = act(&click((300.0, 400.0)));
         assert!(lists.card.is_some() && scroll == 0.0);
         let (_, lists, scroll) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((lists.card, scroll), (None, 220.0));
         // the history, and one line of it
-        act(&click((60.0, Section::History.top() + 16.0)));
+        act(&down);
+        act(&log);
         let (_, lists, _) = act(&click((500.0, ENTRIES + 58.0 + 20.0)));
         assert_eq!(lists.entry, Some(2));
-        let (_, lists, _) = act(&click((220.0, 34.0)));
+        let (_, lists, _) = act(&click((248.0, 34.0)));
         assert_eq!(lists.entry, None);
         // clearing it takes two clicks
         let all = parts(Section::History, Counts { entries: 21, ..n });
@@ -5007,7 +5458,7 @@ mod tests {
             }
             other => panic!("{other:?}"),
         };
-        s.click(Part::Tab(Section::Profiles));
+        s.click(Part::Section(Section::Profiles));
         f.settings.uses = Uses::One(2);
         s.frame(&f).unwrap();
         // a new one gets its name right away
