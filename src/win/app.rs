@@ -33,8 +33,8 @@ use island::motion::{Body, Fade};
 use island::next::{CLIENT, Heart, Order, is_client, is_spotify};
 use island::offer::{About, Offer};
 use island::panel::{
-    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, minutes, name_of, stepped,
-    stepped_round,
+    Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, Work, minutes, name_of,
+    stepped, stepped_round,
 };
 use island::places::{
     self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, Monitor, PRESETS, Slider, Small,
@@ -124,6 +124,7 @@ mod agenda;
 mod copied;
 mod hub;
 mod inside;
+mod links;
 mod more;
 mod outputs;
 mod peek;
@@ -133,6 +134,7 @@ mod tour;
 mod voice;
 
 use hub::Hub;
+use links::{Ally, Links};
 use more::More;
 use peek::Peek;
 use quick::Bar;
@@ -249,8 +251,8 @@ enum Tap {
     Open(Tab),
     Link(String),
     Update,
-    /// Adds the hooks an older version didn't know of.
-    Renew(Agent),
+    /// Connects it again, or shows why that didn't work.
+    Mend(Ally, bool),
     Notes,
     Copied,
     /// Opens the page of this chat, or brings up where this task runs.
@@ -2753,8 +2755,14 @@ impl App {
     fn hear_next(&mut self) {
         for news in self.scout.news.try_iter().collect::<Vec<_>>() {
             match news {
+                next::News::Stays(why) => {
+                    self.scout.link = next::Link::On;
+                    self.went(Part::Spotify, false);
+                    self.say(why.into(), Icon::Ended(false), Tap::Nothing, None);
+                }
                 next::News::Link(link) => {
-                    self.scout.link = link;
+                    let was = std::mem::replace(&mut self.scout.link, link);
+                    self.see_link(Ally::Spotify, was, link);
                     if link == next::Link::On {
                         self.sought.0 = 0;
                     }
@@ -2890,6 +2898,8 @@ impl App {
         }
         let own = Some(self.settings.client.as_str()).filter(|c| !c.is_empty());
         self.scout.link(own.unwrap_or(CLIENT), likes);
+        // without a way for the browser to answer, that's it already
+        self.see_link(Ally::Spotify, next::Link::Waits, self.scout.link);
     }
 
     fn name_beside(&self) -> Option<Second> {
@@ -3508,37 +3518,6 @@ impl App {
         })
     }
 
-    fn connect(&mut self, agent: Agent, on: bool) {
-        self.links[agent as usize] = store::connect(agent, on);
-        if self.links[agent as usize] == Link::On {
-            self.change(|s| {
-                s.commands = true;
-                s.quiet.retain(|q| !q.eq_ignore_ascii_case(agent.app()));
-            });
-        }
-    }
-
-    /// A connection an older version made knows less, such as no chats at all, and
-    /// nobody would look for that in the settings.
-    fn tell_of_old_links(&mut self) {
-        let busy = self.notice.is_some() || self.shows_around() || self.now() < TELLS;
-        if busy {
-            return;
-        }
-        let set = &self.settings;
-        let quiet = |a: &Agent| set.quiet.iter().any(|q| q.eq_ignore_ascii_case(a.app()));
-        let old = |a: &Agent| {
-            let i = *a as usize;
-            self.links[i] == Link::Old && !self.told_links[i] && !quiet(a)
-        };
-        // one note at a time, so the next one waits until this is gone
-        if let Some(agent) = Agent::ALL.into_iter().find(old).filter(|_| set.commands) {
-            self.told_links[agent as usize] = true;
-            let words = format!("{} can do more now, click to add it", agent.name());
-            self.say_for(agent.logo(), words, Icon::Words, Tap::Renew(agent));
-        }
-    }
-
     /// Remembers what's in the middle and beside it, for when that goes.
     fn see_beside(&mut self) {
         for (i, new) in self.next_to_it().into_iter().enumerate() {
@@ -3943,7 +3922,11 @@ impl App {
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::App(app)) => others::open_app(&app),
                     Some(Tap::Update) => self.get_update(),
-                    Some(Tap::Renew(agent)) => self.connect(agent, true),
+                    Some(Tap::Mend(who, again)) => {
+                        if let Err(e) = self.mend(who, again) {
+                            super::tell(&format!("Couldn’t open the settings.\n\n{e}"));
+                        }
+                    }
                     Some(Tap::Task(id)) => self.go_to(Going::Task(id)),
                     Some(Tap::Nothing) | None => {}
                 }
@@ -4321,7 +4304,7 @@ impl App {
             Button::Go => match self.guide.and_then(Step::next) {
                 Some(step) => {
                     // it may have been installed since
-                    self.links = Agent::ALL.map(store::link);
+                    self.see_agents();
                     self.guide = Some(step);
                 }
                 None => {
@@ -4549,9 +4532,11 @@ impl App {
         self.changed = Some((words, back, Instant::now() + UNDOES));
     }
 
-    /// The look out of a code, or word that it isn't one.
-    fn use_look(&mut self, code: &str) {
-        match decode(code, &self.settings) {
+    /// The look out of a code, or word that it isn't one. True if it was one.
+    fn use_look(&mut self, code: &str) -> bool {
+        let new = decode(code, &self.settings);
+        let well = new.is_some();
+        match new {
             Some(new) => {
                 self.named_change = Some("The look is another one now".into());
                 self.change(|s| *s = new);
@@ -4559,6 +4544,7 @@ impl App {
             }
             None => self.tell_of_change("That isn’t a whole look".into(), None),
         }
+        well
     }
 
     fn watch_screenshots(&mut self) {
@@ -5777,6 +5763,21 @@ impl App {
         }
     }
 
+    /// A new version was looked for, or came here. Whoever waits for that wants to know.
+    fn see_update_end(&mut self, was: Status) {
+        let now = self.updater.status;
+        if was.work() == Work::Rests || now.work() != Work::Rests {
+            return;
+        }
+        let well = now != Status::Failed;
+        self.went(Part::Check, well);
+        let loads = matches!(was, Status::Loading(..));
+        if loads && !well && self.settings.links && self.settings.updates != Updates::Alone {
+            let words = "The update didn’t work, click to try again".into();
+            self.say(words, Icon::Update, Tap::Update, None);
+        }
+    }
+
     /// Nobody would miss it for a moment.
     fn is_idle(&self) -> bool {
         self.view() == View::Rest
@@ -6122,7 +6123,7 @@ impl App {
         {
             self.know(&id, None);
         }
-        self.tell_of_old_links();
+        self.tell_of_links();
         self.see_tasks();
         self.forget_lines();
         self.see_next();
@@ -6388,9 +6389,10 @@ impl App {
             }
             Event::Command => self.hear_commands()?,
             Event::Update => {
-                if self.updater.hear()
-                    && let Status::Ready(v) = self.updater.status
-                {
+                let was = self.updater.status;
+                let ready = self.updater.hear();
+                self.see_update_end(was);
+                if ready && let Status::Ready(v) = self.updater.status {
                     // whoever wants them installed gets that as soon as they're idle
                     if self.settings.updates != Updates::Alone {
                         let words =
@@ -6436,10 +6438,12 @@ impl App {
                         }
                         For::Look => {
                             let code = std::fs::read(&file).unwrap_or_default();
-                            self.use_look(&String::from_utf8_lossy(&code));
+                            let well = self.use_look(&String::from_utf8_lossy(&code));
+                            self.went(Part::OpenLook, well);
                         }
                         For::Save(code) => {
                             let done = std::fs::write(&file, code).is_ok();
+                            self.went(Part::SaveLook, done);
                             let words =
                                 if done { "Your look is saved" } else { "That didn’t work" };
                             self.tell_of_change(words.into(), None);
@@ -6776,6 +6780,7 @@ impl App {
             voices: self.previews().then(|| self.voices(true)).flatten(),
             volume: self.volume,
             update: self.updater.status.words(self.updater.able),
+            updating: self.updater.status.work(),
             updates: self.updater.able != Able::Store,
             over,
             running,
@@ -6813,7 +6818,7 @@ impl App {
             return Ok(());
         }
         self.starts = store::starts_with_windows();
-        self.links = Agent::ALL.map(store::link);
+        self.see_agents();
         self.screens = screens::all();
         // those with a word in the settings come first from now on, but no card
         // moves while it's clicked
@@ -7166,11 +7171,13 @@ impl App {
             Part::Redo => self.step_back(true)?,
             Part::CopyLook => {
                 others::copy_words(self.windows.island, &code(&self.settings));
+                self.went(part, true);
                 self.tell_of_change("Copied. Paste it wherever you like".into(), None);
             }
             Part::PasteLook => {
                 let code = others::pasted(self.windows.island).unwrap_or_default();
-                self.use_look(&code);
+                let well = self.use_look(&code);
+                self.went(part, well);
             }
             Part::SaveLook | Part::OpenLook => {
                 let what = match part {
@@ -7245,12 +7252,16 @@ impl App {
             }
             Part::Unweek => {
                 self.forget_week();
+                self.went(part, true);
                 self.tell_of_change("What was counted is gone".into(), None);
             }
             Part::Location => others::open(LOCATION),
             Part::Spotify => self.link_spotify(),
             Part::Dashboard => others::open(island::next::DASHBOARD),
-            Part::Address => others::copy_words(self.windows.island, island::next::BACK),
+            Part::Address => {
+                others::copy_words(self.windows.island, island::next::BACK);
+                self.went(part, true);
+            }
             Part::Forecasts => others::open(SITE),
             Part::Towns => others::open(island::weather::LIST),
             Part::Files => {
@@ -7359,7 +7370,7 @@ impl App {
                 }
             }
             Part::UsualPick(p) => self.change(|s| p.set(s, p.of(&Settings::default()))),
-            Part::Section(_) | Part::Tab(_) | Part::Go(_) => {}
+            Part::Section(_) | Part::Go(_) => {}
         }
         Ok(())
     }

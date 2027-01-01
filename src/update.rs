@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::panel::Work;
+
 /// Where releases are, unless this build was made to try something else.
 pub const RELEASES: &str = match option_env!("ISLAND_RELEASES") {
     Some(other) => other,
@@ -84,6 +86,15 @@ pub enum Status {
 }
 
 impl Status {
+    /// Whether there's something to wait for.
+    pub fn work(self) -> Work {
+        match self {
+            Self::Looking => Work::Goes,
+            Self::Loading(_, part) => Work::Gets(part.min(100)),
+            _ => Work::Rests,
+        }
+    }
+
     /// How it's going, and what a click does about it.
     pub fn words(self, able: Able) -> (String, &'static str) {
         if able == Able::Source {
@@ -172,6 +183,8 @@ mod tests {
         let words = |s: Status| s.words(Able::Installed);
         assert_eq!(words(Status::Loading(v, 42)).0, "Getting version 1.2.3, 42%");
         assert_eq!(words(Status::Ready(v)).1, "Restart");
+        let work = [Status::Looking, Status::Loading(v, 42), Status::Ready(v), Status::Failed];
+        assert_eq!(work.map(Status::work), [Work::Goes, Work::Gets(42), Work::Rests, Work::Rests]);
     }
 
     #[test]

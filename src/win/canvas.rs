@@ -3351,6 +3351,21 @@ mod tests {
                 ),
             ),
             ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),
+            (
+                "note-lost",
+                by(
+                    note("Spotify got disconnected, click to fix it", Icon::Ended(false)),
+                    "spotify",
+                ),
+            ),
+            (
+                "note-not-connected",
+                by(
+                    note("Claude Code didn’t connect, click to see why", Icon::Ended(false)),
+                    "claude",
+                ),
+            ),
+            ("note-connected", by(note("Claude Code is connected", Icon::Ended(true)), "claude")),
             ("note-claude", by(note("Claude is done, in island", Icon::Words), "claude")),
             ("note-github", by(note("Open github.com", Icon::Link), "github")),
             ("note-npm-done", by(note("npm build is done", Icon::Ended(true)), "npm")),

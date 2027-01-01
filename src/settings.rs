@@ -502,6 +502,8 @@ pub struct Settings {
     pub toasts: bool,
     pub toast_words: bool,
     pub toasts_without: Vec<String>,
+    /// Say so when something has to be connected again, or couldn't be.
+    pub links: bool,
     /// Say so when Caps Lock goes on or off.
     pub caps: bool,
     /// Short notes and the like end with one, such as :) or :(.
@@ -757,6 +759,7 @@ impl Default for Settings {
             toasts: false,
             toast_words: true,
             toasts_without: Vec::new(),
+            links: true,
             caps: true,
             smileys: true,
             tips: true,
@@ -1048,6 +1051,8 @@ impl Settings {
                     let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
                     s.toasts_without = names.map(String::from).collect();
                 }
+                "connections" if value == "show" => s.links = true,
+                "connections" if value == "hide" => s.links = false,
                 "caps" if value == "show" => s.caps = true,
                 "caps" if value == "hide" => s.caps = false,
                 "colours" if value == "flow" => s.colours = Colours::Flow,
@@ -1273,7 +1278,7 @@ impl Settings {
         let bars = self.bars.count;
         let rise = if self.bars.below { "bottom" } else { "middle" };
         let volume = if self.own_volume { "player" } else { "pc" };
-        let (mixer, caps) = (shows(self.mixer), shows(self.caps));
+        let (mixer, caps, links) = (shows(self.mixer), shows(self.caps), shows(self.links));
         let (outputs, silent) = (shows(self.outputs), self.silent.join("; "));
         let (toasts, toast_words) = (shows(self.toasts), shows(self.toast_words));
         let toasts_without = self.toasts_without.join("; ");
@@ -1404,6 +1409,8 @@ impl Settings {
              notification words = {toast_words}\n\n\
              # no notifications from: apps to leave out, such as Mail; Phone Link\n\
              no notifications from = {toasts_without}\n\n\
+             # connections: show when something has to be connected again, or hide\n\
+             connections = {links}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
              # tips: say what a button does when the pointer rests on it, on or off\ntips = {tips}\n\n\
@@ -1749,6 +1756,7 @@ mod tests {
             comes: false,
             throws: false,
             hears: Hears::Everything,
+            links: false,
             caps: false,
             smileys: false,
             tips: false,
