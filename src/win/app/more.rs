@@ -317,6 +317,8 @@ impl App {
             Pane::Loads => m.loads.list.len() + m.recent.len(),
             Pane::Songs => m.tops[0].len(),
             Pane::Artists => m.tops[1].len(),
+            Pane::Now => 0,
+            Pane::Missed => self.missed().count(),
         }
     }
 
@@ -324,6 +326,7 @@ impl App {
         let m = &self.more;
         match pane {
             Pane::Copied => End::Two,
+            Pane::Missed => self.missed_end(),
             Pane::Loads => match m.loads.list.get(i) {
                 Some(l) if m.behind.is_some() || m.browser_of(&l.part).is_some() => End::Word,
                 Some(_) => End::Nothing,
@@ -343,7 +346,7 @@ impl App {
         }
     }
 
-    fn board_of(&self, pane: Pane) -> Board {
+    pub(super) fn board_of(&self, pane: Pane) -> Board {
         let (_, most) = pane.row();
         let from = self.first_line(pane);
         let rows = (self.long(pane) - from).min(most);
@@ -357,13 +360,14 @@ impl App {
                 let all = Pane::WEEK.iter().filter(has);
                 all.fold(Panes::default(), |all, p| all.with(*p, true))
             }
+            Pane::Missed => Panes::going(),
             _ => self.panes(),
         };
         Board { pane, panes, rows, ends, records: pane == Pane::Notes && self.records() }
     }
 
     /// A list can have become shorter meanwhile.
-    fn first_line(&self, pane: Pane) -> usize {
+    pub(super) fn first_line(&self, pane: Pane) -> usize {
         let from = if pane == self.more.seen { self.more.from } else { 0 };
         from.min(self.long(pane).saturating_sub(pane.row().1))
     }
@@ -418,7 +422,10 @@ impl App {
                 format!("{} in 7 days", week::lasted(self.more.total)),
                 ["Nothing counted yet", "A song counts once it played for half a minute"],
             ),
-            Pane::Files | Pane::Wrap => (String::new(), [""; 2]),
+            Pane::Missed => {
+                (String::new(), ["Nothing missed", "What your apps sent you waits here"])
+            }
+            Pane::Files | Pane::Wrap | Pane::Now => (String::new(), [""; 2]),
         }
     }
 
@@ -431,7 +438,8 @@ impl App {
             ..RowFace::default()
         };
         let face = match pane {
-            Pane::Files | Pane::Wrap => None,
+            Pane::Files | Pane::Wrap | Pane::Now => None,
+            Pane::Missed => self.missed_face(i),
             Pane::Notes
                 if let Some((l, v)) = m.notes.all().get(i).and_then(|l| Some((l, l.voice?))) =>
             {
@@ -519,6 +527,9 @@ impl App {
         if pane != Pane::Files && pane != self.more.seen {
             (self.more.seen, self.more.from) = (pane, 0);
             self.fades.views[BOARD].again();
+        }
+        if self.brain.page_open() != Some(Tab::Going) {
+            self.more.told_by.looks = false;
         }
         if self.more.looks_back.is_some() && self.brain.page_open() != Some(Tab::Music) {
             self.more.looks_back = None;
@@ -862,10 +873,10 @@ impl App {
             }
             (Button::Pane(p), _) => {
                 self.stop_typing();
-                if p.tab() == Tab::Music {
-                    self.more.looks_back = Some(p);
-                } else {
-                    self.more.pane = p;
+                match p.tab() {
+                    Tab::Music => self.more.looks_back = Some(p),
+                    Tab::Going => self.more.told_by.looks = p == Pane::Missed,
+                    _ => self.more.pane = p,
                 }
             }
             (Button::Leave | Button::Tab(Tab::Music), Some(Pane::Songs | Pane::Artists)) => {
@@ -876,6 +887,8 @@ impl App {
                 self.more.picks.clear();
                 self.keep_picks();
             }
+            (Button::Clear, Some(Pane::Missed)) => self.clear_missed(),
+            (Button::Tab(Tab::Going), Some(Pane::Missed)) => self.more.told_by.looks = false,
             (Button::Folder, _) => {
                 if let Some(f) = &self.more.folder {
                     others::open(&f.path.to_string_lossy());
@@ -893,6 +906,9 @@ impl App {
             }
             (Button::Row(i), Some(pane)) => self.pick_row(pane, self.first_line(pane) + i),
             (Button::RowEnd(i), Some(pane)) => self.end_row(pane, self.first_line(pane) + i),
+            (Button::Pin(i), Some(Pane::Missed)) => {
+                self.snooze_missed(self.first_line(Pane::Missed) + i);
+            }
             (Button::Pin(i), Some(pane)) => self.pin_copy(self.first_line(pane) + i),
             _ => return false,
         }
@@ -910,6 +926,7 @@ impl App {
                 self.keep_notes();
             }
             Pane::Copied => self.copy_again(i),
+            Pane::Missed => self.pick_missed(i),
             Pane::Loads => {
                 let Some(r) = self.recent(i) else { return };
                 // a click that's only a look shouldn't start a program
@@ -941,6 +958,7 @@ impl App {
                 self.keep_notes();
             }
             Pane::Copied => self.forget_copy(i),
+            Pane::Missed => self.end_missed(i),
             Pane::Loads => match self.more.loads.list.get(i).map(|l| l.part.clone()) {
                 Some(part) => self.hide_browser(&part),
                 None => {

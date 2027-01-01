@@ -253,6 +253,8 @@ enum Tap {
     Renew(Agent),
     Notes,
     Copied,
+    /// The notifications nobody saw yet.
+    Missed,
     /// Opens the page of this chat, or brings up where this task runs.
     Task(String),
     /// Opens an app by Windows' name for it.
@@ -1288,6 +1290,8 @@ impl App {
                 _ => 0,
             },
             closed: !self.tasks.closed().is_empty(),
+            misses: self.misses(),
+            missed: self.missed_board(),
             chat: self.chat_face.as_ref().map(|c| c.size),
             stats: self.looks(),
             timer: self.timer.as_ref().map(Timer::is_stopwatch),
@@ -3404,6 +3408,7 @@ impl App {
             count: if going { self.all().len() } else { 0 },
             going: rows,
             closed: self.tasks.closed().first().map(|t| t.name(self.settings.said).into()),
+            misses: self.misses(),
             chat: self
                 .chat_face
                 .clone()
@@ -3946,6 +3951,11 @@ impl App {
                     Some(Tap::Open(Tab::Shelf)) => self.open_pane(places::Pane::Files),
                     Some(Tap::Open(tab)) => self.open(tab),
                     Some(Tap::Notes) => self.open_pane(places::Pane::Notes),
+                    Some(Tap::Missed) => {
+                        self.chat = None;
+                        self.open(Tab::Going);
+                        self.more.told_by.looks = true;
+                    }
                     Some(Tap::Copied) => self.open_pane(places::Pane::Copied),
                     Some(Tap::Wrap(span)) => self.open_wrap(Some(span)),
                     Some(Tap::Loads) => self.open_pane(places::Pane::Loads),
@@ -5154,7 +5164,7 @@ impl App {
                     Some(Hit::Button(Button::Row(i))),
                     View::Open(places::Page::Board(b)),
                 ) = (at, view)
-                    && b.pane == places::Pane::Copied
+                    && matches!(b.pane, places::Pane::Copied | places::Pane::Missed)
                 {
                     self.click(Button::RowEnd(i));
                 }
@@ -5902,7 +5912,10 @@ impl App {
         let note = self.saying.as_ref().and_then(|s| s.logo.as_ref());
         let tasks = self.tasks.all().iter().filter_map(|t| t.logo.as_ref());
         let asked = self.asked.as_ref().and_then(|a| a.question.logo.as_ref());
-        let all: Vec<_> = tasks.chain(note).chain(asked).cloned().collect();
+        let mut all: Vec<_> = tasks.chain(note).chain(asked).cloned().collect();
+        if self.more.told_by.looks {
+            all.extend(self.missed().map(|m| Logo::App(m.toast.app.clone())));
+        }
         for logo in all {
             if let Logo::App(app) = logo {
                 self.find_icon(app);
@@ -6968,6 +6981,9 @@ impl App {
         if let Some(sample) = section.and_then(|s| Sample::of(s, dial, part)) {
             self.sample(sample);
         }
+        if part == Some(Part::Toggle(Toggle::Missed)) && self.misses() {
+            self.more.told_by.looks = true;
+        }
         if part == Some(Part::Toggle(Toggle::Tips)) {
             self.tips.again();
         }
@@ -7010,7 +7026,7 @@ impl App {
         };
         let there = match tab {
             Tab::Music => self.listening.song(now).is_some(),
-            Tab::Going => !self.all().is_empty(),
+            Tab::Going => !self.all().is_empty() || self.misses(),
             Tab::Weather => self.settings.weather,
             Tab::Calendar => self.has_calendars(),
             Tab::Hub => self.has_hub(),

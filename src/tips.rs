@@ -102,11 +102,15 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Window => "Go to its window",
         Button::Forget => "Take it off the list",
         Button::End(_) => either("Stop the timer", "Take it off the list"),
+        Button::Pin(_) if matches!(open, Some(Page::Board(b)) if b.pane == Pane::Missed) => {
+            "Remind me in an hour"
+        }
         Button::Pin(_) => either("Don’t keep it for good", "Keep it for good"),
         Button::RowEnd(i) => match open? {
             Page::Board(b) => match (b.pane, b.ends.get(i)?) {
                 (Pane::Notes, End::Sign) => "Copy",
                 (Pane::Loads, End::Sign) => either("It’s on the shelf", "Put it on the shelf"),
+                (Pane::Missed, _) => "Take it off the list",
                 (_, End::Two) => "Forget it",
                 (_, End::Voice | End::Plays) => either("Pause", "Play"),
                 _ => return None,
@@ -273,9 +277,9 @@ mod tests {
     #[test]
     fn speaks_every_language() {
         let folded = Inside { panel: Panel::Folded, large: true, ..Inside::default() };
-        let boards = [Pane::Notes, Pane::Copied, Pane::Loads].map(|pane| {
+        let boards = [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Missed].map(|pane| {
             let end = match pane {
-                Pane::Copied => End::Two,
+                Pane::Copied | Pane::Missed => End::Two,
                 Pane::Notes => End::Voice,
                 _ => End::Sign,
             };

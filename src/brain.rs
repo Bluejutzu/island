@@ -157,6 +157,9 @@ pub struct Signals {
     pub going: usize,
     /// A chat that was closed can be brought back.
     pub closed: bool,
+    /// Someone missed something, and the list with that if they look at it.
+    pub misses: bool,
+    pub missed: Option<Board>,
     /// One of them is looked at more closely.
     pub chat: Option<Chat>,
     /// Someone looks at what's known about a song.
@@ -215,7 +218,9 @@ impl Signals {
             Tab::Music if self.large => self.player.map_or(Page::Nothing, Page::Large),
             Tab::Music => self.player.map_or(Page::Nothing, Page::Player),
             Tab::Home => Page::Home(self.cards),
-            Tab::Going => self.chat.map_or(Page::Going(self.going, self.closed), Page::Chat),
+            Tab::Going if let Some(c) = self.chat => Page::Chat(c),
+            Tab::Going if let Some(b) = self.missed => Page::Board(b),
+            Tab::Going => Page::Going(self.going, self.closed, self.misses),
             Tab::Shelf if let Some(others) = self.peek => Page::Peek(others),
             Tab::Shelf if let Some(b) = self.board => Page::Board(b),
             Tab::Shelf => Page::Shelf(self.shelf, self.panes),
@@ -879,7 +884,7 @@ mod tests {
             Page::Running { stopwatch: true },
             Page::Clock(4),
             controls,
-            Page::Going(2, true),
+            Page::Going(2, true, false),
         ];
         let mut all =
             vec![View::Rest, View::Song, View::Timer, View::Level(Slider::Light), View::Note(200.)];

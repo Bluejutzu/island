@@ -523,6 +523,8 @@ pub struct Settings {
     /// What other apps tell through Windows shows, with what they say, except of these.
     pub toasts: bool,
     pub toast_words: bool,
+    /// Those Windows still has are a list next to what's going on.
+    pub missed: bool,
     pub toasts_without: Vec<String>,
     /// Say so when Caps Lock goes on or off.
     pub caps: bool,
@@ -777,6 +779,7 @@ impl Default for Settings {
             silent: Vec::new(),
             toasts: false,
             toast_words: true,
+            missed: true,
             toasts_without: Vec::new(),
             caps: true,
             smileys: true,
@@ -1065,6 +1068,7 @@ impl Settings {
                 }
                 "notifications" => s.toasts = value == "show",
                 "notification words" => s.toast_words = value != "hide",
+                "missed" => s.missed = value != "hide",
                 "no notifications from" => {
                     let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
                     s.toasts_without = names.map(String::from).collect();
@@ -1297,6 +1301,7 @@ impl Settings {
         let (mixer, caps) = (shows(self.mixer), shows(self.caps));
         let (outputs, silent) = (shows(self.outputs), self.silent.join("; "));
         let (toasts, toast_words) = (shows(self.toasts), shows(self.toast_words));
+        let missed = shows(self.missed);
         let toasts_without = self.toasts_without.join("; ");
         let [colours, tones] = [self.colours, self.tones].map(|c| match c {
             Colours::Flow => "flow",
@@ -1422,6 +1427,7 @@ impl Settings {
              # notifications: show what other apps tell through Windows, or hide\nnotifications = {toasts}\n\n\
              # notification words: show what they say, or hide to only see who it's from\n\
              notification words = {toast_words}\n\n\
+             # missed: list those you didn't see yet next to what's going on, or hide\nmissed = {missed}\n\n\
              # no notifications from: apps to leave out, such as Mail; Phone Link\n\
              no notifications from = {toasts_without}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
@@ -1758,6 +1764,7 @@ mod tests {
             silent: vec!["Speakers (USB Audio)".into(), "LG TV".into()],
             toasts: true,
             toast_words: false,
+            missed: false,
             toasts_without: vec!["Mail".into(), "Phone Link".into()],
             chats: false,
             turns: Turns::Quiet,

@@ -26,6 +26,7 @@ pub mod genius;
 pub mod github;
 pub mod history;
 pub mod hooks;
+pub mod inbox;
 pub mod keys;
 pub mod lang;
 pub mod large;

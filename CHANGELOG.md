@@ -13,6 +13,9 @@ Voice notes you can see, and the time of a song the way you like it.
 - **Choose which time the player shows.** At the end of its progress is how long the song is, how much
   is left, when it ends, or nothing. Click it to switch, or choose under *Settings › Music › Player*. The
   small island can show the time left too.
+- **See what you missed.** With *Show notifications* on, everything Windows still has waits next to what's
+  going on, sorted by app. Click one to go to its app, have it come back in an hour as a reminder, or take it
+  off. After a game or a film, the island says how many came meanwhile.
 
 ### Improved
 

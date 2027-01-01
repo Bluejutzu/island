@@ -597,6 +597,8 @@ pub enum Toggle {
     /// What other apps tell through Windows shows, with what they say.
     Toasts,
     ToastWords,
+    /// There's a list of those someone didn't see yet.
+    Missed,
     /// The quick bar turns money into other money.
     Rates,
     /// Sun, UV and air on the page with the weather.
@@ -607,7 +609,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 60;
+    const EXTRAS: usize = 61;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -672,6 +674,7 @@ impl Toggle {
             Self::OnlySongs => s.only_songs,
             Self::Toasts => s.toasts,
             Self::ToastWords => s.toast_words,
+            Self::Missed => s.missed,
             Self::Rates => s.rates,
             Self::Outside => s.outside,
             Self::Extra(e) => s.extras.has(e),
@@ -732,6 +735,7 @@ impl Toggle {
             Self::OnlySongs => &mut s.only_songs,
             Self::Toasts => &mut s.toasts,
             Self::ToastWords => &mut s.toast_words,
+            Self::Missed => &mut s.missed,
             Self::Rates => &mut s.rates,
             Self::Outside => &mut s.outside,
             Self::Said => &mut s.said,
@@ -814,6 +818,7 @@ impl Toggle {
             Self::OnlySongs,
             Self::Toasts,
             Self::ToastWords,
+            Self::Missed,
             Self::Rates,
             Self::Outside,
         ];
@@ -880,8 +885,9 @@ impl Toggle {
             Self::OnlySongs => 55,
             Self::Toasts => 56,
             Self::ToastWords => 57,
-            Self::Rates => 58,
-            Self::Outside => 59,
+            Self::Missed => 58,
+            Self::Rates => 59,
+            Self::Outside => 60,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2287,6 +2293,9 @@ impl Line {
             Self::Toggle(Toggle::ToastWords, ..) => {
                 "toast message text content preview private privacy hide sender"
             }
+            Self::Toggle(Toggle::Missed, ..) => {
+                "inbox unread list toast centre center snooze later"
+            }
             Self::Do(Part::Banners) => "toast popup permission allow access focus disturb",
             Self::Toggle(Toggle::Rates, ..) => "money exchange rate convert dollar euro calculator",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
@@ -3299,13 +3308,18 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Show what they say",
                     "Without it you only see which app it’s from",
                 ),
+                toggle(
+                    Toggle::Missed,
+                    "List what you missed",
+                    "All that Windows still has, next to what’s going on. Gone here is gone there",
+                ),
                 Do(Part::Banners),
                 Head("Which apps may"),
             ];
             list.extend((0..n.senders).map(Line::Sender));
             list.extend([
                 Note("An app is on this list once it has sent you something."),
-                Note("Nothing they say is saved, and none of it shows in Do Not Disturb."),
+                Note("Nothing they say is saved, and none of it pops up in Do Not Disturb."),
             ]);
             list
         }
@@ -3465,6 +3479,7 @@ impl Sample {
             (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
             // these are easier to try than to show
             (_, _, Some(Part::Toggle(Toggle::Rates))) => return None,
+            (_, _, Some(Part::Toggle(Toggle::Missed))) => Page(Tab::Going),
             (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
             (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {
                 return None;
@@ -3650,7 +3665,7 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             (s.loud > 0.0 && s.rings != Rings::Silent, "Timers are silent right now")
         }
         Line::Do(Part::Week) => (s.listening, "Needs your songs to be counted"),
-        Line::Toggle(Toggle::ToastWords, ..) | Line::Sender(_) => {
+        Line::Toggle(Toggle::ToastWords | Toggle::Missed, ..) | Line::Sender(_) => {
             (s.toasts, "Needs notifications to show")
         }
         Line::Toggle(Toggle::OnlySongs, ..) => {

@@ -5284,8 +5284,8 @@ Quelles applis ont le droit
 An app is on this list once it has sent you something.
 Une appli est dans cette liste dès qu’elle t’a envoyé quelque chose.
 
-Nothing they say is saved, and none of it shows in Do Not Disturb.
-Rien de ce qu’elles disent n’est gardé, et rien ne s’affiche en mode Ne pas déranger.
+Nothing they say is saved, and none of it pops up in Do Not Disturb.
+Rien de ce qu’elles disent n’est gardé, et rien n’apparaît tout seul en mode Ne pas déranger.
 
 Needs notifications to show
 Il faut montrer les notifications
@@ -5296,8 +5296,8 @@ Du nouveau de {}
 This is what a notification looks like
 Voici à quoi ressemble une notification
 
-Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
-Seulement si tu l’actives : ce que tes autres applis t’envoient par Windows, avec qui l’envoie et ce que ça dit, pour le montrer un instant sur l’île. Rien de tout cela n’est gardé, écrit dans le journal ni envoyé où que ce soit. Seuls les noms des applis que tu as coupées sont gardés, chiffrés.
+Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment, and in a list for as long as Windows has it. None of that is saved, written to the log or sent anywhere. What you put off becomes a note. That and the names of apps you turned off are kept, encrypted.
+Seulement si tu l’actives : ce que tes autres applis t’envoient par Windows, avec qui l’envoie et ce que ça dit, pour le montrer un instant sur l’île, et dans une liste tant que Windows l’a. Rien de tout cela n’est gardé, écrit dans le journal ni envoyé où que ce soit. Ce que tu remets à plus tard devient une note. Cela et les noms des applis que tu as coupées sont gardés, chiffrés.
 
 {} days
 {} jours
@@ -5430,3 +5430,27 @@ Un clic dessus dans le lecteur le change aussi
 
 Show another time
 Afficher un autre temps
+
+Missed
+Manquées
+
+Nothing missed
+Rien de manqué
+
+What your apps sent you waits here
+Ce que tes applis t’ont envoyé attend ici
+
+Remind me in an hour
+Me le rappeler dans une heure
+
+You missed a notification
+Tu as manqué une notification
+
+You missed {} notifications
+Tu as manqué {} notifications
+
+List what you missed
+Lister ce que tu as manqué
+
+All that Windows still has, next to what’s going on. Gone here is gone there
+Tout ce que Windows a encore, à côté de ce qui se passe. Ce qui part ici part aussi là-bas

@@ -763,6 +763,8 @@ mod tests {
             },
             going: scene.going.len(),
             closed: scene.closed.is_some(),
+            misses: scene.misses,
+            missed: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Going),
             chat: scene.chat.as_ref().map(|c| c.size),
             stats: scene.stats.as_ref().map(|s| s.size),
             timer: scene.timer.as_ref().map(|t| t.stopwatch),
@@ -2083,6 +2085,21 @@ mod tests {
                         End::Sign,
                     ),
                 ],
+                Pane::Missed => vec![
+                    ("Chat", "Sam", "Lunch at one? I can bring the plans for the shed", "14:32"),
+                    ("", "Nora Field", "Look at this", "14:05"),
+                    ("Mail", "Your parcel is on its way", "It should be there tomorrow", "13:10"),
+                    ("Backup", "Backup is done", "Backup", "Mon 28"),
+                ]
+                .into_iter()
+                .map(|(app, title, about, text)| {
+                    let text = text.into();
+                    (
+                        RowFace { text, ..row(RowIcon::App(None, app.into()), title, about) },
+                        End::Two,
+                    )
+                })
+                .collect(),
                 Pane::Songs => vec![
                     (rank(1, "Harbour Lights", "Nora Field, 14 times", "52 min"), End::Nothing),
                     (rank(2, "Paper Planes", "Night Bus, 9 times", "31 min"), End::Nothing),
@@ -2104,6 +2121,7 @@ mod tests {
             let all = |list: &[Pane]| list.iter().fold(Panes::default(), |a, p| a.with(*p, true));
             let panes = match pane {
                 Pane::Songs | Pane::Artists => all(&Pane::WEEK),
+                Pane::Missed => Panes::going(),
                 _ => all(&Pane::SHELF),
             };
             let mut five = [End::Nothing; 5];
@@ -3339,6 +3357,11 @@ mod tests {
             ("going", going(4, None)),
             ("going-few", going(2, None)),
             ("going-closed", going(2, Some("Claude in island"))),
+            (
+                "going-missed",
+                settle(edge, Some(Tab::Going), None, Scene { misses: true, ..going(3, None) }),
+            ),
+            ("missed", board(Pane::Missed, None, over(Button::Pin(1)))),
             ("going-none", going(0, None)),
             ("going-none-closed", going(0, Some("Claude in island"))),
             ("asks", asks(&["Yes", "No"], "", None)),

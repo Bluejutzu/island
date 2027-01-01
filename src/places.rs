@@ -949,17 +949,22 @@ pub enum Pane {
     Artists,
     /// Goes on to the look back.
     Wrap,
+    /// What's going on, and the notifications nobody saw yet.
+    Now,
+    Missed,
 }
 
 impl Pane {
     /// Those on the shelf, from left to right.
     pub const SHELF: [Self; 4] = [Self::Files, Self::Notes, Self::Copied, Self::Loads];
     pub const WEEK: [Self; 3] = [Self::Songs, Self::Artists, Self::Wrap];
+    pub const GOING: [Self; 2] = [Self::Now, Self::Missed];
 
     pub fn tab(self) -> Tab {
         match self {
             Self::Files | Self::Notes | Self::Copied | Self::Loads => Tab::Shelf,
             Self::Songs | Self::Artists | Self::Wrap => Tab::Music,
+            Self::Now | Self::Missed => Tab::Going,
         }
     }
 
@@ -972,6 +977,8 @@ impl Pane {
             Self::Songs => "Songs",
             Self::Artists => "Artists",
             Self::Wrap => "Wrap",
+            Self::Now => "Now",
+            Self::Missed => "Missed",
         }
     }
 
@@ -979,6 +986,7 @@ impl Pane {
         match self {
             Self::Loads => 98.0,
             Self::Songs => 80.0,
+            Self::Missed => 92.0,
             Self::Copied | Self::Artists | Self::Files => 76.0,
             _ => 68.0,
         }
@@ -995,20 +1003,29 @@ impl Pane {
 
 /// Which lists there are on one page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Panes(u8);
+pub struct Panes(u16);
 
 impl Panes {
     pub fn with(self, p: Pane, on: bool) -> Self {
-        Self(self.0 | (on as u8) << p as u8)
+        Self(self.0 | (on as u16) << p as u16)
     }
 
     pub fn has(self, p: Pane) -> bool {
-        self.0 >> p as u8 & 1 == 1
+        self.0 >> p as u16 & 1 == 1
+    }
+
+    /// Both on the page with what's going on.
+    pub fn going() -> Self {
+        Pane::GOING.iter().fold(Self::default(), |all, p| all.with(*p, true))
     }
 
     /// Their headings, unless there's only one.
     pub fn heads(self, tab: Tab) -> Vec<(Pane, Area)> {
-        let all: &[Pane] = if tab == Tab::Music { &Pane::WEEK } else { &Pane::SHELF };
+        let all: &[Pane] = match tab {
+            Tab::Music => &Pane::WEEK,
+            Tab::Going => &Pane::GOING,
+            _ => &Pane::SHELF,
+        };
         if self.0.count_ones() < 2 {
             return Vec::new();
         }
@@ -1055,6 +1072,8 @@ pub struct Board {
     pub records: bool,
 }
 
+/// How much further down everything is below the headings.
+pub const HEADS: f32 = 30.0;
 /// Where the first line of a list is, and where to write one.
 const FIRST: f32 = 41.0;
 const WRITE: f32 = 36.0;
@@ -1128,6 +1147,7 @@ impl Board {
                 }
             }
             Pane::Loads => list.push((Button::Folder, corner)),
+            Pane::Missed if self.rows > 0 => list.push((Button::Clear, corner)),
             Pane::Songs | Pane::Artists => {
                 list.push((Button::Leave, Area::new(392.0, 7.0, 424.0, 39.0)));
             }
@@ -1829,9 +1849,9 @@ pub enum Page {
     Stats(Stats),
     /// A week or a month to look back on.
     Wrap(Back),
-    /// How many of the things going on are in sight, and whether a chat that was
-    /// closed can be brought back.
-    Going(usize, bool),
+    /// How many of the things going on are in sight, whether a chat that was closed
+    /// can be brought back, and whether someone missed something.
+    Going(usize, bool, bool),
     /// One of them, if that's a chat.
     Chat(Chat),
     /// How many files are in sight, and what else is on the shelf.
@@ -1974,9 +1994,10 @@ impl Page {
                 150.0 + row + if l.foot() == Spot::Nothing { 0.0 } else { WORDS }
             }
             Self::Home(c) => c.height(),
-            Self::Nothing | Self::Going(0, false) => 78.0,
-            Self::Going(n, true) => Self::Going(n, false).height() + CLOSED,
-            Self::Going(n, _) => 14.0 + ROW_HIGH * n as f32,
+            Self::Going(n, closed, true) => Self::Going(n, closed, false).height() + HEADS,
+            Self::Nothing | Self::Going(0, false, _) => 78.0,
+            Self::Going(n, true, _) => Self::Going(n, false, false).height() + CLOSED,
+            Self::Going(n, ..) => 14.0 + ROW_HIGH * n as f32,
             Self::Chat(c) => c.height(),
             Self::Stats(_) | Self::Peek(_) => PAGE,
             Self::Wrap(_) => BACK,
@@ -2332,13 +2353,19 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 list.push((Button::Turn(true), Area::around(416.0, BACK - 22.0, 16.0)));
             }
         }
-        Page::Going(n, closed) => {
+        Page::Going(n, closed, missed) => {
+            if missed {
+                let heads = Panes::going().heads(Tab::Going).into_iter();
+                list.extend(
+                    heads.filter(|(p, _)| *p != Pane::Now).map(|(p, a)| (Button::Pane(p), a)),
+                );
+            }
             if closed {
                 let top = page.height() - CLOSED;
                 list.push((Button::Reopen, Area::new(300.0, top, 420.0, top + 28.0)));
             }
             for i in 0..n {
-                let top = 10.0 + ROW_HIGH * i as f32;
+                let top = 10.0 + ROW_HIGH * i as f32 + if missed { HEADS } else { 0.0 };
                 list.push((Button::Going(i), Area::new(12.0, top, 380.0, top + 46.0)));
                 list.push((Button::End(i), Area::new(384.0, top + 5.0, 420.0, top + 41.0)));
             }
@@ -2687,7 +2714,9 @@ mod tests {
         list.push(View::Open(Page::Home(Cards::new([Card::Song; 4], |_| false, true))));
         let four = [Card::Time, Card::Song, Card::Shelf, Card::Going];
         list.push(View::Open(Page::Home(Cards::new(four, |_| false, true))));
-        list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0))));
+        for missed in [false, true] {
+            list.extend((0..=GOING).map(|n| View::Open(Page::Going(n, n % 2 == 0, missed))));
+        }
         for (asked, answer, steps) in [(0, 0, 0), (1, 0, 3), (ASKED, ANSWERED, 0)] {
             let (files, window) = (asked > 0, answer == 0);
             let chat = Chat { asked, answer, steps, files, window, ..Chat::default() };
@@ -2705,7 +2734,7 @@ mod tests {
             list.extend((0..=SHOWN).map(|n| View::Open(Page::Shelf(n, panes))));
         }
         list.extend([true, false].map(|others| View::Open(Page::Peek(others))));
-        for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs] {
+        for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs, Pane::Missed] {
             use End::{Nothing, Plays, Sign, Two, Voice, Word};
             let mixed = [Voice, Plays, Voice, Nothing, Voice];
             for ends in [[Nothing; 5], [Sign; 5], [Word; 5], [Two; 5], mixed] {

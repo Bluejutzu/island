@@ -260,6 +260,8 @@ pub struct Scene {
     pub going: Vec<Going>,
     /// The chat that can be brought back.
     pub closed: Option<String>,
+    /// Someone missed notifications.
+    pub misses: bool,
     pub chat: Option<ChatFace>,
     pub stats: Option<StatsFace>,
     pub weather: Option<WeatherFace>,
@@ -367,6 +369,7 @@ impl Scene {
             ticks: false,
             going: Vec::new(),
             closed: None,
+            misses: false,
             chat: None,
             stats: None,
             weather: None,
@@ -400,6 +403,11 @@ impl Scene {
             hover: None,
             pressed: false,
         }
+    }
+
+    /// The page with what's going on.
+    pub fn going_page(&self) -> Page {
+        Page::Going(self.going.len(), self.closed.is_some(), self.misses)
     }
 
     /// How the player is laid out for what plays.
@@ -616,6 +624,8 @@ pub enum RowIcon {
     Photo(Option<Arc<Picture>>),
     Ring(f32),
     Rank(usize),
+    /// What an app looks like and is called, or nothing below another one of it.
+    App(Option<Emblem>, String),
 }
 
 impl PartialEq for RowIcon {
@@ -626,6 +636,7 @@ impl PartialEq for RowIcon {
             (Self::Tick(a), Self::Tick(b)) => a == b,
             (Self::Ring(a), Self::Ring(b)) => a == b,
             (Self::Rank(a), Self::Rank(b)) => a == b,
+            (Self::App(a, b), Self::App(c, d)) => a == c && b == d,
             _ => std::mem::discriminant(self) == std::mem::discriminant(other),
         }
     }
@@ -2535,7 +2546,7 @@ impl<'a> Pen<'a> {
                     }
                 }
                 12 => {
-                    let page = Page::Going(scene.going.len(), scene.closed.is_some());
+                    let page = scene.going_page();
                     at(self, WIDTH, page.height());
                     self.going(scene)?;
                 }
@@ -5284,6 +5295,10 @@ impl<'a> Pen<'a> {
                 let r = rect(x - 20.0, a.top, x + 20.0, a.bottom);
                 self.text(&n.to_string(), &texts.label, c, r);
             }
+            RowIcon::App(_, name) if name.is_empty() => {}
+            RowIcon::App(by, name) => {
+                self.likeness(by.as_ref(), name, rect(x - 13.0, y - 13.0, x + 13.0, y + 13.0), 7.0);
+            }
         }
         if let Some(v) = &row.voice {
             self.voice(i, v, row, view, scene);
@@ -5323,7 +5338,11 @@ impl<'a> Pen<'a> {
             let over = scene.over(Button::Pin(i));
             self.back(Button::Pin(i), a, thin(TILE, 0.0), scene);
             let (x, y) = a.middle();
+            let lasts = !matches!(view, View::Open(Page::Board(b)) if b.pane == Pane::Missed);
             match row.pinned {
+                _ if !lasts => {
+                    self.sign(sign::CLOCK, false, if over { WHITE } else { GREY }, x, y);
+                }
                 true => self.sign(sign::PINNED, false, self.tint(), x, y),
                 false => self.sign(sign::UNPINNED, false, if over { WHITE } else { GREY }, x, y),
             }
@@ -5342,7 +5361,11 @@ impl<'a> Pen<'a> {
 
     /// Everything that's going on, with a line for each.
     fn going(&mut self, scene: &Scene) -> Result<()> {
-        let view = View::Open(Page::Going(scene.going.len(), scene.closed.is_some()));
+        let view = View::Open(scene.going_page());
+        let down = if scene.misses { places::HEADS } else { 0.0 };
+        if scene.misses {
+            self.heads(Panes::going(), Pane::Now, scene);
+        }
         let texts = &self.ink.texts;
         if let (Some(title), Some(a)) = (&scene.closed, area(view, Button::Reopen)) {
             let r = rect(20.0, a.top + 4.0, a.left - 8.0, a.bottom);
@@ -5350,9 +5373,14 @@ impl<'a> Pen<'a> {
             self.button(Button::Reopen, "Bring back", TILE, WHITE, view, scene);
         }
         if scene.going.is_empty() {
-            self.text("Nothing going on", &texts.note, WHITE, rect(0.0, 18.0, WIDTH, 42.0));
+            self.text(
+                "Nothing going on",
+                &texts.note,
+                WHITE,
+                rect(0.0, 18.0 + down, WIDTH, 42.0 + down),
+            );
             let hint = "Songs, timers, Claude, Codex and your terminal show up here";
-            self.text(hint, &texts.hint, GREY, rect(0.0, 42.0, WIDTH, 62.0));
+            self.text(hint, &texts.hint, GREY, rect(0.0, 42.0 + down, WIDTH, 62.0 + down));
             return Ok(());
         }
         for (i, g) in scene.going.iter().enumerate() {

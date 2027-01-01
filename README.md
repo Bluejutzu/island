@@ -184,7 +184,8 @@ around* in the settings does that again.
   the PC awake, and the batteries of Bluetooth devices.
 - **Notifications of your apps**, if you turn that on under *Settings › General › Notifications*: who
   wrote and what, for a moment, and a click opens the app. You choose which apps may, and whether it
-  shows what they say. Windows shows its own as well until you turn its banners off.
+  shows what they say. Windows shows its own as well until you turn its banners off. What you **missed**
+  waits next to what's going on, sorted by app: go to its app, be reminded in an hour, or take it off.
 - **Short notes** when you plug in or out, the battery runs low, a Bluetooth device
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
   copy a colour or a link. Click a link's note to open it.
@@ -338,6 +339,7 @@ with a password in it is too.
 | `no sound on` | Outputs to leave out, such as `Speakers (USB Audio); LG TV` |           |
 | `notifications` | `show` what other apps tell through Windows, or `hide` | hide        |
 | `notification words` | `show` what they say, or `hide` to only see who it's from | show |
+| `missed`      | `show` a list of the notifications Windows still has next to what's going on, or `hide` | show |
 | `no notifications from` | Apps to leave out, such as `Mail; Phone Link`      | none         |
 | `caps`        | `show` when Caps Lock goes on or off, or `hide`          | show         |
 | `colours`     | Behind the song: `flow`, `still` or `off`                | flow         |

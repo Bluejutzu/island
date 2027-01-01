@@ -5284,8 +5284,8 @@ Welche Apps dürfen
 An app is on this list once it has sent you something.
 Eine App steht hier, sobald sie dir etwas gesendet hat.
 
-Nothing they say is saved, and none of it shows in Do Not Disturb.
-Nichts davon wird gespeichert, und bei „Nicht stören“ zeigt sich nichts.
+Nothing they say is saved, and none of it pops up in Do Not Disturb.
+Nichts davon wird gespeichert, und bei „Nicht stören“ erscheint nichts von selbst.
 
 Needs notifications to show
 Mitteilungen müssen gezeigt werden
@@ -5296,8 +5296,8 @@ Etwas Neues von {}
 This is what a notification looks like
 So sieht eine Mitteilung aus
 
-Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment. None of that is saved, written to the log or sent anywhere. Only the names of apps you turned off are kept, encrypted.
-Nur wenn du es einschaltest: was dir andere Apps über Windows senden, mit Absender und Inhalt, um es kurz auf der Insel zu zeigen. Nichts davon wird gespeichert, ins Protokoll geschrieben oder irgendwohin gesendet. Nur die Namen der Apps, die du ausgeschaltet hast, bleiben, verschlüsselt.
+Only if you switch it on: what your other apps send you through Windows, with who it’s from and what it says, to show it on the island for a moment, and in a list for as long as Windows has it. None of that is saved, written to the log or sent anywhere. What you put off becomes a note. That and the names of apps you turned off are kept, encrypted.
+Nur wenn du es einschaltest: was dir andere Apps über Windows senden, mit Absender und Inhalt, um es kurz auf der Insel zu zeigen, und in einer Liste, solange Windows es hat. Nichts davon wird gespeichert, ins Protokoll geschrieben oder irgendwohin gesendet. Was du verschiebst, wird zu einer Notiz. Diese und die Namen der Apps, die du ausgeschaltet hast, bleiben, verschlüsselt.
 
 {} days
 {} Tage
@@ -5430,3 +5430,27 @@ Ein Klick darauf im Player ändert sie auch
 
 Show another time
 Eine andere Zeit zeigen
+
+Missed
+Verpasst
+
+Nothing missed
+Nichts verpasst
+
+What your apps sent you waits here
+Was deine Apps dir geschickt haben, wartet hier
+
+Remind me in an hour
+In einer Stunde erinnern
+
+You missed a notification
+Du hast eine Benachrichtigung verpasst
+
+You missed {} notifications
+Du hast {} Benachrichtigungen verpasst
+
+List what you missed
+Verpasstes auflisten
+
+All that Windows still has, next to what’s going on. Gone here is gone there
+Alles, was Windows noch hat, neben dem, was gerade läuft. Hier weg ist auch dort weg
