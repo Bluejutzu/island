@@ -6,6 +6,8 @@ shows all of it with pictures.
 
 ## Next
 
+## 0.4.2, 1 January 2027
+
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in
 one list, and settings that are where you'd look for them.
 
