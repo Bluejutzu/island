@@ -60,6 +60,8 @@ pub struct Store {
     seen: Option<SystemTime>,
     /// What's in `PERSONAL`.
     personal: Option<String>,
+    /// What that was taken for while it couldn't be read.
+    alone: String,
     /// Some of that is in the settings file and has to go.
     typed: bool,
     /// What couldn't be written, to try that again.
@@ -286,7 +288,8 @@ impl Store {
     }
 
     pub(super) fn at(path: PathBuf) -> Self {
-        Self { path, seen: None, personal: None, typed: false, late: RefCell::default() }
+        let (alone, late) = (String::new(), RefCell::default());
+        Self { path, seen: None, personal: None, alone, typed: false, late }
     }
 
     /// The settings, if the file is new or was edited since the last look.
@@ -311,7 +314,11 @@ impl Store {
         let text = String::from_utf8(text.ok()??).ok()?;
         self.seen = Some(at);
         self.typed = !settings::part(&text).1.is_empty();
-        Some(Settings::parse(&settings::join(&text, self.personal())))
+        let all = Settings::parse(&settings::join(&text, self.personal()));
+        if is_unread(&personal) {
+            self.alone = settings::part(&all.write()).1;
+        }
+        Some(all)
     }
 
     pub fn write(&mut self, s: &Settings) -> io::Result<()> {
@@ -325,7 +332,8 @@ impl Store {
     fn personal(&mut self) -> &str {
         if self.personal.is_none() {
             let path = self.path.with_file_name(PERSONAL);
-            self.personal = Some(take(&path)).filter(|_| !is_unread(&path));
+            let all = take(&path);
+            self.personal = (!is_unread(&path)).then_some(all);
         }
         self.personal.as_deref().unwrap_or_default()
     }
@@ -344,19 +352,22 @@ impl Store {
             fs::create_dir_all(folder)?;
         }
         let path = self.path.with_file_name(PERSONAL);
-        let same = if is_unread(&path) {
-            // what's in there isn't known, so the usual ones are no change
-            personal == settings::part(&Settings::default().write()).1
-        } else {
-            self.personal() == personal
-        };
-        if !same {
+        let no = || Err(io::Error::other("Windows couldn’t save what’s personal in there."));
+        let mut text = text.replace("\r\n", "\n");
+        if is_unread(&path) {
+            // nobody knows what's in there, so only the rest can change
+            if self.typed || personal != self.alone {
+                return no();
+            }
+            let before = read(&self.path)?.unwrap_or_default();
+            text = settings::with_profile(&text, &String::from_utf8_lossy(&before));
+        } else if self.personal() != personal {
             if !keep(&path, &personal) {
-                return Err(io::Error::other("Windows couldn’t save what’s personal in there."));
+                return no();
             }
             self.personal = Some(personal);
         }
-        replace(&self.path, text.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes())?;
+        replace(&self.path, text.replace('\n', "\r\n").as_bytes())?;
         (self.seen, self.typed) = (changed(&self.path), false);
         Ok(())
     }
@@ -817,7 +828,7 @@ mod tests {
     fn settings_that_cant_be_read_right_now_stay() {
         let folder = folder("held-settings");
         let path = folder.join("settings.txt");
-        let old = "bounce = 0.10\r\nplaces = 1.50 2.50 Somewhere\r\n";
+        let old = "bounce = 0.10\r\nplaces = 1.50 2.50 Somewhere\r\nprofile = Work\r\nprofile Work = a.exe | look=floating\r\n";
         fs::write(&path, old).unwrap();
         let mut store = Store::at(path.clone());
         let all = store.read_if_changed().unwrap();
@@ -836,13 +847,23 @@ mod tests {
         let mut next = Store::at(path.clone());
         let held = hold(&personal);
         let some = next.read_if_changed().unwrap();
-        assert!(some.places != all.places);
-        next.write(&some).unwrap();
+        assert!(some.places != all.places && some.profiles.is_empty());
+        let larger = Settings { size: 1.2, ..some.clone() };
+        next.write(&larger).unwrap();
+        assert!(has(&path, "size = 1.20") && has(&path, "profile = Work"));
+        // what someone typed can't move over there yet, so it stays
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, format!("{text}places = 3.50 4.50 Elsewhere\r\n")).unwrap();
+        let mut typed = Store::at(path.clone());
+        let then = typed.read_if_changed().unwrap();
+        assert!(typed.write(&then).is_err() && has(&path, "Elsewhere"));
+        fs::write(&path, text).unwrap();
         drop(held);
-        next.write(&some).unwrap();
+        next.write(&larger).unwrap();
         assert!(next.write(&all).is_err());
-        // the rest comes once it can be read
-        assert!(next.read_if_changed().unwrap() == all);
+        // the rest comes once it can be read, with the profile in use
+        let back = next.read_if_changed().unwrap();
+        assert!(back == Settings { size: 1.2, ..all });
         assert!(next.read_if_changed().is_none());
         next.write(&some).unwrap();
         assert!(Store::at(path.clone()).read_if_changed().unwrap() == some);

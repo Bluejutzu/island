@@ -27,6 +27,7 @@ What you saved stays where it is, and what you connected stays connected.
 - **Google lets go of the island too when you delete everything.** Before, that was only so on your PC.
 - **An update whose installer didn't start can be tried again** without quitting the island.
 - **The island no longer stands still for a moment** when you connect Spotify.
+
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in
