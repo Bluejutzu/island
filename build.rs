@@ -7,16 +7,18 @@ fn main() {
     if std::env::var("CARGO_CFG_WINDOWS").is_err() {
         return;
     }
-    let version = std::env::var("ISLAND_VERSION")
-        .unwrap_or_else(|_| std::env::var("CARGO_PKG_VERSION").unwrap_or_default());
+    let (version, dev) = match std::env::var("ISLAND_VERSION") {
+        Ok(version) => (version, ""),
+        Err(_) => (std::env::var("CARGO_PKG_VERSION").unwrap_or_default(), " dev"),
+    };
     let parts: Vec<u64> = version.split('.').filter_map(|p| p.parse().ok()).collect();
     let packed = parts.iter().chain([&0; 4]).take(4).fold(0, |all, p| all << 16 | p);
     let mut r = winresource::WindowsResource::new();
     r.set_icon("assets/island.ico")
         .set("ProductName", "Island")
         .set("FileDescription", "Island")
-        .set("ProductVersion", &version)
-        .set("FileVersion", &version)
+        .set("ProductVersion", &format!("{version}{dev}"))
+        .set("FileVersion", &format!("{version}{dev}"))
         .set_version_info(winresource::VersionInfo::PRODUCTVERSION, packed)
         .set_version_info(winresource::VersionInfo::FILEVERSION, packed);
     // without the tools for it the island still works, it only looks plainer

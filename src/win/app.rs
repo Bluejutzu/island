@@ -6782,6 +6782,7 @@ impl App {
             update: self.updater.status.words(self.updater.able),
             updating: self.updater.status.work(),
             updates: self.updater.able != Able::Store,
+            dev: island::update::DEV,
             over,
             running,
             bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
@@ -7214,7 +7215,8 @@ impl App {
                 others::open(&crash::log().to_string_lossy());
             }
             Part::Check => self.get_update(),
-            Part::News if self.updater.able == Able::Source => {
+            // a dev build has no page
+            Part::News if island::update::DEV || self.updater.able == Able::Source => {
                 others::open(&format!("{}/latest", island::update::RELEASES));
             }
             Part::News => others::open(&Newest::page(Version::this())),

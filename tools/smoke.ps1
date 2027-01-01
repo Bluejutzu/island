@@ -544,9 +544,9 @@ try {
     Check "the colours can come from above" ((Settings) -match "black = bottom") "settings file"
     Pick-Setting 431 0; Check "or from below" ((Settings) -match "black = top") "settings file"
     Open-Page "bars"; Picture "23b-settings-bars" 700
-    In-Settings 930 527; In-Settings 930 527; Pick-Setting 599 1; Picture "23c-settings-bars-many" 700
+    In-Settings 930 527; In-Settings 930 527; Pick-Above 599 1 2; Picture "23c-settings-bars-many" 700
     Check "many bars from the bottom" ((Settings) -match "(?s)bars = 7.*rise = bottom") "settings file"
-    In-Settings 786 527; In-Settings 786 527; Pick-Setting 599 0
+    In-Settings 786 527; In-Settings 786 527; Pick-Above 599 0 2
     Open-Page "apps"; Picture "23d-settings-apps" 700
     Pick-Setting 84 1; Check "browsers can stay away" ((Settings) -match "apps = no browsers") "settings file"
     Pick-Setting 84 0; Check "and come back" ((Settings) -match "apps = all") "settings file"
@@ -599,11 +599,11 @@ try {
     Check "lyrics go on the small island" ((Settings) -match "small = cover, lyrics, bars" -and (Settings) -match "wide = 340") "settings file"
     Roll -3
     Pick-Setting 361 3; Check "rude words can turn into stars" ((Settings) -match "censor = lean") "settings file"
-    Pick-Setting 549 1; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
+    Pick-Above 549 1 3; Check "adlibs go where the bars are" ((Settings) -match "adlibs = bars") "settings file"
     In-Settings 300 621; Check "the bars can stay in songs with them" ((Settings) -match "gives = off") "settings file"
     In-Settings 300 621; Check "or leave them the room" ((Settings) -match "gives = on") "settings file"
     Roll 9 2500; Picture "24g-settings-lyrics-adlibs" 700; Roll -3
-    Pick-Setting 361 0; Pick-Setting 549 0; Roll 9
+    Pick-Setting 361 0; Pick-Above 549 0 3; Roll 9
     Check "and back into their line" ((Settings) -match "adlibs = line" -and (Settings) -match "censor = off") "settings file"
     In-Settings 300 287; Check "and off it again" ((Settings) -match "small = cover, title, bars") "settings file"
     Set-Island "wide" "270"

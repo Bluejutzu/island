@@ -40,6 +40,11 @@ cargo clippy --profile checks --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+Everything that isn't made by the *Release* workflow or `tools/package.ps1` is a dev build: it
+says *dev* instead of a version, and has a badge in the settings. `tools/dev.ps1` builds one and
+puts it in place of the island that's installed, where the next release can be installed over it.
+It quits the island and starts it again, so ask first.
+
 `checks` is nearly a release and builds in a fraction of the time, so use it while trying things.
 `cargo test --lib` is the quick one and runs on any system. The rest needs Windows, or the
 target `x86_64-pc-windows-gnu` with Wine. Wine has no icon font, so icons are boxes there.
