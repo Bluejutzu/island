@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use island::adlibs::Heard;
 use island::agents::Agent;
+use island::allies::Ally;
 use island::apps::{self, Apps, Who};
 use island::brain::{Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, distance, side};
 use island::brain::{IDLE, MORE, SKY};
@@ -135,7 +136,7 @@ mod tour;
 mod voice;
 
 use hub::Hub;
-use links::{Ally, Links};
+use links::Links;
 use more::More;
 use peek::Peek;
 use quick::Bar;
@@ -293,6 +294,8 @@ struct Waiting {
 pub const FELL: [&str; 3] = ["All right", "Show the log", "Report it"];
 /// Who asks that. Nobody else has this number.
 const ITSELF: u64 = u64::MAX;
+/// The same for a link that wants something connected.
+const LINKED: u64 = u64::MAX - 1;
 
 /// Where a task runs.
 struct Home {
@@ -873,11 +876,11 @@ pub fn run(word: &str) -> Result<()> {
             there = GetLastError() == ERROR_ALREADY_EXISTS;
         }
         if there {
-            if word.is_empty() {
-                // someone looks for it, and its settings are easier to see
+            // someone looks for it, and its settings are easier to see
+            let looks = word.is_empty().then_some(Said::Settings { again: true });
+            if let Some(said) = looks.or(Ally::linked(word).map(Said::Connect)) {
                 let _ = AllowSetForegroundWindow(ASFW_ANY);
-                let _ = Call::new()
-                    .and_then(|mut c| c.say(&Said::Settings { again: true }, &Default::default()));
+                let _ = Call::new().and_then(|mut c| c.say(&said, &Default::default()));
             }
             return Ok(());
         }
@@ -890,6 +893,7 @@ pub fn run(word: &str) -> Result<()> {
     }
     let mut app = App::new(word == "--updated")?;
     app.fell = left.or(again.then(|| "0x0".into()));
+    app.more.links.wanted = Ally::linked(word).map(|a| (a, Instant::now()));
     let ran = app.run();
     crash::detail(|| "leaves".into());
     rounds::begin();
@@ -2956,6 +2960,12 @@ impl App {
         if let Some(id) = copied.filter(|c| is_client(c) && *c != self.settings.client) {
             self.change(|s| s.client = if id == CLIENT { String::new() } else { id });
         }
+        self.open_spotify();
+    }
+
+    /// Without a look at what was copied, as a page with a link could have done that.
+    fn open_spotify(&mut self) {
+        let likes = self.settings.extras.has(Extra::Like);
         let own = Some(self.settings.client.as_str()).filter(|c| !c.is_empty());
         let tint = self.accent();
         self.scout.link(own.unwrap_or(CLIENT), likes, tint);
@@ -5506,6 +5516,15 @@ impl App {
                         self.open_settings()?;
                     }
                 }
+                News::Said(said, _, _, reply) if matches!(*said, Said::Connect(_)) => {
+                    let _ = reply.send(Reply::Ok);
+                    crash::detail(|| format!("heard {}", log::said(&said)));
+                    if let Said::Connect(ally) = *said {
+                        self.paused_until = None;
+                        self.more.links.wanted = Some((ally, Instant::now()));
+                        self.ask_to_connect()?;
+                    }
+                }
                 News::Said(said, from, whence, reply) => {
                     let (chat, home) = (whence.origin.chat.clone(), whence.caller.window);
                     let by = whence.caller.by.as_ref().map(|p| p.to_string_lossy().into_owned());
@@ -5671,9 +5690,11 @@ impl App {
             }
             Said::Timer(text) => (Kind::Did, "Started a timer".into(), text.clone(), history::DONE),
             Said::Show(s) => (Kind::Told, s.title.clone(), String::new(), history::SHOWN),
-            Said::Drop(_) | Said::Hide(_) | Said::Settings { .. } | Said::Quit => {
-                (Kind::Told, String::new(), String::new(), history::OVER)
-            }
+            Said::Drop(_)
+            | Said::Hide(_)
+            | Said::Settings { .. }
+            | Said::Connect(_)
+            | Said::Quit => (Kind::Told, String::new(), String::new(), history::OVER),
         };
         let by = caller.by.map(|f| Logo::App(f.to_string_lossy().into_owned()));
         let logo = said.logo().cloned().or(by);
@@ -5824,7 +5845,11 @@ impl App {
                 self.line_up();
                 return there;
             }
-            Said::Ask(_) | Said::Left(_) | Said::Settings { .. } | Said::Quit => return false,
+            Said::Ask(_)
+            | Said::Left(_)
+            | Said::Settings { .. }
+            | Said::Connect(_)
+            | Said::Quit => return false,
         }
         true
     }
@@ -5856,6 +5881,9 @@ impl App {
                 Reply::Answer(2) => others::report(),
                 _ => {}
             }
+        } else if self.questions.front().is_some_and(|q| q.from == LINKED) {
+            self.questions.pop_front();
+            self.answer_link(reply);
         } else if let Some(q) = self.questions.pop_front() {
             let answer = match reply {
                 Reply::Answer(i) => q.question.answers.get(i).map(String::as_str),
@@ -6345,6 +6373,7 @@ impl App {
             self.know(&id, None);
         }
         self.tell_of_links();
+        self.ask_to_connect()?;
         self.see_tasks();
         self.forget_lines();
         self.see_next();

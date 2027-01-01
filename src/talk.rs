@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use crate::agents::Agent;
+use crate::allies::Ally;
 use crate::brain::Asking;
 use crate::lang::{say, say_where, say_with};
 use crate::marks::Logo;
@@ -51,6 +52,8 @@ pub enum Said {
         /// The island was started once more, rather than asked for them.
         again: bool,
     },
+    /// A link wants this connected, which is asked about first.
+    Connect(Ally),
     /// Makes room for another version.
     Quit,
 }
@@ -276,6 +279,7 @@ impl Said {
             }
             Self::Hide(id) => line("hide", id),
             Self::Settings { again } => line("settings", if *again { "again" } else { "" }),
+            Self::Connect(ally) => line("connect", ally.word()),
             Self::Quit => line("quit", ""),
         }
         if let Some(l) = self.logo() {
@@ -364,6 +368,7 @@ impl Said {
             }
             "hide" => Self::Hide(clean(value, TITLE)),
             "settings" => Self::Settings { again: value == "again" },
+            "connect" => Self::Connect(Ally::named(value)?),
             "quit" => Self::Quit,
             _ => return None,
         })
@@ -659,6 +664,7 @@ mod tests {
             Said::Hide("nas".into()),
             Said::Settings { again: false },
             Said::Settings { again: true },
+            Said::Connect(Ally::Google),
             Said::Quit,
         ] {
             let text = said.write();
@@ -699,6 +705,7 @@ mod tests {
             "task=x",
             "task=x\nabout=y",
             "show=x\ntitle=x",
+            "connect=nobody",
         ] {
             assert_eq!(Said::read(bad), None, "{bad:?}");
         }

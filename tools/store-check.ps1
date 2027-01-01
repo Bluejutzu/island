@@ -66,7 +66,7 @@ Start-Checks "Store package"
 try {
   # as if the other one was there before
   New-Item -ItemType Directory $usual | Out-Null
-  Set-Content "$usual\settings.txt" "guide = seen`nbounce = 0.10`nplaces = 1.50 2.50 Somewhere"
+  Set-Content "$usual\settings.txt" "guide = seen`nlog = detailed`nbounce = 0.10`nplaces = 1.50 2.50 Somewhere"
   Set-Content "$usual\notes.txt" "buy milk"
   $covers = "$env:LOCALAPPDATA\Island\pictures"
   New-Item -ItemType Directory $covers -Force | Out-Null
@@ -124,10 +124,14 @@ try {
   Check "what you change is where others find it" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw) -match "tips = off" }) "$own\settings.txt"
   Check "and not where the other one keeps it" ((Get-Content "$usual\settings.txt" -Raw) -notmatch "tips") $usual
 
+  Start-Process "island://connect/github"
+  Check "a link reaches the one that runs" ((Wait-For 10 { Select-String -Path "$own\island.log" -SimpleMatch "a link asks to connect GitHub" -Quiet -ErrorAction SilentlyContinue }) -and (Running) -eq 1) "$(Running) running"
+  Picture "store-link"
+
   Add-AppxPackage "$work\0.0.2\Island.msix" -ForceApplicationShutdown
   Check "the Store can update it" ((Package).Version -eq "1.0.2.0") (Package).Version
-  Start-Process "shell:AppsFolder\$family!Island"
-  Check "and it runs again" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"
+  Start-Process "island://connect/github"
+  Check "and a link starts it again" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"
   Check "with its settings" ((Get-Content "$own\settings.txt" -Raw) -match "tips = off") "$own\settings.txt"
 
   Remove-AppxPackage (Package).PackageFullName

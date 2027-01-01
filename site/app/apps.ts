@@ -176,13 +176,13 @@ const live = () => `<div class="live"><div class="peg"></div><div class="keys" a
 const tick = `<svg class="done" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5 9.500-10.500" /></svg>`;
 
 /** The colours of a song from edge to edge, and one thing said very large. Long names are as large as fits. */
-function top(name: string, colours: string[], below: string, more: string, mark = "", sound = "", who = "") {
+function top(name: string, colours: string[], below: string, more: string, mark = "", sound = "", who = "", button = "") {
   const longest = Math.max(...name.split(" ").map((w) => w.length));
   let i = mark ? 1 : 0;
   const words = name.split(" ").map((w) => `<span>${[...w].map((l) => `<i style="--i: ${i++}">${l}</i>`).join("")}</span>`);
   return (
     `<section class="top" data-colours="${colours.join(" ")}"><canvas aria-hidden="true"></canvas>${sound && `<div class="beat" aria-hidden="true">${"<i></i>".repeat(BARS)}</div>`}` +
-    `<h1 style="--n: ${name.length + (mark || who ? 1.7 : 0)}; --w: ${longest}"><span class="name" role="img" aria-label="${name}">${mark}${words.join(" ")}${who}</span> <span class="now">${below}</span></h1><p>${more}</p>${sound}</section>`
+    `<h1 style="--n: ${name.length + (mark || who ? 1.7 : 0)}; --w: ${longest}"><span class="name" role="img" aria-label="${name}">${mark}${words.join(" ")}${who}</span> <span class="now">${below}</span></h1><p>${more}</p>${button}${sound}</section>`
   );
 }
 
@@ -215,6 +215,9 @@ export function app(page: string) {
       came(`${tick}is now connected`, "on your island"),
       came("You can close this page, or see what to try first.", html(a.connect)),
       mark.svg,
+      "",
+      "",
+      `<div class="open not"><a href="island://connect/${page}">Connect</a><span hidden>Nothing happened? <a href="/download">Get the newest island</a></span></div>`,
     ) +
     `<section class="try" data-name="${a.name.replace(" Code", "").replace(" CLI", "")}" data-colour="${mark.colour}"><h2>${came("Try this first", "What you can do")}</h2><div><ul>${steps.join("")}</ul>` +
     `<div class="frame">${a.picture ? `<div class="shot"><img src="/pictures/${a.picture[0]}.webp" alt="${a.picture[1]}" width="${of[0]}" height="${of[1]}" /><i></i></div>` : ""}${a.steps.some((s) => s.shows) ? live() : ""}</div></div>` +

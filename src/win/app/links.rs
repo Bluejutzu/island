@@ -5,42 +5,16 @@ use super::*;
 
 /// How often it looks whether coding agents still know the island.
 const LOOKS: Duration = Duration::from_secs(10 * 60);
+/// How long a link waits for the island to come out. After that, the settings do.
+const COMES: Duration = Duration::from_secs(3);
 
-/// What can be connected.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Ally {
-    Spotify,
-    Google,
-    GitHub,
-    Agent(Agent),
-}
-
-impl Ally {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Spotify => "Spotify",
-            Self::Google => "Google Calendar",
-            Self::GitHub => "GitHub",
-            Self::Agent(a) => a.name(),
-        }
-    }
-
-    fn logo(self) -> Option<Logo> {
-        match self {
-            Self::Spotify => Mark::named("spotify").map(Logo::Mark),
-            Self::Google => None,
-            Self::GitHub => Mark::named("github").map(Logo::Mark),
-            Self::Agent(a) => a.logo(),
-        }
-    }
-
-    fn part(self) -> Part {
-        match self {
-            Self::Spotify => Part::Spotify,
-            Self::Google => Part::Google,
-            Self::GitHub => Part::GitHub,
-            Self::Agent(_) => Part::Connect,
-        }
+/// The button in the settings that connects it.
+fn part(who: Ally) -> Part {
+    match who {
+        Ally::Spotify => Part::Spotify,
+        Ally::Google => Part::Google,
+        Ally::GitHub => Part::GitHub,
+        Ally::Agent(_) => Part::Connect,
     }
 }
 
@@ -81,13 +55,18 @@ pub(super) struct Links {
     looked: Instant,
     /// Nothing to speak of, as someone only changed their mind.
     pub(super) quits: bool,
+    /// What a link wants connected, and since when.
+    pub(super) wanted: Option<(Ally, Instant)>,
+    /// The same once it's asked about.
+    asked: Option<Ally>,
     /// It was said that something saved can't be read.
     unread: bool,
 }
 
 impl Default for Links {
     fn default() -> Self {
-        Self { waits: Vec::new(), looked: Instant::now(), quits: false, unread: false }
+        let (waits, looked) = (Vec::new(), Instant::now());
+        Self { waits, looked, quits: false, wanted: None, asked: None, unread: false }
     }
 }
 
@@ -108,7 +87,7 @@ impl App {
     pub(super) fn see_link(&mut self, who: Ally, was: next::Link, now: next::Link) {
         let Some(need) = Need::of(was, now) else { return };
         if need != Need::Lost {
-            self.went(who.part(), need == Need::Done);
+            self.went(part(who), need == Need::Done);
         }
         self.needs(who, need);
     }
@@ -150,7 +129,7 @@ impl App {
             Ally::Spotify => {
                 self.show_settings(Section::Spotify)?;
                 if can(self.scout.link) {
-                    self.link_spotify();
+                    self.open_spotify();
                 }
             }
             Ally::Google => {
@@ -179,6 +158,56 @@ impl App {
             }
         }
         Ok(())
+    }
+
+    fn is_linked(&self, who: Ally) -> bool {
+        match who {
+            Ally::Spotify => self.scout.link == next::Link::On,
+            Ally::Google => self.more.google.link == next::Link::On,
+            Ally::GitHub => self.hub.link == next::Link::On,
+            Ally::Agent(agent) => store::link(agent) == Link::On,
+        }
+    }
+
+    /// Asks whether to do what a link wants, as any page can have one.
+    pub(super) fn ask_to_connect(&mut self) -> Result<()> {
+        let Some((who, since)) = self.more.links.wanted else { return Ok(()) };
+        if self.shows_around() {
+            return Ok(());
+        }
+        if !self.can_call() {
+            if since.elapsed() > COMES {
+                self.more.links.wanted = None;
+                self.mend(who, false)?;
+            }
+            return Ok(());
+        }
+        self.more.links.wanted = None;
+        // only the last one counts
+        let first = self.questions.front().is_some_and(|q| q.from == LINKED);
+        self.questions.retain(|q| q.from != LINKED);
+        if self.is_linked(who) {
+            self.see_questions(first);
+            let words = Need::Done.words(who.name());
+            self.say_for(who.logo(), words, Icon::Ended(true), Tap::Nothing);
+            return Ok(());
+        }
+        let mut question = who.question();
+        // what programs ask is never translated, but this is its own
+        question.detail = say(&question.detail).into_owned();
+        let lines = self.canvas.measure_lines(&question.detail).min(places::LINES);
+        let (reply, _) = std::sync::mpsc::channel();
+        let (entry, chat) = (None, String::new());
+        self.more.links.asked = Some(who);
+        self.questions.push_back(Waiting { question, lines, from: LINKED, reply, entry, chat });
+        self.see_questions(first || self.questions.len() == 1);
+        Ok(())
+    }
+
+    pub(super) fn answer_link(&mut self, reply: Reply) {
+        if let Some(who) = self.more.links.asked.take().filter(|_| reply == Reply::Answer(0)) {
+            let _ = self.mend(who, true);
+        }
     }
 
     /// Says what there is to say about connections, one after the other. A connection an

@@ -7,7 +7,12 @@ shows all of it with pictures.
 ## Next
 
 The island understands what you type in every language, keeps what you saved and connected safe, and reads
-better in German, Spanish and French.
+better in German, Spanish and French. Connecting an app now starts where you read about it.
+
+### New
+
+- **Connect an app from the website.** Each one on [islandapp.dev/apps](https://islandapp.dev/apps) has a
+  *Connect* button. It opens the island, which asks you first and then goes on to sign in.
 
 ### Improved
 

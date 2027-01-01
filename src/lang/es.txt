@@ -3064,6 +3064,18 @@ Actualizar
 Connect {}
 Conectar {}
 
+Connect {}?
+¿Conectar {}?
+
+A link asked for this. You sign in in your browser, and the key stays on this PC.
+Un enlace lo ha pedido. Inicias sesión en tu navegador, y la clave se queda en este PC.
+
+A link asked for this. It adds hooks for the island, and Disconnect takes them out again.
+Un enlace lo ha pedido. Añade hooks para la isla, y Desconectar los quita.
+
+Not now
+Ahora no
+
 Adds hooks to its settings, and keeps a copy of how they were
 Añade hooks a sus ajustes, y guarda una copia de cómo estaban
 
@@ -3799,8 +3811,8 @@ Solo si lo activas: los lugares que elegiste van a api.open-meteo.com por HTTPS,
 Only if you add one: the island asks the site its link leads to for it every 15 minutes, over HTTPS. That site sees your IP address, and that someone reads this calendar. Your events, with their notes, places and guests, stay on this PC and are gone once the island quits. What you add yourself never leaves it, unless you connect Google Calendar. Join opens the link of the meeting in your browser, or in the app for it. The pen opens an event at Google or Outlook in your browser, so you can change it there.
 Solo si añades uno: la isla lo pide cada 15 minutos al sitio al que lleva su enlace, por HTTPS. Ese sitio ve tu dirección IP y que alguien lee este calendario. Tus eventos, con sus notas, lugares e invitados, se quedan en este PC y desaparecen al cerrar la isla. Lo que añades tú nunca sale de él, salvo que conectes Google Calendar. Unirse abre el enlace de la reunión en tu navegador o en su app. El lápiz abre un evento en Google u Outlook en tu navegador, para que puedas cambiarlo allí.
 
-A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send.
-Un enlace que copiaste se abre en tu navegador cuando haces clic en su aviso, tal como es. La isla no lo visita. «¿Algo va mal?» en Actualizar abre en tu navegador una página de GitHub con la versión de la isla ya escrita, y tú decides qué envías.
+A link you copied opens in your browser when you click its note, just as it is. The island doesn’t visit it. “Something’s wrong?” under Updates opens a page on GitHub in your browser with the island’s version filled in, and you decide what to send. A page on islandapp.dev can have a button that opens the island to connect an app. All it says is which app, and nothing happens before you click Connect on the island.
+Un enlace que copiaste se abre en tu navegador cuando haces clic en su aviso, tal como es. La isla no lo visita. «¿Algo va mal?» en Actualizar abre en tu navegador una página de GitHub con la versión de la isla ya escrita, y tú decides qué envías. En islandapp.dev, un botón puede abrir la isla para conectar una aplicación. Solo dice cuál, y no pasa nada hasta que haces clic en Conectar en la isla.
 
 and {} more
 y {} más
