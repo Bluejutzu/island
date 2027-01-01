@@ -21,6 +21,7 @@ interface Task {
   /** Makes it look done, from wherever it is. */
   finish?: () => void;
   state: State;
+  /** Who's at it, or in line for it while it waits. */
   who?: Other;
 }
 
@@ -87,6 +88,7 @@ function letters(el: HTMLElement) {
 export class Making {
   private tasks: Task[] = [];
   private blocks: Block[] = [];
+  private name: HTMLElement;
 
   constructor(private el: HTMLElement, private footer: Footer, private many: number, private done: () => void) {
     const q = (s: string) => el.querySelector<HTMLElement>(s)!;
@@ -102,7 +104,7 @@ export class Making {
     this.small(q(".small"));
     this.styles(q(".columns"), [brand, ...navs], navs);
 
-    const name = word.el;
+    const name = (this.name = word.el);
     const paint = this.add({
       el: name,
       when: () => this.over(word),
@@ -168,7 +170,8 @@ export class Making {
     return this.tasks.every((t) => t.block !== b || t.state === "done");
   }
 
-  /** Something to do that's in sight, and that nobody else who's free is closer to. */
+  /** Something to do that's in sight, and that nobody else is in line for or closer to. If there's
+   * nothing yet, they get in line for what comes later. */
   next(who: Other, all: Other[]) {
     const free: Task[] = [];
     for (const t of this.tasks) {
@@ -183,17 +186,29 @@ export class Making {
       return Math.hypot(r.left + r.width / 2 - o.x.at, r.top + r.height / 2 - o.y.at);
     };
     const others = all.filter((o) => o !== who && o.idles);
-    const mine = free.filter((t) => others.every((o) => far(t, o) >= far(t, who))).sort((a, b) => far(a, who) - far(b, who));
+    const taken = (t: Task) => t.who !== who && !!t.who?.idles;
+    const nearest = (t: Task) => t.who === who || others.every((o) => far(t, o) >= far(t, who));
+    const near = (a: Task, b: Task) => far(a, who) - far(b, who);
+    const mine = free.filter((t) => !taken(t) && nearest(t)).sort(near);
     // some are kept free to help
     const begun = this.tasks.filter((t) => t.starts && t.state === "runs").length;
-    return mine.find((t) => !t.starts) ?? (begun < this.many - 2 ? mine[0] : undefined);
+    const task = mine.find((t) => !t.starts) ?? (begun < this.many - 2 ? mine[0] : undefined);
+    if (!task && !this.tasks.some((t) => t.state === "waits" && t.who === who)) {
+      const later = this.tasks.filter((t) => t.state === "waits" && !free.includes(t) && !taken(t)).sort(near)[0];
+      if (later) later.who = who;
+    }
+    return task;
   }
 
-  /** Where someone is at work, to look at. */
-  busy(): Point | undefined {
-    const all = this.tasks.filter((t) => t.state === "runs");
-    const who = all[Math.floor(Math.random() * all.length)]?.who;
-    return who && { x: who.x.at, y: who.y.at };
+  /** Whether they're in line for something that isn't at the name, where they wait anyway. */
+  needs(who: Other) {
+    return this.tasks.some((t) => t.state === "waits" && t.who === who && t.el !== this.name);
+  }
+
+  /** Someone at work to look at: the same one as before, for as long as they're at it. */
+  busy(before?: Other) {
+    const all = this.tasks.flatMap((t) => (t.state === "runs" ? [t.who!] : []));
+    return before && all.includes(before) ? before : all[Math.floor(Math.random() * all.length)];
   }
 
   *work(task: Task, who: Other): Generator<Step, void> {
