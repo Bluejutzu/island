@@ -4614,7 +4614,8 @@ mod tests {
             assert_eq!(Settings::parse(&s.write()), s);
             // and it's on a page
             let is = |row: &Line| matches!(row, Line::Toggle(o, ..) if *o == t);
-            let on = |p| rows(p, &Counts::default()).iter().any(is);
+            let linked = Counts { google: true, ..Counts::default() };
+            let on = |p| [&Counts::default(), &linked].iter().any(|n| rows(p, n).iter().any(is));
             assert_eq!(Section::ALL.into_iter().filter(|p| on(*p)).count(), 1, "{t:?}");
         }
     }

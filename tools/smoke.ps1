@@ -584,19 +584,20 @@ try {
     $less = Pull-Edge -120; Picture "23m-settings-smaller" 768; $more = Pull-Edge 120
     Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
     Open-Page "player"; Picture "24-settings-player" 700
-    Roll -5
-    In-Settings 300 691; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
-    In-Settings 300 691; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
-    In-Settings 300 619; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
+    # the taskbar is right below 650, so nothing down there can be clicked
+    Roll -6
+    In-Settings 300 581; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
+    In-Settings 300 581; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
+    In-Settings 300 509; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
     Picture "24a-settings-player-less" 700
-    In-Settings 300 619; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
-    Roll 2; Pick-Setting 291 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
+    In-Settings 300 509; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+    Roll 3; Pick-Setting 291 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
     Pick-Setting 363 0; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
     Picture "24b-settings-player-moved" 700
     Pick-Setting 291 0; Pick-Setting 363 2
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
     Open-Page "small"; Picture "24c-settings-small" 700
-    Pick-Above 431 0 6; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
+    Pick-Above 431 0 7; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
     Pick-Setting 287 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
     Open-Page "lyrics"; Picture "24e-settings-lyrics" 700
@@ -656,9 +657,9 @@ try {
     In-Settings 899 89 1300; Picture "26d-settings-privacy-history" 768
     Open-Page "overview"; Picture "26i-settings-overview" 700
     # its list covers the row, as there's no room for all of it on either side
-    In-Settings 828 269 400; In-Settings 828 369; Check "a card can be added to the overview" ((Settings) -match "overview = time, weather, song") "settings file"
-    In-Settings 920 263; Check "and be as wide as two" ((Settings) -match "overview = time, weather, song wide") "settings file"; Picture "26ja-settings-overview-wide" 700
-    In-Settings 1000 263; Check "and go again" ((Settings) -match "(?m)^overview = time, weather\s*$") "settings file"
+    In-Settings 828 269 400; In-Settings 828 297; Check "a card can be added to the overview" ((Settings) -match "overview = time, weather, song") "settings file"
+    In-Settings 858 263; Check "and be as wide as two" ((Settings) -match "overview = time, weather, song wide") "settings file"; Picture "26ja-settings-overview-wide" 700
+    In-Settings 938 263; Check "and go again" ((Settings) -match "(?m)^overview = time, weather\s*$") "settings file"
     Open-Page "pages"; Picture "26ia-settings-pages" 700
     Open-Page "beside"; Picture "26j-settings-side-islands" 700
     Pick-Above 577 1 8 900; Check "the time can stay on the left" ((Settings) -match "(?m)^left = time") "settings file"
