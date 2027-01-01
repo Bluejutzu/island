@@ -9,7 +9,9 @@ use island::keys::Deed;
 use island::lang::{self, say};
 use island::money;
 use island::next::{self, Playlist};
+use island::panel::{Part, Toggle};
 use island::places::Quick;
+use island::quick::{self, Match, Yours};
 use island::remind::{self, Reminder};
 use island::settings::Code;
 use island::snippets::{self, Asks, Snippet};
@@ -24,14 +26,13 @@ use windows::core::Result;
 use super::super::calendars::stamp;
 use super::super::ink::{ItemFace, ItemIcon, QuickFace};
 use super::super::next::NOT;
+use super::super::panel::Wish;
 use super::super::{now, others};
 use super::{App, Icon, Tap, Typing};
 
 /// From here on it's a note, whatever's in it.
 const LONG: usize = 60;
-/// How many of the things keys can do are listed.
-const DEEDS: usize = 3;
-/// And how many snippets.
+/// How many snippets are listed.
 const SNIPPETS: usize = 5;
 /// And how many playlists, until more of the name is typed.
 const LISTS: usize = 7;
@@ -72,6 +73,8 @@ enum Found {
     Reminder(Reminder),
     Timer(Timer),
     Deed(Deed),
+    /// A note, something that was copied, or a part of the settings.
+    Match(Match),
     /// One to copy, and whether there are others.
     Snippet(Snippet, bool),
     Save(Snippet),
@@ -155,11 +158,17 @@ impl App {
         let text = self.typing.as_ref().map_or("", |t| t.text.trim()).to_owned();
         let found = self.work_out(&text, &mut bar);
         if found.len() != bar.found.len() {
-            bar.picked = 0;
+            bar.picked = usual(&found);
         }
         let large = !matches!(
             found.first(),
-            None | Some(Found::Deed(_) | Found::Note | Found::Snippet(_, true) | Found::Into(..))
+            None | Some(
+                Found::Deed(_)
+                    | Found::Match(_)
+                    | Found::Note
+                    | Found::Snippet(_, true)
+                    | Found::Into(..)
+            )
         );
         let lines = self.canvas.measure_typed(self.typing.as_ref().map_or("", |t| &t.text));
         bar.size = Quick { lines, large, items: found.len() };
@@ -208,8 +217,21 @@ impl App {
                 return vec![Found::Timer(t), Found::Note];
             }
         }
-        let deeds = if short { Deed::find(text, |n| say(n).into_owned()) } else { Vec::new() };
-        deeds.into_iter().take(DEEDS).map(Found::Deed).chain([Found::Note]).collect()
+        let found = if short { self.look_for(text) } else { Vec::new() };
+        found.into_iter().chain([Found::Note]).collect()
+    }
+
+    fn look_for(&self, text: &str) -> Vec<Found> {
+        let m = &self.more;
+        let yours = Yours { snippets: &m.snippets, notes: &m.notes, clips: &m.copied.clips };
+        let yours = self.settings.seeks.then_some(yours);
+        let found = quick::find(text, |n| say(n).into_owned(), yours).into_iter();
+        let of = |m| match m {
+            Match::Deed(d) => Found::Deed(d),
+            Match::Snippet(s) => Found::Snippet(s, true),
+            other => Found::Match(other),
+        };
+        found.map(of).collect()
     }
 
     fn snippets_for(&self, asks: Asks) -> Vec<Found> {
@@ -295,8 +317,10 @@ impl App {
         if matches!(found, Found::NoRates(_)) {
             return;
         }
-        if let Found::Deed(d) = found {
-            return self.run_found(d);
+        match found {
+            Found::Deed(d) => return self.run_found(d),
+            Found::Match(Match::Note(_)) => return self.run_found(Deed::Notes),
+            _ => {}
         }
         self.brain.close();
         self.end_bar();
@@ -334,8 +358,27 @@ impl App {
                 let kept = self.more.notes.add(&text);
                 self.kept(kept, "It’s on your notes".into(), Icon::Ended(true));
             }
-            Found::Deed(_) | Found::NoRates(_) => {}
+            Found::Match(Match::Switch(t, name)) => self.flip_found(t, name),
+            Found::Match(Match::Setting(s, _)) => {
+                let _ = self.show_settings(s);
+            }
+            Found::Match(Match::Copied(text)) => {
+                others::copy_words(self.windows.island, &text);
+                self.more.own_copy = true;
+                if self.settings.clipboard {
+                    self.more.copied.clips.add(clips::What::Text(text));
+                }
+                self.say("Copied again".into(), Icon::Ended(true), Tap::Nothing, None);
+            }
+            Found::Deed(_) | Found::Match(_) | Found::NoRates(_) => {}
         }
+    }
+
+    fn flip_found(&mut self, t: Toggle, name: &str) {
+        let _ = self.fulfil(Wish::Click(Part::Toggle(t)));
+        let words = if t.of(&self.settings) { "{} is on" } else { "{} is off" };
+        let words = say(words).replace("{}", &say(name));
+        self.say(words, Icon::Look, Tap::Nothing, None);
     }
 
     fn save_snippet(&mut self, s: Snippet) {
@@ -438,6 +481,19 @@ impl App {
                     does: keys,
                 };
             }
+            Found::Match(m) => {
+                let (icon, title, does) = match m {
+                    Match::Switch(t, name) => {
+                        let on = t.of(&self.settings);
+                        (ItemIcon::Setting, (*name).into(), if on { "On" } else { "Off" })
+                    }
+                    Match::Setting(_, name) => (ItemIcon::Setting, (*name).into(), "Settings"),
+                    Match::Note(text) => (ItemIcon::Kept, clips::says(text).0, "Notes"),
+                    Match::Copied(text) => (ItemIcon::Copied, clips::says(text).0, "Copied"),
+                    Match::Deed(_) | Match::Snippet(_) => return ItemFace::default(),
+                };
+                return ItemFace { icon, title, about: String::new(), does: does.into() };
+            }
             Found::Snippet(s, true) => {
                 let (short, _) = clips::says(&s.text);
                 let mut about: String = short.chars().take(BESIDE).collect();
@@ -467,12 +523,19 @@ impl App {
             ),
             Found::Into(_, p) => (ItemIcon::List, p.name.clone(), String::new(), "Add"),
             Found::Note => {
-                let keys = if i == 0 { "Enter" } else { "Ctrl + Enter" };
+                let first = self.bar.as_ref().map_or(0, |b| usual(&b.found));
+                let keys = if i == first { "Enter" } else { "Ctrl + Enter" };
                 (ItemIcon::Note, "Keep it as a note".into(), String::new(), keys)
             }
         };
         ItemFace { icon, title, about, does: does.into() }
     }
+}
+
+/// The one Enter takes at first. What only has the same words as a new note comes after that.
+fn usual(found: &[Found]) -> usize {
+    let own = |f: &Found| matches!(f, Found::Match(m) if !m.is_named());
+    if found.first().is_some_and(own) { found.len() - 1 } else { 0 }
 }
 
 /// `days until 1 march`, or the day in six weeks.

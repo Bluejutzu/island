@@ -5293,9 +5293,6 @@ Nur wenn du es einschaltest: was dir andere Apps über Windows senden, mit Absen
 1 day
 1 Tag
 
-Sums
-Rechnen
-
 Currencies in the quick bar
 Währungen in der Schnellleiste
 
@@ -5514,3 +5511,9 @@ Kein Platz für noch eine, nimm erst eine weg
 
 As wide as one or as two
 So breit wie eine oder wie zwei
+
+Find your things too
+Auch deine Sachen finden
+
+Settings, snippets, notes and copied text, as you type a word of them
+Einstellungen, Textbausteine, Notizen und Kopiertes, sobald du ein Wort davon tippst

@@ -12,6 +12,7 @@ use crate::lang::say;
 use crate::maps::Maps;
 use crate::places::{Area, Sight, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
+use crate::quick::Match;
 use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
     Dye, EARLY, EVERY, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle,
@@ -602,6 +603,8 @@ pub enum Toggle {
     Missed,
     /// The quick bar turns money into other money.
     Rates,
+    /// The quick bar looks through the notes, what was copied and the settings.
+    Seeks,
     /// Sun, UV and air on the page with the weather.
     Outside,
     /// Buttons to approve, merge and run again on the pages about GitHub.
@@ -612,7 +615,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 62;
+    const EXTRAS: usize = 63;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -669,6 +672,7 @@ impl Toggle {
             Self::Slider => s.slider,
             Self::Inside => s.inside,
             Self::Acts => s.acts,
+            Self::Seeks => s.seeks,
             Self::Badges => s.badges,
             Self::Syntax => s.syntax,
             Self::Agenda => s.agenda,
@@ -731,6 +735,7 @@ impl Toggle {
             Self::Slider => &mut s.slider,
             Self::Inside => &mut s.inside,
             Self::Acts => &mut s.acts,
+            Self::Seeks => &mut s.seeks,
             Self::Badges => &mut s.badges,
             Self::Syntax => &mut s.syntax,
             Self::Agenda => &mut s.agenda,
@@ -827,6 +832,7 @@ impl Toggle {
             Self::Rates,
             Self::Outside,
             Self::Acts,
+            Self::Seeks,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -895,6 +901,7 @@ impl Toggle {
             Self::Rates => 59,
             Self::Outside => 60,
             Self::Acts => 61,
+            Self::Seeks => 62,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2278,6 +2285,7 @@ impl Line {
                 "inbox unread list toast centre center snooze later"
             }
             Self::Do(Part::Banners) => "toast popup permission allow access focus disturb",
+            Self::Toggle(Toggle::Seeks, ..) => "search look launcher spotlight palette clipboard",
             Self::Toggle(Toggle::Rates, ..) => "money exchange rate convert dollar euro calculator",
             Self::Toggle(Toggle::Commands, ..) => "terminal script cli",
             Self::Pick(Pick::Wheel, ..) => "wheel scroll volume mouse",
@@ -2431,6 +2439,27 @@ impl Line {
 const ROW: f32 = 60.0;
 
 /// The words in a text, without capitals and accents, as not everyone types those.
+/// Pages and rows of the settings with a name that `at` knows, and where in it.
+pub fn named(at: impl Fn(&str) -> Option<usize>) -> Vec<(usize, Match)> {
+    let n = Counts { screens: 2, ..Counts::default() };
+    let mut all: Vec<(usize, Match)> = Vec::new();
+    for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
+        let page = if s == s.home() { s.name() } else { s.tab() };
+        all.extend(at(page).map(|i| (i, Match::Setting(s, page))));
+        for row in rows(s, &n) {
+            let name = row.says().0;
+            let thing = match row {
+                Line::Toggle(t, ..) if t != Toggle::Start => Match::Switch(t, name),
+                Line::Toggle(..) | Line::Pick(..) | Line::Show(..) => Match::Setting(s, name),
+                Line::Dial(..) | Line::Count(..) => Match::Setting(s, name),
+                _ => continue,
+            };
+            all.extend(at(name).map(|i| (i, thing)));
+        }
+    }
+    all
+}
+
 fn split(text: &str) -> Vec<String> {
     let plain = |c| match c {
         'á' | 'à' | 'â' | 'ä' => 'a',
@@ -3065,11 +3094,16 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             list.extend([
                 Note("Type ;mail = and your address in the quick bar to save it, and ;mail to copy it."),
                 Note("With only ;mail, it saves what you copied last, if there’s no snippet yet."),
-                Head("Sums"),
+                Head("Quick bar"),
                 toggle(
                     Toggle::Rates,
                     "Currencies in the quick bar",
                     "Type 20 usd in eur. The rates of the day come from the internet",
+                ),
+                toggle(
+                    Toggle::Seeks,
+                    "Find your things too",
+                    "Settings, snippets, notes and copied text, as you type a word of them",
                 ),
             ]);
             list
@@ -3471,7 +3505,7 @@ impl Sample {
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,
             (_, Some(Dial::Bars | Dial::Roomy), _) | (Section::Small, ..) => Small,
             // these are easier to try than to show
-            (_, _, Some(Part::Toggle(Toggle::Rates))) => return None,
+            (_, _, Some(Part::Toggle(Toggle::Rates | Toggle::Seeks))) => return None,
             (_, _, Some(Part::Toggle(Toggle::Missed))) => Page(Tab::Going),
             (_, Some(Dial::PlayerFor | Dial::PageFor), _) => return None,
             (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {

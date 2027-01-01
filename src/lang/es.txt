@@ -5293,9 +5293,6 @@ Solo si lo activas: lo que otras apps te envían a través de Windows, con quié
 1 day
 1 día
 
-Sums
-Cálculos
-
 Currencies in the quick bar
 Divisas en la barra rápida
 
@@ -5514,3 +5511,9 @@ No cabe otra, así que quita una primero
 
 As wide as one or as two
 Tan ancha como una o como dos
+
+Find your things too
+Encontrar también tus cosas
+
+Settings, snippets, notes and copied text, as you type a word of them
+Ajustes, fragmentos, notas y texto copiado, al escribir una palabra

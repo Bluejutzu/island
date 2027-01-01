@@ -981,6 +981,10 @@ try {
     Check "it knows the time elsewhere" ((Copied) -match "$($there.ToString('%h')):|$($there.ToString('HH')):") "$(Copied), there it's $there"
     Chord 0x11, 0x4B; Enter-Text "3+4"; Chord 0x11, 0x0D; Pump 500
     Check "Ctrl and Enter keeps a note of anything" ((Get-Locked "notes") -match "3\+4") (Get-Locked "notes")
+    Chord 0x11, 0x4B; Enter-Text "show downloads"; Picture "35fa-quick-setting"; Press 0x0D; Pump 500
+    Check "the quick bar flips a setting" ((Settings) -match "(?m)^downloads = hide") "settings file"
+    Chord 0x11, 0x4B; Enter-Text "show downloads"; Press 0x0D; Pump 500
+    Check "and flips it back" ((Settings) -match "(?m)^downloads = show") "settings file"
     Chord 0x11, 0x4B; Press 0x1B; Pump 900
     Check "Escape closes it" ([Win]::GetForegroundWindow() -eq $behind.Handle) "window in front"
 

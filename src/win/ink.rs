@@ -568,7 +568,7 @@ impl QuickFace {
         ["Type anything", "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6"];
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemFace {
     pub icon: ItemIcon,
     pub title: String,
@@ -577,8 +577,9 @@ pub struct ItemFace {
     pub does: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ItemIcon {
+    #[default]
     Sum,
     Clock,
     Day,
@@ -592,6 +593,10 @@ pub enum ItemIcon {
     Save,
     /// The same, as it's the name of a playlist.
     List,
+    /// And these are words of someone's own too.
+    Kept,
+    Copied,
+    Setting,
 }
 
 /// One of its lines.
@@ -5187,6 +5192,9 @@ impl<'a> Pen<'a> {
             ItemIcon::Snippet => self.sign(sign::TEXT, true, ink, x, y),
             ItemIcon::Save => self.sign(sign::SAVE, true, ink, x, y),
             ItemIcon::List => self.sign(sign::MUSIC, true, ink, x, y),
+            ItemIcon::Kept => self.sign(sign::PAGE, true, ink, x, y),
+            ItemIcon::Copied => self.sign(sign::COPY, true, ink, x, y),
+            ItemIcon::Setting => self.sign(sign::CONTROLS, true, ink, x, y),
         }
         let own = item.icon == ItemIcon::Snippet;
         let wide = texts.width(&say(&item.does), &texts.time).unwrap_or(60.0);
@@ -5220,7 +5228,7 @@ impl<'a> Pen<'a> {
             }
         } else {
             let r = rect(a.left + 36.0, a.top, end, a.bottom);
-            if item.icon == ItemIcon::List {
+            if matches!(item.icon, ItemIcon::List | ItemIcon::Kept | ItemIcon::Copied) {
                 self.own(&item.title, &texts.small_title, c, r);
             } else {
                 self.text(&item.title, &texts.small_title, c, r);

@@ -24,6 +24,9 @@ Voice notes you can see, and the time of a song the way you like it.
 - **Arrange the overview.** It has room for eight cards now, and each can be as wide as two. Drag them to
   where you like, right on the island or under *Settings › Overview*. A wide card of the weather shows the
   next hours too.
+- **Find your things from anywhere.** Type a word into the quick bar (Ctrl + K), and it lists your snippets,
+  notes, copied text and settings next to what it can do. Enter flips a switch right there, or copies the
+  text again. *Settings › Shelf and timers* turns it off.
 
 ### Improved
 

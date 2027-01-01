@@ -555,6 +555,8 @@ pub struct Settings {
     pub notebook: bool,
     /// Rates for money typed in the quick bar come from the internet.
     pub rates: bool,
+    /// It finds notes, copied text, snippets and settings.
+    pub seeks: bool,
     /// The last few things that were copied are on the shelf.
     pub clipboard: bool,
     /// What browsers download shows, lands on the shelf, and what happens to one
@@ -854,6 +856,7 @@ impl Default for Settings {
             copied: true,
             notebook: true,
             rates: true,
+            seeks: true,
             clipboard: false,
             loads: true,
             keeps_loads: false,
@@ -1160,6 +1163,7 @@ impl Settings {
                 "copied" if value == "hide" => s.copied = false,
                 "notebook" => s.notebook = value != "hide",
                 "currencies" => s.rates = value != "hide",
+                "finds" => s.seeks = value != "actions",
                 "clipboard" => s.clipboard = value == "keep",
                 "downloads" => s.loads = value != "hide",
                 "downloaded" => s.keeps_loads = value == "shelf",
@@ -1393,6 +1397,7 @@ impl Settings {
         let copied = shows(self.copied);
         let (notebook, loads) = (shows(self.notebook), shows(self.loads));
         let rates = shows(self.rates);
+        let seeks = if self.seeks { "everything" } else { "actions" };
         let clipboard = if self.clipboard { "keep" } else { "off" };
         let on = |b: bool| if b { "on" } else { "off" };
         let (wraps, words) = (on(self.wraps), on(self.keeps_words));
@@ -1526,6 +1531,8 @@ impl Settings {
              # copied: show copied colours and links, or hide\ncopied = {copied}\n\n\
              # notebook: show a page for quick notes on the shelf, or hide\nnotebook = {notebook}\n\n\
              # currencies: show what money typed in the quick bar is in others, or hide\ncurrencies = {rates}\n\n\
+             # finds: whether the quick bar finds everything, also notes and copied text, or only\n\
+             # actions\nfinds = {seeks}\n\n\
              # clipboard: keep the last few copied things there while it runs, or off\nclipboard = {clipboard}\n\n\
              # downloads: show what browsers download, or hide\ndownloads = {loads}\n\n\
              # downloaded: only in its folder, or on the shelf as well\ndownloaded = {downloaded}\n\n\
@@ -1890,6 +1897,7 @@ mod tests {
             copied: false,
             notebook: false,
             rates: false,
+            seeks: false,
             clipboard: true,
             loads: false,
             keeps_loads: true,

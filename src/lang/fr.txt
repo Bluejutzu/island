@@ -5293,9 +5293,6 @@ Seulement si tu l’actives : ce que tes autres applis t’envoient par Windows,
 1 day
 1 jour
 
-Sums
-Calculs
-
 Currencies in the quick bar
 Devises dans la barre rapide
 
@@ -5514,3 +5511,9 @@ Plus de place, retires-en une d’abord
 
 As wide as one or as two
 Aussi large qu’une ou que deux
+
+Find your things too
+Trouver aussi tes affaires
+
+Settings, snippets, notes and copied text, as you type a word of them
+Réglages, extraits, notes et texte copié, dès que tu tapes un de leurs mots

@@ -2973,6 +2973,27 @@ mod tests {
                 ),
             ),
             (
+                "quick-finds",
+                quick(
+                    "cop",
+                    false,
+                    &[
+                        deed("Copied", ""),
+                        (ItemIcon::Snippet, ";copyright", "", "© 2026 Harbour Hotel"),
+                        (ItemIcon::Setting, "Keep what you copied", "", "On"),
+                        (
+                            ItemIcon::Kept,
+                            "Copy the keys for Nora before Friday, as she needs them there",
+                            "",
+                            "Notes",
+                        ),
+                        (ItemIcon::Copied, "12 copies, both sides", "", "Copied"),
+                        keep,
+                    ],
+                    0,
+                ),
+            ),
+            (
                 "quick-snippet",
                 quick(
                     ";mail",

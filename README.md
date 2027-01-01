@@ -115,7 +115,8 @@ around* in the settings does that again.
   `time in Tokyo` or a colour and see the answer while you type; Enter copies it. It counts days as
   well, as in `days until 1 March` or `today + 6 weeks`, and turns `20 usd in eur`. `tea 5 min`
   starts a timer, `call Sam at 6` reminds you, and `next song` or anything else that can have a
-  shortcut runs. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
+  shortcut runs. It also finds your snippets, notes, copied text and settings by a word in them: a switch
+  flips right there, and copied text is copied again. Longer text becomes a note, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> keeps whatever you
   typed as one. If an app of yours needs these keys, pick others under *Settings › Shortcuts*.
 - **Snippets**: type `;mail = sam@example.com` in the quick bar to save a text, and `;mail` to copy it.
   With only `;` you see them all. They're encrypted, and you delete them in the settings.
@@ -391,6 +392,7 @@ with a password in it is too.
 | `screenshots` | `keep` new ones on the shelf, or `ignore`                | keep         |
 | `notebook`    | `show` notes on the shelf, or `hide`                     | show         |
 | `currencies`  | `show` what money typed in the quick bar is in others, or `hide` | show |
+| `finds`       | What the quick bar finds: `everything`, also settings, snippets, notes and copied text, or only `actions` | everything |
 | `clipboard`   | `keep` what you copied until the island quits, or `off`  | off          |
 | `downloads`   | `show` them, or `hide`                                   | show         |
 | `downloaded`  | Finished ones go on the `shelf` as well, or stay in their `folder` | folder |
