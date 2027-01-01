@@ -93,7 +93,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Downloads",
                 "The names and sizes of the files in your downloads folder, to show the ones on \
                  their way and the last few, with the site Windows noted for each. It never looks \
-                 into them, nor into your browser. You can switch that off under Shelf and timers.",
+                 into them, nor into your browser. You can switch that off under Downloads.",
             ),
             item(
                 Sign::Shelf,
@@ -130,7 +130,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which \
                  folder, and what came of it. Also a song now and then, and who used the \
                  microphone or camera. Commands are in it as they were asked, with any \
-                 password in them. You can clear it, or switch it off under General.",
+                 password in them. You can clear it, or switch it off under History.",
             ),
             item(
                 Sign::Shelf,
@@ -185,7 +185,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave \
                  Lyrics lives, to see who has more of them. Nothing else \
                  goes along, but both see your IP address, as any site does. You can choose only \
-                 one of them under Music › Lyrics. The words stay on this PC for 30 days, unless you switch \
+                 one of them under Sources. The words stay on this PC for 30 days, unless you switch \
                  that off.",
             ),
             item(
@@ -205,7 +205,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  five songs, a song of each of your top five artists, and who sings them go to \
                  api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is \
                  Deezer’s. How often you played them isn’t sent, but they see your IP address, as \
-                 any site does. You can switch that off under Music › Wraps.",
+                 any site does. You can switch that off under Wraps.",
             ),
             item(
                 Sign::Words,
@@ -249,7 +249,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  usd in eur: the list with the rates of the day comes from www.ecb.europa.eu \
                  over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t \
                  see what you typed, only your IP address, as any site does. The list is gone \
-                 once the island quits, and you can switch this off under Shelf.",
+                 once the island quits, and you can switch this off under Quick bar and tools.",
             ),
             item(
                 Sign::Globe,

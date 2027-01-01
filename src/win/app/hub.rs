@@ -149,7 +149,10 @@ impl App {
     pub(super) fn link_hub(&mut self) {
         match self.hub.link {
             next::Link::On => self.hub.keeper.unlink(),
-            next::Link::Waits => self.hub.keeper.back(),
+            next::Link::Waits => {
+                self.more.links.quits = true;
+                self.hub.keeper.back();
+            }
             _ => {
                 self.wake_hub();
                 self.hub.keeper.link();
@@ -171,7 +174,11 @@ impl App {
         for said in self.hub.keeper.said.try_iter().collect::<Vec<_>>() {
             match said {
                 Said::Link(link) => {
-                    self.hub.link = link;
+                    let was = std::mem::replace(&mut self.hub.link, link);
+                    let quits = std::mem::take(&mut self.more.links.quits);
+                    if !quits {
+                        self.see_link(Ally::GitHub, was, link);
+                    }
                     self.hub.code.clear();
                     match link {
                         next::Link::On => self.hub.asked = None,

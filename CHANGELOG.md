@@ -6,12 +6,13 @@ shows all of it with pictures.
 
 ## Next
 
-The island on any edge of your screen, an overview you arrange yourself, and everything you missed in one list.
+The island on any edge of your screen, an overview you arrange yourself, everything you missed in
+one list, and settings that are where you'd look for them.
 
 ### New
 
 - **Choose which time the player shows.** At the end of its progress is how long the song is, how much
-  is left, when it ends, or nothing. Click it to switch, or choose under *Settings › Music › Player*. The
+  is left, when it ends, or nothing. Click it to switch, or choose under *Settings › Player*. The
   small island can show the time left too.
 - **See what you missed.** With *Show notifications* on, everything Windows still has waits next to what's
   going on, sorted by app. Click one to go to its app, have it come back in an hour as a reminder, or take it
@@ -26,17 +27,35 @@ The island on any edge of your screen, an overview you arrange yourself, and eve
   next hours too.
 - **Find your things from anywhere.** Type a word into the quick bar (Ctrl + K), and it lists your snippets,
   notes, copied text and settings next to what it can do. Enter flips a switch right there, or copies the
-  text again. *Settings › Shelf and timers* turns it off.
+  text again. *Settings › Quick bar and tools* turns it off.
 - **Put it on any edge.** The island can sit at the top, at the bottom on the taskbar, or at the left or
   right of your screen, and opens towards the middle from there. Choose the edge in *Settings › Look*.
 - **Change an event.** Something from your Google or Outlook calendar has a pen now. It opens the event at
   Google, or its day in Outlook, in your browser.
+- **Performance mode.** Nothing on the island moves by itself any more, and it's drawn without your
+  graphics card, which leaves more of it for games. It's off until you turn it on under *Settings ›
+  General*.
+- **The island says when something lost its connection.** If Spotify, GitHub, Claude Code, Codex or
+  Copilot has to be connected again, or couldn't be, a note tells you, and a click goes on from there.
+  An update that didn't work says so too. Turn it off under *Settings › Notifications*.
 
 ### Improved
 
 - **Voice notes show when you spoke.** Bars move along while you record, on the island and in your notes,
   and a bin throws a recording away. Each voice note then has its own row of bars: click anywhere in it
   to listen from there, pause it, or play it at 1.5 or 2 times the speed.
+- **Every page of the settings is at the left.** They're sorted under headings, such as *Music* and
+  *Your apps*, so there are no tabs to look through any more. Long pages became several short ones.
+- **The settings have more room.** Each one is a card with an icon, and space around it.
+- **Buttons show what they do.** They light up and give way, turn a ring while something connects,
+  fill up while an update loads, and end with a tick, or a cross if it didn't work.
+- **Everything about Spotify is on one page.** *Settings › Spotify* connects it, and has the
+  next song, the like button and whether scrolling moves Spotify's own slider.
+- **GitHub has its own name in the settings.** It's in the sidebar now, and no longer only behind its
+  card under *Apps*.
+- **Settings are on the page they're about.** You find the switch for the history above the history, the
+  sound of a timer with the timers, Caps Lock and other short notes under *Notifications*, and
+  animations under *Look*.
 
 ## 0.4.1, 27 December 2026
 

@@ -94,9 +94,6 @@ Wetter
 Calendar
 Kalender
 
-Shelf and timers
-Ablage und Timer
-
 Apps
 Apps
 
@@ -145,9 +142,6 @@ Farben
 Bars
 Balken
 
-Everywhere
-Überall
-
 On the island
 Auf der Insel
 
@@ -181,8 +175,8 @@ Rückblicke
 What you listened to, by the week and the month
 Was du gehört hast, nach Woche und Monat
 
-Basics
-Grundlagen
+Connecting it, the next song, likes, and its volume
+Verbinden, der nächste Song, Likes und die Lautstärke
 
 Sound
 Ton
@@ -211,11 +205,8 @@ Ein anderes Aussehen für Spiele, Arbeit oder Musik, und deins zum Teilen
 When it’s out of sight, and what it does in full screen
 Wann sie verschwindet, und was sie im Vollbild macht
 
-Buttons, cover, stats and the big player
-Knöpfe, Cover, Zahlen und der große Player
-
-New and paused songs, long titles, and the next song
-Neue und pausierte Songs, lange Titel und der nächste Song
+New and paused songs, and long titles
+Neue und pausierte Songs, und lange Titel
 
 Where they show, how they light up, adlibs and rude words
 Wo sie stehen, wie sie aufleuchten, Zwischenrufe und Schimpfwörter
@@ -247,8 +238,8 @@ Welche Apps etwas zeigen dürfen, und Claude oder Codex verbinden
 What apps did on the island
 Was Apps auf der Insel gemacht haben
 
-Start with Windows, short notes, and resetting everything
-Start mit Windows, kurze Hinweise und alles zurücksetzen
+Language, start with Windows, and resetting everything
+Sprache, Start mit Windows und alles zurücksetzen
 
 Keys that work everywhere on your PC
 Tasten, die überall auf deinem PC gehen
@@ -589,8 +580,8 @@ Macht Platz, wenn etwas Zweites passiert
 The next song
 Der nächste Song
 
-When it shows, here and in the big player, is under Songs
-Wann er hier und im großen Player erscheint, steht unter Songs
+When it shows, here and in the big player, is under Spotify
+Wann er hier und im großen Player erscheint, steht unter Spotify
 
 Cards on the overview
 Karten der Übersicht
@@ -859,6 +850,9 @@ Wie früh er erscheint
 Before the end of the song that plays
 Vor dem Ende des Songs, der läuft
 
+In the player
+Im Player
+
 What you listen to
 Was du hörst
 
@@ -966,9 +960,6 @@ Zwischenrufe im offenen Player
 
 In their line, in brackets
 In ihrer Zeile, in Klammern
-
-Where they come from
-Woher sie kommen
 
 Look for lyrics at
 Liedtexte suchen bei
@@ -1090,9 +1081,6 @@ Unter Apps, einmal für jeden
 A chat beside the song
 Ein Chat neben dem Song
 
-Under Look, with a second island
-Unter Aussehen, mit einer zweiten Insel
-
 What’s on the shelf
 Was auf der Ablage ist
 
@@ -1156,6 +1144,15 @@ Timer zur Auswahl
 A round of focus
 Eine Runde Fokus
 
+When the time is up
+Wenn die Zeit um ist
+
+How loud that is, under Sound
+Wie laut das ist, steht unter Ton
+
+Its sound is under Timers
+Sein Ton steht unter Timer
+
 Your calendars
 Deine Kalender
 
@@ -1216,9 +1213,6 @@ Standort für die Vorhersage
 Approximate is your town, precise is to a kilometre
 Ungefähr ist deine Stadt, genau ist auf einen Kilometer
 
-Where it comes from
-Woher es kommt
-
 Language
 Sprache
 
@@ -1269,6 +1263,24 @@ So groß wie der Text in Windows
 
 If you made that larger under Accessibility
 Wenn du den unter Barrierefreiheit vergrößert hast
+
+Easier on your PC
+Schont deinen PC
+
+Performance mode
+Leistungsmodus
+
+Nothing moves by itself, and the graphics card has less to do
+Nichts bewegt sich von selbst, und die Grafikkarte hat weniger zu tun
+
+Nothing moves in performance mode
+Im Leistungsmodus bewegt sich nichts
+
+Performance mode is on
+Leistungsmodus ist an
+
+Performance mode is off
+Leistungsmodus ist aus
 
 Short notes
 Kurze Hinweise
@@ -2758,9 +2770,6 @@ Deine Akzentfarbe, hinter dem Song
 A title that is much too long to fit in here
 Ein Titel, der viel zu lang ist, um hier hineinzupassen
 
-The song after it
-Der Song danach
-
 What would you like to change? Just type, “joined” for example
 Was möchtest du ändern? Tipp einfach, zum Beispiel „verbunden“
 
@@ -3085,8 +3094,8 @@ Fragen
 Mic, camera
 Mikro, Kamera
 
-The history is off. You can turn it on under General.
-Der Verlauf ist aus. Du kannst ihn unter Allgemein einschalten.
+The history is off. Once it’s on, whoever uses the island is listed here.
+Der Verlauf ist aus. Ist er an, steht hier, wer die Insel benutzt.
 
 Nobody was here yet. Whoever shows or asks something is listed from now on.
 Noch war niemand hier. Wer ab jetzt etwas zeigt oder fragt, steht dann hier.
@@ -3730,8 +3739,8 @@ Titel, Künstler, Cover und App, aus der Mediensteuerung von Windows. Solange si
 Only once you connect them or use the island command: the folder, what they’re doing or want to do, their plan, what you ask and what they answer. That’s for the page of a chat, and forgotten when it leaves the island. Copilot doesn’t say what it answers, so that comes from the file where it keeps the chat. If what they answer shows there, also the branch its folder is on, and what Claude’s app calls the chat and its pull request, from the file where it keeps that chat. Unless you switch that off, also what the app asks below its last answer, from the same file, and whether the buttons for it are in its window. A click on one here presses it there.
 Nur wenn du sie verbindest oder den Befehl island benutzt: der Ordner, was sie tun oder tun möchten, ihr Plan, was du fragst und was sie antworten. Das ist für die Seite eines Chats, und vergessen, sobald er die Insel verlässt. Copilot sagt nicht, was er antwortet, darum kommt das aus der Datei, in der er den Chat hat. Wird dort gezeigt, was sie antworten, auch der Branch, auf dem der Ordner ist, und wie die App von Claude den Chat und seinen Pull Request nennt, aus der Datei, in der sie diesen Chat hat. Außer du schaltest es aus, auch, was die App unter ihrer letzten Antwort fragt, aus derselben Datei, und ob die Knöpfe dafür in ihrem Fenster sind. Ein Klick auf einen hier drückt ihn dort.
 
-The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Shelf and timers.
-Die Namen und Größen der Dateien in deinem Download-Ordner, um die laufenden und die letzten zu zeigen, mit der Seite, die Windows zu jeder vermerkt hat. Sie sieht nie in die Dateien, und auch nicht in deinen Browser. Unter Ablage und Timer kannst du das ausschalten.
+The names and sizes of the files in your downloads folder, to show the ones on their way and the last few, with the site Windows noted for each. It never looks into them, nor into your browser. You can switch that off under Downloads.
+Die Namen und Größen der Dateien in deinem Download-Ordner, um die laufenden und die letzten zu zeigen, mit der Seite, die Windows zu jeder vermerkt hat. Sie sieht nie in die Dateien, und auch nicht in deinen Browser. Unter Downloads kannst du das ausschalten.
 
 Files on the shelf
 Dateien auf der Ablage
@@ -3745,8 +3754,8 @@ Die Maus, ob etwas den Bildschirm füllt, welches Programm das ist oder vorne is
 What’s about you is encrypted for your Windows account before it’s saved: the history, your notes and voice notes, your own events, what you listened to, the shelf, lyrics, covers and maps, and the places, repositories, apps and profiles in the settings. Another account, or someone with a copy of the files, can’t read it. A program you run yourself still could. Everything else you choose is plain text, and so is the log.
 Was dich betrifft, wird für dein Windows-Konto verschlüsselt, bevor es gespeichert wird: der Verlauf, deine Notizen und Sprachnotizen, deine eigenen Termine, was du gehört hast, die Ablage, Liedtexte, Cover und Karten, und die Orte, Repositorys, Apps und Profile in den Einstellungen. Ein anderes Konto oder jemand mit einer Kopie der Dateien kann es nicht lesen. Ein Programm, das du selbst startest, könnte es trotzdem. Was du sonst wählst, ist einfacher Text, und das Protokoll auch.
 
-The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under General.
-Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück, wie du wählst: welche, was sie wollte, in welchem Ordner, und was daraus wurde. Ab und zu auch ein Song, und wer Mikrofon oder Kamera benutzt hat. Befehle stehen so darin, wie nach ihnen gefragt wurde, auch mit Passwörtern darin. Du kannst ihn leeren oder unter Allgemein ausschalten.
+The last 2000 times an app used the island, or as far back as you choose: which one, what it wanted, in which folder, and what came of it. Also a song now and then, and who used the microphone or camera. Commands are in it as they were asked, with any password in them. You can clear it, or switch it off under History.
+Die letzten 2000 Male, die eine App die Insel benutzt hat, oder so weit zurück, wie du wählst: welche, was sie wollte, in welchem Ordner, und was daraus wurde. Ab und zu auch ein Song, und wer Mikrofon oder Kamera benutzt hat. Befehle stehen so darin, wie nach ihnen gefragt wurde, auch mit Passwörtern darin. Du kannst ihn leeren oder unter Verlauf ausschalten.
 
 Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you picked. The links of your calendars, encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you switch it on, which songs played on which day and for how long, for a month. If you switch wraps on, every play for 100 days: when it began, how long it went on, its title, artist and album, the colours of its cover and the app. What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.
 Deine Notizen und Erinnerungen, bis du sie abhakst, mit dem Ton deiner Sprachnotizen. Die letzten 8 Farben, die du aufgenommen hast. Die Links deiner Kalender, verschlüsselt für dein Windows-Konto, aber nicht, was darin steht. Was du selbst in den Kalender einträgst und deine Textbausteine, bis du sie löschst. Und nur wenn du es einschaltest, welche Songs an welchem Tag wie lange liefen, einen Monat lang. Wenn du Rückblicke einschaltest, jedes Abspielen, 100 Tage lang: wann es begann, wie lange es ging, Titel, Künstler und Album, die Farben des Covers und die App. Was du kopiert hast, auch Bilder, bleibt nur, solange die Insel läuft, und nur wenn du das einschaltest. Was du dort anheftest, bleibt, bis du es wieder löst. Was ein Passwortmanager als geheim markiert, wird übersprungen.
@@ -3757,8 +3766,8 @@ Die Liedtexte gehörter Songs mit ihren Zeiten, 30 Tage lang, Songs, deren Texte
 Once a day the island asks github.com over HTTPS for the newest version, and gets it from there. GitHub sees your IP address, as any site does, and nothing about you or your PC. Its signature is checked before it’s installed. Choose Never look under Updates, and it only asks when you click. The version from the Microsoft Store doesn’t ask at all, as the Store updates it.
 Einmal am Tag fragt die Insel über HTTPS bei github.com nach der neuesten Version, und holt sie von dort. GitHub sieht deine IP-Adresse, wie jede Seite, und nichts über dich oder deinen PC. Vor dem Installieren wird die Signatur geprüft. Mit „Nie suchen“ unter Updates fragt sie nur, wenn du klickst. Die Version aus dem Microsoft Store fragt gar nicht, denn der Store aktualisiert sie.
 
-Only if you put them on the island, or while the big player is open: the title of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave Lyrics lives, to see who has more of them. Nothing else goes along, but both see your IP address, as any site does. You can choose only one of them under Music › Lyrics. The words stay on this PC for 30 days, unless you switch that off.
-Nur wenn du sie auf die Insel holst, oder solange der große Player offen ist: Titel, Künstler und Länge des Songs gehen über HTTPS an lrclib.net, und an clashgram.org, wo Lastwave Lyrics zu Hause ist, um zu sehen, wer mehr davon hat. Sonst geht nichts mit, aber beide sehen deine IP-Adresse, wie jede Seite. Unter Musik › Liedtexte kannst du nur einen davon wählen. Die Texte bleiben 30 Tage auf diesem PC, außer du schaltest das aus.
+Only if you put them on the island, or while the big player is open: the title of the song, who sings it and how long it is go to lrclib.net over HTTPS, and to clashgram.org, where Lastwave Lyrics lives, to see who has more of them. Nothing else goes along, but both see your IP address, as any site does. You can choose only one of them under Sources. The words stay on this PC for 30 days, unless you switch that off.
+Nur wenn du sie auf die Insel holst, oder solange der große Player offen ist: Titel, Künstler und Länge des Songs gehen über HTTPS an lrclib.net, und an clashgram.org, wo Lastwave Lyrics zu Hause ist, um zu sehen, wer mehr davon hat. Sonst geht nichts mit, aber beide sehen deine IP-Adresse, wie jede Seite. Unter Quellen kannst du nur einen davon wählen. Die Texte bleiben 30 Tage auf diesem PC, außer du schaltest das aus.
 
 Only when you open one: the title and who sings it go to api.deezer.com over HTTPS, and pictures come from dzcdn.net, which is Deezer’s. Names go to en.wikipedia.org for a description. From kworb.net the island gets lists of streams on Spotify, which shows it whose songs you look at. All three see your IP address, as any site does. Only the pictures are kept, for a day, and each page links to where it’s from.
 Nur wenn du eine öffnest: Titel und Künstler gehen über HTTPS an api.deezer.com, und Bilder kommen von dzcdn.net, das zu Deezer gehört. Für eine Beschreibung gehen Namen an en.wikipedia.org. Von kworb.net holt die Insel Listen mit Streams auf Spotify, und dort ist zu sehen, wessen Songs du ansiehst. Alle drei sehen deine IP-Adresse, wie jede Seite. Nur die Bilder bleiben, für einen Tag, und jede Seite verlinkt, woher sie ihre Daten hat.
@@ -4651,8 +4660,8 @@ Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS be
 Covers and artists from the internet, so they’re there right away the next time
 Cover und Künstlerbilder aus dem Internet, damit sie beim nächsten Mal gleich da sind
 
-Only if you switched wraps on, and only when you open one: the titles of your top five songs, a song of each of your top five artists, and who sings them go to api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is Deezer’s. How often you played them isn’t sent, but they see your IP address, as any site does. You can switch that off under Music › Wraps.
-Nur wenn du Rückblicke eingeschaltet hast, und nur wenn du einen öffnest: Die Titel deiner fünf Top-Songs, je ein Song deiner fünf Top-Künstler und wer sie singt gehen über HTTPS an api.deezer.com, und die Bilder kommen von dzcdn.net, das zu Deezer gehört. Wie oft du sie gehört hast, geht nicht mit, aber deine IP-Adresse ist zu sehen, wie bei jeder Seite. Unter Musik › Rückblicke kannst du das ausschalten.
+Only if you switched wraps on, and only when you open one: the titles of your top five songs, a song of each of your top five artists, and who sings them go to api.deezer.com over HTTPS, and the pictures come from dzcdn.net, which is Deezer’s. How often you played them isn’t sent, but they see your IP address, as any site does. You can switch that off under Wraps.
+Nur wenn du Rückblicke eingeschaltet hast, und nur wenn du einen öffnest: Die Titel deiner fünf Top-Songs, je ein Song deiner fünf Top-Künstler und wer sie singt gehen über HTTPS an api.deezer.com, und die Bilder kommen von dzcdn.net, das zu Deezer gehört. Wie oft du sie gehört hast, geht nicht mit, aber deine IP-Adresse ist zu sehen, wie bei jeder Seite. Unter Rückblicke kannst du das ausschalten.
 
 Icons from the repositories
 Icons aus den Repositorys
@@ -5239,8 +5248,8 @@ Hat {} benutzt
 Notifications
 Mitteilungen
 
-What your other apps tell you, and which of them may
-Was dir andere Apps sagen, und welche das dürfen
+What your other apps tell you, and the island’s short notes
+Was dir andere Apps sagen, und die kurzen Hinweise der Insel
 
 Notifications from Windows
 Mitteilungen von Windows
@@ -5311,8 +5320,8 @@ Gerade gibt es keine Kurse
 Currencies
 Währungen
 
-Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Shelf.
-Nur wenn du in der Schnellleiste Geld in anderes umrechnest, etwa 20 usd in eur: Die Liste mit den Kursen des Tages kommt über HTTPS von www.ecb.europa.eu. Sie ist für alle dieselbe, also sieht die Europäische Zentralbank nicht, was du getippt hast, nur deine IP-Adresse, wie jede Seite. Die Liste ist weg, sobald die Insel beendet wird, und unter Ablage kannst du das ausschalten.
+Only when you type money to turn into other money in the quick bar, such as 20 usd in eur: the list with the rates of the day comes from www.ecb.europa.eu over HTTPS. It’s the same for everyone, so the European Central Bank doesn’t see what you typed, only your IP address, as any site does. The list is gone once the island quits, and you can switch this off under Quick bar and tools.
+Nur wenn du in der Schnellleiste Geld in anderes umrechnest, etwa 20 usd in eur: Die Liste mit den Kursen des Tages kommt über HTTPS von www.ecb.europa.eu. Sie ist für alle dieselbe, also sieht die Europäische Zentralbank nicht, was du getippt hast, nur deine IP-Adresse, wie jede Seite. Die Liste ist weg, sobald die Insel beendet wird, und unter Leiste und Werkzeuge kannst du das ausschalten.
 
 Daylight
 Tageslicht
@@ -5532,3 +5541,93 @@ Unten
 
 Change it in the browser
 Im Browser ändern
+
+Day to day
+Alltag
+
+Your apps
+Deine Apps
+
+System
+System
+
+Quick bar and tools
+Leiste und Werkzeuge
+
+Code changes
+Codeänderungen
+
+Mouse and keyboard
+Maus und Tastatur
+
+Sources
+Quellen
+
+Its cover and buttons, and where bars and lyrics go
+Cover und Knöpfe, und wo Balken und Liedtexte sind
+
+With a large cover and all of the lyrics, and when it closes
+Mit großem Cover und dem ganzen Liedtext, und wann er zugeht
+
+Colours and text from the screen, saved texts and currencies
+Farben und Text vom Bildschirm, Textbausteine und Währungen
+
+What a commit changed, and how its code looks
+Was ein Commit geändert hat, und wie der Code aussieht
+
+Who the island asks for lyrics, numbers and the weather
+Wen die Insel nach Liedtexten, Zahlen und dem Wetter fragt
+
+How it opens and closes
+Wie er auf- und zugeht
+
+What’s sung
+Was gesungen wird
+
+In the big player
+Im großen Player
+
+Also how large they are there
+Auch wie groß sie dort sind
+
+Under Side islands, with a second one
+Unter Zweite Insel
+
+Everything else you keep
+Was du sonst noch aufhebst
+
+Finished downloads
+Fertige Downloads
+
+Put them with your files, under Downloads
+Leg sie zu deinen Dateien, unter Downloads
+
+Snippets and colours
+Textbausteine und Farben
+
+Under Quick bar and tools
+Unter Leiste und Werkzeuge
+
+Whether they open here, and their colours
+Ob sie hier aufgehen, und ihre Farben
+
+Show when something needs connecting
+Zeigen, wenn etwas verbunden werden muss
+
+Spotify, GitHub, Claude Code and others, if they let go or it didn’t work
+Spotify, GitHub, Claude Code und andere, wenn etwas abreißt oder nicht klappt
+
+{} is connected
+{} ist verbunden
+
+{} didn’t connect, click to see why
+{} ist nicht verbunden, klick hier
+
+{} got disconnected, click to fix it
+{} wurde getrennt, klick zum Verbinden
+
+The update didn’t work, click to try again
+Update ging nicht, klick zum Wiederholen
+
+Pull requests and runs
+Pull Requests und Läufe

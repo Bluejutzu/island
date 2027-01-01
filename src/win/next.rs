@@ -91,6 +91,8 @@ pub enum News {
     /// After the song with this title and artist.
     Next(String, String, Option<Coming>),
     Link(Link),
+    /// It's connected as before, but not for more than that, and why.
+    Stays(&'static str),
     /// Whether the key to Spotify is also good for liking songs.
     Likes(bool),
     /// Whether the song with this title and artist is liked. `None` if it can't be.
@@ -263,7 +265,7 @@ impl Scout {
         others::open(&asks(&client, &base64(&hash), &state, likes));
         let (ask, tell, window) = (self.ask.clone(), self.tell.clone(), self.window);
         let again = self.again;
-        let no = move |why| News::Link(if again { Link::On } else { Link::No(why) });
+        let no = move |why| if again { News::Stays(why) } else { News::Link(Link::No(why)) };
         thread::spawn(move || {
             let until = Instant::now() + PATIENCE;
             while Instant::now() < until && !stop.load(Relaxed) {

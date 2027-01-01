@@ -199,6 +199,8 @@ pub struct Canvas {
     shift: i32,
     /// The windows haven't seen these sheets yet.
     fresh: bool,
+    /// The processor draws instead of the graphics card.
+    software: bool,
 }
 
 impl Canvas {
@@ -217,6 +219,7 @@ impl Canvas {
                 opacity: 0,
                 shift: 0,
                 fresh: true,
+                software: false,
             })
         }
     }
@@ -273,6 +276,14 @@ impl Canvas {
         self.screen = screen;
         (self.drawn, self.fresh) = (None, true);
         Ok(())
+    }
+
+    pub fn in_software(&mut self, on: bool) {
+        if on != self.software {
+            self.software = on;
+            self.target = None;
+            self.ink.forget();
+        }
     }
 
     pub fn paint(&mut self, scene: &Scene, windows: &Windows) -> Result<()> {
@@ -377,7 +388,8 @@ impl Canvas {
         let target = match &self.target {
             Some(t) => t.clone(),
             None => {
-                let t = unsafe { self.factory.CreateDCRenderTarget(&properties())? };
+                let how = properties(self.software);
+                let t = unsafe { self.factory.CreateDCRenderTarget(&how)? };
                 self.target.insert(t).clone()
             }
         };
@@ -607,9 +619,13 @@ pub fn draw(
     }
 }
 
-pub fn properties() -> D2D1_RENDER_TARGET_PROPERTIES {
+pub fn properties(software: bool) -> D2D1_RENDER_TARGET_PROPERTIES {
     D2D1_RENDER_TARGET_PROPERTIES {
-        r#type: D2D1_RENDER_TARGET_TYPE_DEFAULT,
+        r#type: if software {
+            D2D1_RENDER_TARGET_TYPE_SOFTWARE
+        } else {
+            D2D1_RENDER_TARGET_TYPE_DEFAULT
+        },
         pixelFormat: D2D1_PIXEL_FORMAT {
             format: DXGI_FORMAT_B8G8R8A8_UNORM,
             alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
@@ -3596,6 +3612,21 @@ mod tests {
                 ),
             ),
             ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),
+            (
+                "note-lost",
+                by(
+                    note("Spotify got disconnected, click to fix it", Icon::Ended(false)),
+                    "spotify",
+                ),
+            ),
+            (
+                "note-not-connected",
+                by(
+                    note("Claude Code didn’t connect, click to see why", Icon::Ended(false)),
+                    "claude",
+                ),
+            ),
+            ("note-connected", by(note("Claude Code is connected", Icon::Ended(true)), "claude")),
             ("note-claude", by(note("Claude is done, in island", Icon::Words), "claude")),
             ("note-github", by(note("Open github.com", Icon::Link), "github")),
             ("note-npm-done", by(note("npm build is done", Icon::Ended(true)), "npm")),
@@ -3777,13 +3808,35 @@ mod tests {
         assert_eq!(opacity(&c, &c.shadow, 0.0, 128.0), 0);
     }
 
+    #[test]
+    fn it_looks_the_same_without_the_graphics_card() {
+        let song = Some(playing("Low Tide", Some(cover()), Some(214.0)));
+        let s = coloured(scene(Look::Edge, true, song), cover().palette());
+        let mut c = canvas(1.5);
+        let mut looks = |software| {
+            c.in_software(software);
+            c.draw_both(&s).unwrap();
+            c.island.pixels().to_vec()
+        };
+        let (with, without, again) = (looks(false), looks(true), looks(false));
+        let differ = |a: &[[u8; 4]], b: &[[u8; 4]]| {
+            let far = |(a, b): (&[u8; 4], &[u8; 4])| (0..4).any(|i| a[i].abs_diff(b[i]) > 48);
+            a.iter().zip(b).filter(|p| far(*p)).count()
+        };
+        let drawn = with.iter().filter(|p| p[3] > 0).count();
+        // letters and edges may be a little softer or harder
+        assert!(differ(&with, &without) * 100 < drawn, "{} of {drawn}", differ(&with, &without));
+        assert_eq!(differ(&with, &again), 0);
+    }
+
     /// How long a frame takes: cargo test --release frame_time -- --ignored --nocapture
     #[test]
     #[ignore]
     fn frame_hour() {
         let song = || Some(playing("Low Tide", Some(cover()), Some(214.0)));
-        for scale in [1.0, 1.5, 2.0] {
+        for (scale, software) in [1.0, 1.5, 2.0].into_iter().flat_map(|s| [(s, false), (s, true)]) {
             let mut c = canvas(scale);
+            c.in_software(software);
             let mut time = |mut s: Scene, change: fn(&mut Scene, f32)| {
                 let start = std::time::Instant::now();
                 for i in 0..200 {
@@ -3804,7 +3857,7 @@ mod tests {
                 s.flow.as_mut().unwrap().time = i / 30.0;
             });
             println!(
-                "scaled {scale}: {opening:.2} ms opening, {dancing:.2} ms dancing, {flowing:.2} ms flowing"
+                "scaled {scale}, software {software}: {opening:.2} ms opening, {dancing:.2} ms dancing, {flowing:.2} ms flowing"
             );
         }
     }

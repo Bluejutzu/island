@@ -536,6 +536,8 @@ pub struct Settings {
     /// Those Windows still has are a list next to what's going on.
     pub missed: bool,
     pub toasts_without: Vec<String>,
+    /// Say so when something has to be connected again, or couldn't be.
+    pub links: bool,
     /// Say so when Caps Lock goes on or off.
     pub caps: bool,
     /// Short notes and the like end with one, such as :) or :(.
@@ -747,6 +749,8 @@ pub struct Settings {
     pub profiles: Vec<Profile>,
     pub uses: Uses,
     pub motion: Motion,
+    /// Nothing moves, and the graphics card has less to do.
+    pub performance: bool,
     pub tongue: Tongue,
     /// As large as Windows makes text.
     pub texts: bool,
@@ -853,6 +857,7 @@ impl Default for Settings {
             toast_words: true,
             missed: true,
             toasts_without: Vec::new(),
+            links: true,
             caps: true,
             smileys: true,
             tips: true,
@@ -979,6 +984,7 @@ impl Default for Settings {
             profiles: Profile::usual(),
             uses: Uses::default(),
             motion: Motion::default(),
+            performance: false,
             tongue: Tongue::default(),
             texts: true,
             kept: Kept::default(),
@@ -1152,6 +1158,8 @@ impl Settings {
                     let names = value.split(';').map(str::trim).filter(|n| !n.is_empty());
                     s.toasts_without = names.map(String::from).collect();
                 }
+                "connections" if value == "show" => s.links = true,
+                "connections" if value == "hide" => s.links = false,
                 "caps" if value == "show" => s.caps = true,
                 "caps" if value == "hide" => s.caps = false,
                 "colours" if value == "flow" => s.colours = Colours::Flow,
@@ -1311,6 +1319,7 @@ impl Settings {
                 n if n.starts_with("keys ") => s.keys.read(n[5..].trim(), value, &mut keyed),
                 "language" => s.tongue = Tongue::read(value).unwrap_or(s.tongue),
                 "motion" => s.motion = Motion::read(value).unwrap_or(s.motion),
+                "performance" => s.performance = value == "on",
                 "texts" => s.texts = value != "usual",
                 "kept" => s.kept = Kept::read(value).unwrap_or(s.kept),
                 // the file has all there are, or none any more
@@ -1389,7 +1398,7 @@ impl Settings {
         let bars = self.bars.count;
         let rise = if self.bars.below { "bottom" } else { "middle" };
         let volume = if self.own_volume { "player" } else { "pc" };
-        let (mixer, caps) = (shows(self.mixer), shows(self.caps));
+        let (mixer, caps, links) = (shows(self.mixer), shows(self.caps), shows(self.links));
         let (outputs, silent) = (shows(self.outputs), self.silent.join("; "));
         let (toasts, toast_words) = (shows(self.toasts), shows(self.toast_words));
         let missed = shows(self.missed);
@@ -1434,6 +1443,7 @@ impl Settings {
         let [aside, chimes] = [self.aside, self.chimes].map(on);
         let (reads, smileys) = (shows(self.reads), on(self.smileys));
         let (centred, tips) = (on(self.centred), on(self.tips));
+        let performance = on(self.performance);
         let (watches, tells) = (Watch::write_all(&self.watches), Tell::write(&self.tells));
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let [badges, syntax] = [self.badges, self.syntax].map(on);
@@ -1525,6 +1535,8 @@ impl Settings {
              # missed: list those you didn't see yet next to what's going on, or hide\nmissed = {missed}\n\n\
              # no notifications from: apps to leave out, such as Mail; Phone Link\n\
              no notifications from = {toasts_without}\n\n\
+             # connections: show when something has to be connected again, or hide\n\
+             connections = {links}\n\n\
              # caps: show when Caps Lock goes on or off, or hide\ncaps = {caps}\n\n\
              # smileys: short notes may end with one, on or off\nsmileys = {smileys}\n\n\
              # tips: say what a button does when the pointer rests on it, on or off\ntips = {tips}\n\n\
@@ -1638,6 +1650,7 @@ impl Settings {
              # focus: minutes of work and of a break\nfocus = {}, {}\n\n\
              # language: windows, english, deutsch, español or français\nlanguage = {tongue}\n\n\
              # motion: like windows has it, full or less\nmotion = {motion}\n\n\
+             # performance: nothing moves and the graphics card has less to do, on or off\nperformance = {performance}\n\n\
              # texts: as large as windows makes them, or usual\ntexts = {texts}\n\n\
              # kept: days the history goes back, 7, 30 or 90, or all\nkept = {kept}\n\n\
              # profile: none, by app, or the name of one. Each has its apps, then |, and then\n\
@@ -1897,6 +1910,7 @@ mod tests {
             comes: false,
             throws: false,
             hears: Hears::Everything,
+            links: false,
             caps: false,
             smileys: false,
             tips: false,
@@ -2023,6 +2037,7 @@ mod tests {
             profiles: Profile::usual()[1..].to_vec(),
             uses: Uses::One(1),
             motion: Motion::Less,
+            performance: true,
             tongue: Tongue::Spanish,
             texts: false,
             kept: Kept::Month,

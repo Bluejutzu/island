@@ -3,14 +3,18 @@
 
 use std::fmt;
 
+use crate::panel::Work;
+
 /// Where releases are, unless this build was made to try something else.
 pub const RELEASES: &str = match option_env!("ISLAND_RELEASES") {
     Some(other) => other,
     None => "https://github.com/bluejutzu/island/releases",
 };
 /// The public half of the key that releases are signed with, 64 bytes in hex.
-/// Only builds from the release workflow have one; others never update.
+/// Only releases and what `tools/dev.ps1` builds have one; others never update.
 pub const KEY: Option<&str> = option_env!("ISLAND_UPDATE_KEY");
+/// Whether this isn't a release. Only releases are told their version when they're built.
+pub const DEV: bool = option_env!("ISLAND_VERSION").is_none();
 pub const SETUP: &str = "Island-Setup.exe";
 /// Nothing larger than this is downloaded.
 const LARGEST: usize = 64 << 20;
@@ -51,6 +55,15 @@ impl Version {
     }
 }
 
+/// What this program calls itself: its version, or that it's a dev build and of what.
+pub fn name() -> String {
+    match option_env!("ISLAND_BUILD") {
+        _ if !DEV => Version::this().to_string(),
+        Some(build) => format!("dev {build}"),
+        None => "dev".into(),
+    }
+}
+
 impl fmt::Display for Version {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "{}.{}.{}", self.0, self.1, self.2)
@@ -84,6 +97,15 @@ pub enum Status {
 }
 
 impl Status {
+    /// Whether there's something to wait for.
+    pub fn work(self) -> Work {
+        match self {
+            Self::Looking => Work::Goes,
+            Self::Loading(_, part) => Work::Gets(part.min(100)),
+            _ => Work::Rests,
+        }
+    }
+
     /// How it's going, and what a click does about it.
     pub fn words(self, able: Able) -> (String, &'static str) {
         if able == Able::Source {
@@ -172,6 +194,8 @@ mod tests {
         let words = |s: Status| s.words(Able::Installed);
         assert_eq!(words(Status::Loading(v, 42)).0, "Getting version 1.2.3, 42%");
         assert_eq!(words(Status::Ready(v)).1, "Restart");
+        let work = [Status::Looking, Status::Loading(v, 42), Status::Ready(v), Status::Failed];
+        assert_eq!(work.map(Status::work), [Work::Goes, Work::Gets(42), Work::Rests, Work::Rests]);
     }
 
     #[test]
@@ -183,6 +207,12 @@ mod tests {
             assert_eq!(Version::parse(bad), None, "{bad}");
         }
         assert!(Version::this() > Version::default());
+    }
+
+    #[test]
+    fn only_releases_go_by_their_version() {
+        assert_eq!(name().starts_with("dev"), DEV);
+        assert_eq!(name() == Version::this().to_string(), !DEV);
     }
 
     #[test]

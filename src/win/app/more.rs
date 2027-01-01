@@ -133,6 +133,7 @@ pub(super) struct More {
     calls: Calls,
     call: Option<(User, f64)>,
     pub(super) told_by: Told,
+    pub(super) links: Links,
     /// What someone took off the island, though it goes on.
     away: Vec<String>,
     /// What was last on the small island with a button.
@@ -194,6 +195,7 @@ impl More {
             calls: Calls::default(),
             call: None,
             told_by: Told::default(),
+            links: Links::default(),
             away: Vec::new(),
             face: None,
         }
@@ -1220,9 +1222,13 @@ impl App {
             }
             Some(link) => {
                 self.more.calendars.add(link);
+                self.went(Part::Calendar, true);
                 "Getting your calendar"
             }
-            None => "Copy the link of a calendar first",
+            None => {
+                self.went(Part::Calendar, false);
+                "Copy the link of a calendar first"
+            }
         };
         self.tell_of_change(words.into(), None);
     }

@@ -196,26 +196,33 @@ export class Other {
     return { to: loop, at, within: 100, stays: some(0.8, 1.5), pace: 0.8 };
   }
 
-  /** Where it drifts while there's nothing to do for it. */
-  private idle?: { spot: Point; until: number };
+  /** Where it is while there's nothing to do for it. Once it's `placed`, it stays there. */
+  private idle?: { step: Step; placed: boolean; until: number };
+  /** Who it looks at meanwhile. */
+  private looks?: Other;
 
   get idles() {
     return this.where === "name" && !!this.idle;
   }
 
-  /** Drifts in its own part of the window, so they stay spread out, and looks at who's at work. */
-  private watches(who?: Point): Step {
+  /** Takes its place at the name if nothing is left for it. Until then it drifts in its own part of the
+   * window, so they stay spread out, and looks at who's at work. */
+  private watches(making: Making): Step {
     const { crowd } = this;
-    if (!this.idle || this.age > this.idle.until) {
+    const placed = crowd.name.top < innerHeight * 0.75 && !making.needs(this);
+    const how = { within: Infinity, stays: 0.15, pace: 2.6 * crowd.pace };
+    this.looks = making.busy(this.looks);
+    if (placed && !this.idle?.placed) this.idle = { step: this.over(0), placed, until: Infinity };
+    else if (!placed && (!this.idle || this.idle.placed || this.age > this.idle.until)) {
       const spot = crowd.roomy(this, () => {
         const x = innerWidth * (0.05 + (0.9 * (this.seat + Math.random())) / crowd.many);
         // no long ways for nothing
         return { x: clamp(x, this.x.at - 500, this.x.at + 500), y: clamp(innerHeight * some(0.2, 0.9), this.y.at - 200, this.y.at + 200) };
       });
-      this.idle = { spot, until: this.age + some(4, 8) };
+      const at = () => (this.looks ? { x: this.looks.x.at, y: this.looks.y.at } : middle(crowd.name));
+      this.idle = { step: { to: () => spot, at, stays: 0 }, placed, until: this.age + some(4, 8) };
     }
-    const { spot } = this.idle;
-    return { to: () => spot, at: () => who ?? middle(crowd.name), within: Infinity, stays: 0.15, pace: 2.6 * crowd.pace };
+    return { ...this.idle!.step, ...how };
   }
 
   private *leaves(): Generator<Step, void> {
@@ -264,9 +271,12 @@ export class Other {
         continue;
       }
       if (crowd.making) {
-        yield this.watches(crowd.making.busy());
+        yield this.watches(crowd.making);
         continue;
       }
+      // the footer is made, and it's where it should be already
+      if (this.idle?.placed) yield { ...this.idle.step, stays: some(2, 6) };
+      this.idle = undefined;
       const free = letters.flatMap((l, i) => (l.held || l.mine || crowd.wanted(i) ? [] : [i]));
       if (free.length && !crowd.rests && crowd.name.top < innerHeight * 0.75) {
         crowd.rests = some(10, 18);
@@ -397,7 +407,7 @@ export class Crowd {
   /** Seconds until Windows' own pointer is back. */
   private leaves = 0;
 
-  constructor(private end: HTMLElement, private install: HTMLElement, readonly footer: Footer) {
+  constructor(private end: HTMLElement, private install: HTMLElement, readonly footer: Footer, builds: boolean) {
     this.el.className = "crowd";
     this.el.ariaHidden = "true";
     this.others = shuffled(PASTELS).slice(0, this.many).map((c, n) => new Other(c, this, n));
@@ -413,10 +423,7 @@ export class Crowd {
     this.look = new Look(this.you, BLUE);
     this.el.append(...this.others.map((o) => o.el), this.you);
     document.body.append(this.el);
-    this.making = new Making(document.querySelector("body > footer")!, footer, this.many, () => {
-      this.making = null;
-      this.rests = some(4, 8);
-    });
+    this.build(builds);
 
     install.addEventListener("click", () => (this.installed = true));
     const move = (e: PointerEvent) => {
@@ -448,6 +455,18 @@ export class Crowd {
         if (e instanceof PointerEvent) move(e);
       });
     document.documentElement.addEventListener("pointerleave", () => (this.pointer = null));
+  }
+
+  /** Makes the footer, from the start, or has it done right away. */
+  build(on: boolean) {
+    this.making?.settleAll();
+    if (!on) return;
+    this.making = new Making(document.querySelector("body > footer")!, this.footer, this.many, () => {
+      this.making = null;
+      this.rests = some(4, 8);
+    });
+    // whoever is there already starts now
+    if (this.where === "name") this.others.forEach((o) => o.quit());
   }
 
   /** The letter under your pointer, once the name has its colours. */

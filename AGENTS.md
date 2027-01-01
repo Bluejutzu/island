@@ -40,6 +40,11 @@ cargo clippy --profile checks --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+Everything that isn't made by the *Release* workflow or `tools/package.ps1` is a dev build: it
+says *dev* instead of a version, and has a badge in the settings. `tools/dev.ps1` builds one and
+puts it in place of the island that's installed, where the next release can be installed over it.
+It quits the island and starts it again, so ask first.
+
 `checks` is nearly a release and builds in a fraction of the time, so use it while trying things.
 `cargo test --lib` is the quick one and runs on any system. The rest needs Windows, or the
 target `x86_64-pc-windows-gnu` with Wine. Wine has no icon font, so icons are boxes there.
@@ -66,8 +71,9 @@ pointer, presses keys and changes the clipboard, so ask before running it on som
 quit their island first. GitHub runs it for every pull request, in the parts `first`, `music`,
 `settings`, `keys`, `chats` and `more`, and keeps what it saw as `pictures-<part>`.
 
-It clicks on fixed positions. **A new row in the settings moves everything below it**, by 60 for
-most rows, so go through the clicks on that page in `smoke.ps1` as well.
+It clicks on fixed positions. **A new row in the settings moves everything below it**, by 72 for
+most rows, so go through the clicks on that page in `smoke.ps1` as well. `Open-Page` goes to a page
+by its name, from `$pages`, which has the same order as `Section::ALL`.
 
 What it prints comes from `tools/checks.ps1`, which the checks for the installer and the Store
 use too. It reads the names of all checks from the script, so a new `Check "it does this" $ok $saw`

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::time::Instant;
 use std::{env, fs, panic, ptr};
 
-use island::update::Version;
+use island::update;
 use windows::Win32::Foundation::{HANDLE, STATUS_HEAP_CORRUPTION};
 use windows::Win32::Storage::FileSystem::WriteFile;
 use windows::Win32::System::Diagnostics::Debug::*;
@@ -61,7 +61,7 @@ pub fn note(what: &str) {
         t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds
     );
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(f, "{when}  Island {}  {what}\r", Version::this());
+        let _ = writeln!(f, "{when}  Island {}  {what}\r", update::name());
     }
 }
 

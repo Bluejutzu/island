@@ -200,7 +200,7 @@ impl Menu {
 
 /// How large the settings window is at first, and at least.
 pub const USUAL: (f32, f32) = (1080.0, 740.0);
-pub const LEAST: (f32, f32) = (780.0, 560.0);
+pub const LEAST: (f32, f32) = (840.0, 594.0);
 
 /// The inside of the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -220,7 +220,7 @@ impl Default for Room {
 impl Room {
     /// Where the names of the pages end.
     pub fn aside(&self) -> f32 {
-        50.0 + 132.0 * self.side
+        50.0 + 160.0 * self.side
     }
 
     /// From where to where a page goes. Lists take more room than switches,
@@ -235,8 +235,7 @@ impl Room {
 }
 
 /// A page of the settings, in the order of the sidebar. They're sorted by where
-/// someone would look, not by what the code has to do with each other. Some share
-/// a name there, and have tabs next to each other instead.
+/// someone would look, not by what the code has to do with each other.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
     /// Looks through all others.
@@ -253,32 +252,41 @@ pub enum Section {
     Profiles,
     Hiding,
     Player,
+    /// The big player.
+    Large,
     Songs,
     Lyrics,
     Colours,
     Bars,
     /// What you listened to.
     Wraps,
-    Chats,
+    Spotify,
     Weather,
     Calendar,
+    Timers,
     Shelf,
     Loads,
-    Timers,
+    /// The quick bar, and what's picked up from the screen.
+    Tools,
     Apps,
+    Chats,
     GitHub,
+    /// What's in a commit.
+    Changes,
+    Notifications,
     History,
     General,
-    Notifications,
     Sound,
     Keys,
     Mouse,
     Updates,
+    /// Who knows the lyrics, the numbers and the weather.
+    Sources,
     Privacy,
 }
 
 impl Section {
-    pub const ALL: [Self; 30] = [
+    pub const ALL: [Self; 35] = [
         Self::Find,
         Self::Look,
         Self::Small,
@@ -288,94 +296,55 @@ impl Section {
         Self::Profiles,
         Self::Hiding,
         Self::Player,
+        Self::Large,
         Self::Songs,
         Self::Lyrics,
         Self::Colours,
         Self::Bars,
         Self::Wraps,
-        Self::Chats,
+        Self::Spotify,
         Self::Weather,
         Self::Calendar,
+        Self::Timers,
         Self::Shelf,
         Self::Loads,
-        Self::Timers,
+        Self::Tools,
         Self::Apps,
+        Self::Chats,
         Self::GitHub,
+        Self::Changes,
+        Self::Notifications,
         Self::History,
         Self::General,
-        Self::Notifications,
         Self::Sound,
         Self::Keys,
         Self::Mouse,
         Self::Updates,
+        Self::Sources,
         Self::Privacy,
     ];
-    /// Those with a name of their own in the sidebar, a little apart by what
-    /// they're for.
-    pub const SIDE: [&[Self]; 4] = [
-        &[Self::Find],
-        &[
-            Self::Look,
-            Self::Hiding,
-            Self::Player,
-            Self::Chats,
-            Self::Weather,
-            Self::Calendar,
-            Self::Shelf,
-        ],
-        &[Self::Apps, Self::History],
-        &[Self::General, Self::Keys, Self::Updates, Self::Privacy],
+    /// The headings in the sidebar, each with the first page below it.
+    pub const GROUPS: [(&str, Self); 5] = [
+        ("Island", Self::Look),
+        ("Music", Self::Player),
+        ("Day to day", Self::Weather),
+        ("Your apps", Self::Apps),
+        ("System", Self::General),
     ];
 
-    /// Whose name it's under.
-    pub fn home(self) -> Self {
-        match self {
-            Self::Small | Self::Beside | Self::Overview | Self::Pages | Self::Profiles => {
-                Self::Look
-            }
-            Self::Songs | Self::Lyrics | Self::Colours | Self::Bars | Self::Wraps => Self::Player,
-            Self::Notifications | Self::Sound => Self::General,
-            Self::Mouse => Self::Keys,
-            Self::Loads | Self::Timers => Self::Shelf,
-            Self::GitHub => Self::Apps,
-            other => other,
-        }
+    /// Which heading it's below. The search is above all of them.
+    fn group(self) -> Option<usize> {
+        Self::GROUPS.iter().rposition(|(_, first)| *first as usize <= self as usize)
     }
 
-    /// All pages under the same name, if there's more than this one.
-    pub fn tabs(self) -> &'static [Self] {
-        match self.home() {
-            Self::Look => &[
-                Self::Look,
-                Self::Small,
-                Self::Beside,
-                Self::Overview,
-                Self::Pages,
-                Self::Profiles,
-            ],
-            Self::Player => {
-                &[Self::Player, Self::Songs, Self::Lyrics, Self::Colours, Self::Bars, Self::Wraps]
-            }
-            Self::General => &[Self::General, Self::Notifications, Self::Sound],
-            Self::Keys => &[Self::Keys, Self::Mouse],
-            Self::Shelf => &[Self::Shelf, Self::Loads, Self::Timers],
-            _ => &[],
-        }
-    }
-
-    /// How far down the sidebar its name starts.
+    /// Where it starts in the sidebar, as if that wasn't scrolled.
     pub fn top(self) -> f32 {
-        let mut top = 58.0;
-        for group in Self::SIDE {
-            for s in group {
-                if *s == self.home() {
-                    return top;
-                }
-                top += 33.0;
+        match self.group() {
+            Some(g) => {
+                NAMES + GROUP + (self as usize - 1) as f32 * 33.0 + g as f32 * (GROUP + 10.0)
             }
-            top += 10.0;
+            None => 58.0,
         }
-        top
     }
 
     /// Something shows what the settings do.
@@ -386,59 +355,51 @@ impl Section {
         )
     }
 
-    /// In the sidebar.
     pub fn name(self) -> &'static str {
-        match self.home() {
+        match self {
             Self::Find => "Find a setting",
             Self::Look => "Look",
-            Self::Hiding => "Hiding",
-            Self::Player => "Music",
-            Self::Chats => "Chats and calls",
-            Self::Weather => "Weather",
-            Self::Calendar => "Calendar",
-            Self::Shelf => "Shelf and timers",
-            Self::Apps => "Apps",
-            Self::History => "History",
-            Self::General => "General",
-            Self::Keys => "Shortcuts",
-            Self::Updates => "Updates",
-            _ => "Privacy",
-        }
-    }
-
-    /// Next to the others under the same name.
-    pub fn tab(self) -> &'static str {
-        match self {
-            Self::Look => "Shape",
             Self::Small => "Small island",
             Self::Beside => "Side islands",
             Self::Overview => "Overview",
             Self::Pages => "Pages",
             Self::Profiles => "Profiles",
+            Self::Hiding => "Hiding",
             Self::Player => "Player",
+            Self::Large => "Big player",
             Self::Songs => "Songs",
             Self::Lyrics => "Lyrics",
             Self::Colours => "Colours",
             Self::Bars => "Bars",
             Self::Wraps => "Wraps",
-            Self::General => "Basics",
-            Self::Notifications => "Notifications",
-            Self::Sound => "Sound",
-            Self::Keys => "Everywhere",
-            Self::Mouse => "On the island",
+            Self::Spotify => "Spotify",
+            Self::Weather => "Weather",
+            Self::Calendar => "Calendar",
+            Self::Timers => "Timers",
             Self::Shelf => "Shelf",
             Self::Loads => "Downloads",
-            Self::Timers => "Timers",
+            Self::Tools => "Quick bar and tools",
+            Self::Apps => "Apps",
+            Self::Chats => "Chats and calls",
             Self::GitHub => "GitHub",
-            other => other.name(),
+            Self::Changes => "Code changes",
+            Self::Notifications => "Notifications",
+            Self::History => "History",
+            Self::General => "General",
+            Self::Sound => "Sound",
+            Self::Keys => "Shortcuts",
+            Self::Mouse => "Mouse and keyboard",
+            Self::Updates => "Updates",
+            Self::Sources => "Sources",
+            Self::Privacy => "Privacy",
         }
     }
 
-    /// Where it is, from the sidebar on.
+    /// Where it is, from the heading on.
     pub fn path(self) -> String {
-        match self.tabs() {
-            [] if self == self.home() => self.name().into(),
-            _ => format!("{} › {}", self.name(), self.tab()),
+        match self.group() {
+            Some(g) => format!("{} › {}", Self::GROUPS[g].0, self.name()),
+            None => self.name().into(),
         }
     }
 
@@ -453,27 +414,32 @@ impl Section {
             Self::Pages => "Which ones it has, and the big island",
             Self::Profiles => "Another look for games, work or music, and sharing yours",
             Self::Hiding => "When it’s out of sight, and what it does in full screen",
-            Self::Player => "Buttons, cover, stats and the big player",
-            Self::Songs => "New and paused songs, long titles, and the next song",
+            Self::Player => "Its cover and buttons, and where bars and lyrics go",
+            Self::Large => "With a large cover and all of the lyrics, and when it closes",
+            Self::Songs => "New and paused songs, and long titles",
             Self::Lyrics => "Where they show, how they light up, adlibs and rude words",
             Self::Colours => "The colours of the song behind it",
             Self::Bars => "How the moving bars look, and what they listen to",
             Self::Wraps => "What you listened to, by the week and the month",
-            Self::Chats => "Claude Code, Codex, and how long you’re in a call",
+            Self::Spotify => "Connecting it, the next song, likes, and its volume",
             Self::Weather => "Your places, rain, and degrees",
             Self::Calendar => "Your days, with maps and a button to join meetings",
+            Self::Timers => "Minutes to choose from, and rounds of focus",
             Self::Shelf => "Files, screenshots, quick notes and what you copied",
             Self::Loads => "What your browser downloads, also in the background",
-            Self::Timers => "Minutes to choose from, and rounds of focus",
+            Self::Tools => "Colours and text from the screen, saved texts and currencies",
             Self::Apps => "Which apps may show something, and connecting Claude or Codex",
+            Self::Chats => "Claude Code, Codex, and how long you’re in a call",
             Self::GitHub => "Your repositories: pull requests, checks and pushes, as they happen",
+            Self::Changes => "What a commit changed, and how its code looks",
+            Self::Notifications => "What your other apps tell you, and the island’s short notes",
             Self::History => "What apps did on the island",
-            Self::General => "Start with Windows, short notes, and resetting everything",
-            Self::Notifications => "What your other apps tell you, and which of them may",
+            Self::General => "Language, start with Windows, and resetting everything",
             Self::Sound => "Volume of your apps, and how the island sounds",
             Self::Keys => "Keys that work everywhere on your PC",
             Self::Mouse => "The wheel, the middle button, and keys once it’s open",
             Self::Updates => "New versions, licences and reporting a problem",
+            Self::Sources => "Who the island asks for lyrics, numbers and the weather",
             Self::Privacy => "What’s saved, what goes online, and deleting it all",
         }
     }
@@ -481,21 +447,26 @@ impl Section {
     /// Other words someone might look for.
     fn more(self) -> &'static str {
         match self {
+            Self::Look => "shape",
             Self::Beside => "two second lip connected merged",
             Self::Hiding => "hide fullscreen",
             Self::Profiles => "share export import code theme preset gaming switch friend",
+            Self::Large => "large fullscreen expanded",
             Self::Chats => "ai agents discord teams zoom voice",
             Self::Calendar => {
                 "meeting event appointment google outlook ics teams zoom join week month trip"
             }
             Self::Loads => "browser file chrome edge firefox save",
             Self::Timers => "clock pomodoro countdown",
+            Self::Tools => "search calculator launcher snippets",
             Self::Apps => "programs block allow browser spotify chatgpt permissions",
             Self::History => "log who accessed permissions",
             Self::GitHub => "git repository repo pull request pr commit branch ci actions merge",
+            Self::Changes => "git commits diff pull request files",
             Self::Keys => {
                 "hotkeys keybinds keyboard shortcut play pause next mute timer clipboard screenshot"
             }
+            Self::Sources => "credits provider website",
             Self::Privacy => "data files delete internet policy https",
             Self::Colours => "colors gradient",
             Self::Wraps => "wrapped recap statistics top songs artists",
@@ -506,7 +477,7 @@ impl Section {
         }
     }
 
-    /// Lists something that opens or has a layout of its own, and no settings.
+    /// Lists something that opens or has a layout of its own.
     pub fn is_list(self) -> bool {
         matches!(self, Self::Apps | Self::History | Self::Privacy | Self::Keys)
     }
@@ -575,6 +546,7 @@ pub enum Toggle {
     Details,
     Reads,
     Smileys,
+    Performance,
     /// What a button without words does, next to it.
     Tips,
     Centred,
@@ -609,13 +581,15 @@ pub enum Toggle {
     Outside,
     /// Buttons to approve, merge and run again on the pages about GitHub.
     Acts,
+    /// Say so when something has to be connected again.
+    Links,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 63;
+    const EXTRAS: usize = 65;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -629,6 +603,7 @@ impl Toggle {
             Self::Peek => s.peek,
             Self::Commands => s.commands,
             Self::Caps => s.caps,
+            Self::Links => s.links,
             Self::Mixer => s.mixer,
             Self::History => s.history,
             Self::Chats => s.chats,
@@ -664,6 +639,7 @@ impl Toggle {
             Self::Details => s.details,
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
+            Self::Performance => s.performance,
             Self::Tips => s.tips,
             Self::Centred => s.centred,
             Self::Doings => s.doings,
@@ -699,6 +675,7 @@ impl Toggle {
             Self::Peek => &mut s.peek,
             Self::Commands => &mut s.commands,
             Self::Caps => &mut s.caps,
+            Self::Links => &mut s.links,
             Self::Mixer => &mut s.mixer,
             Self::History => &mut s.history,
             Self::Chats => &mut s.chats,
@@ -727,6 +704,7 @@ impl Toggle {
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
+            Self::Performance => &mut s.performance,
             Self::Tips => &mut s.tips,
             Self::Centred => &mut s.centred,
             Self::Doings => &mut s.doings,
@@ -833,6 +811,8 @@ impl Toggle {
             Self::Outside,
             Self::Acts,
             Self::Seeks,
+            Self::Performance,
+            Self::Links,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -902,6 +882,8 @@ impl Toggle {
             Self::Outside => 60,
             Self::Acts => 61,
             Self::Seeks => 62,
+            Self::Performance => 63,
+            Self::Links => 64,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -1862,12 +1844,21 @@ fn lasts(seconds: f32) -> String {
     }
 }
 
+/// How what a button began is going.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Work {
+    #[default]
+    Rests,
+    /// It takes as long as it takes.
+    Goes,
+    /// So many percent of it are here.
+    Gets(u8),
+}
+
 /// Something to click in the settings window.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Part {
     Section(Section),
-    /// Another page under the same name.
-    Tab(Section),
     /// To the page where something is.
     Go(Section),
     Pick(Pick, usize),
@@ -2042,8 +2033,9 @@ pub struct Counts {
     pub words: f32,
     /// What has keys, a bit for each.
     pub keyed: u64,
-    /// How far the list was scrolled.
+    /// How far the list was scrolled, and the names in the sidebar.
     pub scroll: f32,
+    pub names: f32,
     /// Places to have the weather of, whether one is where the PC is, and what
     /// was found of others.
     pub places: usize,
@@ -2154,18 +2146,31 @@ impl Line {
             Self::Known => 194.0,
             Self::Note(_) => 24.0,
             Self::Profile(_) | Self::Watch(_) => ROW,
-            Self::Tile(_) => 52.0,
-            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 52.0,
-            Self::City(_) | Self::Output(_) | Self::Sender(_) | Self::Snippet(_) => 52.0,
-            Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 46.0,
-            Self::Find(_) | Self::Found(..) => 46.0,
+            Self::Tile(_) => 54.0,
+            Self::Place(_) | Self::Over(_) | Self::Runs(_) | Self::Calendar(_) => 54.0,
+            Self::City(_) | Self::Output(_) | Self::Sender(_) | Self::Snippet(_) => 54.0,
+            Self::With(_) | Self::RunsFor(_) | Self::Branch(_) => 48.0,
+            Self::Find(_) | Self::Found(..) => 48.0,
         }
     }
 
-    /// It's in one box with those above and below.
+    /// It's on a card.
     pub fn boxed(self) -> bool {
         let own = matches!(self, Self::Looks | Self::Timers | Self::Rounds);
         !own && !matches!(self, Self::Head(_) | Self::Crumb(_) | Self::Note(_))
+    }
+
+    /// It shares the card of the one above, as it folded out of that.
+    fn joins(self, above: Option<(Self, bool)>) -> bool {
+        match self {
+            Self::With(_) | Self::RunsFor(_) | Self::Branch(_) | Self::Found(..) => true,
+            Self::Do(Part::BrowseFor | Part::Rename | Part::Unprofile | Part::Unwatch) => true,
+            // these are also there for all repositories
+            Self::Pick(p, ..) if p.tells().is_some() => {
+                above.is_some_and(|(row, joined)| joined || matches!(row, Self::Watch(_)))
+            }
+            _ => false,
+        }
     }
 
     /// What it's called and what that means, as far as that's always the same.
@@ -2346,6 +2351,9 @@ impl Line {
                 "cache images covers photos offline internet"
             }
             Self::Toggle(Toggle::Details, ..) => "debug logs crash error bug restart why",
+            Self::Toggle(Toggle::Performance, ..) => {
+                "gpu graphics card resources games lag slow fps power saver battery animation"
+            }
             Self::Toggle(Toggle::Smileys, ..) => "emoji emoticons faces happy sad",
             Self::Toggle(Toggle::Tips, ..) => "tooltips hints help labels icons hover meaning",
             Self::Toggle(Toggle::KeepsWords, ..) => "cache offline save words internet",
@@ -2435,6 +2443,7 @@ impl Line {
             Self::Timers => "minutes preset length duration alarm countdown quick",
             Self::Toggle(Toggle::Doings, ..) => "own push commit notification self activity",
             Self::Toggle(Toggle::Caps, ..) => "keyboard key capital letters notification",
+            Self::Toggle(Toggle::Links, ..) => "reconnect lost expired failed error sign in login",
             Self::Toggle(Toggle::History, ..) => "log privacy record apps past",
             Self::Do(Part::Guide) => "tutorial help tour welcome onboarding learn",
             Self::Do(Part::File) => "config configuration folder edit backup text",
@@ -2446,16 +2455,19 @@ impl Line {
     }
 }
 
-/// What most rows take.
-const ROW: f32 = 60.0;
+/// What most rows take, and what's between two of them.
+const ROW: f32 = 66.0;
+const GAP: f32 = 6.0;
+/// Where the words of a row start, after its icon.
+pub const IN: f32 = 58.0;
 
 /// The words in a text, without capitals and accents, as not everyone types those.
 /// Pages and rows of the settings with a name that `at` knows, and where in it.
-pub fn named(at: impl Fn(&str) -> Option<usize>) -> Vec<(usize, Match)> {
+pub fn by_name(at: impl Fn(&str) -> Option<usize>) -> Vec<(usize, Match)> {
     let n = Counts { screens: 2, ..Counts::default() };
     let mut all: Vec<(usize, Match)> = Vec::new();
     for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
-        let page = if s == s.home() { s.name() } else { s.tab() };
+        let page = s.name();
         all.extend(at(page).map(|i| (i, Match::Setting(s, page))));
         for row in rows(s, &n) {
             let name = row.says().0;
@@ -2556,11 +2568,16 @@ impl Hits {
         let mut all = Vec::new();
         let plain = Counts { screens: n.screens, store: n.store, ..Counts::default() };
         for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
-            let page = Line::Go(s, s.tab(), s.about());
+            let page = Line::Go(s, s.name(), s.about());
             let path = s.path();
-            let own = say(&path);
-            let texts =
-                [(&*path, 5), (&own, 5), (s.more(), 4), (s.about(), 1), (&say(s.about()), 1)];
+            let texts = [
+                (s.name(), 5),
+                (&*say(s.name()), 5),
+                (s.more(), 4),
+                (&path, 2),
+                (s.about(), 1),
+                (&say(s.about()), 1),
+            ];
             all.push((points(&texts), s, page));
             let mut head = "";
             for row in rows(s, &plain) {
@@ -2611,18 +2628,13 @@ impl Hits {
 
     /// What was found, page by page, or all pages while nobody asked.
     fn rows(&self) -> Vec<Line> {
-        let page = |s: &Section| Line::Go(*s, s.tab(), s.about());
         if !self.asked {
             let mut list = Vec::new();
-            for home in [Section::Look, Section::Player] {
-                list.push(Line::Head(home.name()));
-                list.extend(home.tabs().iter().map(page));
+            for s in &Section::ALL[1..] {
+                let head = Section::GROUPS.iter().find(|(_, first)| first == s);
+                list.extend(head.map(|(words, _)| Line::Head(words)));
+                list.push(Line::Go(*s, s.name(), s.about()));
             }
-            list.push(Line::Head("Everything else"));
-            let rest = Section::ALL
-                .iter()
-                .filter(|s| !matches!(s.home(), Section::Find | Section::Look | Section::Player));
-            list.extend(rest.map(page));
             return list;
         }
         let all = || self.all.iter().flatten();
@@ -2695,6 +2707,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 Head("Movement"),
                 dial(Dial::Bounce, "Bounce", "How much it springs when it changes"),
                 dial(Dial::Pace, "Speed of movement", "How fast it opens and closes"),
+                pick(Pick::Motion, "Animations", "Without them, everything is just there"),
             ]);
             list
         }
@@ -2735,9 +2748,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Left, "On the left side", "Stays there on a small island of its own"),
             pick(Pick::Right, "On the right side", "Makes room when a second thing happens"),
             Go(
-                Section::Songs,
+                Section::Spotify,
                 "The next song",
-                "When it shows, here and in the big player, is under Songs",
+                "When it shows, here and in the big player, is under Spotify",
             ),
         ],
         Section::Overview => {
@@ -2883,26 +2896,31 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
                 extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),
                 extra(Extra::Icon, "App icon", "On the corner of the cover"),
-                extra(Extra::Like, "Like button", "For songs from Spotify, once it’s connected"),
-                Head("Big player"),
-                extra(
-                    Extra::Large,
-                    "Button for the big player",
-                    "It has a large cover, and all of the lyrics",
-                ),
-                toggle(Toggle::Big, "Always open the big player", "Instead of the usual one"),
-                pick(
-                    Pick::PlayerCloses,
-                    "The big player closes",
-                    "Escape and its shortcut always work",
-                ),
-                Count(Dial::PlayerFor, "The big player stays for", "After the pointer left it"),
-                Head("Where stats come from"),
-                Do(Part::Origin(Source::Kworb)),
-                Do(Part::Origin(Source::Deezer)),
-                Do(Part::Origin(Source::Wikipedia)),
             ]
         }
+        Section::Large => vec![
+            Head("How it opens and closes"),
+            toggle(
+                Toggle::Extra(Extra::Large),
+                "Button for the big player",
+                "It has a large cover, and all of the lyrics",
+            ),
+            toggle(Toggle::Big, "Always open the big player", "Instead of the usual one"),
+            pick(
+                Pick::PlayerCloses,
+                "The big player closes",
+                "Escape and its shortcut always work",
+            ),
+            Count(Dial::PlayerFor, "The big player stays for", "After the pointer left it"),
+            Head("What’s sung"),
+            toggle(Toggle::Reads, "Lyrics in the big player", "The bars are there without them"),
+            dial(Dial::Letters, "Lyrics size in the big player", ""),
+            toggle(
+                Toggle::Aside,
+                "Adlibs on a line of their own",
+                "In the big player, below the line they belong to",
+            ),
+        ],
         Section::Songs => vec![
             Head("On the small island"),
             toggle(
@@ -2920,6 +2938,15 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Titles, "Titles that don’t fit", "Gliding by lets you read all of them"),
             dial(Dial::Glide, "Gliding speed", ""),
             Count(Dial::Every, "Time between two rounds", "Before a title glides by again"),
+        ],
+        Section::Spotify => vec![
+            Head("Connect Spotify for the next song, likes and playlists"),
+            Do(Part::Spotify),
+            Do(Part::Dashboard),
+            Do(Part::Address),
+            Note(
+                "Without that, the next song is only there while you play an album in order, thanks to Deezer.",
+            ),
             Head("Next song"),
             pick(
                 Pick::Next,
@@ -2927,12 +2954,17 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Beside the island and in the big player. Click it to go there",
             ),
             Count(Dial::Soon, "How early it shows", "Before the end of the song that plays"),
-            Head("Connect Spotify for the next song, likes and playlists"),
-            Do(Part::Spotify),
-            Do(Part::Dashboard),
-            Do(Part::Address),
-            Note(
-                "Without that, the next song is only there while you play an album in order, thanks to Deezer.",
+            Head("In the player"),
+            toggle(
+                Toggle::Extra(Extra::Like),
+                "Like button",
+                "For songs from Spotify, once it’s connected",
+            ),
+            Head("Volume"),
+            toggle(
+                Toggle::Slider,
+                "Move Spotify’s own slider",
+                "In steps of 10, as in Spotify. Otherwise it’s the volume Windows has for it",
             ),
         ],
         Section::Wraps => vec![
@@ -2965,7 +2997,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Where you see them"),
             toggle(Toggle::Along, "Lyrics on the small island", "Where the title is otherwise"),
             toggle(Toggle::Within, "Lyrics in the open player", "Below its buttons"),
-            toggle(Toggle::Reads, "Lyrics in the big player", "The bars are there without them"),
+            Go(Section::Large, "In the big player", "Also how large they are there"),
             dial(
                 Dial::Roomy,
                 "Extra width for lyrics",
@@ -3006,14 +3038,9 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Timing for this song",
                 "On top of that, and it’s remembered for each song",
             ),
-            Head("Big player"),
-            dial(Dial::Letters, "Lyrics size in the big player", ""),
-            toggle(
-                Toggle::Aside,
-                "Adlibs on a line of their own",
-                "In the big player, below the line they belong to",
-            ),
-            Head("Where they come from"),
+        ],
+        Section::Sources => vec![
+            Head("Where lyrics come from"),
             pick(Pick::Lines, "Look for lyrics at", "Only while they’re on the island"),
             toggle(
                 Toggle::KeepsWords,
@@ -3022,6 +3049,13 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             Do(Part::Site(0)),
             Do(Part::Site(1)),
+            Head("Where stats come from"),
+            Do(Part::Origin(Source::Kworb)),
+            Do(Part::Origin(Source::Deezer)),
+            Do(Part::Origin(Source::Wikipedia)),
+            Head("Where the weather comes from"),
+            Do(Part::Forecasts),
+            Do(Part::Towns),
         ],
         Section::Colours => vec![
             Head("Colours behind the song"),
@@ -3069,43 +3103,42 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Note("In Discord, Teams, Zoom, your browser or any other app that calls."),
             Head("More about chats"),
             Go(Section::Apps, "Connect Claude Code, Codex or Copilot", "Under Apps, once for each"),
-            Go(Section::Beside, "A chat beside the song", "Under Look, with a second island"),
+            Go(Section::Beside, "A chat beside the song", "Under Side islands, with a second one"),
         ],
-        Section::Shelf => {
+        Section::Shelf => vec![
+            Head("What’s on the shelf"),
+            toggle(
+                Toggle::Screenshots,
+                "Keep new screenshots on the shelf",
+                "They stay in their folder as well",
+            ),
+            toggle(
+                Toggle::Notebook,
+                "Quick notes",
+                "Type a line, and it stays until you tick it off",
+            ),
+            toggle(
+                Toggle::Clipboard,
+                "Keep what you copied",
+                "The last 50, also pictures, until the island quits. Passwords from managers are skipped",
+            ),
+            Head("When you copy something"),
+            toggle(
+                Toggle::Copied,
+                "Show copied colours and links",
+                "Click a link’s note to open it",
+            ),
+            Head("Everything else you keep"),
+            Go(Section::Loads, "Finished downloads", "Put them with your files, under Downloads"),
+            Go(Section::Tools, "Snippets and colours", "Under Quick bar and tools"),
+        ],
+        Section::Tools => {
             let mut list = vec![
-                Head("What’s on the shelf"),
-                toggle(
-                    Toggle::Screenshots,
-                    "Keep new screenshots on the shelf",
-                    "They stay in their folder as well",
-                ),
-                toggle(
-                    Toggle::Notebook,
-                    "Quick notes",
-                    "Type a line, and it stays until you tick it off",
-                ),
-                toggle(
-                    Toggle::Clipboard,
-                    "Keep what you copied",
-                    "The last 50, also pictures, until the island quits. Passwords from managers are skipped",
-                ),
-                Head("When you copy something"),
-                toggle(
-                    Toggle::Copied,
-                    "Show copied colours and links",
-                    "Click a link’s note to open it",
-                ),
                 Head("Colours from the screen"),
                 Do(Part::Colour),
                 pick(Pick::Code, "Copied as", "The last ones stay under Copied on the shelf"),
                 Head("Text from the screen"),
                 Do(Part::Text),
-                Head("Snippets"),
-            ];
-            list.extend((0..n.snippets).map(Line::Snippet));
-            list.extend([
-                Note("Type ;mail = and your address in the quick bar to save it, and ;mail to copy it."),
-                Note("With only ;mail, it saves what you copied last, if there’s no snippet yet."),
                 Head("Quick bar"),
                 toggle(
                     Toggle::Rates,
@@ -3117,6 +3150,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Find your things too",
                     "Settings, snippets, notes and copied text, as you type a word of them",
                 ),
+                Head("Snippets"),
+            ];
+            list.extend((0..n.snippets).map(Line::Snippet));
+            list.extend([
+                Note("Type ;mail = and your address in the quick bar to save it, and ;mail to copy it."),
+                Note("With only ;mail, it saves what you copied last, if there’s no snippet yet."),
             ]);
             list
         }
@@ -3146,6 +3185,10 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Line::Timers,
             Head("A round of focus"),
             Line::Rounds,
+            Head("When the time is up"),
+            pick(Pick::Rings, "When a timer ends", "The island shows it either way"),
+            Do(Part::Hear),
+            Go(Section::Sound, "Island volume", "How loud that is, under Sound"),
         ],
         Section::Calendar => {
             let mut list = vec![Head("Your calendars")];
@@ -3244,24 +3287,13 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Icons from the repositories",
                     "Their favicon or logo if there’s one, instead of GitHub’s picture",
                 ),
-                Head("Commits and changes"),
-                toggle(
-                    Toggle::Inside,
-                    "Open them on the island",
-                    "With their files and who they’re from, instead of in your browser",
-                ),
-                pick(Pick::Dye, "Colours of changes", "For what’s new, what’s gone and the code"),
-                pick(
-                    Pick::Beside,
-                    "Beside lines that changed",
-                    "To find them without colours, too",
-                ),
-                toggle(
-                    Toggle::Syntax,
-                    "Colours in code",
-                    "So names, numbers and texts are easy to tell apart",
+                Go(
+                    Section::Changes,
+                    "Commits and changes",
+                    "Whether they open here, and their colours",
                 ),
             ]);
+            list.push(Head("Pull requests and runs"));
             list.push(if n.own {
                 Note("To approve, merge and run again from here, connect with gh instead.")
             } else {
@@ -3273,6 +3305,21 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             });
             list
         }
+        Section::Changes => vec![
+            Head("Commits and changes"),
+            toggle(
+                Toggle::Inside,
+                "Open them on the island",
+                "With their files and who they’re from, instead of in your browser",
+            ),
+            pick(Pick::Dye, "Colours of changes", "For what’s new, what’s gone and the code"),
+            pick(Pick::Beside, "Beside lines that changed", "To find them without colours, too"),
+            toggle(
+                Toggle::Syntax,
+                "Colours in code",
+                "So names, numbers and texts are easy to tell apart",
+            ),
+        ],
         Section::Weather => {
             let mut list = vec![
                 Head("Weather"),
@@ -3308,9 +3355,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "Approximate is your town, precise is to a kilometre",
                 ),
                 Do(Part::Location),
-                Head("Where it comes from"),
-                Do(Part::Forecasts),
-                Do(Part::Towns),
             ]);
             list
         }
@@ -3328,9 +3372,8 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             list.extend([
                 Head("Sounds of the island"),
                 dial(Dial::Loud, "Island volume", "Only of the island’s own sounds"),
-                pick(Pick::Rings, "When a timer ends", "The island shows it either way"),
                 toggle(Toggle::Chimes, "Chime for reminders", "And between work and break"),
-                Do(Part::Hear),
+                Go(Section::Timers, "When a timer ends", "Its sound is under Timers"),
             ]);
             list
         }
@@ -3359,6 +3402,23 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             list.extend([
                 Note("An app is on this list once it has sent you something."),
                 Note("Nothing they say is saved, and none of it pops up in Do Not Disturb."),
+                Head("Short notes"),
+                toggle(
+                    Toggle::Links,
+                    "Show when something needs connecting",
+                    "Spotify, GitHub, Claude Code and others, if they let go or it didn’t work",
+                ),
+                toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
+                Count(
+                    Dial::Notes,
+                    "How long notes stay",
+                    "For what you plug in, copy, or get done",
+                ),
+                toggle(
+                    Toggle::Smileys,
+                    "Smileys in short notes",
+                    "A :) when something worked, and a :( when it didn’t",
+                ),
             ]);
             list
         }
@@ -3367,7 +3427,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             pick(Pick::Tongue, "Language", "Of the island and these settings"),
             toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
             Head("Easier to see"),
-            pick(Pick::Motion, "Animations", "Without them, everything is just there"),
             toggle(
                 Toggle::Texts,
                 "As large as text in Windows",
@@ -3378,21 +3437,13 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "Say what buttons do",
                 "Once the pointer rests on one that has no words",
             ),
-            Head("Short notes"),
-            toggle(Toggle::Caps, "Show Caps Lock", "When it goes on or off"),
-            Count(Dial::Notes, "How long notes stay", "For what you plug in, copy, or get done"),
+            Head("Easier on your PC"),
             toggle(
-                Toggle::Smileys,
-                "Smileys in short notes",
-                "A :) when something worked, and a :( when it didn’t",
+                Toggle::Performance,
+                "Performance mode",
+                "Nothing moves by itself, and the graphics card has less to do",
             ),
             Head("What it keeps"),
-            toggle(
-                Toggle::History,
-                "Keep a history",
-                "Which apps used the island, and what for. It stays on this PC",
-            ),
-            pick(Pick::Kept, "How long it goes back", "Older entries of the history are deleted"),
             toggle(
                 Toggle::KeepsPictures,
                 "Keep pictures for a day",
@@ -3412,11 +3463,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("Mouse, on a song"),
             pick(Pick::Wheel, "Scrolling changes", ""),
             pick(Pick::Own, "Scrolling changes the volume of", ""),
-            toggle(
-                Toggle::Slider,
-                "Move Spotify’s own slider",
-                "In steps of 10, as in Spotify. Otherwise it’s the volume Windows has for it",
-            ),
             pick(Pick::Middle, "A click with the wheel", ""),
             Head("Keyboard, once it’s open"),
             Line::Known,
@@ -3446,6 +3492,15 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ]);
             list
         }
+        // they stay above the list
+        Section::History if n.opened == Opened::List => vec![
+            toggle(
+                Toggle::History,
+                "Keep a history",
+                "Which apps used the island, and what for. It stays on this PC",
+            ),
+            pick(Pick::Kept, "How long it goes back", "Older entries of the history are deleted"),
+        ],
         Section::Apps | Section::History | Section::Keys | Section::Privacy => Vec::new(),
     }
 }
@@ -3454,13 +3509,12 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
 pub fn upper(section: Section) -> f32 {
     match section {
         Section::Apps => CARDS,
-        Section::History => ENTRIES,
         Section::Keys => KEYS,
         Section::Find => 116.0,
-        Section::Player => 252.0,
-        // the same as above other apps comes first
-        Section::GitHub => 204.0,
-        _ if section.has_preview() => 202.0,
+        Section::Player => 260.0,
+        // whether it may be there comes first
+        Section::GitHub => 134.0,
+        _ if section.has_preview() => 210.0,
         _ => 72.0,
     }
 }
@@ -3468,14 +3522,19 @@ pub fn upper(section: Section) -> f32 {
 /// All rows with their places, also those that are out of sight.
 pub fn laid(section: Section, n: &Counts) -> Vec<(Line, Area)> {
     let (left, right) = n.room.page(section);
-    let mut top = upper(section) - n.scroll;
-    let mut after = false;
+    let scroll = if section == Section::History { 0.0 } else { n.scroll };
+    let mut top = upper(section) - scroll;
+    let mut above = None;
     let place = |row: Line| {
-        // words below a box keep away from it
-        if after && matches!(row, Line::Note(_)) {
-            top += 12.0;
+        let joins = row.joins(above);
+        if let Some((last, _)) = above
+            && last.boxed()
+            && !joins
+        {
+            // words below a card keep away from it
+            top += if matches!(row, Line::Note(_)) { 2.0 * GAP } else { GAP };
         }
-        after = row.boxed();
+        above = Some((row, joins));
         let bottom = top + row.high();
         let a = Area { left, top, right, bottom };
         top = bottom;
@@ -3487,7 +3546,8 @@ pub fn laid(section: Section, n: &Counts) -> Vec<(Line, Area)> {
 /// At the right end of a row: what's picked, with the arrow that folds it out.
 pub fn value(row: Area) -> Area {
     let left = (row.right - 252.0).max((row.left + row.right) / 2.0);
-    Area { left, top: row.top + 10.0, right: row.right - 12.0, bottom: row.bottom - 10.0 }
+    let y = row.middle().1;
+    Area { left, top: y - 20.0, right: row.right - 14.0, bottom: y + 20.0 }
 }
 
 /// What has to be on show to see a change to the settings.
@@ -3511,7 +3571,8 @@ impl Sample {
         Some(match (section, dial, part) {
             // a note shows how it moves, and another screen is a sample itself
             (_, Some(Dial::Bounce | Dial::Pace), _) => return None,
-            (_, _, Some(Part::Pick(Pick::Screen | Pick::Edge | Pick::Hides, _))) => return None,
+            (_, _, Some(Part::Pick(Pick::Screen | Pick::Edge, _))) => return None,
+            (_, _, Some(Part::Pick(Pick::Hides | Pick::Motion, _))) => return None,
             (Section::Beside, ..) => Small,
             (_, Some(Dial::Letters), _) => Self::Large,
             (_, _, Some(Part::Toggle(Toggle::Big | Toggle::Aside | Toggle::Reads))) => Self::Large,
@@ -3523,6 +3584,7 @@ impl Sample {
             (_, _, Some(Part::Pick(Pick::PlayerCloses | Pick::PageCloses | Pick::Tones, _))) => {
                 return None;
             }
+            (_, _, Some(Part::Pick(Pick::Rings, _) | Part::UsualPick(Pick::Rings))) => return None,
             (_, _, Some(Part::Toggle(Toggle::Along | Toggle::Intro | Toggle::Gives))) => Small,
             (_, _, Some(Part::Pick(Pick::Adlibs, _))) => Small,
             (_, _, Some(Part::Pick(Pick::Left | Pick::Right | Pick::Next, _))) => Small,
@@ -3538,9 +3600,11 @@ impl Sample {
             | (Section::Lyrics, ..)
             | (Section::Colours, ..)
             | (Section::Bars, ..)
-            | (Section::Wraps, ..) => Page(Tab::Music),
+            | (Section::Wraps, ..)
+            | (Section::Large, ..)
+            | (Section::Spotify, ..) => Page(Tab::Music),
             (Section::Chats, ..) => Page(Tab::Going),
-            (Section::Shelf | Section::Loads, ..) => Page(Tab::Shelf),
+            (Section::Shelf | Section::Loads | Section::Tools, ..) => Page(Tab::Shelf),
             (Section::Timers, ..) => Page(Tab::Clock),
             (_, _, Some(Part::Pick(Pick::Sight, _) | Part::UsualPick(Pick::Sight))) => {
                 Self::Days(false)
@@ -3549,12 +3613,11 @@ impl Sample {
             (Section::Calendar, ..) => Page(Tab::Calendar),
             (_, _, Some(Part::Pick(Pick::Dye | Pick::Beside, _)))
             | (_, _, Some(Part::Toggle(Toggle::Syntax))) => Self::Change,
-            (Section::GitHub, ..) => Page(Tab::Hub),
+            (Section::GitHub | Section::Changes, ..) => Page(Tab::Hub),
             (Section::Weather, ..) => Page(Tab::Weather),
             (Section::Sound, _, Some(Part::Toggle(Toggle::Mixer | Toggle::Outputs))) => {
                 Page(Tab::Controls)
             }
-            (_, _, Some(Part::Toggle(Toggle::Slider))) => Page(Tab::Music),
             _ => return None,
         })
     }
@@ -3692,6 +3755,13 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
     let words = Sings::PLACES.iter().any(|t| t.of(s));
     let sides = s.second || s.next != Next::Never || [s.left, s.right] != [Lip::Nothing; 2];
     let (does, why) = match row {
+        Line::Pick(Pick::Motion, ..)
+        | Line::Dial(Dial::Bounce | Dial::Pace | Dial::Speed | Dial::Lively | Dial::Glide, ..)
+        | Line::Count(Dial::Every, ..)
+            if s.performance =>
+        {
+            (false, "Nothing moves in performance mode")
+        }
         Line::Pick(Pick::From | Pick::Black, ..) | Line::Dial(Dial::Strength | Dial::Waves, ..) => {
             (s.colours != Colours::Off, "Needs a background that isn’t off")
         }
@@ -3834,11 +3904,12 @@ pub const KINDS: [Option<Kind>; 5] =
 
 /// Where the lists start.
 pub const CARDS: f32 = 158.0;
-pub const ENTRIES: f32 = 158.0;
-/// The name of a page, left of its tabs.
-const BESIDE: f32 = 130.0;
+pub const ENTRIES: f32 = 316.0;
 pub const WORDS: f32 = 230.0;
-pub const KEYS: f32 = 104.0;
+pub const KEYS: f32 = 76.0;
+/// The same in the sidebar, and what a heading takes there.
+pub const NAMES: f32 = 100.0;
+pub const GROUP: f32 = 28.0;
 const CARD: (f32, f32) = (300.0, 76.0);
 const BETWEEN: f32 = 12.0;
 /// The words above some cards, and one line of the history with what's between.
@@ -3950,30 +4021,28 @@ fn in_sight(a: Area, top: f32, n: &Counts) -> Option<Area> {
     (a.bottom - a.top > 6.0).then_some(a)
 }
 
-/// Without room for both, the tabs are there and the name of the page isn't.
-/// The sidebar has it as well.
-pub fn has_heading(section: Section, room: Room) -> bool {
-    let (start, end) = room.page(section);
-    end - start - BESIDE > 82.0 * section.tabs().len() as f32
+/// How far the sidebar can be scrolled.
+pub fn longest_names(room: Room) -> f32 {
+    (Section::Privacy.top() + 32.0 + 14.0 - room.high).max(0.0)
+}
+
+/// The name of a page in the sidebar, also when it's out of sight.
+pub fn named(s: Section, n: &Counts) -> Area {
+    let scroll = if s == Section::Find { 0.0 } else { n.names };
+    let top = s.top() - scroll;
+    Area { left: 14.0, top, right: n.room.aside(), bottom: top + 32.0 }
 }
 
 pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
     let room = n.room;
     let (start, end) = room.page(section);
     let area = |left, top, right, bottom| Area { left, top, right, bottom };
-    let mut list: Vec<_> = Section::SIDE
-        .concat()
-        .into_iter()
-        .map(|s| (Part::Section(s), area(14.0, s.top(), room.aside(), s.top() + 32.0)))
-        .collect();
+    let name = |s: Section| {
+        let top = if s == Section::Find { 0.0 } else { NAMES };
+        Some((Part::Section(s), in_sight(named(s, &n), top, &n)?))
+    };
+    let mut list: Vec<_> = Section::ALL.into_iter().filter_map(name).collect();
     list.push((Part::Fold, area(14.0, 16.0, 50.0, 48.0)));
-    let tabs = section.tabs();
-    let beside = if has_heading(section, room) { BESIDE } else { 0.0 };
-    let wide = ((end - start - beside) / tabs.len().max(1) as f32).min(110.0);
-    list.extend(tabs.iter().enumerate().map(|(i, s)| {
-        let x = |i: usize| end - wide * (tabs.len() - i) as f32;
-        (Part::Tab(*s), area(x(i), 18.0, x(i + 1), 50.0))
-    }));
     let row = |top: f32| area(start, top, end, top + 46.0);
     // a button at the right end of one
     let go = |top: f32| area(end - 112.0, top, end - 10.0, top + 32.0);
@@ -4031,7 +4100,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     }
                 }
                 Line::Place(i) => {
-                    let (left, right) = (a.left + 44.0, a.right - 44.0);
+                    let (left, right) = (a.left + 50.0, a.right - 44.0);
                     if n.places > 1 {
                         put(Part::Grip(i), Area { right: left, ..a });
                     }
@@ -4057,7 +4126,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                 Line::Snippet(i) => put(Part::Unsnip(i), Area { left: a.right - 44.0, ..a }),
                 Line::Calendar(i) => {
                     put(Part::Uncalendar(i), Area { left: a.right - 44.0, ..a });
-                    put(Part::Shade(i), Area { right: a.left + 44.0, ..a });
+                    put(Part::Shade(i), Area { right: a.left + 50.0, ..a });
                 }
                 Line::Output(i) => put(Part::Output(i), a),
                 Line::Sender(i) => put(Part::Sender(i), a),
@@ -4073,10 +4142,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Files, go(127.0)));
             list.push((Part::Delete, go(181.0)));
         }
-        Section::GitHub => {
-            list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
-            list.push((Part::Flip, row(142.0)));
-        }
+        Section::GitHub => list.push((Part::Flip, row(72.0))),
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
             if let Opened::Card { connects, lately } = n.opened {
@@ -4105,12 +4171,12 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
         }
         Section::History => {
-            list.push((Part::Search, area(start, 66.0, end - 94.0, 102.0)));
+            list.push((Part::Search, area(start, 222.0, end - 94.0, 258.0)));
             for (i, w) in Which::ALL.into_iter().enumerate() {
                 let left = start + 108.0 * i as f32;
-                list.push((Part::Which(w), area(left, 112.0, left + 108.0, 144.0)));
+                list.push((Part::Which(w), area(left, 268.0, left + 108.0, 300.0)));
             }
-            list.push((Part::Clear, area(end - 82.0, 68.0, end, 100.0)));
+            list.push((Part::Clear, area(end - 82.0, 224.0, end, 256.0)));
             for i in 0..n.entries {
                 list.extend(in_sight(entry(&n, i), ENTRIES, &n).map(|a| (Part::Entry(i), a)));
             }
@@ -4204,7 +4270,7 @@ pub fn touch(section: Section, n: Counts, x: f32, y: f32) -> Option<Touch> {
 /// Lists are there from end to end, as if nothing was scrolled.
 pub fn stops(section: Section, n: Counts) -> Vec<(Touch, Area)> {
     let room = n.room;
-    let mut n = Counts { scroll: 0.0, ..n };
+    let mut n = Counts { scroll: 0.0, names: 0.0, ..n };
     if n.opened == Opened::List && n.open.is_none() {
         n.room.high = 1e6;
     }
@@ -4215,14 +4281,17 @@ pub fn stops(section: Section, n: Counts) -> Vec<(Touch, Area)> {
         bottom: t.y + 11.0,
     };
     let dials = dials(section, &n).into_iter().map(|(d, t)| (Touch::Dial(d, 0.0), around(t)));
-    let (mut names, mut list): (Vec<_>, Vec<_>) = parts(section, n)
+    let mut list: Vec<_> = parts(section, n)
         .into_iter()
+        .filter(|(p, _)| !matches!(p, Part::Section(_)))
         .map(|(p, a)| (Touch::Part(p), a))
         .chain(dials)
-        .partition(|(t, _)| matches!(t, Touch::Part(Part::Section(_) | Part::Fold)));
-    list.sort_by_key(|(_, a)| ((a.middle().1 / 12.0) as i32, a.left as i32));
-    names.sort_by_key(|(_, a)| a.top as i32);
-    list.extend(names);
+        .collect();
+    let aside = |t: &Touch| *t == Touch::Part(Part::Fold);
+    list.sort_by_key(|(t, a)| (aside(t), (a.middle().1 / 12.0) as i32, a.left as i32));
+    if n.open.is_none() {
+        list.extend(Section::ALL.map(|s| (Touch::Part(Part::Section(s)), named(s, &n))));
+    }
     if n.undo.is_some() && n.open.is_none() {
         list.push((Touch::Part(back_part(&n)), bar(room)[1]));
     }
@@ -4378,6 +4447,7 @@ mod tests {
                             ),
                             open: None,
                             scroll: 0.0,
+                            names: longest_names(room) * (1.0 - side),
                             room,
                             profiles: timers.min(PROFILES),
                             profile: (timers > 4).then_some(1),
@@ -4452,6 +4522,12 @@ mod tests {
             card(&broad, 2).top == card(&broad, 0).top && card(&broad, 3).top > card(&broad, 0).top
         );
         assert_eq!(longest(Section::Apps, &Counts { cards: 2, mine: 2, ..n }), 0.0);
+        // and so does the sidebar
+        let end = Counts { names: longest_names(n.room), ..n };
+        assert!(named(Section::Privacy, &n).top > n.room.high);
+        let a = named(Section::Privacy, &end);
+        assert!(a.bottom < n.room.high && a.bottom > n.room.high - 20.0);
+        assert_eq!(named(Section::Find, &n), named(Section::Find, &end));
     }
 
     #[test]
@@ -4603,6 +4679,8 @@ mod tests {
         assert_eq!(of(Section::Lyrics, None, along), Some(Sample::Small));
         let clock = Some(Sample::Page(Tab::Clock));
         assert_eq!(of(Section::Timers, None, Some(Part::More(0))), clock);
+        assert_eq!(of(Section::Timers, None, Some(Part::Pick(Pick::Rings, 1))), None);
+        assert_eq!(of(Section::Spotify, None, Some(Part::Toggle(Toggle::Slider))), music);
         assert_eq!(of(Section::Weather, None, None), Some(Sample::Page(Tab::Weather)));
         assert_eq!(
             of(Section::Overview, None, Some(Part::Pick(Pick::Deal, 1))),
@@ -4635,7 +4713,15 @@ mod tests {
             ("color of switches", Section::Look),
             ("width", Section::Small),
             ("second island", Section::Beside),
-            ("next song", Section::Songs),
+            ("next song", Section::Spotify),
+            ("like button", Section::Spotify),
+            ("spotify volume", Section::Spotify),
+            ("animations", Section::Look),
+            ("caps lock", Section::Notifications),
+            ("reconnect", Section::Notifications),
+            ("alarm", Section::Timers),
+            ("keep a history", Section::History),
+            ("log", Section::History),
             ("swear words", Section::Lyrics),
             ("discord", Section::Bars),
             ("fullscreen", Section::Hiding),
@@ -4657,7 +4743,11 @@ mod tests {
             ("mixer", Section::Sound),
             ("toast", Section::Notifications),
             ("benachrichtigung", Section::Notifications),
-            ("exchange", Section::Shelf),
+            ("exchange", Section::Tools),
+            ("ocr", Section::Tools),
+            ("big player", Section::Large),
+            ("diff", Section::Changes),
+            ("lrclib", Section::Sources),
             ("wrapped", Section::Wraps),
             ("debug", Section::Updates),
             ("sprache", Section::General),
@@ -4679,7 +4769,6 @@ mod tests {
             ("hotkeys", Section::Keys),
             ("delete data", Section::Privacy),
             ("chatgpt", Section::Apps),
-            ("log", Section::History),
         ] {
             let list = first(words);
             let on = |row: &Line| matches!(row, Line::Go(s, ..) if *s == page);
@@ -4792,13 +4881,45 @@ mod tests {
 
     #[test]
     fn every_page_has_a_place_in_the_sidebar() {
-        let side = Section::SIDE.concat();
-        for s in Section::ALL {
-            assert!(side.contains(&s.home()));
-            assert!(s.tabs().is_empty() || s.tabs().contains(&s) && s.tabs()[0] == s.home());
+        // Ctrl and Tab goes through them one by one
+        for (i, s) in Section::ALL.into_iter().enumerate() {
+            assert_eq!(s as usize, i);
         }
-        let tops: Vec<_> = side.iter().map(|s| s.top()).collect();
+        let tops = Section::ALL.map(|s| s.top());
         assert!(tops.windows(2).all(|w| w[1] - w[0] >= 33.0));
+        // with room for a heading above the first of each group
+        for (words, first) in Section::GROUPS {
+            assert!(first.top() - tops[first as usize - 1] >= 32.0 + GROUP, "{words}");
+            assert_eq!(first.path(), format!("{words} › {}", first.name()));
+        }
+        // nobody has to guess which of two it is
+        let mut names = Section::ALL.map(|s| s.name()).to_vec();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), Section::ALL.len());
+    }
+
+    /// What folds out of a row is on its card, and everything else on one of its own.
+    #[test]
+    fn rows_keep_apart_unless_they_belong_together() {
+        let n = Counts { watches: 2, watch: Some(0), branches: 2, ..Counts::default() };
+        let gaps: Vec<_> = laid(Section::GitHub, &n)
+            .windows(2)
+            .filter(|w| w[0].0.boxed() && w[1].0.boxed())
+            .map(|w| (w[1].0, w[1].1.top - w[0].1.bottom))
+            .collect();
+        for (row, gap) in gaps {
+            let own = matches!(row, Line::Pick(p, ..) if p.tells().is_some())
+                || matches!(row, Line::Branch(_) | Line::Do(Part::Unwatch));
+            assert_eq!(gap, if own { 0.0 } else { GAP }, "{row:?}");
+        }
+        let tells = |n: &Counts| {
+            let all = laid(Section::GitHub, n);
+            let on = |r: &Line| matches!(r, Line::Pick(..));
+            let all: Vec<_> = all.into_iter().filter(|(r, _)| on(r)).map(|(_, a)| a).collect();
+            all[1].top - all[0].bottom
+        };
+        assert_eq!((tells(&n), tells(&Counts::default())), (0.0, GAP));
     }
 
     #[test]

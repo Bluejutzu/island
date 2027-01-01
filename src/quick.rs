@@ -85,7 +85,7 @@ pub fn find(text: &str, say: impl Fn(&str) -> String, yours: Option<Yours>) -> V
         found.into_iter().map(|(_, t)| t).take(OTHERS)
     };
     let at = |name: &str| [sought.at(&say(name)), sought.at(name)].into_iter().flatten().min();
-    let settings = panel::named(at);
+    let settings = panel::by_name(at);
     let new = |(_, t): &(usize, Match)| match t {
         Match::Switch(_, name) | Match::Setting(_, name) => deeds.iter().all(|d| d.name() != *name),
         _ => true,
