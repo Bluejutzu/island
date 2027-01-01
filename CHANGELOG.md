@@ -6,6 +6,20 @@ shows all of it with pictures.
 
 ## Next
 
+Voice notes you can see, and the time of a song the way you like it.
+
+### New
+
+- **Choose which time the player shows.** At the end of its progress is how long the song is, how much
+  is left, when it ends, or nothing. Click it to switch, or choose under *Settings › Music › Player*. The
+  small island can show the time left too.
+
+### Improved
+
+- **Voice notes show when you spoke.** Bars move along while you record, on the island and in your notes,
+  and a bin throws a recording away. Each voice note then has its own row of bars: click anywhere in it
+  to listen from there, pause it, or play it at 1.5 or 2 times the speed.
+
 ## 0.4.1, 27 December 2026
 
 Notifications of your apps and voice notes on the island, Claude's questions answered with a click, and

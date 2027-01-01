@@ -46,12 +46,12 @@ use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
     Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip, Look,
-    Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, Wheel,
-    same_app,
+    Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue, Turns,
+    Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
-use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, lifted, shades};
+use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, clock, lifted, shades};
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
 use island::stats::{Goal, Sheet};
@@ -1275,7 +1275,8 @@ impl App {
                     let wide = self.widths.get(&id).copied().unwrap_or(180.0);
                     match self.has_button(&id) {
                         Some(joins) => {
-                            let more = if joins { places::JOIN } else { places::MUTE };
+                            let more = if joins { places::JOIN } else { places::MUTE }
+                                + if id == voice::VOICE { places::SPOKEN } else { 0.0 };
                             Main::Call(wide + more, joins)
                         }
                         None => Main::Task(wide),
@@ -3045,7 +3046,8 @@ impl App {
                 within(if m.moves { SINGS } else { NAMES }.as_secs_f64());
             }
         }
-        if view == View::Song && playing && self.small().of(Thing::Time).is_some() {
+        let counts = |t| self.small().of(t).is_some();
+        if view == View::Song && playing && (counts(Thing::Time) || counts(Thing::Left)) {
             let gone = self.listening.last().map_or(0.0, |s| s.position(now) as f64);
             within(1.0 - gone.fract() + 0.01);
         }
@@ -3060,6 +3062,11 @@ impl App {
         }
         if now < self.dots_until {
             within(self.dots_until - now);
+        }
+        if matches!(view, View::Call(..) | View::Open(places::Page::Board(_)))
+            && let Some(s) = self.voice_changes_in()
+        {
+            within(s);
         }
         let page = view.tab() == Some(Tab::Going);
         if page || matches!(view, View::Task(_) | View::Call(..)) || self.body.sides()[0].out() {
@@ -3224,8 +3231,17 @@ impl App {
             let turns = self.settings.cover == Shape::Record && self.motion;
             let dance = if song { steps.small(time, level, few) } else { Vec::new() };
             let row = if player { steps.row(time, level, many) } else { Vec::new() };
+            let position = if player { part * length } else { s.position(time) }.floor();
+            let (left, takes) = s.left(position);
             Playing {
-                position: if player { part * length } else { s.position(time) }.floor(),
+                position,
+                left: format!("−{}", clock(left)),
+                end: match self.settings.times {
+                    Times::Length => clock(length),
+                    Times::Left => format!("−{}", clock(left)),
+                    Times::Until => format!("until {}", self.clock_in(takes)),
+                    Times::Nothing => String::new(),
+                },
                 part: step(part, 640.0),
                 bars: dance.into_iter().map(|b| step(b, 36.0)).collect(),
                 wave: row.into_iter().map(|b| step(b, 76.0)).collect(),
@@ -3801,7 +3817,7 @@ impl App {
     /// While the bar is dragged.
     fn slide(&mut self, slider: Slider, part: f32) {
         match slider {
-            Slider::Progress => {} // once it's let go
+            Slider::Progress | Slider::Voice(_) => {} // once it's let go
             Slider::Volume if self.own_here() => self.set_voice(self.own, Loud::To(part)),
             Slider::Volume => self.set_volume(part),
             Slider::Own => {
@@ -4109,6 +4125,11 @@ impl App {
                     self.media.ask(Ask::Seek(to));
                 }
             }
+            Some(Hit::Bar(Slider::Voice(i), part)) => {
+                if let Some(v) = self.voice_in(i) {
+                    self.play_from(v, part);
+                }
+            }
             Some(Hit::Bar(Slider::Strength | Slider::Speed | Slider::Waves, _)) => self.save(),
             _ => {}
         }
@@ -4123,6 +4144,10 @@ impl App {
         match b {
             Button::Previous => self.media.ask(Ask::Previous),
             Button::Toggle => self.toggle(),
+            Button::Times => {
+                self.settings.times = self.settings.times.next();
+                self.save();
+            }
             Button::Next => self.media.ask(Ask::Next),
             Button::Shuffle => {
                 if let Some(on) = self.listening.shuffle(now) {
@@ -4282,6 +4307,7 @@ impl App {
             | Button::Delete
             | Button::Peeked
             | Button::Record
+            | Button::Faster
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();
@@ -5206,6 +5232,12 @@ impl App {
                 let to = ((at + 5.0 * by) / long).clamp(0.0, 1.0);
                 if let Some(to) = self.listening.seek(to, now) {
                     self.media.ask(Ask::Seek(to));
+                }
+                return;
+            }
+            Slider::Voice(i) => {
+                if let Some(v) = self.voice_in(i) {
+                    self.nudge_voice(v, 5.0 * by);
                 }
                 return;
             }

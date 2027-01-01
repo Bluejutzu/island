@@ -16,7 +16,7 @@ use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
     Dye, EARLY, EVERY, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look, Middle,
     Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings, SIZES,
-    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tongue, Turns, WIDE, Wheel,
+    SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue, Turns, WIDE, Wheel,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -1064,6 +1064,7 @@ pub enum Pick {
     Corner,
     Foot,
     Hand,
+    Times,
     Sung,
     Lines,
     From,
@@ -1194,6 +1195,11 @@ macro_rules! picked {
             Pick::Hand => {
                 type $kind = Hand;
                 let $at = $s.hand;
+                $do
+            }
+            Pick::Times => {
+                type $kind = Times;
+                let $at = $s.times;
                 $do
             }
             Pick::Adlibs => {
@@ -1442,7 +1448,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1454,6 +1460,7 @@ impl Pick {
         Self::Corner,
         Self::Foot,
         Self::Hand,
+        Self::Times,
         Self::Sung,
         Self::Lines,
         Self::From,
@@ -1557,6 +1564,7 @@ impl Pick {
             Self::Corner => spot(s, false, Spot::ALL[i]),
             Self::Foot => spot(s, true, Spot::ALL[i]),
             Self::Hand => s.hand = Hand::ALL[i],
+            Self::Times => s.times = Times::ALL[i],
             Self::Sung => s.sung = Sung::ALL[i],
             Self::Lines => s.lines = Lines::ALL[i],
             Self::From => s.from = From::ALL[i],
@@ -2367,6 +2375,7 @@ impl Line {
             }
             Self::Toggle(Toggle::Home, ..) => "home first page default dashboard open",
             Self::Pick(Pick::Hand, ..) => "left right artwork album picture position mirror",
+            Self::Pick(Pick::Times, ..) => "remaining rest duration total length minus clock end",
             Self::Toggle(Toggle::Extra(Extra::Progress), ..) => {
                 "seek timeline position time left bar skip"
             }
@@ -2831,6 +2840,11 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 extra(Extra::Bars, "Moving bars", "They follow the music"),
                 extra(Extra::Volume, "Volume", "Drag it, or click the speaker for silence"),
                 extra(Extra::Progress, "Progress", "How far the song is. Click it to go elsewhere"),
+                pick(
+                    Pick::Times,
+                    "Time beside the progress",
+                    "A click on it in the player changes it too",
+                ),
                 extra(Extra::Modes, "Shuffle and repeat", "If the app that plays can do that"),
                 extra(Extra::Genius, "Genius button", "Opens the page of the song on Genius"),
                 extra(Extra::Stats, "Stats button", "Streams, release, album and artist"),

@@ -121,7 +121,8 @@ around* in the settings does that again.
   With only `;` you see them all. They're encrypted, and you delete them in the settings.
 - **Notes** on the shelf: type a line, and it stays until you tick it off.
 - **Voice notes**: click the microphone next to that line, or give it a [shortcut](#shortcuts), and talk
-  for up to five minutes. The same again ends it. It's kept encrypted with your notes until you tick it off.
+  for up to five minutes. The same again ends it. Its bars show when you spoke: click in them to listen
+  from there, at up to twice the speed. It's kept encrypted with your notes until you tick it off.
 - **Reminders** are notes with a time: `call Sam at 6`, `trash every Monday at 9` or
   `stretch in 20 minutes`. They come out when it's time, and can wait another 10 minutes.
 - **Pick a colour** from anywhere on the screen with a magnifier. Click to copy it as hex, RGB or
@@ -345,11 +346,12 @@ with a password in it is too.
 | `waves`       | How much their edge moves, from 0 to 1                   | 0.60         |
 | `black`       | Where they fade into black: `top` or `bottom`            | top          |
 | `player`      | Around a song: `bars`, `volume`, `progress`, `shuffle`, `genius`, `icon`, `stats` or `no stats`, `big` or `no big`, and `like` or `no like` | all |
-| `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time` or `nothing` | cover, title, bars |
+| `small`       | The small island from left to right: `cover`, `title`, `lyrics`, `bars`, `time`, `left` for the time left, or `nothing` | cover, title, bars |
 | `wide`        | How wide that is, from 270 to 600                        | 270          |
 | `roomy`       | How much wider it gets while someone sings, up to 200    | 0            |
 | `corner`, `foot` | In the player's corner and below its buttons: `bars`, `lyrics` or `nothing` | bars, nothing |
 | `side`        | The player's cover on the `left` or the `right`          | left         |
+| `times`       | At the end of the player's progress: the `length` of the song, what's `left`, `until` when it plays, or `nothing` | length |
 | `cover`       | `rounded`, `round`, or a `record` that turns             | rounded      |
 | `names`       | On the small island the `title`, or `both` with who sings it | title    |
 | `sung`        | Lyrics light up by `word`, by `line`, or show `one` word at a time | word |

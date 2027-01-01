@@ -27,8 +27,8 @@ use island::outputs::Kind as Plays;
 use island::places::{
     self, ABOVE, ARROW, ASKED, ASKS, Area, BANNER, BARS_WIDE, Back, Board, Button, Cards, Chat,
     DETAIL, End, Hit, Hub, Inner, Inside, JOIN, Knows, LINE, LINKS, Layout, MUTE, PAGE, Page, Pane,
-    Panel, Panes, Quick, SMALL, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE, WIDTH,
-    area, track,
+    Panel, Panes, Quick, SMALL, SPOKEN, STEP, STRIP, Slider, Small, Step, TABS, Tab, Track, VERSE,
+    WIDTH, area, track,
 };
 use island::post::{self, Block};
 use island::power::Power;
@@ -46,6 +46,7 @@ use island::title::{GAP, Slide};
 use island::tour::{self, Press};
 use island::turn::{self, Kind, TurnFace, told};
 use island::typed::Typed;
+use island::waves::{BARS, Wave};
 use island::weather::{DAYS, Forecast, HOURS, Sky, burns, degrees, says};
 use island::week::{lasted, often};
 use island::wraps::{Sheet as Leaf, Wrap};
@@ -405,9 +406,9 @@ impl Scene {
     pub fn layout(&self, p: &Playing) -> Layout {
         let length = p.what.timeline.map(|t| t.length);
         let layout = Layout::new(length, self.volume.is_some(), self.extras);
-        let Layout { corner, foot, hand, .. } = self.player;
+        let Layout { corner, foot, hand, times, .. } = self.player;
         let (words, heart) = (self.words.player.is_some(), self.heart != Heart::Gone);
-        Layout { words, heart, corner, foot, hand, ..layout }
+        Layout { words, heart, corner, foot, hand, times, ..layout }
     }
 
     /// How far aside the small view in this slot is.
@@ -520,8 +521,8 @@ pub struct BoardFace {
     pub head: String,
     /// What it says without any rows.
     pub empty: [&'static str; 2],
-    /// A voice note is being recorded.
-    pub records: bool,
+    /// The voice note that's being recorded, whose time is its heading.
+    pub hears: Option<Spoken>,
 }
 
 /// The bar to type into, and what came of that.
@@ -580,6 +581,29 @@ pub struct RowFace {
     pub pinned: bool,
     /// On the button there, or what kind of sign that is.
     pub end: &'static str,
+    pub voice: Option<VoiceFace>,
+}
+
+/// A voice note that can be played.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VoiceFace {
+    pub bars: Wave,
+    /// How far it is, from 0 to 1.
+    pub part: f32,
+    pub plays: bool,
+    /// It's played or paused, so its time is where that is.
+    pub counts: bool,
+    pub text: String,
+    pub fast: &'static str,
+}
+
+/// One that's recorded right now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spoken {
+    /// How loud it was, with the last one at the end.
+    pub bars: Vec<f32>,
+    /// How far the next one is, from 0 to 1.
+    pub on: f32,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -616,6 +640,8 @@ pub struct CallFace {
     pub muted: Option<bool>,
     /// Its button ends it.
     pub stops: bool,
+    /// What's heard, instead of its name.
+    pub hears: Option<Spoken>,
 }
 
 /// What a small island always shows.
@@ -737,6 +763,9 @@ pub struct Playing {
     /// Seconds into the song and the part of the bar that's filled, 0 to 1.
     pub position: f32,
     pub part: f32,
+    /// What's left of it, and what's at the end of its progress.
+    pub left: String,
+    pub end: String,
     pub bars: Vec<f32>,
     pub wave: Vec<f32>,
     /// The title on the small island, and the title and artist on the large one,
@@ -2580,11 +2609,21 @@ impl<'a> Pen<'a> {
                     if let Some(c) = &scene.call {
                         let wide = self.ink.measure_task(&c.task);
                         let joins = c.muted.is_none();
+                        let wide = wide + if c.stops { SPOKEN } else { 0.0 };
                         let all = wide + if joins { JOIN } else { MUTE };
                         at(self, all, 40.0);
                         let end = wide - 14.0 - self.ink.counter(&c.task);
                         let words = rect(before(&c.task), 0.0, end, 40.0);
-                        self.text(&c.task.words, &self.ink.texts.small_title, WHITE, words);
+                        match &c.hears {
+                            Some(h) => {
+                                let r = rect(words.left + 2.0, 10.0, end - 4.0, 30.0);
+                                self.hears(h, r, WHITE);
+                            }
+                            None => {
+                                let title = &self.ink.texts.small_title;
+                                self.text(&c.task.words, title, WHITE, words);
+                            }
+                        }
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
                         self.call_button(c, View::Call(all, joins), scene);
                     }
@@ -4164,7 +4203,9 @@ impl<'a> Pen<'a> {
         let texts = &self.ink.texts;
         let leaves = area(view, Button::Leave);
         let right = leaves.map_or(420.0, |a| a.left - 8.0);
-        self.text(&b.head, &texts.time_right, GREY, rect(170.0, 11.0, right, 35.0));
+        if !board.records {
+            self.text(&b.head, &texts.time_right, GREY, rect(170.0, 11.0, right, 35.0));
+        }
         if let Some(a) = leaves {
             let over = scene.over(Button::Leave);
             self.back(Button::Leave, a, thin(TILE, 0.0), scene);
@@ -4192,11 +4233,24 @@ impl<'a> Pen<'a> {
                 rect(r.left, r.top, end, r.bottom),
             );
         }
+        if let Some(h) = b.hears.as_ref().filter(|_| board.records) {
+            let line = area(view, Button::Record).map_or(382.0, |a| a.left - 6.0);
+            let r = Board::hears();
+            self.rounded(TILE, rect(16.0, r.top - 7.0, line, r.bottom + 7.0), 12.0);
+            if let Some(a) = area(view, Button::Delete) {
+                let over = scene.over(Button::Delete);
+                let (x, y) = a.middle();
+                self.sign(sign::BIN, false, if over { RED } else { GREY }, x, y);
+            }
+            let time = rect(58.0, r.top - 7.0, r.left - 4.0, r.bottom + 7.0);
+            self.text(&b.head, &self.ink.texts.small_title, RED, time);
+            self.hears(h, of(r), WHITE);
+        }
         if let Some(a) = area(view, Button::Record) {
-            let back = if b.records { thin(RED, 0.25) } else { TILE };
+            let back = if board.records { thin(RED, 0.25) } else { TILE };
             self.back(Button::Record, a, back, scene);
             let (x, y) = a.middle();
-            if b.records {
+            if board.records {
                 self.rounded(RED, rect(x - 5.5, y - 5.5, x + 5.5, y + 5.5), 3.0);
             } else {
                 let c = if scene.over(Button::Record) { WHITE } else { GREY };
@@ -5130,6 +5184,66 @@ impl<'a> Pen<'a> {
         self.line((x - 4.0, y + 4.0), (x + 4.0, y - 4.0), 1.6, c);
     }
 
+    /// What's heard right now: it comes in at the right and wanders to the left. Where
+    /// nothing was heard yet, or nobody speaks, there are dots.
+    fn hears(&self, h: &Spoken, r: D2D_RECT_F, c: Paint) {
+        let (step, wide, high) = (4.5, 2.5, r.bottom - r.top);
+        let y = (r.top + r.bottom) / 2.0;
+        for i in 0.. {
+            let x = r.right - step * (i as f32 + h.on);
+            if x < r.left {
+                break;
+            }
+            let loud = h.bars.len().checked_sub(i + 1).map(|i| h.bars[i]);
+            // it grows while it comes in
+            let grown = if i == 0 { h.on } else { 1.0 };
+            let tall = (high * loud.unwrap_or(0.0) * grown).max(wide) / 2.0;
+            let near = ((x - r.left) / 24.0).min(1.0);
+            let c = thin(c, if loud.is_some() { 0.3 + 0.7 * near } else { 0.25 });
+            self.pill(c, rect(x - wide / 2.0, y - tall, x + wide / 2.0, y + tall));
+        }
+    }
+
+    /// A voice note in its line, after the circle to tick it off.
+    fn voice(&self, i: usize, v: &VoiceFace, row: &RowFace, view: View, scene: &Scene) {
+        let View::Open(Page::Board(b)) = view else { return };
+        let (Some(t), Some(play)) = (b.voice(i), area(view, Button::RowEnd(i))) else { return };
+        let texts = &self.ink.texts;
+        let fades = if row.done { 0.45 } else { 1.0 };
+        let over = scene.over(Button::RowEnd(i));
+        let (x, y) = play.middle();
+        self.back(Button::RowEnd(i), play, if v.counts { self.tint() } else { GROOVE }, scene);
+        let c = if v.counts { full(BLACK) } else { thin(WHITE, if over { 1.0 } else { fades }) };
+        let _ = self.icon(Button::Toggle, v.plays, c, x, y, 0.55);
+        let step = (t.right - t.left) / BARS as f32;
+        let at = t.left + (t.right - t.left) * v.part;
+        for (i, high) in v.bars.iter().enumerate() {
+            let x = t.left + step * (i as f32 + 0.5);
+            let tall = (22.0 * *high as f32 / 100.0).max(2.4) / 2.0;
+            let c = match v.counts && x <= at {
+                true => self.tint(),
+                false => thin(WHITE, 0.38 * fades),
+            };
+            self.pill(c, rect(x - 1.2, y - tall, x + 1.2, y + tall));
+        }
+        if v.counts || scene.over_bar(Slider::Voice(i)) {
+            self.dot(if v.counts { self.tint() } else { WHITE }, at, y, 5.0);
+        }
+        let c = if v.counts { WHITE } else { thin(WHITE, 0.8 * fades) };
+        let time = rect(t.right + 10.0, y - 12.0, t.right + 56.0, y + 12.0);
+        self.text(&v.text, &texts.time, c, time);
+        match area(view, Button::Faster).filter(|_| b.ends[i] == End::Plays) {
+            Some(a) => {
+                self.back(Button::Faster, a, GROOVE, scene);
+                self.own(v.fast, &texts.hint, WHITE, of(a));
+            }
+            None => {
+                let said = rect(t.right + 52.0, y - 12.0, 418.0, y + 12.0);
+                self.text(&row.text, &texts.time_right, thin(GREY, fades), said);
+            }
+        }
+    }
+
     fn row(&self, i: usize, row: &RowFace, a: Area, view: View, scene: &Scene) -> Result<()> {
         let over = scene.over(Button::Row(i));
         if over {
@@ -5170,6 +5284,10 @@ impl<'a> Pen<'a> {
                 let r = rect(x - 20.0, a.top, x + 20.0, a.bottom);
                 self.text(&n.to_string(), &texts.label, c, r);
             }
+        }
+        if let Some(v) = &row.voice {
+            self.voice(i, v, row, view, scene);
+            return Ok(());
         }
         // a time with its day is longer than a number
         let wide = match row.icon {
@@ -6376,6 +6494,7 @@ impl<'a> Pen<'a> {
                 Thing::Time => {
                     self.text(&clock(p.position), &texts.time_middle, thin(WHITE, 0.72), r);
                 }
+                Thing::Left => self.text(&p.left, &texts.time_middle, thin(WHITE, 0.72), r),
                 Thing::Cover | Thing::Nothing => {}
             }
         }
@@ -6470,10 +6589,12 @@ impl<'a> Pen<'a> {
         self.see = self.seen;
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);
-            let length = p.what.timeline.map_or(0.0, |t| t.length);
             let r = rect(left, t.y + 6.0, right, t.y + 24.0);
-            self.text(&clock(p.position), &texts.time, SOFTER, r);
-            self.text(&clock(length), &texts.time_right, SOFTER, r);
+            if !p.end.is_empty() {
+                let c = if scene.over(Button::Times) { WHITE } else { SOFTER };
+                self.text(&clock(p.position), &texts.time, SOFTER, r);
+                self.text(&p.end, &texts.time_right, c, r);
+            }
         }
         self.steer(p, view, scene)?;
         if let Some(a) = area(view, Button::Smaller) {
@@ -6786,11 +6907,13 @@ impl<'a> Pen<'a> {
         }
         if let Some(t) = track(view, Slider::Progress) {
             self.bar(view, Slider::Progress, p.part, accent, scene);
-            let length = clock(p.what.timeline.map_or(0.0, |t| t.length));
-            let start = rect(20.0, t.y - 10.0, t.left, t.y + 10.0);
-            self.text(&clock(p.position), &texts.time, GREY, start);
-            let end = rect(t.right, t.y - 10.0, WIDTH - 20.0, t.y + 10.0);
-            self.text(&length, &texts.time_right, GREY, end);
+            if !p.end.is_empty() {
+                let start = rect(20.0, t.y - 10.0, t.left, t.y + 10.0);
+                self.text(&clock(p.position), &texts.time, GREY, start);
+                let end = rect(t.right, t.y - 10.0, WIDTH - 20.0, t.y + 10.0);
+                let c = if scene.over(Button::Times) { WHITE } else { GREY };
+                self.text(&p.end, &texts.time_right, c, end);
+            }
         }
         self.steer(p, view, scene)?;
         if let Some(a) = area(view, Button::Larger) {

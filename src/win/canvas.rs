@@ -603,7 +603,7 @@ mod tests {
     use island::post;
     use island::power::Power;
     use island::settings::{Adlibs, Censor, Dye, Extras, Gauges, Look, Settings, Tabs};
-    use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, shades, wave};
+    use island::song::{Cover, PEACH, Repeat, Song, Timeline, bars, clock, shades, wave};
     use island::spectrum::spread;
     use island::stats::{Kind as Sort, Sheet as Known};
     use island::talk::Question;
@@ -693,6 +693,8 @@ mod tests {
                 spot: Default::default(),
             },
             position: 74.0,
+            left: "−2:20".into(),
+            end: length.map_or(String::new(), clock),
             part: 74.0 / 214.0,
             bars: bars(0.4, 1.0).to_vec(),
             wave: wave(0.4, 1.0).to_vec(),
@@ -752,7 +754,8 @@ mod tests {
             } else {
                 let call = scene.call.as_ref().map(|c| {
                     let joins = c.muted.is_none();
-                    let more = if joins { places::JOIN } else { places::MUTE };
+                    let more = if joins { places::JOIN } else { places::MUTE }
+                        + if c.stops { places::SPOKEN } else { 0.0 };
                     Main::Call(canvas(1.0).measure_task(&c.task) + more, joins)
                 });
                 let task = || scene.task.as_ref();
@@ -1290,7 +1293,7 @@ mod tests {
             s.speak(true);
         }
         use island::settings::{
-            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing,
+            Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing, Times,
         };
         use island::slime::Slime;
         use island::wraps::{Plays, Sheet as Leaf, Span};
@@ -1305,6 +1308,14 @@ mod tests {
         let player = |look, playing: Playing, volume| {
             let palette = playing.what.palette;
             let s = Scene { playing: Some(playing), volume, ..empty(LIP) };
+            coloured(settle(look, Some(Tab::Music), None, s), palette)
+        };
+        let timed = |times, end: &str, look| {
+            let p = Playing { end: end.into(), ..song.clone() };
+            let palette = p.what.palette;
+            let laid = Layout { times, ..Layout::default() };
+            let s =
+                Scene { playing: Some(p), volume: volume(62, false), player: laid, ..empty(LIP) };
             coloured(settle(look, Some(Tab::Music), None, s), palette)
         };
         let compact = |look, playing: Playing| {
@@ -2102,7 +2113,7 @@ mod tests {
                 _ => "",
             };
             let face = BoardFace {
-                board: Board { pane, panes, rows: rows.len(), ends: five },
+                board: Board { pane, panes, rows: rows.len(), ends: five, records: false },
                 rows,
                 typed: typed.map(writes),
                 comes: match typed {
@@ -2112,7 +2123,7 @@ mod tests {
                 .into(),
                 head: head.into(),
                 empty: ["Nothing counted yet", "A song counts once it played for half a minute"],
-                records: false,
+                hears: None,
             };
             Tab::with(|t| t.is_usual() || t == Tab::Weather);
             let s = settle(
@@ -2491,6 +2502,12 @@ mod tests {
             face.panes = all;
             settle(edge, Some(Tab::Shelf), None, Scene { shelf: Some(face), ..empty(LIP) })
         };
+        // someone who takes a breath now and then
+        let loud = |i: usize| {
+            let (a, b) = ((i as f32 * 0.9).sin().abs(), (i as f32 * 0.37 + 1.0).sin().abs());
+            if i % 17 < 4 { 0.0 } else { 0.15 + 0.85 * a * b }
+        };
+        let heard = |many: usize| Spoken { bars: (0..many).map(loud).collect(), on: 0.5 };
         let records = |hover| {
             let task = TaskFace {
                 title: "Voice note".into(),
@@ -2501,25 +2518,36 @@ mod tests {
                 part: 0.7,
                 logo: None,
             };
-            let call = Some(CallFace { task, by: None, muted: None, stops: true });
+            let hears = Some(heard(60));
+            let call = Some(CallFace { task, by: None, muted: None, stops: true, hears });
             settle(edge, None, None, Scene { call, hover, ..empty(LIP) })
         };
-        let voices = |records: bool| {
+        let voices = |records: Option<usize>| {
             let mut s = board(Pane::Notes, None, over(Button::Record));
             let b = s.board.as_mut().expect("the notes");
-            let row = |text: &str, end, title: &str, done| RowFace {
-                title: format!("{}, {title}", say("Voice note")),
+            let row = |text: &str, time: &str, part: f32, done| RowFace {
                 icon: RowIcon::Tick(done),
                 text: text.into(),
-                end,
                 done,
+                voice: Some(VoiceFace {
+                    bars: std::array::from_fn(|i| (loud(i) * 100.0) as u8),
+                    part,
+                    plays: part > 0.0,
+                    counts: part > 0.0,
+                    text: time.into(),
+                    fast: "1.5×",
+                }),
                 ..RowFace::default()
             };
-            b.rows[0] = row("14:32", "Stop", "0:42", false);
-            b.rows[2] = row("Mon 28", "Play", "3:05", true);
-            (b.board.ends[0], b.board.ends[2]) = (End::Word, End::Word);
-            b.records = records;
-            b.head = if records { "0:42".into() } else { String::new() };
+            b.rows[0] = row("14:32", "0:17", 0.4, false);
+            b.rows[1] = row("14:32", "0:42", 0.0, false);
+            b.rows[2] = row("Mon 28", "3:05", 0.0, true);
+            (b.board.ends[0], b.board.ends[1], b.board.ends[2]) =
+                (End::Plays, End::Voice, End::Voice);
+            b.board.records = records.is_some();
+            b.hears = records.map(heard);
+            b.head = if records.is_some() { "0:42".into() } else { String::new() };
+            s.view = View::Open(places::Page::Board(b.board));
             s
         };
         let call = |look, muted: Option<bool>, hover| {
@@ -2532,7 +2560,7 @@ mod tests {
                 part: if muted.is_none() { 0.5 } else { 0.0 },
                 logo: None,
             };
-            let call = Some(CallFace { task, by: None, muted, stops: false });
+            let call = Some(CallFace { task, by: None, muted, stops: false, hears: None });
             settle(look, None, None, Scene { call, hover, ..empty(LIP) })
         };
         let lip = |muted: bool, time: &str| {
@@ -2706,8 +2734,9 @@ mod tests {
             ("big-hub-tones", coloured(hub(true, Some(0), 3, 4, Button::Version), violet)),
             ("big-hub-none", hub(true, None, 0, 0, Button::Repos)),
             ("board-notes", board(Pane::Notes, None, over(Button::Row(0)))),
-            ("voice-notes", voices(false)),
-            ("voice-notes-recording", voices(true)),
+            ("voice-notes", voices(None)),
+            ("voice-notes-starts", voices(Some(9))),
+            ("voice-notes-recording", voices(Some(90))),
             ("voice-small", records(None)),
             ("board-notes-typed", board(Pane::Notes, Some("Buy bread"), None)),
             (
@@ -3135,6 +3164,9 @@ mod tests {
             ("compact-long", compact(edge, paused.clone())),
             ("compact-off", scene(edge, false, Some(song.clone()))),
             ("player", player(edge, song.clone(), volume(62, false))),
+            ("player-left", timed(Times::Left, "−2:20", edge)),
+            ("player-until", timed(Times::Until, "until 11:36 PM", edge)),
+            ("player-no-times", timed(Times::Nothing, "", edge)),
             ("player-hover", over_next),
             ("player-bare", bare),
             ("player-tabs", tabs),

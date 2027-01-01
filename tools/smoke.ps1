@@ -554,11 +554,11 @@ try {
     Check "the window can be made smaller and larger" (($less -eq -120) -and ($more -eq 120)) "$less, $more"
     In-Settings 60 183 1300; Picture "24-settings-player" 700
     [Win]::Wheel(-5); Pump 700
-    In-Settings 300 500; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
-    In-Settings 300 500; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
-    In-Settings 300 440; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
+    In-Settings 300 560; Check "the stats button can go" ((Settings) -match "player = .*no stats") "settings file"
+    In-Settings 300 560; Check "and come back too" ((Settings) -match "player = .*icon, stats") "settings file"
+    In-Settings 300 500; Check "the Genius button can go" ((Settings) -match "player = bars, volume, progress, shuffle, icon, stats") "settings file"
     Picture "24a-settings-player-less" 700
-    In-Settings 300 440; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
+    In-Settings 300 500; Check "and come back" ((Settings) -match "player = .*genius") "settings file"
     [Win]::Wheel(3); Pump 700; Pick-Setting 366 1; Check "lyrics can be where the bars are" ((Settings) -match "corner = lyrics" -and (Settings) -match "foot = nothing") "settings file"
     Pick-Setting 426 0; Check "and the bars below" ((Settings) -match "foot = bars") "settings file"
     Picture "24b-settings-player-moved" 700

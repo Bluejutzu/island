@@ -1,10 +1,15 @@
 //! Voice notes: recording one, playing it, and what becomes of its file.
 
+use std::sync::Mutex;
+use std::thread;
+
 use island::notes::{self, Notes, Voice};
 use island::song::clock;
 use island::sounds;
+use island::waves::{self, SPEEDS, Wave};
 use windows::Win32::Foundation::{E_ACCESSDENIED, ERROR_NOT_FOUND};
 
+use super::super::ink::{Spoken, VoiceFace};
 use super::super::voice::{RATE, Recorder};
 use super::*;
 
@@ -13,26 +18,77 @@ pub(super) const VOICE: &str = "own:voice";
 const ALLOWS: &str = "ms-settings:privacy-microphone";
 /// Fewer samples than this were a slip.
 const SHORTEST: usize = RATE as usize / 2;
+/// No more bars than this fit anywhere while it's recorded.
+const HEARD: usize = 72;
+
+/// The voice note that's played, or was paused.
+struct Plays {
+    id: u64,
+    /// How long it is, where it went on from, and when that was, unless it's paused.
+    long: f32,
+    from: f32,
+    since: Option<f64>,
+}
+
+impl Plays {
+    fn at(&self, now: f64, by: f32) -> f32 {
+        let gone = self.since.map_or(0.0, |s| (now - s) as f32 * by);
+        (self.from + gone).min(self.long)
+    }
+}
 
 pub(super) struct Voices {
     folder: PathBuf,
     recorder: Option<Recorder>,
-    /// The one that's played, and when that's over.
-    plays: Option<(u64, f64)>,
+    plays: Option<Plays>,
+    /// Which of the speeds it has.
+    fast: usize,
+    /// The bars of each, once its file was read.
+    waves: Arc<Mutex<HashMap<u64, Wave>>>,
 }
 
 impl Voices {
     pub fn new(store: &Store, notes: &Notes) -> Self {
-        let new = Self { folder: store.voices(), recorder: None, plays: None };
+        let new = Self::at(store.voices());
         // without any notes, Windows may just not have opened them
         if !notes.all().is_empty() {
             new.tidy(notes);
         }
+        new.read_waves(notes);
         new
+    }
+
+    fn at(folder: PathBuf) -> Self {
+        Self { folder, recorder: None, plays: None, fast: 0, waves: Arc::default() }
     }
 
     fn file(&self, id: u64) -> PathBuf {
         self.folder.join(format!("{id:x}.locked"))
+    }
+
+    /// Long ones take a moment, so that's done aside.
+    fn read_waves(&self, notes: &Notes) {
+        let voices = notes.all().iter().filter_map(|l| l.voice);
+        let files: Vec<_> = voices.map(|v| (v.id, self.file(v.id))).collect();
+        if files.is_empty() {
+            return;
+        }
+        let waves = self.waves.clone();
+        thread::spawn(move || {
+            for (id, file) in files {
+                let Some(all) = store::take_bytes(&file).and_then(|w| sounds::said(&w)) else {
+                    continue;
+                };
+                let wave = waves::wave(&all);
+                if let Ok(mut w) = waves.lock() {
+                    w.insert(id, wave);
+                }
+            }
+        });
+    }
+
+    fn wave(&self, id: u64) -> Wave {
+        self.waves.lock().ok().and_then(|w| w.get(&id).copied()).unwrap_or([0; waves::BARS])
     }
 
     /// Those whose notes are gone go as well.
@@ -64,6 +120,9 @@ impl Voices {
                 let voice = Voice { id, seconds: all.len().div_ceil(RATE as usize) as u32 };
                 if store::keep_bytes(&self.file(id), &sounds::file(&all, 1, RATE)) {
                     notes.speak(voice);
+                    if let Ok(mut w) = self.waves.lock() {
+                        w.insert(id, waves::wave(&all));
+                    }
                     Ok(voice)
                 } else {
                     Err(("The voice note couldn’t be saved", Tap::Nothing))
@@ -96,6 +155,11 @@ impl App {
             return self.end_voice();
         }
         self.quiet_voice();
+        // its line makes room for the recording
+        if self.is_writing() && self.typing.is_some() {
+            self.write_note();
+            self.stop_typing();
+        }
         let muted = self.sound.as_ref().and_then(Sound::microphone_muted) == Some(true);
         let wrong = if muted {
             Some("The microphone is off")
@@ -142,18 +206,77 @@ impl App {
         }
     }
 
+    /// Nobody wants to keep what's being recorded.
+    pub(super) fn drop_voice(&mut self) {
+        self.more.voices.recorder = None;
+        self.tasks.end(VOICE);
+        self.see_tasks();
+        self.calls_until = self.now() + self.settings.notes as f64;
+    }
+
+    /// What was heard so far, while it's recorded.
+    pub(super) fn hears(&self) -> Option<Spoken> {
+        let (bars, on) = self.more.voices.recorder.as_ref()?.heard(HEARD);
+        let bars = bars.into_iter().map(|b| step(b, 24.0)).collect();
+        Some(Spoken { bars, on: if self.motion { step(on, 12.0) } else { 1.0 } })
+    }
+
     /// Every half a second.
     pub(super) fn see_voice(&mut self) {
         if self.more.voices.recorder.as_ref().is_some_and(Recorder::is_over) {
             self.end_voice();
         }
-        if self.more.voices.plays.is_some_and(|(_, until)| self.now() >= until) {
+        let Some((at, long)) = self.played() else { return };
+        if at >= long {
             self.quiet_voice();
+        } else if !sound::speaks() {
+            // something else is heard now, so it waits
+            self.hold_voice();
         }
     }
 
-    pub(super) fn is_playing(&self, v: Voice) -> bool {
-        self.more.voices.plays.is_some_and(|(id, _)| id == v.id) && sound::speaks()
+    /// Where the one that's played is, and how long it is.
+    fn played(&self) -> Option<(f32, f32)> {
+        let v = &self.more.voices;
+        v.plays.as_ref().map(|p| (p.at(self.now(), SPEEDS[v.fast].0), p.long))
+    }
+
+    /// In how many seconds its picture changes by itself.
+    pub(super) fn voice_changes_in(&self) -> Option<f64> {
+        let plays = self.more.voices.plays.as_ref().is_some_and(|p| p.since.is_some());
+        match self.records() {
+            true if self.motion => Some(DANCE.as_secs_f64()),
+            true => Some(1.0 / waves::EACH_SECOND as f64),
+            false => plays.then(|| PROGRESS.as_secs_f64() / 2.0),
+        }
+    }
+
+    /// It's played, or was paused in between.
+    pub(super) fn is_open(&self, v: Voice) -> bool {
+        self.more.voices.plays.as_ref().is_some_and(|p| p.id == v.id)
+    }
+
+    pub(super) fn voice_face(&self, v: Voice, row: usize) -> VoiceFace {
+        let all = &self.more.voices;
+        let plays = all.plays.as_ref().filter(|p| p.id == v.id);
+        let (at, long) = match self.played().filter(|_| plays.is_some()) {
+            Some((at, long)) => (at, long),
+            None => (0.0, v.seconds as f32),
+        };
+        let held = match self.held {
+            Some(Hit::Bar(Slider::Voice(i), part)) if i == row => Some(part),
+            _ => None,
+        };
+        let part = held.unwrap_or(at / long.max(0.1));
+        let counts = plays.is_some() || held.is_some();
+        VoiceFace {
+            bars: all.wave(v.id),
+            part: step(part, 400.0),
+            plays: plays.is_some_and(|p| p.since.is_some()),
+            counts,
+            text: clock(if counts { part * long } else { long }),
+            fast: SPEEDS[all.fast].1,
+        }
     }
 
     fn quiet_voice(&mut self) {
@@ -163,19 +286,70 @@ impl App {
         }
     }
 
-    /// Plays it, or stops that.
+    /// It stays where it is.
+    fn hold_voice(&mut self) {
+        let at = self.played().map_or(0.0, |p| p.0);
+        if let Some(p) = &mut self.more.voices.plays {
+            (p.from, p.since) = (at, None);
+        }
+        if sound::speaks() {
+            sound::quiet();
+        }
+    }
+
+    /// Plays it, or pauses that.
     pub(super) fn play_voice(&mut self, v: Voice) {
-        let played = self.is_playing(v);
+        let now = self.played().filter(|_| self.is_open(v));
+        let goes = self.more.voices.plays.as_ref().is_some_and(|p| p.since.is_some());
+        match now {
+            Some((at, long)) if goes && at < long => self.hold_voice(),
+            Some((at, long)) if at < long => self.play_from(v, at / long),
+            _ => self.play_from(v, 0.0),
+        }
+    }
+
+    /// The next speed, right where it is.
+    pub(super) fn voice_faster(&mut self) {
+        let goes = self.more.voices.plays.as_ref().is_some_and(|p| p.since.is_some());
+        let at = self.played();
+        if goes {
+            self.hold_voice();
+        }
+        self.more.voices.fast = (self.more.voices.fast + 1) % SPEEDS.len();
+        let id = self.more.voices.plays.as_ref().filter(|_| goes).map(|p| p.id);
+        let all = self.more.notes.all().iter().filter_map(|l| l.voice);
+        if let (Some(v), Some((at, long))) = (all.into_iter().find(|v| Some(v.id) == id), at) {
+            self.play_from(v, at / long.max(0.1));
+        }
+    }
+
+    /// The same for one in a line of the list, and `by` so many seconds.
+    pub(super) fn nudge_voice(&mut self, v: Voice, by: f32) {
+        let (at, long) = match self.played().filter(|_| self.is_open(v)) {
+            Some(now) => now,
+            None => (0.0, v.seconds as f32),
+        };
+        self.play_from(v, ((at + by) / long.max(0.1)).clamp(0.0, 1.0));
+    }
+
+    /// Plays it from there on, with `part` from 0 to 1.
+    pub(super) fn play_from(&mut self, v: Voice, part: f32) {
         self.quiet_voice();
         // it would hear itself
-        if played || self.records() {
+        if self.records() {
             return;
         }
-        match store::take_bytes(&self.more.voices.file(v.id)) {
-            Some(wav) => {
+        let file = store::take_bytes(&self.more.voices.file(v.id));
+        match file.and_then(|wav| sounds::said(&wav)) {
+            Some(all) => {
                 self.quiet_at = None;
-                sound::speak(wav);
-                self.more.voices.plays = Some((v.id, self.now() + v.seconds as f64));
+                let from = ((part * all.len() as f32) as usize).min(all.len());
+                let fast = SPEEDS[self.more.voices.fast].0;
+                sound::speak(sounds::file(&waves::faster(&all[from..], fast), 1, RATE));
+                let seconds = |samples: usize| samples as f32 / RATE as f32;
+                let (long, from) = (seconds(all.len()), seconds(from));
+                let since = Some(self.now());
+                self.more.voices.plays = Some(Plays { id: v.id, long, from, since });
             }
             None => {
                 let words = "The recording is gone".into();
@@ -204,7 +378,7 @@ mod tests {
     fn only_those_without_a_note_go() {
         let folder = std::env::temp_dir().join("island-voices");
         let _ = std::fs::remove_dir_all(&folder);
-        let voices = Voices { folder: folder.clone(), recorder: None, plays: None };
+        let voices = Voices::at(folder.clone());
         let (kept, gone) = (1_766_840_400_000, 1_766_840_500_000);
         let wav = sounds::file(&[1, -2, 3], 1, RATE);
         for id in [kept, gone] {
@@ -219,5 +393,13 @@ mod tests {
         assert!(!voices.file(gone).exists());
         assert!(folder.join("something else.txt").exists());
         let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn it_knows_where_it_is() {
+        let p = Plays { id: 1, long: 40.0, from: 10.0, since: Some(100.0) };
+        assert_eq!((p.at(100.0, 2.0), p.at(104.0, 1.5), p.at(104.0, 1.0)), (10.0, 16.0, 14.0));
+        assert_eq!(p.at(900.0, 1.0), 40.0);
+        assert_eq!(Plays { since: None, ..p }.at(900.0, 1.0), 10.0);
     }
 }

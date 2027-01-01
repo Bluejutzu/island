@@ -85,10 +85,12 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Genius => "Open on Genius",
         Button::Stats => "About this song",
         Button::Cover => "Go to the app that plays",
+        Button::Times => "Show another time",
         Button::Larger => "Bigger player",
         Button::Smaller => "Make it small again",
         Button::Mute | Button::App(_) => either("Unmute", "Mute"),
         Button::Record => either("Stop the recording", "Record a voice note"),
+        Button::Faster => "How fast it’s played",
         Button::Microphone if matches!(view, View::Call(..)) => {
             either("Unmute the microphone", "Mute the microphone")
         }
@@ -106,6 +108,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
                 (Pane::Notes, End::Sign) => "Copy",
                 (Pane::Loads, End::Sign) => either("It’s on the shelf", "Put it on the shelf"),
                 (_, End::Two) => "Forget it",
+                (_, End::Voice | End::Plays) => either("Pause", "Play"),
                 _ => return None,
             },
             Page::Agenda(a) if a.large => "Join the meeting",
@@ -271,7 +274,11 @@ mod tests {
     fn speaks_every_language() {
         let folded = Inside { panel: Panel::Folded, large: true, ..Inside::default() };
         let boards = [Pane::Notes, Pane::Copied, Pane::Loads].map(|pane| {
-            let end = if pane == Pane::Copied { End::Two } else { End::Sign };
+            let end = match pane {
+                Pane::Copied => End::Two,
+                Pane::Notes => End::Voice,
+                _ => End::Sign,
+            };
             Page::Board(Board { pane, rows: 1, ends: [end; 5], ..Board::default() })
         });
         let mut views = vec![
@@ -297,11 +304,13 @@ mod tests {
             Button::Genius,
             Button::Stats,
             Button::Cover,
+            Button::Times,
             Button::Larger,
             Button::Smaller,
             Button::Mute,
             Button::Microphone,
             Button::Record,
+            Button::Faster,
             Button::Before,
             Button::Leave,
             Button::Colour,

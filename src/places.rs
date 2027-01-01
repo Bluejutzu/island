@@ -7,7 +7,9 @@ use std::cell::Cell;
 use crate::brain::{Asking, View};
 use crate::large;
 use crate::offer::Offer;
-use crate::settings::{self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, Thing, WIDE};
+use crate::settings::{
+    self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, Thing, Times, WIDE,
+};
 use crate::stats::Kind;
 use crate::turn::TurnFace;
 
@@ -193,6 +195,8 @@ pub enum Button {
     Cover,
     /// The speaker.
     Mute,
+    /// The time at the end of the progress.
+    Times,
     AddMinute,
     /// Pauses the stopwatch.
     Hold,
@@ -244,6 +248,8 @@ pub enum Button {
     Write,
     /// Starts a voice note, or ends it.
     Record,
+    /// How fast the one that's played goes.
+    Faster,
     /// The folder with all downloads.
     Folder,
     /// Goes to the meeting that's about to start, or ends a voice note.
@@ -314,6 +320,8 @@ pub enum Slider {
     Strength,
     Speed,
     Waves,
+    /// Of a voice note, by its line.
+    Voice(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -492,6 +500,7 @@ impl Small {
                 Some(shut + (self.room - shut) * self.calls)
             }
             Thing::Time => Some(40.0),
+            Thing::Left => Some(46.0),
             Thing::Title | Thing::Words => None,
             Thing::Nothing => Some(0.0),
         }
@@ -566,6 +575,7 @@ pub struct Layout {
     pub corner: Spot,
     pub foot: Spot,
     pub hand: Hand,
+    pub times: Times,
 }
 
 impl Default for Layout {
@@ -580,6 +590,7 @@ impl Default for Layout {
             corner,
             foot,
             hand,
+            times: Times::Length,
         }
     }
 }
@@ -595,7 +606,19 @@ impl Layout {
     /// `words` when those of the song are known.
     pub fn of(length: Option<f32>, volume: bool, s: &Settings, words: bool) -> Self {
         let (corner, foot, hand) = (s.corner, s.foot, s.hand);
-        Self { words, corner, foot, hand, ..Self::new(length, volume, s.extras) }
+        Self { words, corner, foot, hand, times: s.times, ..Self::new(length, volume, s.extras) }
+    }
+
+    /// How much room there is before and after the progress, for the times.
+    fn inset(self) -> (f32, f32) {
+        // from an hour on they need more
+        let usual = if self.length.is_some_and(|l| l >= 3600.0) { 76.0 } else { 60.0 };
+        match self.times {
+            Times::Nothing => (24.0, 24.0),
+            Times::Until => (usual, 104.0),
+            Times::Left => (usual, usual + 4.0),
+            Times::Length => (usual, usual),
+        }
     }
 
     fn there(self, s: Spot) -> Spot {
@@ -1009,6 +1032,15 @@ pub enum End {
     Word,
     /// A pin and a sign.
     Two,
+    /// A voice note, with its bars instead of words. The other one is played right now.
+    Voice,
+    Plays,
+}
+
+impl End {
+    fn speaks(self) -> bool {
+        matches!(self, Self::Voice | Self::Plays)
+    }
 }
 
 /// A page that's one list.
@@ -1019,6 +1051,8 @@ pub struct Board {
     /// Those in sight, and what's at the end of each.
     pub rows: usize,
     pub ends: [End; 5],
+    /// A voice note is being recorded where the next line would be written.
+    pub records: bool,
 }
 
 /// Where the first line of a list is, and where to write one.
@@ -1042,6 +1076,8 @@ impl Board {
             Some(End::Sign) => 384.0,
             Some(End::Word) => 312.0,
             Some(End::Two) => 344.0,
+            // only the tick
+            Some(End::Voice | End::Plays) => 58.0,
             _ => 424.0,
         };
         Area::new(12.0, top, right, top + high - 2.0)
@@ -1051,9 +1087,23 @@ impl Board {
         let row = self.row(i);
         let pin = if self.ends.get(i)? == &End::Two { 40.0 } else { 0.0 };
         let ((_, y), left) = (row.middle(), row.right + 4.0 + pin);
+        if self.ends[i].speaks() {
+            return Some(Area::new(left, y - 15.0, left + 30.0, y + 15.0));
+        }
         let half = if self.ends.get(i)? == &End::Word { 15.0 } else { 18.0 };
         let right = if self.ends[i] == End::Word { 420.0 } else { left + 36.0 };
         (self.ends[i] != End::Nothing).then(|| Area::new(left, y - half, right, y + half))
+    }
+
+    /// The bars of a voice note, which are also where to go to in it.
+    pub fn voice(self, i: usize) -> Option<Track> {
+        let speaks = i < self.rows && self.ends.get(i)?.speaks();
+        speaks.then(|| Track { left: 104.0, right: 292.0, y: self.row(i).middle().1 })
+    }
+
+    /// What's heard right now, while a voice note is recorded.
+    pub fn hears() -> Area {
+        Area::new(108.0, FIRST + 7.0, 374.0, FIRST + WRITE - 7.0)
     }
 
     fn buttons(self) -> Vec<(Button, Area)> {
@@ -1064,7 +1114,11 @@ impl Board {
         let write = Area::new(16.0, FIRST, 424.0, FIRST + WRITE);
         match self.pane {
             Pane::Notes => {
-                list.push((Button::Write, Area { right: 382.0, ..write }));
+                if self.records {
+                    list.push((Button::Delete, Area { right: 52.0, ..write }));
+                } else {
+                    list.push((Button::Write, Area { right: 382.0, ..write }));
+                }
                 list.push((Button::Record, Area { left: 388.0, ..write }));
             }
             Pane::Copied => {
@@ -1087,6 +1141,9 @@ impl Board {
                     list.push((Button::Pin(i), pin));
                 }
                 list.push((Button::RowEnd(i), a));
+                if self.ends[i] == End::Plays {
+                    list.push((Button::Faster, Area { left: 370.0, right: 420.0, ..a }));
+                }
             }
         }
         list
@@ -1115,6 +1172,8 @@ impl Back {
 /// How much wider a small island is for a button to join, or for the microphone.
 pub const JOIN: f32 = 84.0;
 pub const MUTE: f32 = 32.0;
+/// And for what's heard while a voice note is recorded.
+pub const SPOKEN: f32 = 36.0;
 
 /// What some keys bring up to type into.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -2203,6 +2262,9 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             if l.volume {
                 list.push((Button::Mute, Area::new(x - 110.0, foot - 11.0, x - 88.0, foot + 11.0)));
             }
+            if l.length.is_some() && l.times != Times::Nothing {
+                list.push((Button::Times, Area::new(c.right - 90.0, 317.0, c.right + 4.0, 331.0)));
+            }
         }
         Page::Player(l) => {
             let y = Page::Player(Layout { foot: Spot::Nothing, ..l }).height() - 32.0;
@@ -2229,6 +2291,10 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
                 // where the other one would be without it
                 let x = if l.extras.has(Extra::Genius) { 376.0 } else { 411.0 };
                 list.push((Button::Stats, Area::around(x, y, 17.0)));
+            }
+            if l.length.is_some() && l.times != Times::Nothing {
+                let left = WIDTH - l.inset().1 + 8.0;
+                list.push((Button::Times, Area::new(left, 101.0, WIDTH - 12.0, 123.0)));
             }
             if l.volume {
                 let ((_, y), x) = (l.right(), l.aside());
@@ -2398,11 +2464,10 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
         }
         View::Open(Page::Player(l)) => {
             let mut list = Vec::new();
-            if let Some(length) = l.length {
-                // the rest of its row is for the times, which need more room
-                // from an hour on
-                let inset = if length >= 3600.0 { 76.0 } else { 60.0 };
-                let track = Track { left: inset, right: WIDTH - inset, y: 112.0 };
+            if l.length.is_some() {
+                // the rest of its row is for the times
+                let (left, right) = l.inset();
+                let track = Track { left, right: WIDTH - right, y: 112.0 };
                 list.push((Slider::Progress, track));
             }
             if l.volume {
@@ -2426,6 +2491,9 @@ pub fn tracks(view: View) -> Vec<(Slider, Track)> {
                     .map(|i| (Slider::App(i), Track { left: 150.0, right: 376.0, y: page.app(i) })),
             );
             list
+        }
+        View::Open(Page::Board(b)) => {
+            (0..b.rows).filter_map(|i| Some((Slider::Voice(i), b.voice(i)?))).collect()
         }
         View::Guide(Step::Colours) => [Slider::Strength, Slider::Speed, Slider::Waves]
             .into_iter()
@@ -2571,13 +2639,24 @@ mod tests {
         for on in [false, true] {
             for length in [None, Some(200.0), Some(9000.0)] {
                 for extras in [Extras::default(), Extras::NONE] {
-                    for (corner, foot, hand) in [
-                        (Spot::Bars, Spot::Words, Hand::Left),
-                        (Spot::Words, Spot::Bars, Hand::Right),
+                    for (corner, foot, hand, times) in [
+                        (Spot::Bars, Spot::Words, Hand::Left, Times::Length),
+                        (Spot::Words, Spot::Bars, Hand::Right, Times::Until),
+                        (Spot::Bars, Spot::Nothing, Hand::Left, Times::Nothing),
                     ] {
                         let volume = on;
                         let (words, heart) = (on, on);
-                        let l = Layout { length, volume, extras, words, heart, corner, foot, hand };
+                        let l = Layout {
+                            length,
+                            volume,
+                            extras,
+                            words,
+                            heart,
+                            corner,
+                            foot,
+                            hand,
+                            times,
+                        };
                         list.push(View::Open(Page::Player(l)));
                         list.push(View::Open(Page::Large(l)));
                     }
@@ -2627,8 +2706,11 @@ mod tests {
         }
         list.extend([true, false].map(|others| View::Open(Page::Peek(others))));
         for pane in [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Songs] {
-            for ends in [[End::Nothing; 5], [End::Sign; 5], [End::Word; 5], [End::Two; 5]] {
-                let board = |rows| Board { pane, panes: all, rows, ends };
+            use End::{Nothing, Plays, Sign, Two, Voice, Word};
+            let mixed = [Voice, Plays, Voice, Nothing, Voice];
+            for ends in [[Nothing; 5], [Sign; 5], [Word; 5], [Two; 5], mixed] {
+                let records = ends == mixed;
+                let board = |rows| Board { pane, panes: all, rows, ends, records };
                 list.extend((0..=pane.row().1).map(|n| View::Open(Page::Board(board(n)))));
             }
         }

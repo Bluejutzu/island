@@ -74,6 +74,7 @@ pub mod tuck;
 pub mod turn;
 pub mod typed;
 pub mod update;
+pub mod waves;
 pub mod weather;
 pub mod week;
 pub mod wraps;

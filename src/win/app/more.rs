@@ -285,7 +285,7 @@ pub(super) fn when(at: i64, every: Option<Every>) -> String {
     }
 }
 
-/// `Voice note, 0:42`
+/// `Voice note, 0:42`, where there's no room for its bars.
 fn spoken(v: Voice) -> String {
     format!("{}, {}", island::lang::say("Voice note"), island::song::clock(v.seconds as f32))
 }
@@ -330,7 +330,11 @@ impl App {
                 None => End::Sign,
             },
             Pane::Notes => match m.notes.all().get(i) {
-                Some(l) if l.voice.is_some() || l.rang && !l.done => End::Word,
+                Some(l) if let Some(v) = l.voice => match self.is_open(v) {
+                    true => End::Plays,
+                    false => End::Voice,
+                },
+                Some(l) if l.rang && !l.done => End::Word,
                 // what doesn't fit can be read somewhere else
                 Some(l) if l.text.chars().count() > READS => End::Sign,
                 _ => End::Nothing,
@@ -355,7 +359,7 @@ impl App {
             }
             _ => self.panes(),
         };
-        Board { pane, panes, rows, ends }
+        Board { pane, panes, rows, ends, records: pane == Pane::Notes && self.records() }
     }
 
     /// A list can have become shorter meanwhile.
@@ -395,7 +399,7 @@ impl App {
             comes,
             head,
             empty,
-            records: pane == Pane::Notes && self.records(),
+            hears: self.hears().filter(|_| board.records),
         }
     }
 
@@ -403,8 +407,8 @@ impl App {
     fn board_words(&self, pane: Pane) -> (String, [&'static str; 2]) {
         match pane {
             Pane::Notes => {
-                let head = self.recorded().unwrap_or_default();
-                (head, ["No notes", "Type a line above, and tick it off once it’s done"])
+                let time = self.recorded().unwrap_or_default();
+                (time, ["No notes", "Type a line above, and tick it off once it’s done"])
             }
             Pane::Copied => (String::new(), self.no_copies()),
             Pane::Loads => {
@@ -439,7 +443,7 @@ impl App {
                         true => now::clock(&time),
                         false => now::day(&time),
                     },
-                    end: if self.is_playing(v) { "Stop" } else { "Play" },
+                    voice: Some(self.voice_face(v, i - self.first_line(pane))),
                     ..row(RowIcon::Tick(l.done), spoken(v), String::new())
                 })
             }
@@ -489,7 +493,7 @@ impl App {
     pub(super) fn row_is_on(&self, i: usize) -> bool {
         let Some(pane) = self.board().map(|b| b.pane) else { return false };
         let row = self.row_face(pane, self.first_line(pane) + i);
-        row.pinned || row.end == "done"
+        row.pinned || row.end == "done" || row.voice.is_some_and(|v| v.plays)
     }
 
     /// The files whose pictures are about to be seen.
@@ -526,7 +530,15 @@ impl App {
     }
 
     pub(super) fn is_writing(&self) -> bool {
-        matches!(self.view(), View::Open(places::Page::Board(b)) if b.pane == Pane::Notes)
+        let writes = |b: Board| b.pane == Pane::Notes && !b.records;
+        matches!(self.view(), View::Open(places::Page::Board(b)) if writes(b))
+    }
+
+    /// The voice note in a line of the list that's open.
+    pub(super) fn voice_in(&self, row: usize) -> Option<Voice> {
+        let View::Open(places::Page::Board(b)) = self.view() else { return None };
+        let line = self.more.notes.all().get(self.first_line(b.pane) + row);
+        line.filter(|_| b.pane == Pane::Notes)?.voice
     }
 
     /// How many letters fit into what's typed right now.
@@ -871,6 +883,8 @@ impl App {
             }
             (Button::Write, _) => self.start_typing(),
             (Button::Record, _) => self.record(),
+            (Button::Delete, Some(Pane::Notes)) => self.drop_voice(),
+            (Button::Faster, _) => self.voice_faster(),
             (Button::Join, _) if self.stops_voice() => self.end_voice(),
             (Button::Join, _) => {
                 if let Some(link) = self.more.next.as_ref().and_then(|m| m.link.clone()) {
@@ -948,6 +962,11 @@ impl App {
         let View::Open(places::Page::Board(b)) = self.view() else { return None };
         let i = self.first_line(b.pane) + row;
         self.recent(i).filter(|_| b.pane == Pane::Loads).map(|r| r.path)
+    }
+
+    /// What the clock shows in so many seconds.
+    pub(super) fn clock_in(&self, seconds: f32) -> String {
+        now::clock(&stamp(wall(utc()) + seconds as i64))
     }
 
     /// Words with a smiley at their end, unless those are switched off.
@@ -1474,7 +1493,7 @@ impl App {
         let task = t.face(self.now());
         let by = self.emblem(task.logo.as_ref());
         let muted = (!joins).then(|| self.call_muted());
-        self.more.face = Some(CallFace { task, by, muted, stops: id == VOICE });
+        self.more.face = Some(CallFace { task, by, muted, stops: id == VOICE, hears: None });
         true
     }
 
@@ -1497,7 +1516,7 @@ impl App {
         by: Option<Emblem>,
     ) -> Option<CallFace> {
         let muted = Some(self.call_muted());
-        (id == CALL).then(|| CallFace { task: task.clone(), by, muted, stops: false })
+        (id == CALL).then(|| CallFace { task: task.clone(), by, muted, stops: false, hears: None })
     }
 
     pub(super) fn is_call(a: &Going) -> bool {
@@ -1510,7 +1529,8 @@ impl App {
     }
 
     pub(super) fn call_face(&self) -> Option<CallFace> {
-        self.more.face.clone()
+        let face = self.more.face.clone()?;
+        Some(CallFace { hears: self.hears().filter(|_| face.stops), ..face })
     }
 
     /// For the overview: the next meeting, the notes, and what was listened to.

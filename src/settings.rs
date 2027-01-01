@@ -290,6 +290,7 @@ choice! {
         Words = "lyrics", "Lyrics";
         Bars = "bars", "Bars";
         Time = "time", "Time";
+        Left = "left", "Time left";
         Nothing = "nothing", "Nothing";
     }
 }
@@ -308,6 +309,27 @@ choice! {
         Right = "right", "On the right";
     }
 }
+choice! {
+    /// What's at the end of the player's progress.
+    Times {
+        Length = "length", "How long the song is";
+        Left = "left", "How much is left";
+        Until = "until", "When it ends";
+        Nothing = "nothing", "No times";
+    }
+}
+
+impl Times {
+    /// After a click on it.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Length => Self::Left,
+            Self::Left => Self::Until,
+            Self::Until | Self::Nothing => Self::Length,
+        }
+    }
+}
+
 choice! {
     Shape {
         Rounded = "rounded", "Rounded";
@@ -676,6 +698,7 @@ pub struct Settings {
     pub corner: Spot,
     pub foot: Spot,
     pub hand: Hand,
+    pub times: Times,
     pub cover: Shape,
     pub pair: Pair,
     /// The middle is that of all islands together, not of the first.
@@ -856,6 +879,7 @@ impl Default for Settings {
             corner: Spot::Bars,
             foot: Spot::Nothing,
             hand: Hand::default(),
+            times: Times::default(),
             cover: Shape::default(),
             pair: Pair::default(),
             centred: false,
@@ -1128,6 +1152,7 @@ impl Settings {
                 "corner" => s.corner = Spot::read(value).unwrap_or(s.corner),
                 "foot" => s.foot = Spot::read(value).unwrap_or(s.foot),
                 "side" => s.hand = Hand::read(value).unwrap_or(s.hand),
+                "times" => s.times = Times::read(value).unwrap_or(s.times),
                 "cover" => s.cover = Shape::read(value).unwrap_or(s.cover),
                 "pair" => s.pair = Pair::read(value).unwrap_or(s.pair),
                 "centred" => s.centred = value == "on",
@@ -1471,6 +1496,8 @@ impl Settings {
              # corner: of the player: bars, lyrics or nothing\ncorner = {}\n\n\
              # foot: the same below its buttons\nfoot = {}\n\n\
              # side: of the player with the cover, left or right\nside = {}\n\n\
+             # times: at the end of its progress: the length, what's left, until when, or nothing\n\
+             times = {}\n\n\
              # sung: how lyrics light up: word, line, or one word at a time\nsung = {}\n\n\
              # adlibs: such as (yeah), on the small island in their line, instead of the bars, or hide\nadlibs = {}\n\n\
              # calls: the same in the open player, show or hide\ncalls = {calls}\n\n\
@@ -1530,6 +1557,7 @@ impl Settings {
             self.corner.word(),
             self.foot.word(),
             self.hand.word(),
+            self.times.word(),
             self.sung.word(),
             self.adlibs.word(),
             self.censor.word(),
@@ -1836,6 +1864,7 @@ mod tests {
             corner: Spot::Words,
             foot: Spot::Bars,
             hand: Hand::Right,
+            times: Times::Left,
             cover: Shape::Record,
             pair: Pair::Joined,
             centred: true,

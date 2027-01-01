@@ -269,6 +269,14 @@ impl Song {
         (t.position + since).clamp(0.0, t.length)
     }
 
+    /// How many seconds of it are still to come, and how long that takes.
+    pub fn left(&self, position: f32) -> (f32, f32) {
+        let Some(t) = self.timeline else { return (0.0, 0.0) };
+        // both are cut, so they change together
+        let left = (t.length.floor() - position.floor()).max(0.0);
+        (left, left / if t.rate > 0.1 { t.rate } else { 1.0 })
+    }
+
     fn move_to(&mut self, position: f32, now: f64) {
         if let Some(t) = &mut self.timeline {
             (t.position, t.at) = (position.clamp(0.0, t.length), now);

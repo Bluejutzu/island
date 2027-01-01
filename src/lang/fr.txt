@@ -5403,3 +5403,30 @@ Fichier précédent
 
 Next file
 Fichier suivant
+
+How fast it’s played
+La vitesse de lecture
+
+How much is left
+Ce qu’il reste
+
+When it ends
+Quand elle se termine
+
+No times
+Aucun temps
+
+How long the song is
+La durée du morceau
+
+Time left
+Temps restant
+
+Time beside the progress
+Temps à côté de la progression
+
+A click on it in the player changes it too
+Un clic dessus dans le lecteur le change aussi
+
+Show another time
+Afficher un autre temps

@@ -4099,6 +4099,8 @@ fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
             spot: Default::default(),
         },
         position: 74.0,
+        left: "−2:20".into(),
+        end: String::new(),
         part: 74.0 / 214.0,
         bars: Dance::still().small(0.4, 1.0, set.bars.counts().0),
         wave: Dance::still().row(0.4, 1.0, set.bars.counts().1),

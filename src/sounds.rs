@@ -40,8 +40,8 @@ fn samples(wav: &[u8]) -> Option<(usize, usize, std::ops::Range<usize>)> {
 /// The same file, `loud` from 0 to 1 as it sounds. With `every`, it starts again after so
 /// many seconds, for as long as a timer is heard.
 pub fn render(wav: &[u8], loud: f32, every: Option<f32>) -> Option<Vec<u8>> {
-    let (rate, channels, all) = samples(wav)?;
-    let once: Vec<i16> = wav[all].as_chunks().0.iter().map(|b| i16::from_le_bytes(*b)).collect();
+    let (rate, channels, _) = samples(wav)?;
+    let once = said(wav)?;
     let whole = |seconds: f32| (seconds * rate as f32) as usize / channels * channels;
     let (apart, long) = match every {
         Some(s) => (whole(s).max(once.len()).max(channels), whole(LONG)),
@@ -59,6 +59,12 @@ pub fn render(wav: &[u8], loud: f32, every: Option<f32>) -> Option<Vec<u8>> {
     };
     let all: Vec<_> = (0..long).map(sample).collect();
     Some(file(&all, channels as u16, (rate / channels) as u32))
+}
+
+/// What was said, in a voice note of the island's own.
+pub fn said(wav: &[u8]) -> Option<Vec<i16>> {
+    let (_, _, all) = samples(wav)?;
+    Some(wav[all].as_chunks().0.iter().map(|b| i16::from_le_bytes(*b)).collect())
 }
 
 /// A file of these samples, so many each `second` on every channel.
@@ -130,6 +136,7 @@ mod tests {
         let wav = file(&[1, -2, 300], 1, 16_000);
         assert_eq!(samples(&wav), Some((16_000, 1, 44..50)));
         assert_eq!(wav[4..8], (wav.len() as u32 - 8).to_le_bytes());
+        assert_eq!(said(&wav), Some(vec![1, -2, 300]));
         assert_eq!(render(&wav, 1.0, None), Some(wav));
     }
 
