@@ -82,6 +82,7 @@ pub fn said(said: &Said) -> String {
         Said::Show(slip) => format!("a card with {} lines", slip.lines.len()),
         Said::Hide(_) => "a card goes".into(),
         Said::Settings { .. } => "the settings are asked for".into(),
+        Said::Connect(ally) => format!("a link asks to connect {}", ally.name()),
         Said::Quit => "asked to quit".into(),
     }
 }

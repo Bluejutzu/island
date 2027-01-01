@@ -296,6 +296,9 @@ take off an app with the button on its card. A click on the card shows what that
 may do and what it did lately. Claude Code, Codex and Copilot CLI are connected there too, or while
 it shows you around.
 
+You can also start from [the website](https://islandapp.dev/apps): *Connect* on the page of an app opens
+the island, which asks you before it connects anything.
+
 **Privacy** says what the island looks at, what it saves and what goes over the internet,
 always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconnects Claude Code, Codex and Copilot CLI and removes everything
 the island ever saved, except for your own files. Whatever it saves about you is encrypted for

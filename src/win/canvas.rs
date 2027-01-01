@@ -3614,6 +3614,15 @@ mod tests {
                     claude,
                 ),
             ),
+            ("asks-link", {
+                let question = island::allies::Ally::Google.question();
+                let detail = island::lang::say(&question.detail).into_owned();
+                let lines = canvas(1.0).measure_lines(&detail);
+                let question = Question { detail, ..question };
+                let asked_by = Mark::named("googlecalendar").map(Emblem::Mark);
+                let asked = Some(Asked { question, lines, waiting: 0 });
+                settle(edge, None, None, Scene { asked, asked_by, ..empty(LIP) })
+            }),
             ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),
             (
                 "note-lost",

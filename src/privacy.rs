@@ -319,7 +319,9 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "A link you copied opens in your browser when you click its note, just as it is. \
                  The island doesn’t visit it. “Something’s wrong?” under Updates opens a page \
                  on GitHub in your browser with the island’s version filled in, and you decide \
-                 what to send.",
+                 what to send. A page on islandapp.dev can have a button that opens the island to \
+                 connect an app. All it says is which app, and nothing happens before you click \
+                 Connect on the island.",
             ),
             item(
                 Sign::Shield,

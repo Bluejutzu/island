@@ -49,6 +49,13 @@ Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\Island"; Filename: "{app}\island.exe"
 
+[Registry]
+; links such as island://connect/spotify
+Root: HKCU; Subkey: "Software\Classes\island"; ValueType: string; ValueData: "URL:Island"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\island"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\island\DefaultIcon"; ValueType: string; ValueData: "{app}\island.exe"
+Root: HKCU; Subkey: "Software\Classes\island\shell\open\command"; ValueType: string; ValueData: """{app}\island.exe"" ""%1"""
+
 [Run]
 Filename: "{app}\island.exe"; Description: "Start Island"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\island.exe"; Parameters: "{code:Greeting}"; Flags: nowait skipifnotsilent

@@ -41,6 +41,10 @@
             <desktop:ExecutionAlias Alias="island.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
+        <!-- links such as island://connect/spotify -->
+        <uap3:Extension Category="windows.protocol">
+          <uap3:Protocol Name="island" Parameters="&quot;%1&quot;" />
+        </uap3:Extension>
       </Extensions>
     </Application>
   </Applications>

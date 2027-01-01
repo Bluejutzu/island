@@ -6,6 +6,13 @@ shows all of it with pictures.
 
 ## Next
 
+Connecting an app starts where you read about it.
+
+### New
+
+- **Connect an app from the website.** Each one on [islandapp.dev/apps](https://islandapp.dev/apps) has a
+  *Connect* button. It opens the island, which asks you first and then goes on to sign in.
+
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in

@@ -891,6 +891,13 @@ try {
     Click-At 0 90 300; [void]$ask.WaitForExit(5000)
     Check "and passes on the answer" ((Get-Content $said) -eq "Later" -and $ask.ExitCode -eq 1) "$(Get-Content $said), $($ask.ExitCode)"
     Move-To $middle 600 1200
+    # any page can have a link, so it only asks
+    Start-Process $Program "island://connect/github"
+    Pump 2000; Picture "30b-link"; Shows "a link asks before it connects anything" 0 109
+    Click-At 100 109 1200
+    Check "and not now means no" ([Win]::Front() -ne "Island settings") ([Win]::Front())
+    Shows "without staying around" 0 109 "Behind"
+    Move-To $middle 600 1200
     & $Command run --title Build cmd /c "exit 3"; $code = $LASTEXITCODE; Pump 700; Picture "31-run-failed"
     Check "a program ends the same way" ($code -eq 3) "exit code $code"
     Pump 4000

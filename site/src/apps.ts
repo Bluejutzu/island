@@ -5,7 +5,7 @@
 import "@fontsource-variable/geist";
 import "@fontsource-variable/parkinsans";
 import { Flow } from "./flow";
-import { SETUP } from "./get";
+import { ON_WINDOWS, SETUP } from "./get";
 import { Island } from "./island";
 import { calm, clamp } from "./motion";
 import { type Scene, preview } from "./previews";
@@ -26,6 +26,13 @@ if (said.has("get")) {
   // only once, not again with each reload
   history.replaceState(null, "", "#done");
   location.href = SETUP;
+}
+
+// a browser doesn't say whether there was an island to open
+const open = q(".open");
+if (open) {
+  open.hidden = !ON_WINDOWS;
+  open.querySelector("a")!.addEventListener("click", () => setTimeout(() => (open.querySelector("span")!.hidden = false), 1500));
 }
 
 const WHO = ["🐧", "🦊", "🐸", "🤖", "👾", "👻", "🐙", "🦖", "🐼", "🦝", "🐢", "🦉", "🐝", "🦄", "🐳", "🧙"];

@@ -29,6 +29,8 @@ $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 $list = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{5B1E1C6E-7D0B-4C53-9B1C-2C8E7B5D1A90}_is1"
 function Installed { if (Test-Path "$app\bin\island.exe") { & "$app\bin\island.exe" --version } }
 function Running { @(Get-Process island -ErrorAction SilentlyContinue | Where-Object Path -EQ "$app\island.exe").Count }
+$links = "HKCU:\Software\Classes\island"
+function Heard-Link($name) { [bool](Select-String -Path "$env:LOCALAPPDATA\Island\island.log" -SimpleMatch "a link asks to connect $name" -Quiet -ErrorAction SilentlyContinue) }
 function Folders { (Get-ItemProperty HKCU:\Environment).Path }
 function Restart-Island {
   $p = Start-Process "$app\island.exe" "--quit" -PassThru; [void]$p.WaitForExit(10000)
@@ -115,13 +117,17 @@ try {
   Start-Sleep 6
   Check "and it waits to be restarted" ((Installed) -eq "island 0.0.1" -and (Running) -eq 1) "$(Installed), $(Running) running"
   Shot "update-waits"
-  Set-Content $settings "guide = seen`nupdates = auto"
+  Set-Content $settings "guide = seen`nupdates = auto`nlog = detailed"
   Restart-Island
   Check "it installs a genuine one by itself" (Wait-For 60 { (Installed) -eq "island 0.0.2" }) (Installed)
   Check "and comes back" (Wait-For 15 { (Running) -eq 1 }) "$(Running) running"
   Start-Sleep 2
   & "$app\bin\island.exe" push "Hello from the command"
   Check "the command reaches it" ($LASTEXITCODE -eq 0) "exit code $LASTEXITCODE"
+  Check "links go to it" ((Get-ItemProperty "$links\shell\open\command" -ErrorAction SilentlyContinue).'(default)' -eq "`"$app\island.exe`" `"%1`"") $links
+  Start-Process "island://connect/github"
+  Check "a link reaches the one that runs" ((Wait-For 10 { Heard-Link "GitHub" }) -and (Running) -eq 1) "$(Running) running"
+  Shot "link-asks"
   Check "the settings survived" ((Get-Content $settings -Raw) -match "updates = auto") $settings
   Check "the command is on the path only once" (([regex]::Matches((Folders), [regex]::Escape("$app\bin"))).Count -eq 1) (Folders)
 
@@ -129,6 +135,7 @@ try {
   Check "it uninstalls" (Wait-For 20 { -not (Test-Path $app) }) "exit code $code"
   Check "it's gone from memory" (@(Get-Process island -ErrorAction SilentlyContinue).Count -eq 0) "processes"
   Check "from the list" (-not (Test-Path $list)) $list
+  Check "links go nowhere" (-not (Test-Path $links)) $links
   Check "from the path" ((Folders) -notlike "*Programs\Island*") (Folders)
   Check "and from the start of Windows" (-not (Get-ItemProperty $run).Island) (Get-ItemProperty $run).Island
   Check "but keeps the settings" (Test-Path $settings) $settings

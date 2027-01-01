@@ -4,6 +4,7 @@
 pub mod adlibs;
 pub mod agenda;
 pub mod agents;
+pub mod allies;
 pub mod apps;
 pub mod badge;
 pub mod brain;
