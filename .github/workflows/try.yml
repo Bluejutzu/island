@@ -25,7 +25,7 @@ jobs:
           New-Item $k -Force | Out-Null
           New-ItemProperty $k DumpFolder -PropertyType ExpandString -Value "$pwd\dumps" | Out-Null
           New-ItemProperty $k DumpType -PropertyType DWord -Value 1 | Out-Null
-      - run: tools/smoke.ps1 -Part ${{ matrix.part }} -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe
+      - run: tools/smoke.ps1 -Part ${{ matrix.part }} -Program programs\island.exe -Command programs\island-command.exe -Player programs\examples\fake_player.exe -Places programs\examples\places.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:

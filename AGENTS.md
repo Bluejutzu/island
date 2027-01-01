@@ -71,9 +71,11 @@ pointer, presses keys and changes the clipboard, so ask before running it on som
 quit their island first. GitHub runs it for every pull request, in the parts `first`, `music`,
 `settings`, `keys`, `chats`, `more` and `crash`, and keeps what it saw as `pictures-<part>`.
 
-It clicks on fixed positions. **A new row in the settings moves everything below it**, by 72 for
-most rows, so go through the clicks on that page in `smoke.ps1` as well. `Open-Page` goes to a page
-by its name, from `$pages`, which has the same order as `Section::ALL`.
+In the settings it clicks things by the name of their `Part` in `src/panel.rs`, such as
+`Click-Setting "Toggle(Song)"` or `Click-Setting "Pick(Paused, 2)"`, on the page that `Open-Page` opened.
+`examples/places.rs` works out where that is, so a new row moves nothing away from it. What's picked
+is counted from 0, so a new choice in the middle of a list still changes the number. On the island
+itself it clicks on fixed positions.
 
 What it prints comes from `tools/checks.ps1`, which the checks for the installer and the Store
 use too. It reads the names of all checks from the script, so a new `Check "it does this" $ok $saw`

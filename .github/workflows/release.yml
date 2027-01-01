@@ -88,12 +88,12 @@ jobs:
           path: dist
           if-no-files-found: error
       # what the desktops try is what gets published, down to the signature
-      - name: Add the pretend music player
+      - name: Add what the checks need
         run: |
-          cargo build --release --locked --example fake_player
+          cargo build --release --locked --examples
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory programs\examples | Out-Null
-          Copy-Item target\release\examples\fake_player.exe programs\examples
+          Copy-Item target\release\examples\fake_player.exe, target\release\examples\places.exe programs\examples
       - uses: actions/upload-artifact@v4
         with:
           name: island
