@@ -41,6 +41,7 @@ pub const COLOUR_MESSAGE: u32 = WM_APP + 18;
 pub const HUB_MESSAGE: u32 = WM_APP + 19;
 pub const MAP_MESSAGE: u32 = WM_APP + 20;
 pub const OFFER_MESSAGE: u32 = WM_APP + 21;
+pub const FEED_MESSAGE: u32 = WM_APP + 22;
 
 const COPIED_TIMER: usize = 77;
 /// Milliseconds until something copied is looked at.
@@ -93,6 +94,8 @@ pub enum Event {
     Hub,
     /// About what Claude asks below an answer.
     Offer,
+    /// From an app that tells something by itself.
+    Feed,
     /// One was picked from the screen, or nobody wanted to.
     Colour,
     /// It's known what the weather is like.
@@ -307,6 +310,7 @@ extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LPARAM) -
         COLOUR_MESSAGE => note(Event::Colour),
         HUB_MESSAGE => note(Event::Hub),
         OFFER_MESSAGE => note(Event::Offer),
+        FEED_MESSAGE => note(Event::Feed),
         WEATHER_MESSAGE => note(Event::Weather),
         PICKED_MESSAGE => note(Event::Picked),
         SONG_MESSAGE => note(Event::Song),

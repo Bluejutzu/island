@@ -398,6 +398,10 @@ h2 {
     translate 0.6s var(--emph),
     visibility 0s 0.4s;
 }
+.corners div {
+  display: flex;
+  align-items: center;
+}
 .corners.on {
   visibility: visible;
   opacity: 1;
@@ -1540,6 +1544,9 @@ footer .raw-small {
   }
 }
 @media (max-width: 560px) {
+  .down {
+    display: none;
+  }
   .icons {
     top: 58px;
   }

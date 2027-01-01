@@ -188,6 +188,9 @@ around* in the settings does that again.
   wrote and what, for a moment, and a click opens the app. You choose which apps may, and whether it
   shows what they say. Windows shows its own as well until you turn its banners off. What you **missed**
   waits next to what's going on, sorted by app: go to its app, be reminded in an hour, or take it off.
+- **Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab**, [if you connect them](#more-apps):
+  your calendar and tasks, how long you've been recording or live, who's live of those you follow, messages
+  from your own scripts, a card about your home, and who waits for your review.
 - **Short notes** when Spotify, GitHub or Claude Code has to be connected again, where a click
   does that, or when you plug in or out, the battery runs low, a Bluetooth device
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
@@ -519,7 +522,8 @@ album in order: it asks Deezer for the songs on that album.
 ### Your calendar
 
 **Google Calendar** can be connected: *Settings › Calendar › Google Calendar › Connect* opens
-Google's own page to sign in. Your main calendar is on the island then. What you add goes there,
+Google's own page to sign in. The calendars you ticked at Google are on the island then, up to three
+years back. What you add goes to the main one,
 unless you switch off *Add new events to Google*, and the pen and the bin on the page of an event
 change or delete it. Of something that repeats, that's only the one you opened. An event with guests opens in your browser
 instead, as they'd have to hear of it. Google is still trying the island out, so for now it only lets
@@ -593,6 +597,31 @@ rather use the sign-in of GitHub's command line, run `gh auth login` once with
 deletes the key on your PC. To take the island off your account as well, go to
 [your authorized apps](https://github.com/settings/apps/authorizations). *May use the island* is
 for a break: nothing is asked or shown until you switch it on again.
+
+### More apps
+
+Each has a *Connect* button under *Settings › More apps*, and one on
+[islandapp.dev/apps](https://islandapp.dev/apps). What you don't connect doesn't run at all, and
+the others mostly wait until they're told something. *Disconnect* deletes the key on your PC.
+
+- **OBS**: switch on the WebSocket server in OBS, under *Tools*. The island finds the rest by
+  itself, and counts along while you record or stream. Click the note about a saved recording or
+  replay to see its file.
+- **ntfy**: copy the address of a topic, such as `ntfy.sh/my-topic`, then connect. Put a comma
+  between several. Your own server works as well, and a topic that isn't for everyone if the link
+  has its key as `?auth=`. Messages with a low priority stay off the island.
+- **Home Assistant**: you sign in in your browser. If yours isn't at `homeassistant.local:8123`,
+  copy its address first. Its notifications come up as short notes, and up to eight things with
+  the label *Island* there are on a card on the page *Yours*.
+- **GitLab**: *Connect* opens the page to make a token that may only read. Copy it and click
+  *Connect* again. For your own GitLab, copy its address, a space and the token. The island looks
+  every two minutes for what's new on your to-do list.
+- **Twitch**: *Connect* opens Twitch, where you only say yes. A note comes when someone you follow goes live,
+  and a click opens the stream. Up to eight who are live are on a card on the page *Yours*. The island looks
+  every two minutes.
+- **Outlook and To Do**: sign in with a personal Microsoft account. Events are in your calendar, and open
+  in Outlook to change them. Tasks are with your notes, and ticking one off does so in To Do too. The island
+  looks every five minutes.
 
 ### Shortcuts
 

@@ -318,6 +318,7 @@ impl Said {
                     part: part.map(|p| p.clamp(0.0, 1.0)),
                     count: None,
                     held: one("held") == "yes",
+                    ago: None,
                     helper: clean(&one("helper"), TITLE),
                     logo,
                     detail: Detail::read(all),

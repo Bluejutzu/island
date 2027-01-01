@@ -8,6 +8,7 @@ use island::agenda::{
     turned, week,
 };
 use island::calendar::{Comes, Meeting, Person, changes, date, room_name, whose};
+use island::feeds::Feed;
 use island::maps::{Frame, RIGHTS, Spot, Stop};
 use island::notes::LONGEST;
 use island::places::{Agenda, Area, Chart, Event as Page, Hub, Pane, Sight};
@@ -39,8 +40,9 @@ const LINES: usize = 3;
 enum Of {
     /// One of the calendars.
     Link(usize),
-    /// The one of whoever connected Google.
+    /// The one of whoever connected Google, or Outlook.
     Google,
+    Outlook,
     Own,
     Note,
 }
@@ -248,6 +250,7 @@ impl App {
             || self.days.has_own()
             || !self.more.calendars.list.is_empty()
             || self.more.google.link == next::Link::On
+            || self.more.feeds.link(Feed::Microsoft) == next::Link::On
     }
 
     /// Puts everything that's known in order, once some of it changed.
@@ -259,6 +262,8 @@ impl App {
         let google = &self.more.google.listed;
         let mut all: Vec<_> =
             google.events.iter().map(|e| entry(e.meeting.clone(), Of::Google)).collect();
+        let outlook = &self.more.feeds.events;
+        all.extend(outlook.iter().map(|e| entry(e.meeting.clone(), Of::Outlook)));
         // behind its link the same calendar is hours old
         let old = |address: &str| {
             !google.whose.is_empty() && whose(address) == Some(google.whose.clone())
@@ -279,24 +284,23 @@ impl App {
         if self.settings.notebook {
             let lines = self.more.notes.all().iter().filter(|l| !l.done);
             all.extend(lines.filter_map(|l| {
-                let start = l.at?;
+                // a task somewhere else has only a day
+                let due = l.there.as_ref().and_then(|t| t.due);
+                let (start, whole) = l.at.map(|at| (at, false)).or(due.map(|d| (d * DAY, true)))?;
+                let end = if whole { start + DAY } else { start };
                 let at = start - offset(start);
                 let meeting = Meeting {
                     id: String::new(),
                     title: l.text.clone(),
                     place: String::new(),
                     start: at,
-                    end: at,
-                    all_day: false,
+                    end: at + end - start,
+                    all_day: whole,
                     link: None,
                     turn: String::new(),
                     about: Default::default(),
                 };
-                Some(Entry {
-                    meeting,
-                    span: Span { start, end: start, whole: false },
-                    of: Of::Note,
-                })
+                Some(Entry { meeting, span: Span { start, end, whole }, of: Of::Note })
             }));
         }
         all.sort_by_key(|e| e.span.start);
@@ -309,8 +313,9 @@ impl App {
             Of::Own => full(self.accent()),
             Of::Note => REMINDER,
             Of::Link(i) => self.calendar_colour(i),
-            // the first one nobody else has
+            // the first ones nobody else has
             Of::Google => paint(SHADES[self.more.calendars.list.len() % SHADES.len()]),
+            Of::Outlook => paint(SHADES[(self.more.calendars.list.len() + 1) % SHADES.len()]),
         }
     }
 
@@ -441,6 +446,11 @@ impl App {
                     let page = self.more.google.event(&e.meeting.id).map(|g| g.page.clone());
                     page.filter(|p| !p.is_empty()).map(Way::Browser)
                 })
+            }
+            Of::Outlook => {
+                let mut all = self.more.feeds.events.iter();
+                let page = all.find(|o| o.meeting.id == e.meeting.id).map(|o| o.page.clone());
+                page.filter(|p| !p.is_empty()).map(Way::Browser)
             }
             _ => None,
         }
@@ -772,6 +782,7 @@ impl App {
             from: match e.of {
                 Of::Link(i) => self.more.calendars.list.get(i).map(|c| c.title().to_owned()),
                 Of::Google => Some("Google Calendar".into()),
+                Of::Outlook => Some("Outlook".into()),
                 _ => None,
             }
             .unwrap_or_default(),

@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 use std::{env, fs, io, thread};
 
 use island::agents::Agent;
+use island::feeds::Feed;
 use island::history::History;
 use island::hooks::{self, Connected, Program};
 use island::settings::{self, Settings};
@@ -423,7 +424,10 @@ impl Store {
 
     fn forget_here(&mut self) {
         let keys = ["spotify.key", "calendars.key", "google.key", "github.key"];
-        for name in ["settings.txt", "licences.txt"].into_iter().chain(keys) {
+        let feeds = Feed::ALL.map(Feed::file);
+        for name in
+            ["settings.txt", "licences.txt"].into_iter().chain(keys).map(String::from).chain(feeds)
+        {
             let path = self.path.with_file_name(name);
             let _ = fs::remove_file(path.with_extension("new"));
             let _ = fs::remove_file(path);

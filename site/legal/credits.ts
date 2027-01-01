@@ -135,7 +135,11 @@ const SITES: Credit[] = [
   { name: "Spotify", url: "https://www.spotify.com", mark: "spotify", what: "Which song is next." },
   { name: "Genius", url: "https://genius.com", mark: "genius", what: "What a song is about, in your browser." },
   { name: "Google Calendar", url: "https://calendar.google.com", mark: "googlecalendar", what: "Your events, if you connect it." },
+  { name: "Microsoft", url: "https://outlook.live.com", mark: "microsoft", what: "Your Outlook events and To Do tasks, if you connect them." },
   { name: "GitHub", url: "https://github.com", mark: "github", what: "Updates, and your repositories if you connect it." },
+  { name: "GitLab", url: "https://gitlab.com", mark: "gitlab", what: "Your to-do list, if you connect it." },
+  { name: "Twitch", url: "https://www.twitch.tv", mark: "twitch", what: "Who’s live of those you follow, if you connect it." },
+  { name: "ntfy", url: "https://ntfy.sh", mark: "ntfy", what: "Messages sent to your topics, if you connect it." },
 ];
 
 const MUSIC: Credit[] = TRACKS.map((t) => ({
