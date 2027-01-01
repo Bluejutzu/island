@@ -6,6 +6,27 @@ shows all of it with pictures.
 
 ## Next
 
+What you saved stays where it is, and what you connected stays connected.
+
+### Improved
+
+- **Long voice notes go on right away.** Skipping, pausing and changing the speed no longer make the
+  island wait.
+- **New events reach Google Calendar even if the connection drops for a moment.** The island tries once
+  more, and never adds one twice.
+- **Converted pictures don't pile up any more.** Once one is off the shelf and over a week old, the
+  island deletes its copy. *Delete everything* does so right away. Your originals stay.
+
+### Fixed
+
+- **Your notes, settings and recordings stay when another program is in the way.** When a backup or a
+  virus scanner was using one of the island's files, it could look empty and then be written over.
+  Now the island waits a moment, leaves the file alone if that's not enough, and tells you.
+- **Spotify stays connected.** The island let go of it when Spotify only had trouble for a moment.
+- **Google Calendar says when it has to be connected again**, also when its key can't be read.
+- **Google lets go of the island too when you delete everything.** Before, that was only so on your PC.
+- **An update whose installer didn't start can be tried again** without quitting the island.
+- **The island no longer stands still for a moment** when you connect Spotify.
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in

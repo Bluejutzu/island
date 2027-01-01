@@ -1011,7 +1011,7 @@ impl App {
             more: More::new(window, &store),
             hub: Hub::new(window, &store),
             peek: Peek::default(),
-            zipper: Zipper::start(store.read_shelf().all()),
+            zipper: Zipper::start(store.shelved()),
             apps: Vec::new(),
             asked: None,
             asked_at: started,
@@ -2949,8 +2949,6 @@ impl App {
         let own = Some(self.settings.client.as_str()).filter(|c| !c.is_empty());
         let tint = self.accent();
         self.scout.link(own.unwrap_or(CLIENT), likes, tint);
-        // without a way for the browser to answer, that's it already
-        self.see_link(Ally::Spotify, next::Link::Waits, self.scout.link);
     }
 
     fn name_beside(&self) -> Option<Second> {
@@ -3237,7 +3235,8 @@ impl App {
         // those from GitHub come by themselves
         let web = app.starts_with("https://");
         if !app.is_empty() && !web && !self.icons.contains_key(&app) {
-            if self.icons.len() >= 128 {
+            // more than are ever on show at once, or they'd be asked for over and over
+            if self.icons.len() >= 256 {
                 self.icons.clear();
             }
             let size = (32.0 * self.screen.scale).round() as i32;

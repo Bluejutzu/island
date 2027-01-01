@@ -1,9 +1,11 @@
 //! What stays on the PC: the settings file, what's locked beside it, and starting with
 //! Windows.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
-use std::{env, fs, io};
+use std::{env, fs, io, thread};
 
 use island::agents::Agent;
 use island::history::History;
@@ -11,10 +13,11 @@ use island::hooks::{self, Connected, Program};
 use island::settings::{self, Settings};
 use island::shelf::Shelf;
 use island::update::Version;
+use windows::Win32::Foundation::{ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION};
 use windows::Win32::System::Registry::*;
 use windows::core::{HSTRING, PCWSTR, Result, w};
 
-use super::lock::{seal, unseal};
+use super::lock::{lock, seal, unseal};
 use super::{crash, package};
 
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -44,6 +47,13 @@ const LOCKED: [&str; 11] = [
 ];
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);
+/// How often it tries again to read a file that another program holds on to, and how long
+/// it waits in between.
+const TRIES: u32 = 5;
+const BETWEEN: Duration = Duration::from_millis(50);
+
+/// Files that are there but couldn't be read. Nothing is written over those.
+static UNREAD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
 
 pub struct Store {
     pub path: PathBuf,
@@ -52,6 +62,8 @@ pub struct Store {
     personal: Option<String>,
     /// Some of that is in the settings file and has to go.
     typed: bool,
+    /// What couldn't be written, to try that again.
+    late: RefCell<Vec<(PathBuf, String)>>,
 }
 
 fn usual(name: &str) -> PathBuf {
@@ -62,7 +74,51 @@ fn usual(name: &str) -> PathBuf {
 fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     let new = path.with_extension("new");
     fs::write(&new, data)?;
-    fs::rename(new, path)
+    fs::rename(&new, path).inspect_err(|_| _ = fs::remove_file(&new))
+}
+
+fn unread() -> MutexGuard<'static, Vec<PathBuf>> {
+    UNREAD.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn is_unread(path: &Path) -> bool {
+    unread().iter().any(|p| p == path)
+}
+
+/// Whether there are any, apart from the settings, which are read again by themselves.
+pub fn has_unread() -> bool {
+    unread().iter().any(|p| !p.ends_with("settings.txt") && !p.ends_with(PERSONAL))
+}
+
+/// Remembers whether a file could be read.
+pub fn mark(path: &Path, can: bool) {
+    let before = is_unread(path);
+    unread().retain(|p| p != path);
+    if !can {
+        unread().push(path.into());
+        if !before {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            crash::note(&format!("{name} can't be read right now"));
+        }
+    }
+}
+
+/// What's in a file, or `None` if there is none. It's an error if that can't be told right
+/// now.
+fn read(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let held = [ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION].map(|e| Some(e.0 as i32));
+    let mut left = if is_unread(path) { 0 } else { TRIES };
+    loop {
+        match fs::read(path) {
+            Ok(all) => return Ok(Some(all)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if left > 0 && held.contains(&e.raw_os_error()) => {
+                left -= 1;
+                thread::sleep(BETWEEN);
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 fn changed(path: &Path) -> Option<SystemTime> {
@@ -72,9 +128,11 @@ fn changed(path: &Path) -> Option<SystemTime> {
 /// Locks this into a file, or deletes that if there's nothing to write. It's never written
 /// without a lock.
 pub fn keep(path: &Path, text: &str) -> bool {
+    if is_unread(path) {
+        return false;
+    }
     if text.is_empty() {
-        let _ = fs::remove_file(path);
-        return true;
+        return fs::remove_file(path).is_ok() || !path.exists();
     }
     keep_bytes(path, text.as_bytes())
 }
@@ -84,8 +142,20 @@ pub fn keep_bytes(path: &Path, what: &[u8]) -> bool {
     seal(what).is_some_and(|all| replace(path, &all).is_ok())
 }
 
-pub fn take_bytes(path: &Path) -> Option<Vec<u8>> {
-    unseal(&fs::read(path).ok()?)
+/// `None` if there's nothing, or Windows can't open it. It's an error if it only can't be
+/// read right now.
+pub fn take_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    Ok(read(path)?.and_then(|all| unseal(&all)))
+}
+
+/// The same two for a key.
+pub fn keep_key(path: &Path, key: &[u8]) -> bool {
+    let _ = fs::create_dir_all(path.parent().unwrap_or(path));
+    lock(key, false).is_some_and(|all| replace(path, &all).is_ok())
+}
+
+pub fn take_key(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    Ok(read(path)?.and_then(|all| lock(&all, true)))
 }
 
 /// What's in a locked file.
@@ -96,8 +166,14 @@ pub fn open(path: &Path) -> Option<String> {
 /// The same, and locks what an older island wrote as text.
 fn take(path: &Path) -> String {
     let (plain, lost) = (path.with_extension("txt"), path.with_extension("lost"));
-    let locked = open(path);
-    if let Ok(text) = fs::read(&plain) {
+    let (Ok(there), Ok(text)) = (read(path), read(&plain)) else {
+        mark(path, false);
+        return String::new();
+    };
+    mark(path, true);
+    let exists = there.is_some();
+    let locked = there.and_then(|all| String::from_utf8(unseal(&all)?).ok());
+    if let Some(text) = text {
         // an older one may have been back in between
         if locked.is_none() || changed(&plain) > changed(path) {
             let text = String::from_utf8_lossy(&text).into_owned();
@@ -110,9 +186,9 @@ fn take(path: &Path) -> String {
         }
         let _ = fs::remove_file(plain);
     }
-    if locked.is_none() && path.exists() {
+    if locked.is_none() && exists {
         // as after a new password from someone else. The next one doesn't write over it
-        let _ = fs::rename(path, lost);
+        mark(path, fs::rename(path, lost).is_ok());
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         crash::note(&format!("Windows can't open {name} any more"));
     }
@@ -209,34 +285,49 @@ impl Store {
         Self::at(path)
     }
 
-    fn at(path: PathBuf) -> Self {
-        Self { path, seen: None, personal: None, typed: false }
+    pub(super) fn at(path: PathBuf) -> Self {
+        Self { path, seen: None, personal: None, typed: false, late: RefCell::default() }
     }
 
     /// The settings, if the file is new or was edited since the last look.
     pub fn read_if_changed(&mut self) -> Option<Settings> {
+        self.late.borrow_mut().retain(|(path, text)| !keep(path, text));
         let at = changed(&self.path)?;
+        let personal = self.path.with_file_name(PERSONAL);
+        let waits = is_unread(&personal);
+        if waits && !self.personal().is_empty() {
+            // the rest of them is here now
+            self.seen = None;
+        }
         if self.seen == Some(at) {
-            if self.typed && at.elapsed().is_ok_and(|e| e > SETTLES) {
+            if self.typed && !waits && at.elapsed().is_ok_and(|e| e > SETTLES) {
                 self.lock_typed();
             }
             return None;
         }
         // an editor may still be writing: leave it for the next look
-        let text = fs::read_to_string(&self.path).ok()?;
+        let text = read(&self.path);
+        mark(&self.path, text.is_ok());
+        let text = String::from_utf8(text.ok()??).ok()?;
         self.seen = Some(at);
         self.typed = !settings::part(&text).1.is_empty();
         Some(Settings::parse(&settings::join(&text, self.personal())))
     }
 
     pub fn write(&mut self, s: &Settings) -> io::Result<()> {
+        if is_unread(&self.path) {
+            return Err(io::Error::other("Another program is using the file."));
+        }
         let (text, personal) = settings::part(&s.write());
         self.write_both(&text, personal)
     }
 
     fn personal(&mut self) -> &str {
-        let path = self.path.with_file_name(PERSONAL);
-        self.personal.get_or_insert_with(|| take(&path))
+        if self.personal.is_none() {
+            let path = self.path.with_file_name(PERSONAL);
+            self.personal = Some(take(&path)).filter(|_| !is_unread(&path));
+        }
+        self.personal.as_deref().unwrap_or_default()
     }
 
     /// Moves what's personal out of the settings file.
@@ -252,13 +343,20 @@ impl Store {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder)?;
         }
-        if self.personal() != personal {
-            if !keep(&self.path.with_file_name(PERSONAL), &personal) {
-                return Err(io::Error::other("Windows couldn’t encrypt what’s personal in there."));
+        let path = self.path.with_file_name(PERSONAL);
+        let same = if is_unread(&path) {
+            // what's in there isn't known, so the usual ones are no change
+            personal == settings::part(&Settings::default().write()).1
+        } else {
+            self.personal() == personal
+        };
+        if !same {
+            if !keep(&path, &personal) {
+                return Err(io::Error::other("Windows couldn’t save what’s personal in there."));
             }
             self.personal = Some(personal);
         }
-        fs::write(&self.path, text.replace("\r\n", "\n").replace('\n', "\r\n"))?;
+        replace(&self.path, text.replace("\r\n", "\n").replace('\n', "\r\n").as_bytes())?;
         (self.seen, self.typed) = (changed(&self.path), false);
         Ok(())
     }
@@ -267,6 +365,12 @@ impl Store {
 impl Store {
     pub fn read_shelf(&self) -> Shelf {
         Shelf::parse(&self.read(SHELF))
+    }
+
+    /// The files on it, or `None` if that can't be told right now.
+    pub fn shelved(&self) -> Option<Vec<PathBuf>> {
+        let shelf = self.read_shelf();
+        (!is_unread(&self.path.with_file_name(SHELF))).then(|| shelf.all().to_vec())
     }
 
     pub fn write_shelf(&self, shelf: &Shelf) {
@@ -287,8 +391,13 @@ impl Store {
     }
 
     pub fn keep(&self, name: &str, text: &str) {
-        // losing it is no reason to bother anyone
-        keep(&self.path.with_file_name(name), text);
+        let path = self.path.with_file_name(name);
+        let mut late = self.late.borrow_mut();
+        late.retain(|(p, _)| *p != path);
+        if !keep(&path, text) && !is_unread(&path) {
+            crash::detail(|| format!("{name} couldn't be saved, so it's tried again"));
+            late.push((path, text.into()));
+        }
     }
 
     /// Deletes everything the island ever wrote for itself.
@@ -304,13 +413,18 @@ impl Store {
     fn forget_here(&mut self) {
         let keys = ["spotify.key", "calendars.key", "google.key", "github.key"];
         for name in ["settings.txt", "licences.txt"].into_iter().chain(keys) {
-            let _ = fs::remove_file(self.path.with_file_name(name));
+            let path = self.path.with_file_name(name);
+            let _ = fs::remove_file(path.with_extension("new"));
+            let _ = fs::remove_file(path);
         }
         for path in LOCKED.map(|name| self.path.with_file_name(name)) {
-            for end in ["locked", "txt", "lost"] {
+            for end in ["locked", "txt", "lost", "new"] {
                 let _ = fs::remove_file(path.with_extension(end));
             }
         }
+        unread().retain(|p| p.parent() != self.path.parent());
+        // whatever still has to be deleted goes as soon as it can
+        self.late.get_mut().retain(|(_, text)| text.is_empty());
         for folder in [PINNED, VOICES] {
             let _ = fs::remove_dir_all(self.path.with_file_name(folder));
         }
@@ -537,6 +651,8 @@ pub fn start_with_windows(on: bool) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::windows::fs::OpenOptionsExt;
+
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
@@ -621,6 +737,133 @@ mod tests {
         store.forget_here();
         assert_eq!(own(&folder), 0);
         let _ = fs::remove_dir_all(folder);
+    }
+
+    /// As another program does for a moment.
+    fn hold(path: &Path) -> fs::File {
+        fs::File::options().read(true).share_mode(0).open(path).unwrap()
+    }
+
+    #[test]
+    fn what_cant_be_read_right_now_stays() {
+        let folder = folder("held");
+        let store = Store::at(folder.join("settings.txt"));
+        let notes = folder.join("notes.locked");
+        store.keep("notes.locked", "buy milk\n");
+        // it's only for a moment, so that's waited for
+        let held = hold(&notes);
+        let soon = thread::spawn(move || {
+            thread::sleep(BETWEEN);
+            drop(held);
+        });
+        assert_eq!(store.read("notes.locked"), "buy milk\n");
+        soon.join().unwrap();
+        // this one takes longer
+        let held = hold(&notes);
+        assert_eq!(store.read("notes.locked"), "");
+        assert!(is_unread(&notes));
+        drop(held);
+        for text in ["buy bread\n", ""] {
+            store.keep("notes.locked", text);
+            assert_eq!(open(&notes).as_deref(), Some("buy milk\n"));
+        }
+        assert!(!folder.join("notes.lost").exists());
+        assert_eq!(store.read("notes.locked"), "buy milk\n");
+        store.keep("notes.locked", "buy bread\n");
+        assert_eq!(store.read("notes.locked"), "buy bread\n");
+        // without the shelf, nobody knows which files are still needed
+        store.write_shelf(&Shelf::parse("C:\\a.png\n"));
+        let held = hold(&folder.join(SHELF));
+        assert_eq!(store.shelved(), None);
+        drop(held);
+        assert_eq!(store.shelved(), Some(vec![PathBuf::from("C:\\a.png")]));
+        // the same for what an older island wrote
+        let plain = folder.join("history.txt");
+        fs::write(&plain, "npm test").unwrap();
+        let held = hold(&plain);
+        assert_eq!(store.read(HISTORY), "");
+        drop(held);
+        store.keep(HISTORY, "other");
+        assert_eq!(store.read(HISTORY), "npm test");
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn what_couldnt_be_written_is_tried_again() {
+        let folder = folder("late");
+        let mut store = Store::at(folder.join("settings.txt"));
+        let notes = folder.join("notes.locked");
+        store.keep("notes.locked", "one");
+        let held = hold(&notes);
+        store.keep("notes.locked", "two");
+        store.keep("notes.locked", "three");
+        store.read_if_changed();
+        drop(held);
+        assert_eq!(open(&notes).as_deref(), Some("one"));
+        store.read_if_changed();
+        assert_eq!(open(&notes).as_deref(), Some("three"));
+        // the same for what has to go
+        let held = hold(&notes);
+        store.keep("notes.locked", "");
+        store.forget_here();
+        drop(held);
+        assert!(notes.exists());
+        store.read_if_changed();
+        assert!(!notes.exists() && store.late.borrow().is_empty());
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn settings_that_cant_be_read_right_now_stay() {
+        let folder = folder("held-settings");
+        let path = folder.join("settings.txt");
+        let old = "bounce = 0.10\r\nplaces = 1.50 2.50 Somewhere\r\n";
+        fs::write(&path, old).unwrap();
+        let mut store = Store::at(path.clone());
+        let all = store.read_if_changed().unwrap();
+        store.write(&all).unwrap();
+
+        let mut next = Store::at(path.clone());
+        let held = hold(&path);
+        assert!(next.read_if_changed().is_none());
+        assert!(next.write(&Settings::default()).is_err());
+        drop(held);
+        assert!(next.write(&Settings::default()).is_err());
+        assert!(next.read_if_changed().unwrap() == all);
+
+        // only what's personal is held
+        let personal = folder.join(PERSONAL);
+        let mut next = Store::at(path.clone());
+        let held = hold(&personal);
+        let some = next.read_if_changed().unwrap();
+        assert!(some.places != all.places);
+        next.write(&some).unwrap();
+        drop(held);
+        next.write(&some).unwrap();
+        assert!(next.write(&all).is_err());
+        // the rest comes once it can be read
+        assert!(next.read_if_changed().unwrap() == all);
+        assert!(next.read_if_changed().is_none());
+        next.write(&some).unwrap();
+        assert!(Store::at(path.clone()).read_if_changed().unwrap() == some);
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_key_is_there_or_not_or_held() {
+        let file = folder("key").join("some.key");
+        assert!(take_key(&file).unwrap().is_none());
+        assert!(keep_key(&file, b"first") && keep_key(&file, b"refresh"));
+        assert!(!has(&file, "refresh") && !file.with_extension("new").exists());
+        assert_eq!(take_key(&file).unwrap().as_deref(), Some(&b"refresh"[..]));
+        let held = hold(&file);
+        assert!(take_key(&file).is_err() && !keep_key(&file, b"other"));
+        drop(held);
+        assert!(!file.with_extension("new").exists());
+        assert_eq!(take_key(&file).unwrap().as_deref(), Some(&b"refresh"[..]));
+        fs::write(&file, "from another PC").unwrap();
+        assert!(take_key(&file).unwrap().is_none());
+        let _ = fs::remove_dir_all(file.parent().unwrap());
     }
 
     #[test]
