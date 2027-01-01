@@ -6,7 +6,7 @@ use island::calls::Calls;
 use island::clips::{self, What};
 use island::ease::{DECEL, ease};
 use island::loads::{self, Loads, News as LoadNews};
-use island::notes::{self, LONGEST, Line, Notes, Voice};
+use island::notes::{LONGEST, Line, Notes, Voice};
 use island::places::{Board, End, Pane, Panes};
 use island::remind::{self, Every, Reminder};
 use island::settings;
@@ -27,6 +27,7 @@ use super::super::pipette::Found;
 use super::super::rates::Teller;
 use super::super::reads::Read;
 use super::copied::Copied;
+use super::feeds::Feeds;
 use super::toasts::Told;
 use super::voice::{VOICE, Voices};
 use super::*;
@@ -95,6 +96,7 @@ pub(super) struct More {
     pub(super) snippets: Snippets,
     pub(super) calendars: Calendars,
     pub(super) google: Google,
+    pub(super) feeds: Feeds,
     pub(super) answers: Vec<Answer>,
     /// The one that's about to start, and the last that was announced.
     pub(super) next: Option<Meeting>,
@@ -170,6 +172,7 @@ impl More {
             offered: Vec::new(),
             calendars: Calendars::new(window, store.path.with_file_name("calendars.key")),
             google: Google::new(window, store.path.with_file_name("google.key")),
+            feeds: Feeds::new(window, store),
             answers: Vec::new(),
             next: None,
             told: None,
@@ -396,7 +399,7 @@ impl App {
         let typed = self.typing.as_ref().filter(|_| types);
         let (head, empty) = self.board_words(pane);
         let noted = typed.filter(|_| pane == Pane::Notes);
-        let full = self.more.notes.all().len() >= notes::MOST;
+        let full = self.more.notes.is_full();
         let comes = match noted.and_then(|t| self.reminder(&t.text)) {
             _ if full && noted.is_some_and(|t| t.wrong) => "There are too many notes".into(),
             Some(r) if r.every.is_some() => when(r.at, r.every),
@@ -466,7 +469,11 @@ impl App {
                 // one that comes back has its next time already
                 soon: l.rang || self.tasks.get(&note_id(l)).is_some(),
                 done: l.done,
-                text: l.at.filter(|_| !l.done).map(|at| when(at, l.every)).unwrap_or_default(),
+                text: match &l.there {
+                    _ if l.done => String::new(),
+                    Some(t) => t.due.map(|d| day_at(d * DAY)).unwrap_or_default(),
+                    None => l.at.map(|at| when(at, l.every)).unwrap_or_default(),
+                },
                 end: if l.rang { "In 10 min" } else { "copy" },
                 ..row(RowIcon::Tick(l.done), l.text.clone(), String::new())
             }),
@@ -934,6 +941,7 @@ impl App {
                     return;
                 }
                 self.more.notes.tick(i);
+                self.tick_there(i);
                 self.keep_notes();
             }
             Pane::Copied => self.copy_again(i),
@@ -1384,6 +1392,7 @@ impl App {
         }
         self.more.answers.clear();
         self.more.google.unlink();
+        self.forget_feeds();
         self.forget_days();
     }
 
@@ -1396,6 +1405,7 @@ impl App {
         self.see_call();
         self.see_meetings();
         self.tell_of_hub();
+        self.tell_of_feeds();
         self.tell_of_toasts();
         self.look_again_inside();
         images::tidy();
@@ -1462,6 +1472,7 @@ impl App {
         self.see_call();
         self.see_days();
         self.follow_hub();
+        self.follow_feeds();
         self.follow_toasts();
         if self.more.week.is_empty() != self.more.tops[0].is_empty() {
             self.more.see_week();
@@ -1485,7 +1496,7 @@ impl App {
             others::show_player(file);
             self.brain.close();
         } else {
-            return self.go_to_hub(id);
+            return self.go_to_hub(id) || far && self.go_to_obs(id);
         }
         true
     }

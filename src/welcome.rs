@@ -6,6 +6,8 @@ use crate::marks::Mark;
 use crate::song::Colour;
 
 const SITE: &str = "islandapp.dev";
+/// Seconds until it goes there, so there's time to read it and to stay.
+const STAYS: &str = "10";
 
 /// What was connected.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -13,6 +15,8 @@ pub enum App {
     /// And whether it may like songs there.
     Spotify(bool),
     Google,
+    Home,
+    Microsoft,
 }
 
 impl App {
@@ -20,6 +24,8 @@ impl App {
         match self {
             Self::Spotify(_) => "Spotify",
             Self::Google => "Google Calendar",
+            Self::Home => "Home Assistant",
+            Self::Microsoft => "Microsoft",
         }
     }
 
@@ -27,6 +33,8 @@ impl App {
         Mark::named(match self {
             Self::Spotify(_) => "spotify",
             Self::Google => "googlecalendar",
+            Self::Home => "homeassistant",
+            Self::Microsoft => "microsoft",
         })
     }
 
@@ -35,6 +43,8 @@ impl App {
         match self {
             Self::Spotify(_) => ["#1ed760", "#0fae6c", "#0b6b58"],
             Self::Google => ["#4285f4", "#34a853", "#2b5fd9"],
+            Self::Home => ["#18bcf2", "#1380c4", "#1d4f91"],
+            Self::Microsoft => ["#0f8ce0", "#2564cf", "#17408f"],
         }
     }
 
@@ -45,6 +55,8 @@ impl App {
             Self::Spotify(true) => ("spotify", "&likes"),
             Self::Spotify(false) => ("spotify", ""),
             Self::Google => ("google-calendar", ""),
+            Self::Home => ("home-assistant", ""),
+            Self::Microsoft => ("microsoft", ""),
         };
         format!("https://{SITE}/auth/{name}#tint={r:02x}{g:02x}{b:02x}{more}")
     }
@@ -64,6 +76,7 @@ fn fill(how: &str, title: &str, tint: Colour, flow: &[&str], rest: &str) -> Stri
         .replace("[tint]", &format!("{r} {g} {b}"))
         .replace("[flow]", &flow)
         .replace("[rest]", rest)
+        .replace("[stays]", STAYS)
 }
 
 /// It's connected, and the browser goes on by itself unless someone wants to stay.
@@ -80,7 +93,7 @@ pub fn connected(app: App, tint: Colour) -> String {
          const q = (s) => document.querySelector(s);\n\
          // the code from signing in has no place in the history\n\
          history.replaceState(null, '', '/island');\n\
-         const go = setTimeout(() => location.replace(q('a').href), 2800);\n\
+         const go = setTimeout(() => location.replace(q('a').href), [stays]000);\n\
          q('button').onclick = () => {{\n\
          clearTimeout(go);\n\
          q('.ring').style.animation = 'none';\n\
@@ -124,6 +137,8 @@ mod tests {
             );
             assert!(page.contains(&format!("href=\"https://islandapp.dev/auth/{to}")), "{page}");
             assert!(page.contains("rgb(255 196 154)") && page.contains("location.replace"));
+            // the ring closes as it goes on
+            assert!(page.contains("draw 10s linear") && page.contains("href), 10000)"));
         }
     }
 
@@ -132,7 +147,7 @@ mod tests {
         let page = refused("Google turned that down");
         assert!(page.contains("<p>Google turned that down. You can"));
         assert!(!page.contains(SITE) && !page.contains("<script>"));
-        for gap in ["[lang]", "[how]", "[title]", "[tint]", "[flow]", "[rest]"] {
+        for gap in ["[lang]", "[how]", "[title]", "[tint]", "[flow]", "[rest]", "[stays]"] {
             assert!(!page.contains(gap), "{gap}");
         }
     }

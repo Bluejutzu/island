@@ -2,6 +2,7 @@
 //! Any page can have one, so all a link can do is name something from this list.
 
 use crate::agents::Agent;
+use crate::feeds::Feed;
 use crate::marks::{Logo, Mark};
 use crate::talk::Question;
 
@@ -10,6 +11,7 @@ pub enum Ally {
     Spotify,
     Google,
     GitHub,
+    Feed(Feed),
     Agent(Agent),
 }
 
@@ -17,10 +19,16 @@ pub enum Ally {
 const LINK: &str = "island://connect/";
 
 impl Ally {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 12] = [
         Self::Spotify,
         Self::Google,
         Self::GitHub,
+        Self::Feed(Feed::Obs),
+        Self::Feed(Feed::Ntfy),
+        Self::Feed(Feed::Home),
+        Self::Feed(Feed::GitLab),
+        Self::Feed(Feed::Microsoft),
+        Self::Feed(Feed::Twitch),
         Self::Agent(Agent::Claude),
         Self::Agent(Agent::Codex),
         Self::Agent(Agent::Copilot),
@@ -31,6 +39,7 @@ impl Ally {
             Self::Spotify => "Spotify",
             Self::Google => "Google Calendar",
             Self::GitHub => "GitHub",
+            Self::Feed(f) => f.name(),
             Self::Agent(a) => a.name(),
         }
     }
@@ -41,6 +50,7 @@ impl Ally {
             Self::Spotify => "spotify",
             Self::Google => "google-calendar",
             Self::GitHub => "github",
+            Self::Feed(f) => f.word(),
             Self::Agent(a) => a.word(),
         }
     }
@@ -50,6 +60,7 @@ impl Ally {
             Self::Spotify => Mark::named("spotify").map(Logo::Mark),
             Self::Google => Mark::named("googlecalendar").map(Logo::Mark),
             Self::GitHub => Mark::named("github").map(Logo::Mark),
+            Self::Feed(f) => f.logo(),
             Self::Agent(a) => a.logo(),
         }
     }
@@ -71,6 +82,15 @@ impl Ally {
         let detail = match self {
             Self::Agent(_) => {
                 "A link asked for this. It adds hooks for the island, and Disconnect takes them out again."
+            }
+            Self::Feed(Feed::Obs) => {
+                "A link asked for this. The island only listens to the OBS on this PC."
+            }
+            Self::Feed(Feed::Ntfy) => {
+                "A link asked for this. It shows what’s sent to the topic whose address you copied."
+            }
+            Self::Feed(Feed::GitLab) => {
+                "A link asked for this. It uses the token you copied, or helps you make one."
             }
             _ => {
                 "A link asked for this. You sign in in your browser, and the key stays on this PC."

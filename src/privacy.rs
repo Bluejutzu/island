@@ -89,6 +89,14 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  presses it there.",
             ),
             item(
+                Sign::Chat,
+                "OBS",
+                "Only if you connect it: how to reach it, with its password, from the settings \
+                 OBS keeps on this PC. Then OBS says whether it records or streams, for how \
+                 long, and where it saved the file. None of that is saved or leaves this PC, and \
+                 the island changes nothing in OBS.",
+            ),
+            item(
                 Sign::Folder,
                 "Downloads",
                 "The names and sizes of the files in your downloads folder, to show the ones on \
@@ -266,21 +274,46 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Globe,
                 "Google Calendar",
                 "Only if you connect it: every 5 minutes, and after you change something, the \
-                 island asks www.googleapis.com for what’s in your main calendar. What you add, \
-                 change or delete there goes to Google too. You can keep new events on this PC \
+                 island asks www.googleapis.com for what’s in the calendars that are ticked \
+                 there, up to three years back. What you add, change or delete goes to Google \
+                 too. You can keep new events on this PC \
                  instead. You sign in at accounts.google.com in your browser, and the island \
                  never sees your password. Google lets it see and change the events of all your \
-                 calendars, but it only uses the main one. Your events are gone once the island \
-                 quits. The key for it is encrypted for your Windows account and swapped at \
+                 calendars, but it only changes events in the main one. Your events are gone once \
+                 the island quits. The key for it is encrypted for your Windows account and swapped at \
                  oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All \
                  of that uses HTTPS, and Google sees your IP address, as any site does.",
             ),
             item(
                 Sign::Globe,
+                "Outlook and To Do",
+                "Only if you connect them: every 5 minutes the island asks graph.microsoft.com \
+                 for the events of your calendars, up to three years back, and for your open \
+                 tasks. It can’t change your calendar. When you tick off a task, it tells \
+                 Microsoft that it’s done. You sign in at Microsoft in your browser, and the \
+                 island never sees your password. Events and tasks are gone once the island \
+                 quits. The key is encrypted for your Windows account and swapped at \
+                 login.microsoftonline.com every hour. Disconnect deletes it here, and \
+                 account.live.com/consent/Manage takes it back at Microsoft. All of that uses \
+                 HTTPS, and Microsoft sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
+                "Twitch",
+                "Only if you connect it: every two minutes the island asks api.twitch.tv who’s \
+                 live of those you follow. It can’t do anything else there. You sign in at \
+                 twitch.tv in your browser, and the island never sees your password. Who’s live \
+                 is gone once the island quits. The key is encrypted for your Windows account \
+                 and swapped at id.twitch.tv every hour. Disconnect deletes it here, and \
+                 twitch.tv/settings/connections takes it back at Twitch. All of that uses HTTPS, \
+                 and Twitch sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
                 "Once something is connected",
-                "After you connect Spotify or Google Calendar, your browser goes on to \
-                 islandapp.dev, which shows what you can do with it. That site learns which of \
-                 the two it was, but not who you are or what’s in your account. Vercel, who \
+                "After you connect Spotify, Google Calendar, Outlook or Home Assistant, your browser goes \
+                 on to islandapp.dev, which shows what you can do with it. That site learns which \
+                 of them it was, but not who you are or what’s in your account. Vercel, who \
                  hosts it, sees your IP address, as any site does. Click Stay here on the page \
                  before, and it doesn’t open.",
             ),
@@ -312,6 +345,20 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  swapped for a new one at github.com every few hours, and Disconnect deletes \
                  it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub \
                  sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
+                "ntfy, Home Assistant and GitLab",
+                "Only those you connect. From ntfy.sh, or the server in the address you copied, \
+                 the island gets what’s sent to your topic. Home Assistant is looked for at the \
+                 address you copied and at homeassistant.local. You sign in there in your \
+                 browser, so the island never sees your password, and it gets the notifications \
+                 and what has the label Island. For both, one line stays open. GitLab is asked \
+                 for your to-do list every two minutes, at gitlab.com or your own, with the \
+                 token you made. All of that uses HTTPS, except to something in your own network \
+                 that has none. Each sees your IP address, as any site does. What they say is \
+                 gone once the island quits. Their addresses and keys are encrypted for your \
+                 Windows account, and Disconnect deletes them.",
             ),
             item(
                 Sign::Globe,
@@ -385,6 +432,10 @@ mod tests {
         ];
         let hub = ["api.github.com", "githubusercontent.com"];
         let google = ["www.googleapis.com", "accounts.google.com", "oauth2.googleapis.com"];
+        for site in [crate::microsoft::LOGIN, crate::microsoft::GRAPH, crate::twitch::API] {
+            let host = site.strip_prefix("https://").and_then(|s| s.split('/').next());
+            assert!(all.contains(host.unwrap()), "{site}");
+        }
         for site in others.into_iter().chain(stats).chain(next).chain(hub).chain(google) {
             assert!(all.contains(site), "{site}");
         }

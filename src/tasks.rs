@@ -101,6 +101,8 @@ pub struct News {
     pub part: Option<f32>,
     pub count: Option<String>,
     pub held: bool,
+    /// Since how many seconds, if whoever says so knows better.
+    pub ago: Option<f64>,
     /// Which of its helpers says so, if it isn't the chat itself.
     pub helper: String,
     pub logo: Option<Logo>,
@@ -181,8 +183,9 @@ impl Task {
 
     fn hear(&mut self, news: News, now: f64) {
         #[rustfmt::skip]
-        let News { title, about, state, chat, known, part, count, held, helper, logo, detail, .. } = news;
+        let News { title, about, state, chat, known, part, count, held, ago, helper, logo, detail, .. } = news;
         self.heard = now;
+        self.began = ago.map_or(self.began, |a| now - a);
         let another = !known && chat && state == State::Busy;
         // a helper goes on while the chat waits for you or is done
         let helps = !helper.is_empty() && helper != self.waits;
@@ -268,7 +271,7 @@ impl Tasks {
             return false;
         }
         #[rustfmt::skip]
-        let News { id, title, about, state, chat, part, count, held, helper: waits, logo, detail, .. } = news;
+        let News { id, title, about, state, chat, part, count, held, ago, helper: waits, logo, detail, .. } = news;
         if state.is_over() {
             // some of what it did before may still be on its way
             if chat {
@@ -278,7 +281,7 @@ impl Tasks {
         }
         self.left.retain(|(l, _)| *l != id);
         self.closed.retain(|t| t.id != id);
-        let (began, since, heard, back, shut) = (now, now, now, None, None);
+        let (began, since, heard, back, shut) = (now - ago.unwrap_or(0.0), now, now, None, None);
         let mut doings = Turn::default();
         doings.hear(&about, detail, now);
         #[rustfmt::skip]
@@ -426,6 +429,17 @@ mod tests {
         t.hear(load("9 MB"), 30.0);
         let face = t.all()[0].face(30.0);
         assert_eq!((face.text.as_str(), face.part), ("9 MB", 0.5));
+    }
+
+    #[test]
+    fn one_can_have_begun_before() {
+        let mut t = Tasks::default();
+        let rec = |ago| News { ago: Some(ago), ..news("r", "Recording", None) };
+        t.hear(rec(60.0), 100.0);
+        assert_eq!(t.get("r").unwrap().face(105.0).text, "1:05");
+        // it stood still for a while
+        t.hear(rec(70.0), 300.0);
+        assert_eq!(t.get("r").unwrap().face(301.0).text, "1:11");
     }
 
     #[test]

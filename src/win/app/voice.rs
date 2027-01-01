@@ -3,7 +3,7 @@
 use std::sync::Mutex;
 use std::thread;
 
-use island::notes::{self, Notes, Voice};
+use island::notes::{Notes, Voice};
 use island::song::clock;
 use island::sounds;
 use island::waves::{self, SPEEDS, Wave};
@@ -191,7 +191,7 @@ impl App {
         let muted = self.sound.as_ref().and_then(Sound::microphone_muted) == Some(true);
         let wrong = if muted {
             Some("The microphone is off")
-        } else if self.more.notes.all().len() >= notes::MOST {
+        } else if self.more.notes.is_full() {
             Some("There are too many notes")
         } else {
             None
