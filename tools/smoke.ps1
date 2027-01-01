@@ -597,7 +597,7 @@ try {
     Pick-Setting 291 0; Pick-Setting 363 2
     Check "and back" ((Settings) -match "corner = bars" -and (Settings) -match "foot = nothing") "settings file"
     Open-Page "small"; Picture "24c-settings-small" 700
-    Pick-Above 431 0 6; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
+    Pick-Above 431 0 7; Check "two things trade places" ((Settings) -match "small = bars, title, cover") "settings file"
     Picture "24d-settings-small-turned" 700
     Pick-Setting 287 0; Check "and again" ((Settings) -match "small = cover, title, bars") "settings file"
     Open-Page "lyrics"; Picture "24e-settings-lyrics" 700
