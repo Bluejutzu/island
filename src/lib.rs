@@ -83,6 +83,7 @@ pub mod update;
 pub mod waves;
 pub mod weather;
 pub mod week;
+pub mod welcome;
 pub mod wraps;
 pub mod zips;
 pub mod zones;

@@ -1458,11 +1458,10 @@ pub struct Guide {
     pub drift: f32,
 }
 
-/// The cursor of the tour with what it says, measured from the middle of the
+/// What the tour says and what it's about, measured from the middle of the
 /// screen's upper edge.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TourFace {
-    pub tip: (f32, f32),
     pub says: (f32, f32),
     pub ring: Area,
     pub seen: f32,
@@ -1477,12 +1476,12 @@ pub struct TourFace {
 impl TourFace {
     /// All of the places it takes up.
     pub fn reach(&self) -> Area {
-        let (r, tip, says) = (self.ring, self.tip, self.says);
+        let (r, says) = (self.ring, self.says);
         Area {
-            left: r.left.min(tip.0).min(says.0) - 14.0,
-            top: r.top.min(tip.1).min(says.1) - 14.0,
-            right: r.right.max(tip.0 + 20.0).max(says.0 + tour::WIDE) + 14.0,
-            bottom: r.bottom.max(tip.1 + 22.0).max(says.1 + tour::HIGH) + 14.0,
+            left: r.left.min(says.0) - 14.0,
+            top: r.top.min(says.1) - 14.0,
+            right: r.right.max(says.0 + tour::WIDE) + 14.0,
+            bottom: r.bottom.max(says.1 + tour::HIGH) + 14.0,
         }
     }
 }
@@ -7326,24 +7325,6 @@ impl<'a> Pen<'a> {
         self.pill(back, rect(next.left, next.top, next.right, next.bottom));
         let words = if f.last { "Done" } else { "Continue" };
         self.text(words, &texts.label, BLUE, rect(next.left, next.top, next.right, next.bottom));
-        self.enter(then(stretch(1.0, f.tip.0, f.tip.1), place), f.seen);
-        self.arrow()
-    }
-
-    /// A pointer like those of others in a shared document.
-    fn arrow(&self) -> Result<()> {
-        let at = |x: f32, y: f32| Vector2 { x, y };
-        unsafe {
-            let path = self.ink.factory.CreatePathGeometry()?;
-            let sink = path.Open()?;
-            sink.BeginFigure(at(1.0, 1.0), D2D1_FIGURE_BEGIN_FILLED);
-            sink.AddLines(&[at(7.0, 18.5), at(10.0, 10.5), at(18.0, 7.5)]);
-            sink.EndFigure(D2D1_FIGURE_END_CLOSED);
-            sink.Close()?;
-            self.t.DrawGeometry(&path, self.colour(WHITE), 5.0, &self.ink.round);
-            self.t.DrawGeometry(&path, self.colour(BLUE), 2.0, &self.ink.round);
-            self.t.FillGeometry(&path, self.colour(BLUE), None);
-        }
         Ok(())
     }
 

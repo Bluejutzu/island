@@ -1,3 +1,4 @@
 {
-  "redirects": [{ "source": "/legal/license", "destination": "/legal/licence", "permanent": true }]
+  "redirects": [{ "source": "/legal/license", "destination": "/legal/licence", "permanent": true }],
+  "rewrites": [{ "source": "/auth/:app", "destination": "/app/:app/index.html" }]
 }

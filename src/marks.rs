@@ -30,6 +30,14 @@ impl Mark {
         Self { name, colour: [part(0), part(2), part(4)], shape }
     }
 
+    /// For a page in a browser.
+    pub fn svg(&self) -> String {
+        format!(
+            "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"{}\"/></svg>",
+            self.shape
+        )
+    }
+
     pub fn all() -> impl Iterator<Item = Self> {
         lines().map(Self::new)
     }

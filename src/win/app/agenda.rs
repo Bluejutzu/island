@@ -1042,7 +1042,8 @@ impl App {
             self.more.google.unlink();
             return self.see_days();
         }
-        self.more.google.link();
+        let tint = self.accent();
+        self.more.google.link(tint);
         // without a way for the browser to answer, that's it already
         self.see_link(Ally::Google, next::Link::Waits, self.more.google.link);
     }

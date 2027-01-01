@@ -39,10 +39,13 @@ export class Setup {
       setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
     } catch {
       // the browser gets it from GitHub by itself then, and shows how far it is
-      location.href = SETUP;
+      location.href = "/thank-you#get";
+      return;
     }
     [this.got, this.part] = ["yes", 1];
     this.changed();
+    // a moment to see that it's here
+    setTimeout(() => (location.href = "/thank-you#done"), 1500);
   }
 }
 

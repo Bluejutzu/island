@@ -4612,9 +4612,13 @@ mod tests {
             t.flip(&mut s);
             assert!(t == Toggle::Start || t.of(&s) != before, "{t:?}");
             assert_eq!(Settings::parse(&s.write()), s);
-            // and it's on a page
+            // and it's on a page, if only with Google connected
             let is = |row: &Line| matches!(row, Line::Toggle(o, ..) if *o == t);
-            let on = |p| rows(p, &Counts::default()).iter().any(is);
+            let on = |p| {
+                [false, true]
+                    .into_iter()
+                    .any(|google| rows(p, &Counts { google, ..Counts::default() }).iter().any(is))
+            };
             assert_eq!(Section::ALL.into_iter().filter(|p| on(*p)).count(), 1, "{t:?}");
         }
     }

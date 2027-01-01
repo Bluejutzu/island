@@ -16,7 +16,7 @@ const SITE: [string, string][] = [
   ],
 ];
 
-const HOSTS = /\b(?:[a-z0-9-]+\.)+(?:com|org|net|co)\b/g;
+const HOSTS = /\b(?:[a-z0-9-]+\.)+(?:com|org|net|co|dev)\b/g;
 
 function item([name, text]: [string, string], online: boolean) {
   const hosts = online ? [...new Set(text.match(HOSTS))] : [];

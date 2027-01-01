@@ -12,13 +12,15 @@ use std::time::{Duration, Instant};
 use island::google::*;
 use island::next::{base64, keys};
 use island::remind::Plan;
+use island::song::Colour;
+use island::welcome::App;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::{PCWSTR, w};
 
 use super::calendars::{AHEAD, BACK, now, offset};
 use super::lock::{lock, random};
-use super::next::{Link, hear_browser};
+use super::next::{Link, SAID_NO, Visitor, hear_browser};
 use super::others;
 use super::update::{ask, ask_to, sha256};
 use super::window::CALENDAR_MESSAGE;
@@ -39,6 +41,7 @@ enum Ask {
         code: String,
         verifier: String,
         back: String,
+        visitor: Visitor,
     },
     Add(Plan),
     /// Which one, how it was and how it is now.
@@ -88,8 +91,12 @@ impl Google {
                     true => asked.recv_timeout(EVERY),
                 };
                 let mut all = match what {
-                    Ok(Ask::Code { code, verifier, back }) => {
+                    Ok(Ask::Code { code, verifier, back, visitor }) => {
                         let link = desk.sign_in(&code, &verifier, &back);
+                        match link {
+                            Link::No(why) => visitor.no(why),
+                            _ => visitor.yes(App::Google),
+                        }
                         vec![News::Link(link)]
                     }
                     Ok(Ask::Unlink) => {
@@ -153,8 +160,9 @@ impl Google {
         self.send(Ask::Unlink);
     }
 
-    /// Asks in the browser whether the island may see the calendar.
-    pub fn link(&mut self) {
+    /// Asks in the browser whether the island may see the calendar. `tint` is for the page
+    /// that says how it went.
+    pub fn link(&mut self, tint: Colour) {
         self.stop.store(true, Relaxed);
         let (Some(verifier), Some(state)) = (random::<48>(), random::<16>()) else { return };
         let (verifier, state) = (base64(&verifier), base64(&state));
@@ -172,13 +180,12 @@ impl Google {
         others::open(&asks(&base64(&hash), &state, &back));
         let (ask, tell, window) = (self.ask.clone(), self.tell.clone(), self.window);
         thread::spawn(move || {
-            let yes = "Your calendar is on the island now. You can close this page.";
-            let why = match hear_browser(&door, &state, &stop, yes) {
-                Some(Ok(code)) => {
-                    let _ = ask.send(Ask::Code { code, verifier, back });
+            let why = match hear_browser(&door, &state, &stop, tint) {
+                Some(Ok((code, visitor))) => {
+                    let _ = ask.send(Ask::Code { code, verifier, back, visitor });
                     return;
                 }
-                Some(Err(())) => "You said no in the browser",
+                Some(Err(())) => SAID_NO,
                 None if stop.load(Relaxed) => return,
                 None => "Nobody said yes in the browser",
             };

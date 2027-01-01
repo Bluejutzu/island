@@ -3484,8 +3484,20 @@ Tu as dit non dans le navigateur
 Nobody said yes in the browser
 Personne n’a dit oui dans le navigateur
 
-Alright, nothing was connected. You can close this page.
-D’accord, rien n’a été connecté. Tu peux fermer cette page.
+Nothing was connected
+Rien n’a été connecté
+
+You can close this page.
+Tu peux fermer cette page.
+
+Taking you to {}
+En route vers {}
+
+is now connected
+est maintenant connecté
+
+Stay here
+Rester ici
 
 There’s no way to Spotify right now
 Spotify est injoignable en ce moment
@@ -3636,9 +3648,6 @@ Streams on Spotify
 
 Tab
 Tab
-
-The island knows what’s next now. You can close this page.
-L’île sait maintenant ce qui vient après. Tu peux fermer cette page.
 
 Yes
 Oui
@@ -5659,9 +5668,6 @@ Sinon, ils restent sur ce PC
 This is your main calendar there. For others, add their link above.
 C’est ton calendrier principal là-bas. Pour d’autres, ajoute leur lien plus haut.
 
-Your calendar is on the island now. You can close this page.
-Ton calendrier est maintenant sur l’île. Tu peux fermer cette page.
-
 There’s no way to Google right now
 Google est injoignable en ce moment
 
@@ -5685,3 +5691,9 @@ Ce n’est plus dans ton calendrier
 
 Only if you connect it: every 5 minutes, and after you change something, the island asks www.googleapis.com for what’s in your main calendar. What you add, change or delete there goes to Google too. You can keep new events on this PC instead. You sign in at accounts.google.com in your browser, and the island never sees your password. Google lets it see and change the events of all your calendars, but it only uses the main one. Your events are gone once the island quits. The key for it is encrypted for your Windows account and swapped at oauth2.googleapis.com every hour. Disconnect deletes it, here and at Google. All of that uses HTTPS, and Google sees your IP address, as any site does.
 Seulement si tu le connectes : toutes les 5 minutes, et après un changement de ta part, l’île demande à www.googleapis.com ce qu’il y a dans ton calendrier principal. Ce que tu y ajoutes, changes ou supprimes va aussi chez Google. Tu peux garder les nouveaux événements sur ce PC à la place. Tu te connectes sur accounts.google.com dans ton navigateur, et l’île ne voit jamais ton mot de passe. Google la laisse voir et changer les événements de tous tes calendriers, mais elle n’utilise que le principal. Tes événements disparaissent quand l’île se ferme. La clé est chiffrée pour ton compte Windows et échangée chaque heure sur oauth2.googleapis.com. Déconnecter la supprime, ici et chez Google. Tout cela passe par HTTPS, et Google voit ton adresse IP, comme tout site.
+
+Once something is connected
+Une fois quelque chose connecté
+
+After you connect Spotify or Google Calendar, your browser goes on to islandapp.dev, which shows what you can do with it. That site learns which of the two it was, but not who you are or what’s in your account. Vercel, who hosts it, sees your IP address, as any site does. Click Stay here on the page before, and it doesn’t open.
+Après avoir connecté Spotify ou Google Agenda, ton navigateur continue vers islandapp.dev, qui montre ce que tu peux en faire. Ce site apprend lequel des deux c’était, mais pas qui tu es ni ce qu’il y a dans ton compte. Vercel, qui l’héberge, voit ton adresse IP, comme tout site. Clique sur Rester ici sur la page d’avant, et il ne s’ouvre pas.

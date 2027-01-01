@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="[lang]">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>[title]</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body {
+    min-height: 100vh; display: grid; align-content: center; justify-items: start; overflow: hidden;
+    padding: 24px 5vw 24px max(5vw, 50vw - 590px + 5vw);
+    background: #000; color: #f5f5f5; font: 400 18px/1.5 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  }
+  .flow { position: fixed; inset: 0; z-index: -1; filter: blur(70px); -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent) }
+  .flow i { position: absolute; left: -14vw; top: -14vh; width: 62vw; height: 70vh; border-radius: 50%; opacity: .5; animation: drift 9s ease-in-out infinite alternate }
+  .flow i:nth-child(2) { left: 22vw; top: -22vh; animation-duration: 12s; animation-direction: alternate-reverse }
+  .flow i:nth-child(3) { left: 56vw; top: -10vh; animation-duration: 10s }
+  h1 { font: 700 clamp(44px, 8.8vw, 150px)/1.05 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -.04em; text-wrap: balance }
+  .no h1 { font-size: clamp(38px, 6vw, 80px) }
+  .name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .22em }
+  .name svg { width: .8em; height: .8em; fill: currentColor }
+  .now { display: flex; align-items: center; gap: 14px; margin-top: 30px; font-size: clamp(22px, 2.6vw, 34px); font-weight: 600; letter-spacing: -.02em }
+  .now svg { width: 44px; height: 44px; fill: none; stroke: rgb([tint]); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+  .ring { stroke-dasharray: 1; transform: rotate(-90deg); transform-origin: center; animation: draw 2.8s linear backwards }
+  .tick { stroke-width: 3.5; stroke-dasharray: 1; animation: draw .4s .2s ease-out backwards }
+  p { margin-top: 18px; color: rgb(255 255 255 / .72) }
+  a { color: #f5f5f5; text-decoration-color: rgb(255 255 255 / .35); text-underline-offset: 3px }
+  button {
+    margin-top: 30px; padding: 10px 20px; border: 0; border-radius: 99px; cursor: pointer;
+    background: rgb(255 255 255 / .12); color: inherit; font: inherit; font-size: 16px;
+  }
+  button:hover { background: rgb(255 255 255 / .2) }
+  :focus-visible { outline: 2px solid rgb([tint]); outline-offset: 2px }
+  [hidden] { display: none }
+  @keyframes draw { from { stroke-dashoffset: 1 } }
+  @keyframes drift { from { transform: translate(-12%, -8%) } to { transform: translate(12%, 10%) } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+</style>
+<body class="[how]">
+  <div class="flow">[flow]</div>
+  [rest]
+</body>
+</html>

@@ -133,7 +133,7 @@ const SITES: Credit[] = [
   { name: "Kworb", url: "https://kworb.net", mark: "trend", what: "How often songs were streamed." },
   { name: "Spotify", url: "https://www.spotify.com", mark: "spotify", what: "Which song is next." },
   { name: "Genius", url: "https://genius.com", mark: "genius", what: "What a song is about, in your browser." },
-  { name: "Google Calendar", url: "https://calendar.google.com", mark: "place", what: "Your events, if you connect it." },
+  { name: "Google Calendar", url: "https://calendar.google.com", mark: "googlecalendar", what: "Your events, if you connect it." },
   { name: "GitHub", url: "https://github.com", mark: "github", what: "Updates, and your repositories if you connect it." },
 ];
 
@@ -152,7 +152,7 @@ const TOOLS: Credit[] = [
 const draw = (size: number, shape: string) => `<svg viewBox="0 0 ${size} ${size}" fill="currentColor" aria-hidden="true">${shape}</svg>`;
 
 /** The marks the island itself has, by name. */
-const OURS = new Map(
+export const OURS = new Map(
   read("assets/marks.txt")
     .split("\n")
     .filter((l) => l && !l.startsWith("#"))

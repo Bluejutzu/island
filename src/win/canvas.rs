@@ -943,12 +943,11 @@ mod tests {
         Scene { flow: Some(flow), tint: 1.0, ..scene }
     }
 
-    /// With the cursor of the tour.
+    /// With the tour.
     fn toured(stop: Stop, scene: Scene) -> Scene {
         let s = island::tour::spots(stop, scene.view, scene.pose, Edge::Top);
         let [title, words] = stop.words();
         let tour = TourFace {
-            tip: s.tip,
             says: s.says,
             ring: s.ring,
             seen: 1.0,
@@ -3694,7 +3693,7 @@ mod tests {
                 let to = island::tour::spots(Stop::Open, s.view, s.pose, e);
                 let mut s = toured(Stop::Open, s);
                 let t = s.tour.as_mut().unwrap();
-                (t.tip, t.says, t.ring) = (to.tip, to.says, to.ring);
+                (t.says, t.ring) = (to.says, to.ring);
                 s
             };
             let handle = Scene { handle: (1.0, 1.0), ..page.clone() };
