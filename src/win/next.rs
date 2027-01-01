@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use island::lang::say;
 use island::next::*;
 use island::song::{Colour, Cover, Song, shades};
+use island::welcome::{self, App};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
@@ -46,6 +47,7 @@ const TOO_OLD: &str = "Connect Spotify again in the settings first";
 const AWAY: &str = "There’s no way to Spotify right now";
 const BUSY: &str = "Spotify is busy";
 const REFUSED: &str = "Spotify turned that down";
+pub const SAID_NO: &str = "You said no in the browser";
 
 /// Whether Spotify tells what's next.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -83,6 +85,7 @@ enum Ask {
         client: String,
         code: String,
         secret: String,
+        visitor: Visitor,
     },
     Unlink,
 }
@@ -184,9 +187,17 @@ impl Scout {
                         let done = desk.call(w!("POST"), &address, Some(&body));
                         News::Added(done.map(|_| list.name))
                     }
-                    Ask::Code { client, code, secret } => {
-                        (desk.likes, desk.me) = (None, None);
-                        News::Link(desk.exchange(&client, &with_code(&client, &code, &secret)))
+                    Ask::Code { client, code, secret, visitor } => {
+                        (desk.likes, desk.me, desk.access) = (None, None, None);
+                        let form = with_code(&client, &code, &secret);
+                        let link = desk.exchange(&client, &form);
+                        match link {
+                            Link::No(why) => visitor.no(why),
+                            // it's only still connected from before
+                            _ if desk.access.is_none() => visitor.no(AWAY),
+                            _ => visitor.yes(App::Spotify(desk.likes == Some(true))),
+                        }
+                        News::Link(link)
                     }
                     Ask::Unlink => {
                         let _ = fs::remove_file(&desk.file);
@@ -242,8 +253,8 @@ impl Scout {
     }
 
     /// Asks in the browser whether the island may see what's next, and with `likes` also
-    /// like songs.
-    pub fn link(&mut self, client: &str, likes: bool) {
+    /// like songs. `tint` is for the page that says how it went.
+    pub fn link(&mut self, client: &str, likes: bool, tint: Colour) {
         self.stop.store(true, Relaxed);
         self.again = self.link == Link::On;
         let (Some(secret), Some(state)) = (random::<48>(), random::<16>()) else { return };
@@ -267,13 +278,12 @@ impl Scout {
         let again = self.again;
         let no = move |why| if again { News::Stays(why) } else { News::Link(Link::No(why)) };
         thread::spawn(move || {
-            let yes = "The island knows what’s next now. You can close this page.";
-            let why = match hear_browser(&door, &state, &stop, yes) {
-                Some(Ok(code)) => {
-                    let _ = ask.send(Ask::Code { client, code, secret });
+            let why = match hear_browser(&door, &state, &stop, tint) {
+                Some(Ok((code, visitor))) => {
+                    let _ = ask.send(Ask::Code { client, code, secret, visitor });
                     return;
                 }
-                Some(Err(())) => "You said no in the browser",
+                Some(Err(())) => SAID_NO,
                 None if stop.load(Relaxed) => return,
                 None => "Nobody said yes in the browser",
             };
@@ -289,11 +299,11 @@ pub fn hear_browser(
     door: &TcpListener,
     state: &str,
     stop: &AtomicBool,
-    yes: &str,
-) -> Option<Result<String, ()>> {
+    tint: Colour,
+) -> Option<Result<(String, Visitor), ()>> {
     let until = Instant::now() + PATIENCE;
     while Instant::now() < until && !stop.load(Relaxed) {
-        let said = door.accept().ok().and_then(|(s, _)| answer(s, state, yes));
+        let said = door.accept().ok().and_then(|(s, _)| answer(s, state, tint));
         if said.is_some() {
             return said;
         }
@@ -302,10 +312,36 @@ pub fn hear_browser(
     None
 }
 
-/// Hears what the browser brings, and tells whoever looks at it.
-fn answer(mut s: TcpStream, state: &str, yes: &str) -> Option<Result<String, ()>> {
+/// A browser that brought a code, and waits to hear whether it was good for anything.
+pub struct Visitor {
+    to: TcpStream,
+    tint: Colour,
+}
+
+impl Visitor {
+    pub fn yes(mut self, app: App) {
+        send(&mut self.to, "200 OK", &welcome::connected(app, self.tint));
+    }
+
+    pub fn no(mut self, why: &str) {
+        send(&mut self.to, "200 OK", &welcome::refused(why));
+    }
+}
+
+fn send(to: &mut TcpStream, number: &str, page: &str) {
+    let _ = write!(
+        to,
+        "HTTP/1.1 {number}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+         Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n{page}",
+        page.len()
+    );
+}
+
+/// Hears what the browser brings. With a code it has to wait a little longer.
+fn answer(mut s: TcpStream, state: &str, tint: Colour) -> Option<Result<(String, Visitor), ()>> {
     s.set_nonblocking(false).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+    s.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
     let mut said = Vec::new();
     let mut part = [0; 2048];
     while said.len() < 16 << 10 && !said.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -314,25 +350,19 @@ fn answer(mut s: TcpStream, state: &str, yes: &str) -> Option<Result<String, ()>
             _ => break,
         }
     }
-    let brought = brought(&String::from_utf8_lossy(&said), state);
-    let (number, words) = match &brought {
-        Some(Ok(_)) => ("200 OK", yes),
-        Some(Err(())) => ("200 OK", "Alright, nothing was connected. You can close this page."),
-        None => ("404 Not Found", "There’s nothing here."),
-    };
-    let words = say(words);
-    let page = format!(
-        "<!doctype html><meta charset=utf-8><title>Island</title>\
-         <body style=\"margin:0;height:100vh;display:grid;place-items:center;background:#0b0b0c;\
-         color:#fff;font:600 20px Segoe UI,sans-serif\"><p>{words}</p>"
-    );
-    let _ = write!(
-        s,
-        "HTTP/1.1 {number}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n{page}",
-        page.len()
-    );
-    brought
+    match brought(&String::from_utf8_lossy(&said), state) {
+        Some(Ok(code)) => Some(Ok((code, Visitor { to: s, tint }))),
+        Some(Err(())) => {
+            send(&mut s, "200 OK", &welcome::refused(SAID_NO));
+            Some(Err(()))
+        }
+        None => {
+            let words = say("There’s nothing here.");
+            let page = format!("<!doctype html><meta charset=utf-8><title>Island</title>{words}");
+            send(&mut s, "404 Not Found", &page);
+            None
+        }
+    }
 }
 
 #[derive(Default)]
@@ -631,24 +661,36 @@ mod tests {
         let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let at = door.local_addr().unwrap();
         let browser = thread::spawn(move || {
-            ["/favicon.ico", "/island?code=abc&state=other", "/island?code=abc&state=word"].map(
-                |p| {
-                    let mut s = TcpStream::connect(at).unwrap();
-                    write!(s, "GET {p} HTTP/1.1\r\nHost: {at}\r\n\r\n").unwrap();
-                    let mut page = String::new();
-                    s.read_to_string(&mut page).unwrap();
-                    page
-                },
-            )
+            [
+                "/favicon.ico",
+                "/island?code=abc&state=other",
+                "/island?error=access_denied&state=word",
+                "/island?code=abc&state=word",
+                "/island?code=abc&state=word",
+            ]
+            .map(|p| {
+                let mut s = TcpStream::connect(at).unwrap();
+                write!(s, "GET {p} HTTP/1.1\r\nHost: {at}\r\n\r\n").unwrap();
+                let mut page = String::new();
+                s.read_to_string(&mut page).unwrap();
+                page
+            })
         });
-        let heard: Vec<_> = (0..3)
-            .map(|_| answer(door.accept().unwrap().0, "word", "You can close this page."))
-            .collect();
-        assert_eq!(heard, [None, None, Some(Ok("abc".into()))]);
+        let hear = || answer(door.accept().unwrap().0, "word", [1.0; 3]);
+        assert!(hear().is_none() && hear().is_none());
+        assert!(matches!(hear(), Some(Err(()))));
+        // it only hears that it's connected once it is
+        for works in [true, false] {
+            let Some(Ok((code, visitor))) = hear() else { panic!("no code") };
+            assert_eq!(code, "abc");
+            if works { visitor.yes(App::Google) } else { visitor.no(REFUSED) }
+        }
         let pages = browser.join().unwrap();
         assert!(pages[0].starts_with("HTTP/1.1 404") && pages[1].starts_with("HTTP/1.1 404"));
-        assert!(pages[2].starts_with("HTTP/1.1 200") && pages[2].contains("close this page"));
-        assert!(!pages[2].contains("abc"));
+        assert!(pages[2].starts_with("HTTP/1.1 200") && pages[2].contains(SAID_NO));
+        assert!(pages[3].starts_with("HTTP/1.1 200") && pages[3].contains("is connected"));
+        assert!(pages[4].contains(REFUSED) && !pages[4].contains("is connected"));
+        assert!(pages.iter().all(|p| !p.contains("abc")));
     }
 
     /// Spotify wants to know how long nothing is, too.

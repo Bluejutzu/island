@@ -19,7 +19,7 @@ export interface Song {
 
 const rgb = (hex: string): Colour =>
   [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Colour;
-const palette = (...all: string[]) => all.map(rgb) as Palette;
+export const palette = (...all: string[]) => all.map(rgb) as Palette;
 const cover = (body: string) =>
   `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300">${body}</svg>`,

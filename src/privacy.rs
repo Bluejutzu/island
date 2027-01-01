@@ -277,6 +277,15 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             ),
             item(
                 Sign::Globe,
+                "Once something is connected",
+                "After you connect Spotify or Google Calendar, your browser goes on to \
+                 islandapp.dev, which shows what you can do with it. That site learns which of \
+                 the two it was, but not who you are or what’s in your account. Vercel, who \
+                 hosts it, sees your IP address, as any site does. Click Stay here on the page \
+                 before, and it doesn’t open.",
+            ),
+            item(
+                Sign::Globe,
                 "Maps",
                 "Only if you turn them on: once you look at an event with a place, pictures of \
                  that area come from tile.openstreetmap.org over HTTPS. OpenStreetMap sees your \
@@ -370,6 +379,7 @@ mod tests {
             "genius.com",
             "lrclib.net",
             "clashgram.org",
+            "islandapp.dev",
         ];
         let hub = ["api.github.com", "githubusercontent.com"];
         let google = ["www.googleapis.com", "accounts.google.com", "oauth2.googleapis.com"];

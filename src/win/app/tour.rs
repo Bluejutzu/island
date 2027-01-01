@@ -1,4 +1,4 @@
-//! The tour on the real island: where its cursor goes, and what's open for it.
+//! The tour on the real island: what it points at, and what's open for it.
 
 use island::motion::Spring;
 use island::tour::{Did, Press, Stop, Tour, hit, spots};
@@ -6,13 +6,13 @@ use island::tour::{Did, Press, Stop, Tour, hit, spots};
 use super::super::ink::TourFace;
 use super::*;
 
-/// How its cursor moves: a little past where it's going, and back.
+/// How it moves: a little past where it's going, and back.
 const FEEL: (f32, f32) = (0.18, 0.62);
 
 pub(super) struct Touring {
     tour: Tour,
-    /// The cursor, what it says, and the four sides of the ring.
-    springs: [Spring; 8],
+    /// What it says, and the four sides of the ring.
+    springs: [Spring; 6],
     seen: Fade,
     since: Instant,
     over: Option<Press>,
@@ -52,7 +52,7 @@ impl App {
         ];
         let without: Vec<_> = there.iter().filter(|(_, on)| !on).map(|(s, _)| *s).collect();
         // it comes from below, like someone who joins in
-        let from = [330.0, 420.0, 342.0, 430.0, -40.0, 0.0, 40.0, 30.0];
+        let from = [342.0, 430.0, -40.0, 0.0, 40.0, 30.0];
         self.touring = Some(Touring {
             tour: Tour::new(&without),
             springs: from.map(Spring::resting),
@@ -124,7 +124,7 @@ impl App {
         let Some(t) = &mut self.touring else { return };
         let s = spots(t.tour.stop(), view, pose, edge);
         let r = s.ring;
-        let to = [s.tip.0, s.tip.1, s.says.0, s.says.1, r.left, r.top, r.right, r.bottom];
+        let to = [s.says.0, s.says.1, r.left, r.top, r.right, r.bottom];
         t.springs.iter_mut().zip(to).for_each(|(s, to)| s.to = to);
         t.seen.show(!t.ends && !away);
         if !self.motion {
@@ -156,7 +156,7 @@ impl App {
     /// The pointer is there, measured from the middle of the island, and from `gap` above it.
     pub(super) fn point_at_tour(&mut self, x: f32, y: f32) {
         if let Some(t) = &mut self.touring {
-            t.over = hit((t.springs[2].to, t.springs[3].to), x, y).filter(|_| !t.ends);
+            t.over = hit((t.springs[0].to, t.springs[1].to), x, y).filter(|_| !t.ends);
         }
     }
 
@@ -181,10 +181,9 @@ impl App {
         }
         let deed = if stop == Stop::Quick { Deed::Quick } else { Deed::Open };
         let keys = self.settings.keys.of(deed).map(|k| k.write()).unwrap_or_default();
-        let [x, y, left, top, a, b, c, d] = t.springs.map(|s| s.at);
+        let [left, top, a, b, c, d] = t.springs.map(|s| s.at);
         let since = t.since.elapsed().as_secs_f32();
         Some(TourFace {
-            tip: (x, y),
             says: (left, top),
             ring: places::Area::new(a, b, c, d),
             seen: t.seen.now(),

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Music on your island</title>
+    <meta name="description" content="The apps and browsers whose songs and videos show up on Island by themselves." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="canonical" href="https://islandapp.dev/music" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/pages.css" />
+    <script>
+      // whether the island or a download sent you here, before anything is drawn
+      document.documentElement.dataset.came = /tint=|done|get/.test(location.hash);
+    </script>
+  </head>
+  <body class="page wide">
+    <header>
+      <a class="mark" href="/"><img src="/icon.svg" alt="" width="34" height="34" />Island</a>
+      <a class="else" href="/download">Download</a>
+    </header>
+    <main>
+      <!-- music -->
+    </main>
+    <!-- footer -->
+    <script type="module" src="/src/apps.ts"></script>
+  </body>
+</html>

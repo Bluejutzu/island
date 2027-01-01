@@ -22,6 +22,8 @@ export interface Timer {
 }
 export interface Note {
   icon: Icon | "";
+  /** That of an app instead, as SVG. */
+  mark?: string;
   text: string;
   /** At its right end: a number, or a button. */
   end?: string;
@@ -34,6 +36,9 @@ export interface Ask {
   title: string;
   detail: string;
   answers: string[];
+  /** Whoever asks, if it isn't Claude. */
+  mark?: string;
+  colour?: string;
 }
 export interface Shelved {
   name: string;
@@ -47,12 +52,16 @@ export interface Want {
   near?: number;
   over?: boolean;
   song?: Song | null;
+  /** The icon of the app it's from, as HTML. */
+  badge?: string;
   at?: number;
   shuffle?: boolean;
   volume?: number;
   timer?: Timer | null;
   /** What's on the second island. */
-  side?: "timer" | null;
+  side?: "timer" | "next" | null;
+  /** The song that comes after this one. */
+  next?: Song;
   note?: Note | null;
   ask?: Ask | null;
   files?: Shelved[];
@@ -205,10 +214,10 @@ export class Island {
     const three = (kind: string) => `<g class="${kind}"><path/><path/><path/></g>`;
     this.el.innerHTML =
       `<svg class="isl-back" viewBox="-500 0 1000 640" width="1000" height="640" aria-hidden="true">${three("shade")}${three("rim")}${three("body")}</svg>` +
-      `<div class="isl-side"><div class="side-in">${ring(22, 20, 8, "timer")}${words("number amber", "left", at(34, 0, 82, 40))}</div></div>` +
+      `<div class="isl-side"><div class="side-in">${ring(22, 20, 8, "timer")}${words("number amber", "left", at(34, 0, 82, 40))}<span class="print" ${at(8, 6, 36, 34)}></span>${words("title small", "coming", at(46, 0, 220, 40))}</div></div>` +
       `<div class="isl-main"><canvas></canvas><div class="views">${Object.entries(VIEWS)
         .map(([k, [w, html]]) => `<div class="v v-${k}" data-v="${k}" style="width:${w}px;margin-left:${-w / 2}px">${html}</div>`)
-        .join("")}<div class="cover"></div>` +
+        .join("")}<div class="cover"><span class="badge"></span></div>` +
       `<div class="dots"><b></b>${"<i></i>".repeat(PAGES)}</div></div></div>` +
       `<div class="handle"><i></i></div>`;
     this.q = (s) => this.el.querySelector(s)!;
@@ -223,6 +232,7 @@ export class Island {
     if (w.note) this.note(w.note);
     if (w.ask) this.ask(w.ask);
     if (w.song && w.song !== was.song) this.sing(w.song);
+    if (w.badge !== was.badge) this.q(".badge").innerHTML = w.badge ?? "";
     if (w.files) this.shelve(w.files);
   }
 
@@ -267,7 +277,8 @@ export class Island {
     const art =
       w.view === "large" ? [28, 26, 208] : w.view === "music" ? [20, 20, 72] : [8 + off, 6, 28];
     const out = !!w.side;
-    const side = out ? [135 + 26 + 48, 96, 40] : [0, Math.min(96, p.width * 0.7), p.height * 0.8];
+    const wide = w.side === "next" && w.next ? clamp(measure(w.next.title, "500 14px") + 64, 104, 220) : 96;
+    const side = out ? [135 + 26 + wide / 2, wide, 40] : [0, Math.min(96, p.width * 0.7), p.height * 0.8];
     [p.width, p.height, p.radius, p.shoulder, ...art, ...side].forEach(
       (v, i) => (this.s[i].to = v),
     );
@@ -338,7 +349,8 @@ export class Island {
     if (side) {
       beside.style.clipPath = `path("${path(right(side))}")`;
       const inside = beside.firstElementChild as HTMLElement;
-      inside.style.transform = `translateX(${HALF + v[7] - 48}px)`;
+      inside.style.transform = `translateX(${HALF + v[7] - v[8] / 2}px)`;
+      inside.style.width = `${v[8]}px`;
       inside.style.opacity = String(this.second.now * (splash?.seen ?? 1));
     }
     const views = this.q(".views");
@@ -416,6 +428,14 @@ export class Island {
       this.rings("timer", w.timer.left / w.timer.total);
     }
     if (w.song) this.q(".cover").style.backgroundImage = w.song.cover;
+    // what it was stays while it goes away
+    if (w.side) this.q(".side-in").classList.toggle("next", w.side === "next");
+    if (w.side === "next" && w.next) {
+      this.text("coming", w.next.title);
+      this.q(".print").style.backgroundImage = w.next.cover;
+      const [a, b] = w.next.palette;
+      this.q(".side-in").style.setProperty("--flow", `linear-gradient(100deg, ${css(a)}, ${css(b)})`);
+    }
     if (w.view === "quick" && w.quick) {
       const field = this.q<HTMLInputElement>(".typed");
       if (field.value !== w.quick.typed) field.value = w.quick.typed;
@@ -507,17 +527,17 @@ export class Island {
   }
 
   private note(n: Note) {
-    const key = [n.icon, n.text, n.button, n.colour, n.ring !== undefined, !!n.end].join("|");
+    const key = [n.icon, n.mark, n.text, n.button, n.colour, n.ring !== undefined, !!n.end].join("|");
     if (key !== this.keys.note) {
       this.keys.note = key;
       const [text, end] = [measure(n.text, "600 15px"), n.end ? 50 : n.button ? 78 : 0];
       const left = n.icon || n.ring !== undefined || n.colour ? 46 : 20;
       this.noted = Math.ceil(left + text + end + 20);
-      const sign = n.icon
+      const sign = n.mark ?? (n.icon
         ? icon(n.icon, n.ring === undefined ? 20 : 16)
         : n.colour
           ? `<b style="background:${n.colour}"></b>`
-          : "";
+          : "");
       const el = this.views.get("note")!.el;
       el.style.width = `${this.noted}px`;
       el.style.marginLeft = `${-this.noted / 2}px`;
@@ -540,11 +560,16 @@ export class Island {
   }
 
   private ask(a: Ask) {
-    const key = a.title + a.detail;
+    const key = a.title + a.detail + a.mark;
     if (key === this.keys.ask) return;
     this.keys.ask = key;
     this.asked = Math.ceil(measure(a.detail, "400 14px") / 380);
     this.text("asks", a.title);
+    if (a.mark) {
+      const who = this.q(".claude");
+      who.innerHTML = a.mark;
+      who.style.color = a.colour ?? "";
+    }
     this.text("detail", a.detail);
     const wide = (400 - 10 * (a.answers.length - 1)) / a.answers.length;
     const top = 104 + 19 * this.asked - 50;

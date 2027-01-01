@@ -54,6 +54,9 @@ one list, and settings that are where you'd look for them.
 - **The settings have more room.** Each one is a card with an icon, and space around it.
 - **Buttons show what they do.** They light up and give way, turn a ring while something connects,
   fill up while an update loads, and end with a tick, or a cross if it didn't work.
+- **The tour has no second cursor any more.** A ring around what it's about is enough.
+- **See what you can do once something is connected.** After you connect Spotify or Google Calendar, your
+  browser says whether it worked, then opens a page with what to try first. *Stay here* keeps it from opening.
 - **Everything about Spotify is on one page.** *Settings › Spotify* connects it, and has the
   next song, the like button and whether scrolling moves Spotify's own slider.
 - **GitHub has its own name in the settings.** It's in the sidebar now, and no longer only behind its

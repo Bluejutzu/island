@@ -2947,7 +2947,8 @@ impl App {
             self.change(|s| s.client = if id == CLIENT { String::new() } else { id });
         }
         let own = Some(self.settings.client.as_str()).filter(|c| !c.is_empty());
-        self.scout.link(own.unwrap_or(CLIENT), likes);
+        let tint = self.accent();
+        self.scout.link(own.unwrap_or(CLIENT), likes, tint);
         // without a way for the browser to answer, that's it already
         self.see_link(Ally::Spotify, next::Link::Waits, self.scout.link);
     }
