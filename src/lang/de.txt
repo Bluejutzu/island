@@ -4657,8 +4657,8 @@ Branches
 Open pulls
 Offene PRs
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS bei api.github.com nach den Repositorys, die du ausgesucht hast, mit ihren Pull Requests, Branches, Prüfungen, Versionen und Issues, und von wem sie sind. Beim Start sucht sie auch in den Namen ihrer Dateien nach einem Icon, außer du schaltest das aus. Was sich in einem Commit geändert hat, was zu einem Pull Request geschrieben wurde, was Actions getan hat und das Profil von jemandem fragt sie nur ab, wenn du es auf der Insel öffnest, alle paar Sekunden wieder, solange dort noch Prüfungen laufen, und vergisst es, sobald du sie schließt. Sie liest dort nur. Bilder kommen von githubusercontent.com, das zu GitHub gehört, und bleiben einen Tag, außer du schaltest das aus. Sonst wird nichts aufgehoben. Du meldest dich in deinem Browser auf github.com an, und die Insel sieht dein Passwort nie. Der Schlüssel, den sie bekommt, ist für dein Windows-Konto verschlüsselt und wird alle paar Stunden bei github.com gegen einen neuen getauscht, und „Trennen“ löscht ihn. Ist es der von GitHubs Befehlszeile, wird er gar nicht gespeichert. GitHub sieht deine IP-Adresse, wie jede Seite.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It changes nothing there unless you click Approve, Merge or Run failed jobs again. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Nur wenn du es verbindest: Etwa einmal pro Minute fragt die Insel über HTTPS bei api.github.com nach den Repositorys, die du ausgesucht hast, mit ihren Pull Requests, Branches, Prüfungen, Versionen und Issues, und von wem sie sind. Beim Start sucht sie auch in den Namen ihrer Dateien nach einem Icon, außer du schaltest das aus. Was sich in einem Commit geändert hat, was zu einem Pull Request geschrieben wurde, was Actions getan hat und das Profil von jemandem fragt sie nur ab, wenn du es auf der Insel öffnest, alle paar Sekunden wieder, solange dort noch Prüfungen laufen, und vergisst es, sobald du sie schließt. Sie ändert dort nichts, außer du klickst auf Genehmigen, Mergen oder Fehlgeschlagene neu starten. Bilder kommen von githubusercontent.com, das zu GitHub gehört, und bleiben einen Tag, außer du schaltest das aus. Sonst wird nichts aufgehoben. Du meldest dich in deinem Browser auf github.com an, und die Insel sieht dein Passwort nie. Der Schlüssel, den sie bekommt, ist für dein Windows-Konto verschlüsselt und wird alle paar Stunden bei github.com gegen einen neuen getauscht, und „Trennen“ löscht ihn. Ist es der von GitHubs Befehlszeile, wird er gar nicht gespeichert. GitHub sieht deine IP-Adresse, wie jede Seite.
 
 Covers and artists from the internet, so they’re there right away the next time
 Cover und Künstlerbilder aus dem Internet, damit sie beim nächsten Mal gleich da sind
@@ -5454,3 +5454,39 @@ Verpasstes auflisten
 
 All that Windows still has, next to what’s going on. Gone here is gone there
 Alles, was Windows noch hat, neben dem, was gerade läuft. Hier weg ist auch dort weg
+
+Approve
+Genehmigen
+
+Merge
+Mergen
+
+Squash and merge
+Squash und mergen
+
+Rebase and merge
+Rebase und mergen
+
+Run failed jobs again
+Fehlgeschlagene neu starten
+
+Really approve?
+Wirklich genehmigen?
+
+Really merge?
+Wirklich mergen?
+
+One moment …
+Einen Moment …
+
+GitHub said no
+GitHub sagt nein
+
+Approve, merge and run again
+Genehmigen, mergen und neu starten
+
+Where you may. It asks once more before anyone else sees it
+Wo du darfst. Es fragt noch einmal, bevor andere es sehen
+
+To approve, merge and run again from here, connect with gh instead.
+Um hier zu genehmigen, zu mergen und neu zu starten, verbinde dich stattdessen mit gh.

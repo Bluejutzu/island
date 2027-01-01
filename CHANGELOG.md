@@ -16,6 +16,9 @@ Voice notes you can see, and the time of a song the way you like it.
 - **See what you missed.** With *Show notifications* on, everything Windows still has waits next to what's
   going on, sorted by app. Click one to go to its app, have it come back in an hour as a reminder, or take it
   off. After a game or a film, the island says how many came meanwhile.
+- **Approve, merge and run again.** A pull request on the GitHub page has *Approve* and *Merge*, and a run
+  that failed can start again. It asks once more before anyone else sees it. This needs the sign-in of
+  GitHub's command line, `gh`.
 
 ### Improved
 

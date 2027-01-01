@@ -4318,6 +4318,7 @@ impl App {
             | Button::Peeked
             | Button::Record
             | Button::Faster
+            | Button::Act(_)
             | Button::Join => {}
             Button::Clear => {
                 self.shelf.clear();

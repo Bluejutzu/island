@@ -426,6 +426,7 @@ with a password in it is too.
 | `bots`        | Whether it also tells what bots do: `on` or `off`        | off          |
 | `badges`      | Whether repositories have their own icon, if there's one: `on` or `off` | on |
 | `changes`     | Commits and pull requests open on the `island` or in the `browser` | island |
+| `actions`     | `show` buttons to approve, merge and run again on the pages about GitHub, or `hide` | show |
 | `diffs`       | The colours of changes: `pierre`, `island`, `blue` for blue and orange, or `quiet` | pierre |
 | `beside`      | What's beside lines that changed: `bars`, `signs` or `nothing` | bars   |
 | `syntax`      | Whether code in there has colours: `on` or `off`         | on           |
@@ -559,10 +560,14 @@ the latest runs of a repository. Click a run for its jobs, and a job for its ste
 are open already. What still runs is looked at again every 12 seconds. For private repositories, the
 island needs to be allowed to read Actions.
 
+Where you may, a pull request has *Approve* and *Merge*, in the way its repository merges, and a run that
+failed has *Run failed jobs again*. Approving and merging ask once more, and nothing gets in that was
+pushed after you looked. This works with the sign-in of `gh`, as the island's own app on GitHub only reads.
+
 *Connect* opens GitHub in your browser with a code that's already copied: paste it there and say
 yes. For private repositories, click *Choose* and pick the ones the island may see. If you'd
 rather use the sign-in of GitHub's command line, run `gh auth login` once with
-[gh](https://cli.github.com) and click *Use it*. Either way, the island only reads. *Disconnect*
+[gh](https://cli.github.com) and click *Use it*. The island changes nothing by itself. *Disconnect*
 deletes the key on your PC. To take the island off your account as well, go to
 [your authorized apps](https://github.com/settings/apps/authorizations). *May use the island* is
 for a break: nothing is asked or shown until you switch it on again.

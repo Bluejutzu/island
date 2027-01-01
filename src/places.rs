@@ -195,6 +195,8 @@ pub enum Button {
     Cover,
     /// The speaker.
     Mute,
+    /// Something to do with a pull request or a run of Actions.
+    Act(usize),
     /// The time at the end of the progress.
     Times,
     AddMinute,
@@ -1692,6 +1694,8 @@ pub struct Inside {
     /// Whoever made it can be looked at, and how it was checked can.
     pub person: bool,
     pub checks: bool,
+    /// How many things there are to do with it, below the rows.
+    pub acts: usize,
     pub panel: Panel,
 }
 
@@ -1725,7 +1729,31 @@ impl Inside {
         }
     }
 
+    /// How many fewer fit where there's something to do below them.
+    pub fn less(inner: Inner, large: bool) -> usize {
+        match inner {
+            _ if !large => 0,
+            Inner::Commits => 1,
+            Inner::Steps => 2,
+            _ => 0,
+        }
+    }
+
+    fn act(self, i: usize) -> Area {
+        let (left, right) = self.sides();
+        let wide = ((right - left - 8.0) / 2.0).min(202.0);
+        let right = right - (wide + 8.0) * (self.acts - 1 - i) as f32;
+        let bottom = self.height() - 8.0;
+        Area::new(right - wide, bottom - 32.0, right, bottom)
+    }
+
     fn height(self) -> f32 {
+        let acts = if self.acts > 0 && !self.large { 42.0 } else { 0.0 };
+        acts + self.bare()
+    }
+
+    /// Without what's to do with it.
+    fn bare(self) -> f32 {
         let rows = self.rows as f32;
         match self.inner {
             // that one is only made larger
@@ -1810,6 +1838,7 @@ impl Inside {
         if self.checks {
             list.push((Button::Checks, Area::new(end - 126.0, 13.0, end - 38.0, 39.0)));
         }
+        list.extend((0..self.acts).map(|i| (Button::Act(i), self.act(i))));
         let p = Self::PANEL;
         match self.panel {
             Panel::Open if self.large => {
@@ -2768,6 +2797,7 @@ mod tests {
                 }
                 let all = inner != Person;
                 let most = Inside::most(inner, large);
+                let acts = if matches!(inner, Commits | Steps) { 2 } else { 0 };
                 let page = |rows| Inside {
                     inner,
                     large,
@@ -2776,9 +2806,15 @@ mod tests {
                     faces: if inner == Inner::Commits { 7 } else { 0 },
                     person: all,
                     checks: all,
+                    acts: 0,
                     panel,
                 };
                 list.extend((0..=most).map(|n| View::Open(Page::Inside(page(n)))));
+                let most = most - Inside::less(inner, large);
+                for acts in 1..=acts {
+                    let page = |n| View::Open(Page::Inside(Inside { acts, ..page(n) }));
+                    list.extend((0..=most).map(page));
+                }
             }
         }
         for chart in [Chart::None, Chart::Off, Chart::Shown] {

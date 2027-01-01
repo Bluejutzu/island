@@ -1049,6 +1049,17 @@ impl HubFace {
     }
 }
 
+/// How far something is that someone can do on GitHub.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stage {
+    #[default]
+    Usual,
+    /// Whether they're sure.
+    Sure,
+    Busy,
+    No,
+}
+
 /// Something on that page looked at more closely.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct InsideFace {
@@ -1073,6 +1084,8 @@ pub struct InsideFace {
     pub at: Option<(f32, f32)>,
     pub sheet: Option<CodeFace>,
     pub person: Option<PersonFace>,
+    /// What to do with it, and how far that is.
+    pub acts: Vec<(&'static str, Stage)>,
     pub dye: Dye,
     pub beside: Beside,
     /// What it says as long as there's nothing to show.
@@ -4594,6 +4607,15 @@ impl<'a> Pen<'a> {
         for (n, leaf) in i.leaves.iter().enumerate() {
             self.arrive(n / 3 + 1);
             self.leaf(leaf, n, i, &paints, scene);
+        }
+        for (n, (words, stage)) in i.acts.iter().enumerate() {
+            let (back, ink) = match stage {
+                Stage::Usual => (TILE, WHITE),
+                Stage::Sure => (GREEN, full(BLACK)),
+                Stage::Busy => (TILE, GREY),
+                Stage::No => (TILE, RED),
+            };
+            self.button(Button::Act(n), words, back, ink, view, scene);
         }
         self.settle();
         if let Some(at) = i.at {

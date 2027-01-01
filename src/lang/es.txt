@@ -4657,8 +4657,8 @@ Ramas
 Open pulls
 PR abiertas
 
-Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It only reads there. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
-Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Al empezar también busca un icono entre los nombres de sus archivos, salvo que lo desactives. Lo que cambió en un commit, lo que se escribió sobre un pull request, lo que hizo Actions y el perfil de alguien solo lo pide cuando lo abres en la isla, de nuevo cada pocos segundos mientras sigan las comprobaciones, y lo olvida cuando la cierras. Allí solo lee. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. Inicias sesión en github.com en tu navegador, y la isla nunca ve tu contraseña. La clave que recibe está cifrada para tu cuenta de Windows y se cambia por una nueva en github.com cada pocas horas, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
+Only if you connect it: about once a minute the island asks api.github.com over HTTPS for the repositories you chose, with their pull requests, branches, checks, versions and issues, and who they’re from. When it starts it also looks through the names of their files for an icon, unless you switch that off. What changed in a commit, what people wrote about a pull request, what Actions did, and someone’s profile, it only asks for when you open it on the island, again every few seconds while checks still run there, and forgets once you close it. It changes nothing there unless you click Approve, Merge or Run failed jobs again. Pictures come from githubusercontent.com, which is GitHub’s, and stay for a day, unless you switch that off. Nothing else is kept. You sign in on github.com in your browser, and the island never sees your password. The key it gets is encrypted for your Windows account and swapped for a new one at github.com every few hours, and Disconnect deletes it. If it’s the one of GitHub’s command line, it isn’t saved at all. GitHub sees your IP address, as any site does.
+Solo si lo conectas: más o menos una vez por minuto, la isla pregunta por HTTPS a api.github.com por los repositorios que elegiste, con sus pull requests, ramas, comprobaciones, versiones e issues, y de quién son. Al empezar también busca un icono entre los nombres de sus archivos, salvo que lo desactives. Lo que cambió en un commit, lo que se escribió sobre un pull request, lo que hizo Actions y el perfil de alguien solo lo pide cuando lo abres en la isla, de nuevo cada pocos segundos mientras sigan las comprobaciones, y lo olvida cuando la cierras. No cambia nada allí, salvo que hagas clic en Aprobar, Fusionar o Repetir lo fallido. Las imágenes vienen de githubusercontent.com, que es de GitHub, y se quedan un día, salvo que lo desactives. No se guarda nada más. Inicias sesión en github.com en tu navegador, y la isla nunca ve tu contraseña. La clave que recibe está cifrada para tu cuenta de Windows y se cambia por una nueva en github.com cada pocas horas, y «Desconectar» la borra. Si es la de la línea de comandos de GitHub, no se guarda. GitHub ve tu dirección IP, como cualquier sitio.
 
 Covers and artists from the internet, so they’re there right away the next time
 Portadas y artistas de internet, para que la próxima vez aparezcan al momento
@@ -5454,3 +5454,39 @@ Listar lo que te perdiste
 
 All that Windows still has, next to what’s going on. Gone here is gone there
 Todo lo que Windows aún tiene, junto a lo que pasa. Lo que quitas aquí también se quita allí
+
+Approve
+Aprobar
+
+Merge
+Fusionar
+
+Squash and merge
+Squash y fusionar
+
+Rebase and merge
+Rebase y fusionar
+
+Run failed jobs again
+Repetir lo fallido
+
+Really approve?
+¿Seguro que apruebas?
+
+Really merge?
+¿Seguro que fusionas?
+
+One moment …
+Un momento …
+
+GitHub said no
+GitHub dijo que no
+
+Approve, merge and run again
+Aprobar, fusionar y repetir
+
+Where you may. It asks once more before anyone else sees it
+Donde puedas. Pregunta otra vez antes de que lo vea alguien más
+
+To approve, merge and run again from here, connect with gh instead.
+Para aprobar, fusionar y repetir desde aquí, conéctate con gh.

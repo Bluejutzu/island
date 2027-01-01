@@ -2,7 +2,7 @@
 //! happens there, and checks that run.
 
 use island::apps::GITHUB;
-use island::change::{Found, Goal};
+use island::change::{Act, Found, Goal};
 use island::github::{
     Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
 };
@@ -10,7 +10,7 @@ use island::lang::say;
 use island::places::Hub as Size;
 
 use super::super::github::{Keeper, Said};
-use super::super::ink::{HubBranch, HubFace, HubRow, HubSide, What};
+use super::super::ink::{HubBranch, HubFace, HubRow, HubSide, Stage, What};
 use super::super::panel::{HubFacts, Watched};
 use super::inside::Level;
 use super::*;
@@ -26,7 +26,7 @@ pub(super) struct Hub {
     pub(super) keeper: Keeper,
     pub(super) link: next::Link,
     /// Whether that's with the island's own app, not with the command line.
-    own: bool,
+    pub(super) own: bool,
     /// What to type on GitHub's page.
     code: String,
     /// The names it was asked about, or that it shouldn't ask, and what came back.
@@ -42,6 +42,10 @@ pub(super) struct Hub {
     /// What someone went into, one after the other, and what's asked for now.
     pub(super) levels: Vec<Level>,
     pub(super) seeks: Option<Goal>,
+    /// What someone clicked on there, how far that is and since when.
+    pub(super) act: Option<(Act, Stage, Instant)>,
+    /// GitHub needs a moment until it says what came of that.
+    pub(super) soon: Option<Instant>,
     /// The last one that was left, until it's out of sight.
     pub(super) left: Option<Level>,
     /// The pull request next to its commits is only a strip.
@@ -71,6 +75,8 @@ impl Hub {
             badges: true,
             levels: Vec::new(),
             seeks: None,
+            act: None,
+            soon: None,
             left: None,
             folded: false,
             kept: Vec::new(),
@@ -196,6 +202,7 @@ impl App {
                     self.hub.faces.insert(address, (picture, colours));
                 }
                 Said::Shown(goal, found) => self.hear_found(goal, found),
+                Said::Done(act, went) => self.hear_done(act, went),
             }
         }
         self.see_hub();

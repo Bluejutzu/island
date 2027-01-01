@@ -603,13 +603,15 @@ pub enum Toggle {
     Rates,
     /// Sun, UV and air on the page with the weather.
     Outside,
+    /// Buttons to approve, merge and run again on the pages about GitHub.
+    Acts,
     Extra(Extra),
     /// It has its place in the row at the bottom of the island.
     Page(Tab),
 }
 
 impl Toggle {
-    const EXTRAS: usize = 61;
+    const EXTRAS: usize = 62;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -665,6 +667,7 @@ impl Toggle {
             Self::Runs => s.runs,
             Self::Slider => s.slider,
             Self::Inside => s.inside,
+            Self::Acts => s.acts,
             Self::Badges => s.badges,
             Self::Syntax => s.syntax,
             Self::Agenda => s.agenda,
@@ -726,6 +729,7 @@ impl Toggle {
             Self::Runs => &mut s.runs,
             Self::Slider => &mut s.slider,
             Self::Inside => &mut s.inside,
+            Self::Acts => &mut s.acts,
             Self::Badges => &mut s.badges,
             Self::Syntax => &mut s.syntax,
             Self::Agenda => &mut s.agenda,
@@ -821,6 +825,7 @@ impl Toggle {
             Self::Missed,
             Self::Rates,
             Self::Outside,
+            Self::Acts,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -888,6 +893,7 @@ impl Toggle {
             Self::Missed => 58,
             Self::Rates => 59,
             Self::Outside => 60,
+            Self::Acts => 61,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -2365,6 +2371,7 @@ impl Line {
                 "diff colors theme pierre added removed red green color blind gutter"
             }
             Self::Toggle(Toggle::Syntax, ..) => "diff highlighting theme colors",
+            Self::Toggle(Toggle::Acts, ..) => "review rerun retry failed checks squash rebase",
             Self::Toggle(Toggle::Inside, ..) => "diff files code open browser tree profile",
             Self::Toggle(Toggle::Badges, ..) => "favicon logo brand avatar picture",
             Self::Pick(p, ..) if p.tells().is_some() => "github repository notification tell",
@@ -3232,6 +3239,15 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                     "So names, numbers and texts are easy to tell apart",
                 ),
             ]);
+            list.push(if n.own {
+                Note("To approve, merge and run again from here, connect with gh instead.")
+            } else {
+                toggle(
+                    Toggle::Acts,
+                    "Approve, merge and run again",
+                    "Where you may. It asks once more before anyone else sees it",
+                )
+            });
             list
         }
         Section::Weather => {
@@ -3648,7 +3664,8 @@ pub fn lacks(row: Line, s: &Settings) -> Option<&'static str> {
             let does = s.next != Next::Never || s.extras.has(Extra::Like);
             (does, "Only if the next song or the like button shows")
         }
-        Line::Pick(Pick::Dye | Pick::Beside, ..) | Line::Toggle(Toggle::Syntax, ..) => {
+        Line::Pick(Pick::Dye | Pick::Beside, ..)
+        | Line::Toggle(Toggle::Syntax | Toggle::Acts, ..) => {
             (s.inside, "Only if changes open on the island")
         }
         Line::Toggle(Toggle::KeepsLoads, ..) | Line::Pick(Pick::Behind, ..) => {
@@ -4544,11 +4561,14 @@ mod tests {
             rows(Section::Find, &n)
         };
         let pair = |row: &Line| matches!(row, Line::Show(Pick::Pair, ..));
-        for words in ["joined", "Joined by others", "connected islands", "merge", "apart"] {
+        for words in ["joined", "Joined by others", "connected islands", "merge islands", "apart"] {
             let list = first(words);
             assert_eq!(list[0], Line::Crumb(Section::Beside), "{words}: {list:?}");
             assert!(list[1..].iter().take(3).any(pair), "{words}: {list:?}");
         }
+        // pull requests are merged as well
+        let both = first("merge");
+        assert!(both[0] == Line::Crumb(Section::GitHub) && both.iter().take(4).any(pair));
         assert_eq!(first("lyrics")[0], Line::Crumb(Section::Lyrics));
         for (words, page) in [
             ("size", Section::Look),

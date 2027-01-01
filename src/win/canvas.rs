@@ -2512,6 +2512,20 @@ mod tests {
             (f.title, f.about) = ("Better maps".into(), "Build · main · 4:12 min · 12 min".into());
             s
         };
+        let to_do = |mut s: Scene, all: &[(&'static str, Stage)]| {
+            let f = s.inside.as_mut().unwrap();
+            (f.size.acts, f.acts) = (all.len(), all.to_vec());
+            let most = Inside::most(f.size.inner, f.size.large);
+            f.size.rows = f.size.rows.min(most - Inside::less(f.size.inner, f.size.large));
+            f.rows.truncate(f.size.rows);
+            f.steps.truncate(f.size.rows);
+            let large = f.size.large;
+            let s = settle(edge, Some(Tab::Hub), None, s);
+            if large { enlarged(s) } else { s }
+        };
+        let both = [("Approve", Stage::Usual), ("Squash and merge", Stage::Usual)];
+        let sure = [("Approve", Stage::Usual), ("Really merge?", Stage::Sure)];
+        let again = [("Run failed jobs again", Stage::Usual)];
         let violet = [[0.62, 0.38, 0.9], [0.35, 0.2, 0.62], [0.85, 0.45, 0.8], [0.22, 0.3, 0.7]];
         let shared = |count: usize| {
             let mut s = shelf(count, false);
@@ -2734,6 +2748,11 @@ mod tests {
             ("inside-pull", history(false, Panel::None, Button::Row(0))),
             ("inside-words", pull(Inner::Words, false, Panel::None, Button::Before)),
             ("inside-actions", acts(false, Button::Row(1))),
+            ("do-pull", to_do(history(false, Panel::None, Button::Act(0)), &both)),
+            ("do-pull-sure", to_do(history(false, Panel::None, Button::Act(1)), &sure)),
+            ("do-steps", to_do(steps(false, Panel::None, Button::Row(0)), &again)),
+            ("do-big-pull", to_do(history(true, Panel::Open, Button::Row(1)), &both)),
+            ("do-big-steps", to_do(steps(true, Panel::None, Button::Row(0)), &again)),
             ("inside-steps", steps(false, Panel::None, Button::Row(0))),
             ("big-inside-pull", history(true, Panel::Open, Button::Row(1))),
             ("big-inside-pull-folded", history(true, Panel::Folded, Button::Fold)),

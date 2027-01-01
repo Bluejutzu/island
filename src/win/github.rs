@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{fs, thread};
 
-use island::change::{Asks, Found, Goal};
+use island::change::{Act, Asks, Found, Goal};
 use island::github::{Answer, Door, Key, Opened, answer, opened, question, rest};
 use island::song::{Colour, Cover};
 use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, WPARAM};
@@ -67,6 +67,8 @@ enum Ask {
     Look(Option<Vec<String>>, bool),
     /// Something someone wants to see more of.
     Show(Goal),
+    /// Something someone clicked on, which changes something there.
+    Act(Act),
 }
 
 pub enum Said {
@@ -80,6 +82,8 @@ pub enum Said {
     Picture(String, Arc<Picture>, Option<[Colour; 4]>),
     /// What there was to see, if anything.
     Shown(Goal, Option<Arc<Found>>),
+    /// Whether that worked.
+    Done(Act, bool),
 }
 
 pub struct Keeper {
@@ -125,6 +129,10 @@ impl Keeper {
                         desk.show(goal);
                         continue;
                     }
+                    Ok(Ask::Act(act)) => {
+                        desk.act(act);
+                        continue;
+                    }
                     Err(RecvTimeoutError::Timeout) if desk.door.is_some() => desk.wait(),
                     Err(RecvTimeoutError::Timeout) => desk.look(),
                     Err(RecvTimeoutError::Disconnected) => return,
@@ -153,6 +161,10 @@ impl Keeper {
 
     pub fn look(&self, names: Option<Vec<String>>, badges: bool) {
         let _ = self.ask.send(Ask::Look(names, badges));
+    }
+
+    pub fn act(&self, act: Act) {
+        let _ = self.ask.send(Ask::Act(act));
     }
 
     pub fn show(&self, goal: Goal) {
@@ -188,6 +200,17 @@ fn put(question: &str, key: &str) -> Result<(u32, Vec<u8>)> {
     let body = serde_json::json!({ "query": question }).to_string();
     let headers = format!("Authorization: bearer {key}\r\nContent-Type: application/json");
     ask(SITE, &headers, Some(&body), MOST, |_| {})
+}
+
+/// Changes something there. Only whoever clicked on that gets here.
+fn change(act: &Act, key: &str) -> Result<(u32, Vec<u8>)> {
+    match act.asks() {
+        Asks::Question(q) => put(&q, key),
+        Asks::Page(at) => {
+            let headers = format!("Authorization: bearer {key}\r\nAccept: {PLAIN}");
+            ask(&format!("{PAGES}{at}"), &headers, Some("{}"), MOST, |_| {})
+        }
+    }
 }
 
 /// All there is about something. What GitHub doesn't say is empty.
@@ -409,16 +432,28 @@ impl Desk {
         });
     }
 
-    /// Has one thing looked at more closely, without anything else waiting for it.
-    fn show(&mut self, goal: Goal) {
+    /// The key that works right now, if there is one.
+    fn ready(&mut self) -> Option<String> {
         if self.key.is_none() {
             self.key = self.open();
         }
         let renewed = self.renew().is_ok();
-        let Some(key) = self.key.as_ref().filter(|_| renewed) else {
-            return self.say(Said::Shown(goal, None));
-        };
-        let wish = Wish { goal, key: key.key.clone(), known: self.known.clone() };
+        self.key.as_ref().filter(|_| renewed).map(|k| k.key.clone())
+    }
+
+    fn act(&mut self, act: Act) {
+        let Some(key) = self.ready() else { return self.say(Said::Done(act, false)) };
+        let (tell, window) = (self.tell.clone(), self.window);
+        thread::spawn(move || {
+            let went = change(&act, &key).is_ok_and(|(status, page)| act.went(status, &page));
+            say(&tell, window, Said::Done(act, went));
+        });
+    }
+
+    /// Has one thing looked at more closely, without anything else waiting for it.
+    fn show(&mut self, goal: Goal) {
+        let Some(key) = self.ready() else { return self.say(Said::Shown(goal, None)) };
+        let wish = Wish { goal, key, known: self.known.clone() };
         let (tell, window) = (self.tell.clone(), self.window);
         let shows = self.shows.get_or_insert_with(|| {
             let (ask, asked) = channel();
@@ -535,7 +570,7 @@ mod tests {
                     None => println!("nothing for {goal:?}"),
                 },
                 Said::Link(l) => println!("{l:?}"),
-                Said::Own(_) | Said::Code(_) => {}
+                Said::Own(_) | Said::Code(_) | Said::Done(..) => {}
             }
         }
     }

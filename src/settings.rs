@@ -715,6 +715,8 @@ pub struct Settings {
     /// A click there shows what changed on the island, and repositories have an icon
     /// of their own.
     pub inside: bool,
+    /// Pull requests can be approved and merged there, and runs started again.
+    pub acts: bool,
     pub badges: bool,
     /// How changes look: their colours, what's beside the lines, and whether code has
     /// colours of its own.
@@ -892,6 +894,7 @@ impl Default for Settings {
             bots: false,
             runs: true,
             inside: true,
+            acts: true,
             badges: true,
             dye: Dye::default(),
             beside: Beside::default(),
@@ -1166,6 +1169,7 @@ impl Settings {
                 "bots" => s.bots = value == "on",
                 "runs" => s.runs = value != "off",
                 "changes" => s.inside = value != "browser",
+                "actions" => s.acts = value != "hide",
                 "badges" => s.badges = value != "off",
                 "diffs" => s.dye = Dye::read(value).unwrap_or(s.dye),
                 "beside" => s.beside = Beside::read(value).unwrap_or(s.beside),
@@ -1346,6 +1350,7 @@ impl Settings {
         let [doings, bots, runs] = [self.doings, self.bots, self.runs].map(on);
         let [badges, syntax] = [self.badges, self.syntax].map(on);
         let changes = if self.inside { "island" } else { "browser" };
+        let acts = if self.acts { "show" } else { "hide" };
         let (dye, beside) = (self.dye.word(), self.beside.word());
         let slider = if self.slider { "spotify" } else { "windows" };
         let letters = self.letters;
@@ -1528,6 +1533,7 @@ impl Settings {
              # bots: also what bots do there, on or off\nbots = {bots}\n\n\
              # runs: checks on GitHub show while they run, on or off\nruns = {runs}\n\n\
              # changes: a click on one there shows it on the island, or in the browser\nchanges = {changes}\n\n\
+             # actions: approve, merge and run again from there, show or hide\nactions = {acts}\n\n\
              # badges: repositories have their own icon if there is one, on or off\nbadges = {badges}\n\n\
              # diffs: the colours of changes: pierre, island, blue or quiet\ndiffs = {dye}\n\n\
              # beside: what's next to lines that changed: bars, signs or nothing\nbeside = {beside}\n\n\
@@ -1883,6 +1889,7 @@ mod tests {
             bots: true,
             runs: false,
             inside: false,
+            acts: false,
             badges: false,
             dye: Dye::Blue,
             beside: Beside::Signs,

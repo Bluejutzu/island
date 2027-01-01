@@ -172,6 +172,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         | Button::Row(_)
         | Button::Folder
         | Button::Join
+        | Button::Act(_)
         | Button::Going(_)
         | Button::Reopen
         | Button::Link(_)

@@ -280,7 +280,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  off. What changed in a commit, what people wrote about a pull request, what \
                  Actions did, and someone’s profile, it only asks for when you open it on the \
                  island, again every few seconds while checks still run there, and forgets once \
-                 you close it. It only reads there. Pictures come from githubusercontent.com, \
+                 you close it. It changes nothing there unless you click Approve, Merge or Run failed \
+                 jobs again. Pictures come from githubusercontent.com, \
                  which is GitHub’s, and stay for a day, unless you switch that off. Nothing \
                  else is kept. You sign in on github.com in your browser, and the island never \
                  sees your password. The key it gets is encrypted for your Windows account and \

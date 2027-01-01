@@ -1,15 +1,15 @@
 //! Commits, pull requests and people on GitHub, looked at without leaving the island.
 //! One leads to the next, but never to another repository, and a person leads nowhere.
 
-use island::change::{Change, Commit, Found, Goal, Job, Talk, lasted, safe, short};
+use island::change::{Act, Change, Commit, Found, Goal, Job, Talk, lasted, safe, short};
 use island::diff::{Cut, File, Leaf, Row, cuts, digits, tree};
 use island::github::{Person, Run, Stand, ago};
 use island::lang::say;
 use island::places::{Inner, Inside, Page, Panel};
 
 use super::super::ink::{
-    BlockFace, CodeFace, CodeRow, CommitFace, InsideFace, LeafFace, PersonFace, StepFace, TalkFace,
-    What,
+    BlockFace, CodeFace, CodeRow, CommitFace, InsideFace, LeafFace, PersonFace, Stage, StepFace,
+    TalkFace, What,
 };
 use super::hub::Hub;
 use super::*;
@@ -23,6 +23,11 @@ const ROOM: usize = 24 << 20;
 const TURN: f32 = 48.0;
 /// Seconds until it's looked again at something that still runs.
 const AGAIN: Duration = Duration::from_secs(12);
+
+/// How long it asks whether someone is sure, and says that GitHub didn't do it.
+const ASKS: Duration = Duration::from_secs(5);
+/// Until it's looked at what came of something.
+const SOON: Duration = Duration::from_secs(2);
 
 /// To see what the settings do to a change, without anyone's code.
 const EXAMPLE: &str = "@@ -12,7 +12,9 @@\n /// When the water is highest.\n \
@@ -225,7 +230,7 @@ impl Level {
         commit.map(|c| &c.by).filter(|p| has_page(p))
     }
 
-    fn size(&self, large: bool, panel: Panel) -> Inside {
+    fn size(&self, large: bool, panel: Panel, acts: usize) -> Inside {
         let alone = self.open && !(large && panel != Panel::Open);
         let inner = match self.found() {
             None => Inner::Waits,
@@ -239,7 +244,9 @@ impl Level {
         // a person needs no more room, and is only made larger
         let large = large && inner != Inner::Person;
         let panel = if large { panel } else { Panel::None };
-        let most = Inside::most(inner, large);
+        let acts = if matches!(inner, Inner::Commits | Inner::Steps) { acts } else { 0 };
+        let less = if acts > 0 { Inside::less(inner, large) } else { 0 };
+        let most = Inside::most(inner, large) - less;
         let rows = match inner {
             Inner::Code => self.code.as_ref().map_or(1, |c| c.cuts.len()).clamp(1, most),
             Inner::Words => {
@@ -262,6 +269,7 @@ impl Level {
             // next to a pull request there's no room for it, and it's about that anyway
             person: !is_person && has_page(&self.by) && panel != Panel::Open,
             checks: self.checks() != Run::None,
+            acts,
             panel,
         }
     }
@@ -270,7 +278,59 @@ impl Level {
 impl App {
     /// How large the page is about what someone went into.
     pub(super) fn inside(&self) -> Option<Inside> {
-        self.hub.levels.last().map(|l| l.size(self.wide, self.hub.panel()))
+        self.hub.levels.last().map(|l| self.size_of(l))
+    }
+
+    fn size_of(&self, l: &Level) -> Inside {
+        l.size(self.wide, self.hub.panel(), self.acts_of(l).len())
+    }
+
+    /// What someone can do with that, if they may.
+    fn acts_of(&self, l: &Level) -> Vec<Act> {
+        // the island's own app there can only read
+        let may = |repo| {
+            !self.hub.own && self.hub.answer.repos.iter().any(|r| r.writes && r.name == repo)
+        };
+        match l.found() {
+            Some(f) if self.settings.acts && l.goal.repo().is_some_and(may) => f.acts(&l.goal),
+            _ => Vec::new(),
+        }
+    }
+
+    /// How far something is that someone clicked on.
+    fn stage(&self, act: &Act) -> Stage {
+        match &self.hub.act {
+            Some((a, Stage::Busy, _)) if a == act => Stage::Busy,
+            Some((a, stage, since)) if a == act && since.elapsed() < ASKS => *stage,
+            _ => Stage::Usual,
+        }
+    }
+
+    fn click_act(&mut self, i: usize) {
+        let acts = self.hub.levels.last().map(|l| self.acts_of(l)).unwrap_or_default();
+        let Some(act) = acts.into_iter().nth(i) else { return };
+        // one after the other
+        if matches!(self.hub.act, Some((_, Stage::Busy, _))) {
+            return;
+        }
+        let next = match self.stage(&act) {
+            Stage::Sure => Stage::Busy,
+            _ if act.sure().is_some() => Stage::Sure,
+            _ => Stage::Busy,
+        };
+        if next == Stage::Busy {
+            self.hub.keeper.act(act.clone());
+        }
+        self.hub.act = Some((act, next, Instant::now()));
+    }
+
+    pub(super) fn hear_done(&mut self, act: Act, went: bool) {
+        if went {
+            // the button stays busy until the page knows better
+            self.hub.soon = Some(Instant::now() + SOON);
+        } else {
+            self.hub.act = Some((act, Stage::No, Instant::now()));
+        }
     }
 
     /// Looks at something more closely, on top of what's there.
@@ -342,6 +402,13 @@ impl App {
     pub(super) fn look_again_inside(&mut self) {
         let is_seen = matches!(self.view(), View::Open(Page::Inside(_)));
         let hub = &mut self.hub;
+        if hub.soon.is_some_and(|at| at <= Instant::now()) {
+            (hub.soon, hub.act) = (None, None);
+            if let Some(l) = hub.levels.last().filter(|_| hub.seeks.is_none()) {
+                hub.seeks = Some(l.goal.clone());
+                hub.keeper.show(l.goal.clone());
+            }
+        }
         let Some(l) = hub.levels.last_mut().filter(|_| is_seen && hub.seeks.is_none()) else {
             return;
         };
@@ -571,6 +638,7 @@ impl App {
         let Some(l) = self.hub.levels.last_mut() else { return false };
         match b {
             Button::Before => _ = self.step_out(),
+            Button::Act(i) => self.click_act(i),
             Button::Site => {
                 if l.address.starts_with(GITHUB) {
                     others::open(&l.address);
@@ -697,7 +765,7 @@ impl App {
     pub(super) fn inside_face(&self) -> Option<InsideFace> {
         let hub = &self.hub;
         let l = hub.levels.last().or(hub.left.as_ref())?;
-        let (size, now) = (l.size(self.wide, hub.panel()), unix() as i64);
+        let (size, now) = (self.size_of(l), unix() as i64);
         let first = l.from.min(l.long(size.large).saturating_sub(size.rows));
         let part = |from: f32, fits: f32, long: f32| {
             (long > fits).then(|| (from / long, (from + fits) / long))
@@ -899,6 +967,14 @@ impl App {
             },
             sheet,
             person,
+            acts: match size.acts {
+                0 => Vec::new(),
+                _ => self
+                    .acts_of(l)
+                    .iter()
+                    .map(|a| (words(a, self.stage(a)), self.stage(a)))
+                    .collect(),
+            },
             ..self.empty_face(l, size)
         })
     }
@@ -957,6 +1033,15 @@ impl App {
             blocks: (first..last).filter_map(block).collect(),
             at: (said.high > high).then(|| (from / said.high, (from + high) / said.high)),
         })
+    }
+}
+
+fn words(act: &Act, stage: Stage) -> &'static str {
+    match stage {
+        Stage::Usual => act.name(),
+        Stage::Sure => act.sure().unwrap_or(act.name()),
+        Stage::Busy => "One moment …",
+        Stage::No => "GitHub said no",
     }
 }
 
