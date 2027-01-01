@@ -1,8 +1,17 @@
 //! A countdown or a stopwatch.
 
+use crate::remind::{ONE, UNITS, is, is_unclear};
 use crate::song::clock;
 
 const LONGEST: f64 = 24.0 * 3600.0;
+const MINUTE: f64 = 60.0;
+const HOUR: f64 = 3600.0;
+/// Reminders know the longer ones.
+const SECONDS: &str =
+    "s sec secs second seconds sek sekunde sekunden seg segundo segundos seconde secondes";
+const HALF: &str = "half halbe halben media medio demi demie";
+const AND: &str = "and und y et";
+const SLEEP: &str = "sleep schlafen schlaf einschlafen dormir sueño sommeil";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Timer {
@@ -72,13 +81,8 @@ impl Timer {
         let words: Vec<_> = text.split_whitespace().map(str::to_lowercase).collect();
         let named =
             words.iter().any(|w| w == "timer") || words.first().is_some_and(|w| w == "focus");
-        let number = |w: &str| w.parse::<f64>().is_ok();
-        let timed = |w: &String| {
-            let split = w.find(|c: char| c.is_alphabetic()).unwrap_or(w.len());
-            number(&w[..split]) && unit(&w[split..]).is_some()
-        };
-        let apart = words.windows(2).any(|w| number(&w[0]) && unit(&w[1]).is_some());
-        words.len() <= 4 && (named || apart || words.iter().any(timed))
+        let (left, _, sure) = scan(text);
+        (words.len() <= 4 || left.len() <= 2) && (named || sure)
     }
 
     pub fn focus(work: u32, rest: u32, now: f64) -> Self {
@@ -130,7 +134,7 @@ impl Timer {
 
     /// `sleep 30` pauses the music at the end instead of ringing.
     pub fn sleeps(&self) -> bool {
-        self.label.eq_ignore_ascii_case("sleep") && !self.is_stopwatch()
+        is(SLEEP, &self.label.to_lowercase()) && !self.is_stopwatch()
     }
 
     pub fn rang(&self) -> bool {
@@ -215,35 +219,12 @@ pub struct Face {
     pub rang: bool,
 }
 
-/// Something typed: `tea 5`, `90s`, `1h 20m pasta` or `4:30 eggs`. A number
-/// alone means minutes. Returns what it's for and how many seconds.
+/// Something typed: `tea 5`, `90s`, `1h 20m pasta`, `5 Minuten Tee` or `4:30 eggs`. A
+/// number alone means minutes. Returns what it's for and how many seconds.
 pub fn parse(text: &str) -> Option<(String, f64)> {
-    let (mut words, mut total) = (Vec::new(), 0.0);
-    let mut parts = text.split_whitespace().peekable();
-    while let Some(word) = parts.next() {
-        if let Some(seconds) = colons(word) {
-            total += seconds;
-            continue;
-        }
-        let digits = word.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(word.len());
-        let (number, end) = word.split_at(digits);
-        let Ok(number) = number.parse::<f64>() else {
-            words.push(word);
-            continue;
-        };
-        if !end.is_empty() {
-            match unit(end) {
-                Some(by) => total += number * by,
-                None => words.push(word),
-            }
-        } else if let Some(by) = parts.peek().and_then(|w| unit(w)) {
-            total += number * by;
-            parts.next();
-        } else {
-            total += number * 60.0;
-        }
-    }
-    if !(1.0..=LONGEST).contains(&total) {
+    let (words, total, _) = scan(text);
+    // `call Sam at 6 on weekends` isn't about six minutes either
+    if !(1.0..=LONGEST).contains(&total) || is_unclear(text) {
         return None;
     }
     let mut label = words.join(" ");
@@ -255,6 +236,101 @@ pub fn parse(text: &str) -> Option<(String, f64)> {
         None => label = "Timer".into(),
     }
     Some((label, total))
+}
+
+/// The words that don't say how long, the seconds of those that do, and whether they can
+/// only be about that.
+fn scan(text: &str) -> (Vec<&str>, f64, bool) {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let small: Vec<String> =
+        words.iter().map(|w| w.trim_end_matches([',', '.', '!', ';']).to_lowercase()).collect();
+    let (mut left, mut total, mut sure) = (Vec::new(), 0.0, false);
+    let (mut i, mut timed) = (0, false);
+    while i < words.len() {
+        // the one in `1 hour and 30 minutes`
+        let and = (timed && is(AND, &small[i])) as usize;
+        let rest = &small[i + and..];
+        let minutes = || amount(rest.first()?).filter(|(_, more)| more.is_empty());
+        let found = rest.first().and_then(|w| colons(w)).map(|s| (s, 1, false));
+        let found = found.or_else(|| long(rest));
+        let found = found.or_else(|| minutes().map(|(n, _)| (n * MINUTE, 1, false)));
+        timed = found.is_some();
+        match found {
+            Some((seconds, count, clear)) => {
+                (total, sure, i) = (total + seconds, sure || clear, i + and + count)
+            }
+            None => {
+                left.push(words[i]);
+                i += 1;
+            }
+        }
+    }
+    (left, total, sure)
+}
+
+/// How many seconds the first of the words say together with a unit, as in `2,5 min`,
+/// `1h30`, `half an hour` or `una hora y media`. How many words that are, and whether it
+/// can't be anything else.
+fn long(words: &[String]) -> Option<(f64, usize, bool)> {
+    let word = |i: usize| words.get(i).map_or("", String::as_str);
+    let one = |i: usize| is(ONE, word(i)) as usize;
+    // `a half`, and where it ends
+    let half = |i: usize| is(HALF, word(i + one(i))).then(|| i + one(i) + 1);
+    // without a number, an `m` could be anything and a day is no timer
+    let spelled =
+        |i: usize| unit(word(i)).filter(|by| (MINUTE..=HOUR).contains(by) && word(i).len() > 2);
+
+    let first = one(0);
+    let dashed = word(first).split_once('-').filter(|(h, _)| is(HALF, h));
+    if let Some(by) = dashed.and_then(|(_, u)| unit(u)) {
+        return Some((by / 2.0, first + 1, true));
+    }
+    if let Some(at) = half(0) {
+        let at = at + one(at);
+        return Some((spelled(at)? / 2.0, at + 1, true));
+    }
+    let (seconds, by, at, sure) = if let Some((seconds, by)) = joined(word(0)) {
+        (seconds, by, 1, true)
+    } else {
+        let number = amount(word(0)).filter(|(_, more)| more.is_empty()).map(|(n, _)| n);
+        let many = number.or((first == 1).then_some(1.0))?;
+        // `1 and a half hours`
+        if is(AND, word(1))
+            && let Some(at) = half(2)
+            && let Some(by) = spelled(at)
+        {
+            return Some(((many + 0.5) * by, at + 1, true));
+        }
+        let by = if number.is_some() { unit(word(1)) } else { spelled(1) }?;
+        (many * by, by, 2, number.is_some() && by <= HOUR)
+    };
+    // `an hour and a half`, but not `an hour and half a minute`
+    let more = half(at + 1).filter(|_| is(AND, word(at)) && long(&words[at + 1..]).is_none());
+    Some(more.map_or((seconds, at, sure), |end| (seconds + by / 2.0, end, true)))
+}
+
+/// `90s`, `2,5min`, `1h30` or `1h30m`, and the last unit in it.
+fn joined(word: &str) -> Option<(f64, f64)> {
+    let (mut rest, mut total, mut by) = (word, 0.0, 0.0);
+    while !rest.is_empty() {
+        let (number, more) = amount(rest)?;
+        let (name, more) =
+            more.split_at(more.find(|c: char| c.is_ascii_digit()).unwrap_or(more.len()));
+        by = match name {
+            "" if by == HOUR => MINUTE,
+            "" if by == MINUTE => 1.0,
+            _ => unit(name)?,
+        };
+        (total, rest) = (total + number * by, more);
+    }
+    (by > 0.0).then_some((total, by))
+}
+
+/// The number a word starts with, and what's behind that.
+fn amount(word: &str) -> Option<(f64, &str)> {
+    let end = word.find(|c: char| !c.is_ascii_digit() && c != '.' && c != ',');
+    let (number, more) = word.split_at(end.unwrap_or(word.len()));
+    Some((number.replace(',', ".").parse().ok()?, more))
 }
 
 /// `4:30` or `1:02:33`.
@@ -270,12 +346,10 @@ fn colons(word: &str) -> Option<f64> {
 }
 
 fn unit(word: &str) -> Option<f64> {
-    match word.to_lowercase().as_str() {
-        "s" | "sec" | "secs" | "second" | "seconds" => Some(1.0),
-        "m" | "min" | "mins" | "minute" | "minutes" => Some(60.0),
-        "h" | "hr" | "hrs" | "hour" | "hours" => Some(3600.0),
-        _ => None,
+    if is(SECONDS, word) {
+        return Some(1.0);
     }
+    UNITS.iter().find(|(all, _)| is(all, word)).map(|(_, by)| *by as f64)
 }
 
 #[cfg(test)]
@@ -289,6 +363,9 @@ mod tests {
             Timer::start(label, seconds, 0.0)
         };
         assert!(timer("sleep 30").sleeps() && timer("30 Sleep").sleeps());
+        for text in ["Schlafen 30", "30 Minuten schlafen", "dormir 30", "dormir 1h30"] {
+            assert!(timer(text).sleeps(), "{text}");
+        }
         assert!(!timer("tea 5").sleeps() && !Timer::stopwatch(0.0).sleeps());
     }
 
@@ -311,10 +388,32 @@ mod tests {
 
     #[test]
     fn knows_what_is_surely_one() {
-        for text in ["focus", "focus 50 10", "timer 5", "tea 5 min", "5min", "1h 30m"] {
+        for text in [
+            "focus",
+            "focus 50 10",
+            "timer 5",
+            "tea 5 min",
+            "5min",
+            "1h 30m",
+            "1h30",
+            "5 Minuten Tee",
+            "10 minutos pasta",
+            "1 heure",
+            "2,5 min",
+            "half an hour",
+            "1 hour and 30 minutes",
+        ] {
             assert!(Timer::is_meant(text) && Timer::read(text, [25, 5], 0.0).is_some(), "{text}");
         }
-        for text in ["eggs 12", "12", "call Sam", "a talk of 5 min or so with Sam"] {
+        for text in [
+            "eggs 12",
+            "12",
+            "call Sam",
+            "a talk of 5 min or so with Sam",
+            "wait a minute",
+            "half day off",
+            "1 Tag Porto",
+        ] {
             assert!(!Timer::is_meant(text), "{text}");
         }
     }
@@ -378,8 +477,53 @@ mod tests {
         says("4:30 eggs", "Eggs", 270.0);
         says("1:00:00", "Timer", 3600.0);
         says("über 2 min", "Über", 120.0);
-        for text in ["", "tea", "0", "25h", "1:2:3:4", "5x", ":", "..", "1e9"] {
+        for text in ["", "tea", "0", "25h", "1:2:3:4", "5x", ":", "..", "1e9", "2 days", "1,2,3"] {
             assert_eq!(parse(text), None, "{text}");
+        }
+        // those are about a day, even if nobody knows which
+        for text in ["call mom at 6 on weekends", "dentist 31 feb 9:30"] {
+            assert_eq!(parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn reads_it_in_every_language() {
+        for (text, label, minutes) in [
+            ("1 Stunde", "Timer", 60.0),
+            ("30 Sekunden", "Timer", 0.5),
+            ("5 Minuten Tee", "Tee", 5.0),
+            ("1 Stunde und 30 Minuten", "Timer", 90.0),
+            ("eine halbe Stunde", "Timer", 30.0),
+            ("halbe Stunde Kuchen", "Kuchen", 30.0),
+            ("1 hora", "Timer", 60.0),
+            ("10 minutos pasta", "Pasta", 10.0),
+            ("30 segundos", "Timer", 0.5),
+            ("1 hora y 30 minutos", "Timer", 90.0),
+            ("media hora", "Timer", 30.0),
+            ("una hora y media", "Timer", 90.0),
+            ("1 heure", "Timer", 60.0),
+            ("30 secondes", "Timer", 0.5),
+            ("10 minutes pâtes", "Pâtes", 10.0),
+            ("1 heure et 30 minutes", "Timer", 90.0),
+            ("une demi-heure", "Timer", 30.0),
+            ("1h et demie", "Timer", 90.0),
+            ("half an hour", "Timer", 30.0),
+            ("an hour and a half", "Timer", 90.0),
+            ("1 and a half hours", "Timer", 90.0),
+            ("an hour and half an hour", "Timer", 90.0),
+            ("1 hour and 30 minutes", "Timer", 90.0),
+            ("1 hour and 30 pasta", "Pasta", 90.0),
+            ("fish and chips 10", "Fish and chips", 10.0),
+            ("half marathon 30", "Half marathon", 30.0),
+            ("2,5 min", "Timer", 2.5),
+            ("1,5 h", "Timer", 90.0),
+            ("1h30", "Timer", 90.0),
+            ("1 h 30", "Timer", 90.0),
+            ("1h30m pasta", "Pasta", 90.0),
+            ("2m30", "Timer", 2.5),
+            ("tea 5 min.", "Tea", 5.0),
+        ] {
+            assert_eq!(parse(text), Some((label.to_owned(), minutes * 60.0)), "{text}");
         }
     }
 }

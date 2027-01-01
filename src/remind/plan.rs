@@ -36,17 +36,33 @@ const FOR: &str = "for für durante pendant";
 /// Nobody goes away for longer.
 const LONGEST: i64 = 366;
 
+/// On these days at six, but which ones?
+const WEEKENDS: &str = "weekends wochenenden week-ends";
+const WEEKEND: &str = "weekend wochenende finde week-end";
+const LONGER: &str = "week month year woche monat jahr semana mes año semaine mois année";
+const COMING: &str = "this next diese diesen dieses nächste nächsten nächstes kommende \
+                      kommenden kommendes este esta próxima próximo proxima proximo ce cette";
+const COMES: &str = "que prochain prochaine próxima próximo proxima proximo";
+
 /// A part of a word, and which one that's from: `1-2pm` are three.
 struct Part {
-    /// In small letters, with the dots at its end, as `14.` is a day.
     raw: String,
     word: usize,
+}
+
+/// In small letters, with the dots at its end, as `14.` is a day.
+pub(super) fn raw(word: &str) -> String {
+    word.trim_end_matches([',', '!', ';']).to_lowercase().replace(['–', '—'], "-")
+}
+
+fn is_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
 fn parts(words: &[&str]) -> Vec<Part> {
     let mut all = Vec::new();
     for (word, w) in words.iter().enumerate() {
-        let w = w.trim_end_matches([',', '!', ';']).to_lowercase().replace(['–', '—'], "-");
+        let w = raw(w);
         let digit = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
         let mut push = |raw: &str| all.push(Part { raw: raw.into(), word });
         match w.split_once('-') {
@@ -82,11 +98,12 @@ impl Said {
     }
 }
 
-struct Dates<'a>(&'a [Part]);
+/// Looks for them in what `raw` made of the words.
+pub(super) struct Dates<'a>(pub &'a [String]);
 
 impl Dates<'_> {
     fn word(&self, i: usize) -> &str {
-        self.0.get(i).map_or("", |p| p.raw.as_str())
+        self.0.get(i).map_or("", String::as_str)
     }
 
     /// `14`, `14.`, `14th` or `1er`
@@ -131,9 +148,21 @@ impl Dates<'_> {
             let said = Said { year: year.map(|y| y.0), month: number(m)?, day: number(d)? };
             return Some((said, year.map_or(i + 1, |y| y.1)));
         }
+        if let [d, m] = dotted[..]
+            && i > 0
+            && is("am vom bis on el le", self.word(i - 1))
+            && is_digits(m)
+        {
+            return Some((Said { year: None, month: number(m)?, day: number(d)? }, i + 1));
+        }
+        if let Some(said) = self.slashed(i) {
+            return Some((said, i + 1));
+        }
         let small = |i: usize| is("de of", self.word(i)) as usize;
         let (month, day, end) = if let Some(month) = self.month(i) {
-            (month, self.number(i + 1)?, i + 2)
+            // `call Jan 5 pm`
+            let timed = is("am a.m pm p.m uhr o'clock", self.word(i + 2).trim_end_matches('.'));
+            (month, self.number(i + 1).filter(|_| !timed)?, i + 2)
         } else {
             let day = self.number(i)?;
             let at = i + 1 + small(i + 1);
@@ -144,9 +173,32 @@ impl Dates<'_> {
         Some((Said { year, month, day }, if year.is_some() { at + 1 } else { end }))
     }
 
+    /// `24/12` or `24/12/2026`. Who writes `5/1` may mean either day, so that's none.
+    fn slashed(&self, i: usize) -> Option<Said> {
+        let w = self.word(i);
+        let parts: Vec<&str> = w.split('/').collect();
+        if w == "24/7" || !parts.iter().all(|p| is_digits(p) && p.len() <= 4) {
+            return None;
+        }
+        let number = |s: &str| s.parse::<i64>().ok();
+        let (a, b, year) = match parts[..] {
+            [a, b] => (a, b, None),
+            [a, b, y] if y.len() == 2 => (a, b, Some(2000 + number(y)?)),
+            [a, b, y] if y.len() == 4 => (a, b, Some(number(y)?)),
+            _ => return None,
+        };
+        let (a, b) = (number(a)?, number(b)?);
+        let (day, month) = if b > 12 { (b, a) } else { (a, b) };
+        (day > 12 || day == month).then_some(Said { year, month, day })
+    }
+
     /// The first and the last day, and which parts say so.
-    fn find(&self, today: i64) -> Option<(i64, i64, usize, usize)> {
+    pub(super) fn find(&self, today: i64) -> Option<(i64, i64, usize, usize)> {
         for i in 0..self.0.len() {
+            // `call mom at 6 may be late`
+            if i > 0 && is("at", self.word(i - 1)) && self.word(i + 1) == "may" {
+                continue;
+            }
             let is_to = |i: usize| is(TO, self.word(i));
             // `14-18 feb`
             let short = self.number(i).filter(|_| is_to(i + 1)).and_then(|day| {
@@ -181,6 +233,67 @@ impl Finder<'_> {
     /// The word before it, if that only leads there.
     fn before(&mut self, at: usize, small: &str) -> usize {
         if at > 0 && !self.used[at - 1] && is(small, self.word(at - 1)) { at - 1 } else { at }
+    }
+
+    /// Also what leads to a date, as in `on Friday, 14 February`. Whether there was any.
+    pub(super) fn take_date(&mut self, from: usize, to: usize) -> bool {
+        let mut start = self.before(from, "the el le der den dem");
+        for week in WEEK {
+            start = self.before(start, week);
+        }
+        start = self.before(start, ON);
+        start = self.before(start, AT);
+        start = self.before(start, FROM);
+        self.take(start, to);
+        start < from
+    }
+
+    /// Whether what's left says a day that isn't known: `on weekends`, `next week`, `in
+    /// January`, `on the 5th`, `31 feb` or `5/1`.
+    pub(super) fn is_vague(&self, raw: &[String]) -> bool {
+        (0..self.small.len()).filter(|i| !self.used[*i]).any(|i| self.is_some_day(i, raw))
+    }
+
+    fn is_some_day(&self, i: usize, raw: &[String]) -> bool {
+        let w = self.word(i);
+        let unused = |i: usize| if self.used.get(i) == Some(&false) { self.word(i) } else { "" };
+        let back = |n: usize| i.checked_sub(n).map_or("", unused);
+        let next = unused(i + 1);
+        let led = |small: &str| is(small, back(1)) || back(1) == "the" && is(small, back(2));
+        let digit = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
+
+        if Dates(raw).month(i).is_some() {
+            return digit(back(1)) || digit(next) || led("in im en next nächsten of de");
+        }
+        if is(LONGER, w) {
+            let end = back(1) == "de" && is("fin fines", back(2));
+            return end || led(COMING) || is(COMES, next);
+        }
+        if is(WEEKENDS, w) || is(WEEKEND, w) {
+            return is(WEEKENDS, w) || led(ON) || led(COMING) || led("at over");
+        }
+        // nothing but when it is comes behind it
+        let last = self.used.get(i + 1).is_none_or(|used| *used);
+        if Dates(raw).number(i).is_some() {
+            return last && (led(ON) || back(1) == "the" && !is_digits(w));
+        }
+        let day = |d: &str, m: &str| {
+            let to = |s: &str, most: u32| s.parse().is_ok_and(|n: u32| (1..=most).contains(&n));
+            is_digits(d) && is_digits(m) && to(d, 31) && to(m, 12)
+        };
+        let sign = ['/', '-', '.'].into_iter().find(|s| raw[i].contains(*s)).unwrap_or('.');
+        match raw[i].split(sign).collect::<Vec<_>>()[..] {
+            [a, b] if sign != '-' => {
+                let beside = last && i + 1 < self.used.len() || i > 0 && self.used[i - 1];
+                (beside || led(ON)) && (day(a, b) || sign == '/' && day(b, a))
+            }
+            [y, m, d] if y.len() == 4 => day(d, m),
+            [a, b, y] => {
+                let year = y.is_empty() && sign == '.' || is_digits(y) && [2, 4].contains(&y.len());
+                year && (day(a, b) || day(b, a))
+            }
+            _ => false,
+        }
     }
 
     /// `1-2pm`, `von 13 bis 15 Uhr` or `from 9:30 to 11`.
@@ -234,20 +347,14 @@ pub fn plan(text: &str, now: i64, day: i64) -> Option<Plan> {
         w => w.to_owned(),
     };
     let small: Vec<String> = parts.iter().map(small).collect();
+    let raw: Vec<String> = parts.iter().map(|p| p.raw.clone()).collect();
     let mut f = Finder { small: &small, used: vec![false; parts.len()] };
     let today = now.div_euclid(DAY);
 
     let every = f.every().ok()?;
-    let dated = Dates(&parts).find(today).filter(|_| every.is_none());
+    let dated = Dates(&raw).find(today).filter(|_| every.is_none());
     if let Some((_, _, from, to)) = dated {
-        // `on Friday, 14 February`
-        let mut start = f.before(from, "the el le der den dem");
-        for week in WEEK {
-            start = f.before(start, week);
-        }
-        start = f.before(start, ON);
-        start = f.before(start, FROM);
-        f.take(start, to);
+        f.take_date(from, to);
     }
     let within = if every.is_none() && dated.is_none() { f.within() } else { None };
     let lasts = f.lasts();
@@ -257,6 +364,11 @@ pub fn plan(text: &str, now: i64, day: i64) -> Option<Plan> {
     let said =
         if every.is_some() || dated.is_some() || within.is_some() { own } else { f.day(true) };
     let half = daily.or_else(|| f.half());
+    // a time on a day that isn't known would be on the wrong one
+    let known = dated.is_some() || within.is_some() || matches!(said, Some(Day::Ahead(_)));
+    if clock.is_some() && !known && f.is_vague(&raw) {
+        return None;
+    }
 
     let first = match (dated, said, within) {
         (Some((first, ..)), ..) => first,
@@ -326,6 +438,7 @@ pub fn plan(text: &str, now: i64, day: i64) -> Option<Plan> {
     let tidy = |all: Vec<&str>| all.join(" ").trim_matches([',', ' ', ':', '-', '–']).to_owned();
     let what = tidy(what);
     let place = tidy(place).trim_start_matches('@').trim().to_owned();
+    let what = if ask.is_some() { asks_for(&what).to_owned() } else { what };
     (!what.is_empty()).then_some(Plan { what, place, start, long, whole, every })
 }
 
@@ -410,6 +523,15 @@ mod tests {
             ("standup every weekday at 9:30", "1228 0930 60 standup (weekdays)"),
             ("vitamins every day", "1228 1 vitamins (daily)"),
             ("leap 29 feb", "0229 1 leap"),
+            ("dentist 5 jan 9:30", "0105 0930 60 dentist"),
+            ("call mom on 3 january at 9", "0103 0900 60 call mom"),
+            ("Zahnarzt am 5.1 um 9:30", "0105 0930 60 Zahnarzt"),
+            ("Kino 18 Uhr 5. Januar", "0105 1800 60 Kino"),
+            ("dentista el 24/1 a las 9", "0124 0900 60 dentista"),
+            ("dentiste le 5 janvier à 9h30", "0105 0930 60 dentiste"),
+            ("call Jan 5 pm", "1228 1700 60 call Jan"),
+            ("remind me at 6 to call mom", "1228 1800 60 call mom"),
+            ("erinnere mich um 18 Uhr an den Tee", "1228 1800 60 den Tee"),
         ] {
             assert_eq!(from(text), is, "{text}");
         }
@@ -464,6 +586,17 @@ mod tests {
         for text in
             ["", "tomorrow", "1pm", "@ Porto", "every second Monday at 9 trash", "@", "-", "1-2pm"]
         {
+            assert_eq!(from(text), "", "{text}");
+        }
+        // a time, but nobody knows on which day
+        for text in [
+            "call mom at 6 on weekends",
+            "concert 31 feb 9:30",
+            "dentist 5/1 9:30",
+            "Mama am Wochenende um 18 Uhr anrufen",
+            "llamar a mamá el fin de semana a las 6",
+            "appeler maman la semaine prochaine à 18h",
+        ] {
             assert_eq!(from(text), "", "{text}");
         }
         for odd in [

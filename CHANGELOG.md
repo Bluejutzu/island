@@ -6,6 +6,16 @@ shows all of it with pictures.
 
 ## Next
 
+What you type is read the way you mean it, in every language.
+
+### Fixed
+
+- **Repeating meetings end on the right day.** One with an end showed a day too long.
+- **Timers in your language.** `1 Stunde`, `10 minutos pasta` and `1 heure` take as long as they say, and
+  `2,5 min`, `1h30` and `half an hour` work too. `Schlafen 30` and `dormir 30` pause the music like `sleep 30`.
+- **Reminders on a date.** `dentist 5 jan 9:30` reminds you on that day and not today. With a day it doesn't
+  know, such as `on weekends`, it stays a note. `remind me at 6 to call mom` now just says *call mom*.
+
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in

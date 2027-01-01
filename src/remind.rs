@@ -6,6 +6,7 @@
 
 mod plan;
 
+use plan::{Dates, raw};
 pub use plan::{Plan, plan, sentence};
 
 const MINUTE: i64 = 60;
@@ -129,16 +130,16 @@ pub(crate) const WEEK: [&str; 7] = [
 pub(crate) const AHEAD: [(&str, i64); 3] = [
     ("today heute hoy aujourd'hui aujourd’hui tonight", 0),
     ("tomorrow morgen mañana manana demain", 1),
-    ("übermorgen", 2),
+    ("übermorgen après-demain", 2),
 ];
 const HALVES: [(&str, Half); 3] = [
     ("morning früh morgens vormittag vormittags matin", Half::Morning),
     ("afternoon nachmittag nachmittags tarde après-midi", Half::Afternoon),
     ("evening tonight night abend abends noche soir", Half::Evening),
 ];
-const UNITS: [(&str, i64); 4] = [
+pub(crate) const UNITS: [(&str, i64); 4] = [
     ("m min mins minute minutes minuten minuto minutos", MINUTE),
-    ("h hour hours stunde stunden std hora horas heure heures", HOUR),
+    ("h hr hrs hour hours stunde stunden std hora horas heure heures", HOUR),
     ("day days tag tage tagen día días dia dias jour jours", DAY),
     ("week weeks woche wochen semana semanas semaine semaines", 7 * DAY),
 ];
@@ -146,18 +147,19 @@ const UNITS: [(&str, i64); 4] = [
 const AT: &str = "at um @ à";
 const ON: &str = "on am el le next nächsten this diesen der den";
 const WITHIN: &str = "in en dans";
-const ONE: &str = "a an one einer einem eine un una une";
+pub(crate) const ONE: &str = "a an one einer einem eine un una une";
 const AGAIN: &str = "every each jeden jede jedes cada chaque";
 const ALL_OF: &str = "todos todas tous toutes";
 const DAILY: &str = "daily täglich diario diariamente quotidiennement";
 const WORKDAYS: &str = "weekday weekdays workday workdays werktag werktags wochentag wochentags";
 /// What people write in front of it.
-const ASKS: [&str; 12] = [
+const ASKS: [&str; 13] = [
     "remind me to ",
     "remind me ",
     "erinnere mich daran, ",
     "erinnere mich daran ",
     "erinner mich an ",
+    "erinner mich ",
     "erinnere mich an ",
     "erinnere mich ",
     "recuérdame ",
@@ -171,42 +173,86 @@ pub(crate) fn is(all: &str, word: &str) -> bool {
     !word.is_empty() && all.split(' ').any(|w| w == word)
 }
 
-/// What to say when, or `None` if that's only a note.
 /// `remind me …`, so it's surely meant as one.
 pub fn asked(text: &str) -> bool {
     let lower = text.trim().to_lowercase();
     ASKS.iter().any(|a| lower.starts_with(a))
 }
 
+/// What someone asks for, without the small word in `remind me at 6 to call mom`.
+fn asks_for(what: &str) -> &str {
+    if let Some(rest) = what.strip_prefix("d'").or_else(|| what.strip_prefix("d’")) {
+        return rest;
+    }
+    match what.split_once(' ') {
+        Some((small, rest)) if is("to about an daran de que", small.trim_end_matches(',')) => {
+            rest.trim_start()
+        }
+        _ => what,
+    }
+}
+
+/// What to say when, or `None` if that's only a note.
 pub fn read(text: &str, now: i64) -> Option<Reminder> {
+    find(text, now).ok()?
+}
+
+/// Has a time, but on a day that isn't known: `call mom at 6 on weekends`.
+pub fn is_unclear(text: &str) -> bool {
+    find(text, 0).is_err()
+}
+
+fn find(text: &str, now: i64) -> Result<Option<Reminder>, ()> {
     let lower = text.trim().to_lowercase();
     let ask = ASKS.iter().find(|a| lower.starts_with(**a));
     // no letter there changes its length when it gets small
-    let text = text.trim().get(ask.map_or(0, |a| a.len())..)?;
+    let Some(text) = text.trim().get(ask.map_or(0, |a| a.len())..) else { return Ok(None) };
     let words: Vec<&str> = text.split_whitespace().collect();
+    let raw: Vec<String> = words.iter().map(|w| raw(w)).collect();
     let small: Vec<String> =
         words.iter().map(|w| w.trim_end_matches([',', '.', '!', ';']).to_lowercase()).collect();
     let mut f = Finder { small: &small, used: vec![false; words.len()] };
     let rest = |used: &[bool]| {
         let left = words.iter().zip(used).filter(|(_, u)| !**u).map(|(w, _)| *w);
-        left.collect::<Vec<_>>().join(" ").trim_matches([',', ' ', ':', '-']).to_owned()
+        let left = left.collect::<Vec<_>>().join(" ");
+        let left = left.trim_matches([',', ' ', ':', '-']);
+        if ask.is_some() { asks_for(left) } else { left }.to_owned()
     };
     // `every hour` or `every second Monday` stays a note, as once would be wrong
-    let every = f.every().ok()?;
+    let Ok(every) = f.every() else {
+        return if f.clock().is_some() { Err(()) } else { Ok(None) };
+    };
     if let Some(seconds) = f.within().filter(|_| every.is_none()) {
         let at = now + seconds;
         let what = rest(&f.used);
         // the second in which it's written doesn't matter
         let at = if seconds >= DAY { at.div_euclid(MINUTE) * MINUTE } else { at };
         let fine = !what.is_empty() && seconds > 0 && seconds <= FURTHEST;
-        return fine.then_some(Reminder { what, at, clock: false, every: None });
+        return Ok(fine.then_some(Reminder { what, at, clock: false, every: None }));
     }
+    let today = now.div_euclid(DAY);
+    let mut date = Dates(&raw).find(today).filter(|_| every.is_none());
+    let said = date.is_some_and(|(_, _, from, to)| f.take_date(from, to));
     let clock = f.clock();
+    // as with the name of a day, alone in the middle it says something else
+    if let Some((_, _, from, to)) = date
+        && !(clock.is_some() || said || f.is_edge(from, to))
+    {
+        f.used.fill(false);
+        date = None;
+    }
     let (every, own, daily) = every.map_or((None, None, None), |(e, d, h)| (Some(e), d, h));
-    let day = if every.is_some() { own } else { f.day(clock.is_some()) };
+    let day = match date {
+        Some((day, ..)) => Some(Day::Ahead(day - today)),
+        None if every.is_some() => own,
+        None => f.day(clock.is_some()),
+    };
     let half = daily.or_else(|| f.half());
     if clock.is_none() && day.is_none() && every.is_none() {
-        return None;
+        return Ok(None);
+    }
+    if !matches!(day, Some(Day::Ahead(_))) && f.is_vague(&raw) {
+        return Err(());
     }
     let what = rest(&f.used);
     // what comes back does so at the same time, whenever it's written
@@ -216,9 +262,8 @@ pub fn read(text: &str, now: i64) -> Option<Reminder> {
         }
         clock => clock,
     };
-    let at = when(clock, day, half, now)?;
-    let at = every.map_or(at, |e| e.fits(at));
-    (!what.is_empty()).then_some(Reminder { what, at, clock: true, every })
+    let at = when(clock, day, half, now).map(|at| every.map_or(at, |e| e.fits(at)));
+    Ok(at.filter(|_| !what.is_empty()).map(|at| Reminder { what, at, clock: true, every }))
 }
 
 fn when(clock: Option<Clock>, day: Option<Day>, half: Option<Half>, now: i64) -> Option<i64> {
@@ -369,7 +414,8 @@ impl<'a> Finder<'a> {
                 (clear, end) = (true, end + 1);
                 // 18 Uhr 30
                 let more = self.word(end).parse::<i64>().ok().filter(|m| (1..60).contains(m));
-                if let Some(m) = more {
+                // but not the day in 18 Uhr 5. Januar
+                if let Some(m) = more.filter(|_| !self.used[end]) {
                     (t, end) = (t + m * MINUTE, end + 1);
                 }
             }
@@ -409,10 +455,15 @@ impl<'a> Finder<'a> {
         None
     }
 
+    /// Whether the note begins or ends with that, or goes on with `evening`.
+    fn is_edge(&self, from: usize, to: usize) -> bool {
+        let half = || HALVES.iter().any(|(h, _)| is(h, self.word(to)));
+        from == 0 || to == self.small.len() || half()
+    }
+
     /// Alone in the middle of a note, the name of a day says something else.
     fn day(&mut self, timed: bool) -> Option<Day> {
-        let count = self.small.len();
-        for i in 0..count {
+        for i in 0..self.small.len() {
             let w = self.word(i);
             if self.is_morning(i) {
                 continue;
@@ -421,9 +472,7 @@ impl<'a> Finder<'a> {
             let week = || WEEK.iter().position(|all| is(all, w)).map(|n| Day::Week(n as i64));
             let Some(day) = ahead.or_else(week) else { continue };
             let said = i > 0 && is(ON, self.word(i - 1)) && !self.used[i - 1];
-            let edge =
-                i == 0 || i + 1 == count || HALVES.iter().any(|(h, _)| is(h, self.word(i + 1)));
-            if timed || said || edge {
+            if timed || said || self.is_edge(i, i + 1) {
                 self.take(if said { i - 1 } else { i }, i + 1);
                 return Some(day);
             }
@@ -552,6 +601,105 @@ mod tests {
             ("dentiste lundi à 9h", "1228 0900 dentiste"),
             ("sortir le pain dans 10 minutes", "1225 1410 sortir le pain"),
             ("demain matin courses", "1226 0900 courses"),
+        ] {
+            assert_eq!(from(text, now()), is, "{text}");
+        }
+    }
+
+    #[test]
+    fn knows_dates() {
+        for (text, is) in [
+            ("dentist 5 jan 9:30", "0105 0930 dentist"),
+            ("call mom on 3 january at 9", "0103 0900 call mom"),
+            ("call mom on the 3rd of January at 9", "0103 0900 call mom"),
+            ("call mom at 9 on January 3rd", "0103 0900 call mom"),
+            ("on Tuesday, 5 January at 6pm dentist", "0105 1800 dentist"),
+            ("dentist 2027-01-05 9:30", "0105 0930 dentist"),
+            ("dentist 5 jan 2028 9:30", "0105 0930 dentist"),
+            ("pay rent on 3 january", "0103 0900 pay rent"),
+            ("dinner 5 jan evening", "0105 1900 dinner"),
+            ("Zahnarzt 5. Januar 9:30", "0105 0930 Zahnarzt"),
+            ("Zahnarzt am 5. Januar um 9:30", "0105 0930 Zahnarzt"),
+            ("am Dienstag, den 5. Januar um 18 Uhr Kino", "0105 1800 Kino"),
+            ("um 18 Uhr 5. Januar Kino", "0105 1800 Kino"),
+            ("Zahnarzt 5.1. 9:30", "0105 0930 Zahnarzt"),
+            ("Zahnarzt am 5.1 um 9:30", "0105 0930 Zahnarzt"),
+            ("dentista 5 ene 9:30", "0105 0930 dentista"),
+            ("dentista el 5 de enero a las 9:30", "0105 0930 dentista"),
+            ("dentista el 24/1 a las 9", "0124 0900 dentista"),
+            ("dentiste 5 janv. 9h30", "0105 0930 dentiste"),
+            ("dentiste le 5 janvier à 9h30", "0105 0930 dentiste"),
+            ("fête le 1er mai à 18h", "0501 1800 fête"),
+            ("dentiste après-demain à 9h", "1227 0900 dentiste"),
+            // names and verbs that are also months
+            ("call Jan at 6", "1225 1800 call Jan"),
+            ("call Jan 5 pm", "1225 1700 call Jan"),
+            ("call mom at 6 may be late", "1225 1800 call mom may be late"),
+            ("we may 5 times tomorrow", "1226 0900 we may 5 times"),
+        ] {
+            assert_eq!(from(text, now()), is, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_day_nobody_knows_is_no_reminder() {
+        for text in [
+            "call mom at 6 on weekends",
+            "call mom at 6 this weekend",
+            "call mom at the weekend at 6",
+            "call mom next week at 9",
+            "call mom in january at 9",
+            "dentist 31 feb 9:30",
+            "dentist 5/1 9:30",
+            "dentist 31/2/2027 at 9:30",
+            "dentist on the 5th at 9:30",
+            "every Monday from 5 jan at 9 trash",
+            "Mama am Wochenende um 6 anrufen",
+            "Mama nächste Woche um 9 anrufen",
+            "Zahnarzt im Januar um 9",
+            "Zahnarzt am 31. Februar um 9:30",
+            "Zahnarzt am 5. um 9:30",
+            "llamar a mamá el fin de semana a las 6",
+            "llamar a mamá los fines de semana a las 6",
+            "llamar a mamá la semana que viene a las 6",
+            "dentista en enero a las 9",
+            "dentista el 31 de febrero a las 9:30",
+            "appeler maman le week-end à 18h",
+            "appeler maman la semaine prochaine à 18h",
+            "dentiste en janvier à 9h",
+            "dentiste le 31 février à 9h30",
+        ] {
+            assert_eq!(from(text, now()), "", "{text}");
+            assert!(is_unclear(text), "{text}");
+        }
+        for text in ["dentist 5 jan 2020 at 9:30", "moved on 5 jan 2020", "we may 5 times"] {
+            assert_eq!(from(text, now()), "", "{text}");
+        }
+        // what's only about one of those is still for today
+        for (text, is) in [
+            ("plan the weekend at 6", "1225 1800 plan the weekend"),
+            ("buy 1/2 kg flour at 6", "1225 1800 buy 1/2 kg flour"),
+            ("open 24/7 shop at 6", "1225 1800 open 24/7 shop"),
+            ("meet on the 5th floor at 6", "1225 1800 meet on the 5th floor"),
+        ] {
+            assert_eq!(from(text, now()), is, "{text}");
+        }
+    }
+
+    #[test]
+    fn leaves_the_small_word_out() {
+        for (text, is) in [
+            ("remind me at 6 to call mom", "1225 1800 call mom"),
+            ("Remind me tomorrow to call mom", "1226 0900 call mom"),
+            ("remind me in 20 minutes to stretch", "1225 1420 stretch"),
+            ("erinnere mich um 6 an den Tee", "1225 1800 den Tee"),
+            ("erinnere mich um 6 daran, Mama anzurufen", "1225 1800 Mama anzurufen"),
+            ("recuérdame a las 6 que llame a mamá", "1225 1800 llame a mamá"),
+            ("recuérdame a las 6 llamar a mamá", "1225 1800 llamar a mamá"),
+            ("rappelle-moi à 18h d'appeler maman", "1225 1800 appeler maman"),
+            ("rappelle-moi à 18h de sortir le chien", "1225 1800 sortir le chien"),
+            // nobody was asked here
+            ("at 6 to the gym", "1225 1800 to the gym"),
         ] {
             assert_eq!(from(text, now()), is, "{text}");
         }
