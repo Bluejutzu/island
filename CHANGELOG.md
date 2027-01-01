@@ -6,6 +6,25 @@ shows all of it with pictures.
 
 ## Next
 
+The island reads better, above all in German, Spanish and French.
+
+### Improved
+
+- **Answers of a chat keep their lines.** A list stays a list, and each paragraph begins on its own line.
+- **Songs, albums and artists fade out at the bottom** when there's more to scroll to, instead of ending in
+  the middle of a row.
+
+### Fixed
+
+- **What others wrote stays as it is.** Answers Claude offers, and titles, tasks and cards from your scripts,
+  were half translated if the island speaks German, Spanish or French.
+- The German privacy page shows all of its text again, and has no gaps.
+- Words that were cut off fit now: in the controls, the introduction, the tour, and next to the profile
+  in use.
+- Numbers such as 2,4 MB have a comma in German, Spanish and French everywhere.
+- Keys are called the same everywhere, such as Strg in German and Maj in French.
+- The number of a pull request in a chat has room around it.
+
 ## 0.4.2, 1 January 2027
 
 The island on any edge of your screen, an overview you arrange yourself, everything you missed in

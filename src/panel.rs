@@ -8,7 +8,7 @@ use crate::calendar::CALENDARS;
 use crate::github::{self, Matter, Tell};
 use crate::history::Which;
 use crate::keys::Deed;
-use crate::lang::say;
+use crate::lang::{decimal, say};
 use crate::maps::Maps;
 use crate::places::{Area, Sight, Small, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
@@ -1694,8 +1694,8 @@ impl Dial {
         match self {
             Self::Stays if s.stays == 0.0 => "Not at all".into(),
             Self::Stays => format!("{:.0} min", s.stays),
-            Self::After => format!("{:.1} s", s.after),
-            Self::Notes => format!("{:.1} s", s.notes),
+            Self::After => decimal(&format!("{:.1} s", s.after)),
+            Self::Notes => decimal(&format!("{:.1} s", s.notes)),
             Self::Every => format!("{:.0} s", s.titles.every),
             Self::Soon => format!("{:.0} s", s.soon),
             Self::Letters => format!("{:.0}%", s.letters * 100.0),
@@ -1712,8 +1712,8 @@ impl Dial {
             Self::Early | Self::SongEarly => {
                 let own = s.song_early.unwrap_or_default();
                 match if self == Self::Early { s.early } else { own } {
-                    e if e > 0.0 => format!("{e:.1} s earlier"),
-                    e if e < 0.0 => format!("{:.1} s later", -e),
+                    e if e > 0.0 => decimal(&format!("{e:.1} s earlier")),
+                    e if e < 0.0 => decimal(&format!("{:.1} s later", -e)),
                     _ => "On time".into(),
                 }
             }

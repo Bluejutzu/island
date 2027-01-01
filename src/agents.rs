@@ -323,7 +323,7 @@ const ACCESS: [&str; 4] = [
 fn waiting(tool: &str, input: &Value) -> Option<(&'static str, String)> {
     Some(match tool {
         ASKS | "request_user_input" => ("has a question", questions(input)),
-        "ExitPlanMode" => ("has a plan", turn::plain(input["plan"].as_str().unwrap_or_default())),
+        "ExitPlanMode" => ("has a plan", turn::lined(input["plan"].as_str().unwrap_or_default())),
         t if ACCESS.iter().any(|a| t.ends_with(a)) => ("needs your OK", String::new()),
         _ => return None,
     })
@@ -375,6 +375,8 @@ fn picks(agent: Agent, input: &Value, folder: &str, at: usize) -> Said {
         title: format!("{} has a question{of}{}", agent.name(), place(folder)),
         detail,
         answers: labels.map(String::from).collect(),
+        ours: true,
+        known: 1,
         whole: true,
         logo: agent.logo(),
     };
@@ -480,6 +482,8 @@ fn asks(agent: Agent, tool: &str, inputs: &Inputs, folder: &str, how: &str) -> (
         title: format!("{} wants to {does}{}", agent.name(), place(folder)),
         detail: clean(&detail, DETAIL),
         answers: ["Allow", "Deny", IN_TERMINAL].map(String::from).to_vec(),
+        ours: true,
+        known: 3,
         whole: true,
         logo: agent.logo(),
     };
@@ -550,8 +554,8 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
         "Stop" => {
             let text = word("last_assistant_message");
             match question_first(text) {
-                Some(text) => turn(State::Done, "has a question", turn::plain(&text)),
-                None => turn(State::Done, "is done", turn::plain(text)),
+                Some(text) => turn(State::Done, "has a question", turn::lined(&text)),
+                None => turn(State::Done, "is done", turn::lined(text)),
             }
         }
         _ if chat.is_empty() => return None,

@@ -679,7 +679,8 @@ mod tests {
     use island::diff::{self, Fate};
     use island::flow::Flow;
     use island::github::{Person, Run, Stand};
-    use island::lang::say;
+    use island::keys::Shortcut;
+    use island::lang::{say, say_with};
     use island::load::{App, Close, LOOKS, Load, Past};
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
@@ -952,7 +953,7 @@ mod tests {
             ring: s.ring,
             seen: 1.0,
             title: title.into(),
-            words: words.replace("{}", "Ctrl + K"),
+            words: words.replace("{}", &Shortcut::QUICK.shown()),
             count: (stop as usize + 1, Stop::ALL.len()),
             last: stop == Stop::Done,
             over: None,
@@ -1704,8 +1705,8 @@ mod tests {
             Some(Offer { asks: words.into(), answers, there, ..Offer::default() })
         };
         let done = "Found it: applyCoupon ran before the shipping was taken off, so the coupon \
-                    counted twice. • The total is now worked out in one place • Two tests cover \
-                    a coupon with and without free shipping. All 48 tests pass. You may want to \
+                    counted twice.\n• The total is now worked out in one place\n• Two tests cover \
+                    a coupon with and without free shipping\nAll 48 tests pass. You may want to \
                     look at the old orders as well, because 12 of them could have been charged \
                     too little. Shall I write a script that lists them, or leave that to you?";
         let going = |n: usize, closed: Option<&str>| {
@@ -1722,7 +1723,7 @@ mod tests {
                 row(Second::Song, "Low Tide", "Harbour Lights", ""),
                 of(State::Busy, "claude"),
                 of(State::Waiting, "chatgpt"),
-                row(Second::Timer(face(48.0)), "Tea", "Timer", "4:12"),
+                row(Second::Timer(face(48.0)), "Tea", &say("Timer"), "4:12"),
             ];
             going.truncate(n);
             let closed = closed.map(Into::into);
@@ -1751,6 +1752,8 @@ mod tests {
                 title: title.into(),
                 detail: detail.into(),
                 answers: answers.iter().map(|a| a.to_string()).collect(),
+                ours: !detail.is_empty(),
+                known: if detail.ends_with('?') { 1 } else { answers.len() },
                 whole: true,
                 logo: mark.map(Logo::Mark),
             };
@@ -1917,7 +1920,7 @@ mod tests {
             let face = WeatherFace {
                 size: places::Weather { others: true, outside: true, knows },
                 name: if knows == Knows::Nowhere {
-                    "Windows doesn’t say where you are".into()
+                    say("Windows doesn’t say where you are").into_owned()
                 } else {
                     "Porto".into()
                 },
@@ -2040,11 +2043,11 @@ mod tests {
                 at: all.all().map(|(i, _)| moved(i)).collect(),
                 lifted: lifted.map(|l| l.0),
                 weather: sky,
-                going: (3, "Fix the login".into(), "Claude Code is working".into()),
+                going: (3, "Fix the login".into(), say("Claude Code is working").into_owned()),
                 files: (2, "Holiday photo.png".into()),
                 yours: slips.short(3),
                 title: "Server".into(),
-                batteries: vec![("This PC".into(), 82), ("Headphones".into(), 15)],
+                batteries: vec![(say("This PC").into_owned(), 82), ("Headphones".into(), 15)],
                 clocks: [
                     ("Tokyo", "04:12", "Tomorrow", false),
                     ("Porto", "19:12", "", false),
@@ -2065,9 +2068,9 @@ mod tests {
                     ..Load::default()
                 },
                 more: [
-                    ("Standup".into(), "in 12 min".into()),
-                    ("Water the plants".into(), "3 notes".into()),
-                    ("Nora Field".into(), "6 h 40 min this week".into()),
+                    ("Standup".into(), say("in 12 min").into_owned()),
+                    ("Water the plants".into(), say("3 notes").into_owned()),
+                    ("Nora Field".into(), say("6 h 40 min this week").into_owned()),
                 ],
             };
             let playing = Some(song.clone());
@@ -2165,9 +2168,10 @@ mod tests {
             };
             let rank = |i, name: &str, about: &str, text: &str| RowFace {
                 text: text.into(),
-                ..row(RowIcon::Rank(i), name, about)
+                ..row(RowIcon::Rank(i), name, &say(about))
             };
             let end = |end, r| RowFace { end, ..r };
+            let size_of = |bytes: f64| island::loads::sized(bytes as u64);
             let (rows, ends): (Vec<_>, Vec<_>) = match pane {
                 Pane::Notes => vec![
                     (
@@ -2201,14 +2205,14 @@ mod tests {
                 Pane::Copied => vec![
                     RowFace {
                         pinned: true,
-                        ..row(RowIcon::Photo(picture(128, 72)), "Picture", "1920 × 1080")
+                        ..row(RowIcon::Photo(picture(128, 72)), &say("Picture"), "1920 × 1080")
                     },
                     row(RowIcon::Link, "github.com", "https://github.com/Bluejutzu/island"),
-                    row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", "Colour"),
+                    row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", &say("Colour")),
                     row(
                         RowIcon::Words,
                         "The harbour lights go on one by one, and nobody is counting",
-                        "61 characters",
+                        &say("61 characters"),
                     ),
                 ]
                 .into_iter()
@@ -2221,7 +2225,7 @@ mod tests {
                             row(
                                 RowIcon::Ring(0.4),
                                 "ubuntu-24.04-desktop-amd64.iso",
-                                "1.2 GB, 34 MB a second",
+                                &format!("{}, {}/s", size_of(1.2e9), size_of(34e6)),
                             ),
                         ),
                         End::Word,
@@ -2232,13 +2236,16 @@ mod tests {
                             row(
                                 RowIcon::Photo(picture(128, 72)),
                                 "beach.png",
-                                "2.4 MB, 3 min ago, example.com",
+                                &format!("{}, {}, example.com", size_of(2.4e6), say("3 min ago")),
                             ),
                         ),
                         End::Sign,
                     ),
                     (
-                        end("done", row(RowIcon::Photo(None), "Invoice.pdf", "180 KB, yesterday")),
+                        end(
+                            "done",
+                            row(RowIcon::Photo(None), "Invoice.pdf", &say("180 KB, yesterday")),
+                        ),
                         End::Sign,
                     ),
                 ],
@@ -2699,8 +2706,8 @@ mod tests {
         let heard = |many: usize| Spoken { bars: (0..many).map(loud).collect(), on: 0.5 };
         let records = |hover| {
             let task = TaskFace {
-                title: "Voice note".into(),
-                words: "Voice note".into(),
+                title: say("Voice note").into_owned(),
+                words: say("Voice note").into_owned(),
                 about: String::new(),
                 state: State::Busy,
                 text: "0:42".into(),
@@ -2764,7 +2771,7 @@ mod tests {
                 icon: *icon,
                 title: (*title).into(),
                 about: (*about).into(),
-                does: (*does).into(),
+                does: say(does).into_owned(),
             };
             let typed = writes(typed);
             let lines = canvas(1.0).measure_typed(&typed);
@@ -2870,6 +2877,8 @@ mod tests {
         let keep = (ItemIcon::Note, "Keep it as a note", "", "Ctrl + Enter");
         let only = [(ItemIcon::Note, "Keep it as a note", "", "Enter")];
         let deed = |title, keys| (ItemIcon::Deed, title, "", keys);
+        let next_keys = Shortcut::parse("Ctrl + Alt + N").unwrap().shown();
+        let save = say_with("Save it as ;{}", "sign");
         let long = "Talked to Sam about the parcel: it goes to the post office on Friday, \
                     and the other one stays here until someone picks it up in the new year";
         // every sign there is
@@ -3080,7 +3089,7 @@ mod tests {
                     false,
                     &[
                         deed("Song page", ""),
-                        deed("Next song", "Ctrl + Alt + N"),
+                        deed("Next song", next_keys.as_str()),
                         deed("Previous song", ""),
                         keep,
                     ],
@@ -3136,7 +3145,7 @@ mod tests {
                 quick(
                     ";sign",
                     true,
-                    &[(ItemIcon::Save, "Save it as ;sign", "What you copied last", "Save"), keep],
+                    &[(ItemIcon::Save, save.as_str(), "What you copied last", "Save"), keep],
                     0,
                 ),
             ),

@@ -2585,7 +2585,7 @@ Let go
 Lâche
 
 Off for every app
-Coupé pour toutes les apps
+Coupé partout
 
 Nobody is listening
 Personne n’écoute
@@ -3325,6 +3325,9 @@ Le profil dépend de l’app
 {} is on
 {} est activé
 
+{} failed
+{} a échoué
+
 It moves like this now
 Elle bouge comme ça maintenant
 
@@ -3715,6 +3718,9 @@ hier
 {} has a question
 {} a une question
 
+{} has a question ({} of {})
+{} a une question ({} sur {})
+
 {} needs your OK
 {} a besoin de ton accord
 
@@ -4038,6 +4044,12 @@ En appel, micro coupé
 
 Ctrl + Enter
 Ctrl + Entrée
+
+Ctrl
+Ctrl
+
+Shift
+Maj
 
 Start it
 Lancer
