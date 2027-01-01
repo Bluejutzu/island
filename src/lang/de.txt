@@ -5722,8 +5722,8 @@ Nachdem du Spotify, Google Kalender, Outlook oder Home Assistant verbunden hast,
 More apps
 Weitere Apps
 
-Outlook, To Do, OBS, ntfy, Home Assistant and GitLab
-Outlook, To Do, OBS, ntfy, Home Assistant und GitLab
+Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab
+Outlook, To Do, OBS, Twitch, ntfy, Home Assistant und GitLab
 
 Connect OBS
 OBS verbinden
@@ -5865,6 +5865,36 @@ Microsoft möchte, dass du dich neu anmeldest
 
 There’s no way to Microsoft right now
 Microsoft ist gerade nicht erreichbar
+
+Connect Twitch
+Twitch verbinden
+
+Who’s live of those you follow
+Wer live ist von denen, denen du folgst
+
+streams streamers channels live games sign in
+streams streamer kanäle live spiele anmelden
+
+You get a note when someone goes live, and a card with who’s on.
+Du bekommst eine Meldung, wenn jemand live geht, und eine Karte zeigt, wer es gerade ist.
+
+It looks every two minutes.
+Es schaut alle zwei Minuten nach.
+
+Live now
+Jetzt live
+
+There’s no way to Twitch right now
+Twitch ist gerade nicht erreichbar
+
+Twitch turned that down
+Twitch hat das abgelehnt
+
+Twitch wants you to sign in again
+Twitch möchte, dass du dich neu anmeldest
+
+Only if you connect it: every two minutes the island asks api.twitch.tv who’s live of those you follow. It can’t do anything else there. You sign in at twitch.tv in your browser, and the island never sees your password. Who’s live is gone once the island quits. The key is encrypted for your Windows account and swapped at id.twitch.tv every hour. Disconnect deletes it here, and twitch.tv/settings/connections takes it back at Twitch. All of that uses HTTPS, and Twitch sees your IP address, as any site does.
+Nur wenn du es verbindest: Alle zwei Minuten fragt die Insel api.twitch.tv, wer von denen live ist, denen du folgst. Etwas anderes kann sie dort nicht. Du meldest dich auf twitch.tv in deinem Browser an, und die Insel sieht dein Passwort nie. Wer live ist, ist vergessen, sobald die Insel beendet wird. Der Schlüssel ist für dein Windows-Konto verschlüsselt und wird jede Stunde bei id.twitch.tv getauscht. Trennen löscht ihn hier, und twitch.tv/settings/connections nimmt ihn bei Twitch zurück. Das alles läuft über HTTPS, und Twitch sieht deine IP-Adresse, wie jede Seite.
 
 That couldn’t be changed at Microsoft
 Das ließ sich bei Microsoft nicht ändern

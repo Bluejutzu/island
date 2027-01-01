@@ -299,6 +299,17 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             ),
             item(
                 Sign::Globe,
+                "Twitch",
+                "Only if you connect it: every two minutes the island asks api.twitch.tv who’s \
+                 live of those you follow. It can’t do anything else there. You sign in at \
+                 twitch.tv in your browser, and the island never sees your password. Who’s live \
+                 is gone once the island quits. The key is encrypted for your Windows account \
+                 and swapped at id.twitch.tv every hour. Disconnect deletes it here, and \
+                 twitch.tv/settings/connections takes it back at Twitch. All of that uses HTTPS, \
+                 and Twitch sees your IP address, as any site does.",
+            ),
+            item(
+                Sign::Globe,
                 "Once something is connected",
                 "After you connect Spotify, Google Calendar, Outlook or Home Assistant, your browser goes \
                  on to islandapp.dev, which shows what you can do with it. That site learns which \
@@ -421,6 +432,10 @@ mod tests {
         ];
         let hub = ["api.github.com", "githubusercontent.com"];
         let google = ["www.googleapis.com", "accounts.google.com", "oauth2.googleapis.com"];
+        for site in [crate::microsoft::LOGIN, crate::microsoft::GRAPH, crate::twitch::API] {
+            let host = site.strip_prefix("https://").and_then(|s| s.split('/').next());
+            assert!(all.contains(host.unwrap()), "{site}");
+        }
         for site in others.into_iter().chain(stats).chain(next).chain(hub).chain(google) {
             assert!(all.contains(site), "{site}");
         }

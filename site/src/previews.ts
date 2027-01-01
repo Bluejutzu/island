@@ -51,6 +51,10 @@ export function preview(shows: string, name: string, mark: string, colour: strin
       return one(note("Recording", { end: "12:04" }));
     case "live":
       return one(note("You’re live", { end: "1:32:10" }));
+    case "golive":
+      return one(note("Live now · Harbour · Chess"));
+    case "streams":
+      return ["Harbour · Chess", "Quay · Just Chatting", "Lighthouse · Music"].map((t) => ({ want: note(t), lasts: 2.4 }));
     case "saved":
       return one(note("Recording saved · trailer.mkv"));
     case "ntfy":

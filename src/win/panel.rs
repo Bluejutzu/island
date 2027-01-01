@@ -551,6 +551,7 @@ fn sign_at(row: Line) -> Option<char> {
             Part::Feed(Feed::Home) => '\u{E80F}',
             Part::Feed(Feed::GitLab) => '\u{EF90}',
             Part::Feed(Feed::Microsoft) => sign::CALENDAR,
+            Part::Feed(Feed::Twitch) => '\u{E93E}',
             Part::Dashboard | Part::Towns => sign::GLOBE,
             Part::Address => '\u{E71B}',
             Part::Rename => '\u{E70F}',
@@ -3966,14 +3967,16 @@ impl Frame<'_> {
                         ("Connected. It shows while you record or stream", "Disconnect")
                     }
                     (next::Link::On, _) => ("Connected", "Disconnect"),
-                    (next::Link::Waits, Feed::Home | Feed::Microsoft) => {
+                    (next::Link::Waits, Feed::Home | Feed::Microsoft | Feed::Twitch) => {
                         ("Say yes in your browser", "Cancel")
                     }
                     (next::Link::Waits, _) => ("Trying to reach it …", "Cancel"),
                     (next::Link::No(why), _) => (*why, "Connect"),
                     (_, Feed::Obs) => ("It finds the one on this PC by itself", "Connect"),
                     (_, Feed::Ntfy) => ("Copy the address of a topic first, then", "Connect"),
-                    (_, Feed::Home | Feed::Microsoft) => ("You sign in in your browser", "Connect"),
+                    (_, Feed::Home | Feed::Microsoft | Feed::Twitch) => {
+                        ("You sign in in your browser", "Connect")
+                    }
                     (_, Feed::GitLab) => ("With a token that may only read", "Connect"),
                 };
                 let on = *link == next::Link::On && !at.is_empty();
@@ -5072,6 +5075,7 @@ mod tests {
             (next::Link::Waits, String::new()),
             (next::Link::No("GitLab doesn’t take that token. Make another one"), String::new()),
             (next::Link::On, String::new()),
+            (next::Link::Off, String::new()),
         ];
         s.section = Section::Feeds;
         show(&mut s, &works, "feeds-some");

@@ -1,4 +1,4 @@
-//! What OBS, ntfy, Home Assistant, GitLab and Microsoft say, on the island.
+//! What OBS, ntfy, Home Assistant, GitLab, Microsoft and Twitch say, on the island.
 
 use std::collections::VecDeque;
 
@@ -13,7 +13,6 @@ use super::super::feeds::{Line, News as Heard};
 use super::*;
 
 const OBS: &str = "own:obs:";
-const CARD: &str = "own:home";
 /// More at once are only noise.
 const WAITS: usize = 5;
 
@@ -66,7 +65,7 @@ impl App {
                 line.sign_in(home::address(&copied).into_iter().chain([usual]).collect(), tint);
                 None
             }
-            Feed::Microsoft => {
+            Feed::Microsoft | Feed::Twitch => {
                 line.sign_in(Vec::new(), tint);
                 None
             }
@@ -118,7 +117,9 @@ impl App {
         self.more.feeds.waits.retain(|(f, _)| *f != feed);
         match feed {
             Feed::Obs => island::obs::gone().into_iter().for_each(|w| self.hear_word(feed, w)),
-            Feed::Home => self.hear_word(feed, Word::Card(Vec::new(), String::new())),
+            Feed::Home | Feed::Twitch => {
+                self.hear_word(feed, Word::Card(Vec::new(), String::new()));
+            }
             Feed::Ntfy | Feed::GitLab => {}
             Feed::Microsoft => {
                 self.more.feeds.events.clear();
@@ -167,10 +168,11 @@ impl App {
             }
             Word::Ends(id) => _ = self.tasks.end(id),
             Word::Card(lines, link) => {
+                let id = format!("own:{}", feed.word());
                 if lines.is_empty() {
-                    self.slips.drop(CARD);
+                    self.slips.drop(&id);
                 } else {
-                    let (id, title) = (CARD.into(), feed.name().into());
+                    let title = feed.name().into();
                     let slip = Slip { id, title, lines, link, lasts: None, logo: feed.logo() };
                     self.slips.hear(slip, unix() as i64);
                 }

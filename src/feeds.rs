@@ -20,10 +20,12 @@ pub enum Feed {
     Home,
     GitLab,
     Microsoft,
+    Twitch,
 }
 
 impl Feed {
-    pub const ALL: [Self; 5] = [Self::Obs, Self::Ntfy, Self::Home, Self::GitLab, Self::Microsoft];
+    pub const ALL: [Self; 6] =
+        [Self::Obs, Self::Ntfy, Self::Home, Self::GitLab, Self::Microsoft, Self::Twitch];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -32,6 +34,7 @@ impl Feed {
             Self::Home => "Home Assistant",
             Self::GitLab => "GitLab",
             Self::Microsoft => "Microsoft",
+            Self::Twitch => "Twitch",
         }
     }
 
@@ -43,6 +46,7 @@ impl Feed {
             Self::Home => "home-assistant",
             Self::GitLab => "gitlab",
             Self::Microsoft => "microsoft",
+            Self::Twitch => "twitch",
         }
     }
 
@@ -53,6 +57,7 @@ impl Feed {
             Self::Home => "homeassistant",
             Self::GitLab => "gitlab",
             Self::Microsoft => "microsoft",
+            Self::Twitch => "twitch",
         };
         Mark::named(mark).map(Logo::Mark)
     }

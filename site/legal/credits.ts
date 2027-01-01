@@ -138,6 +138,7 @@ const SITES: Credit[] = [
   { name: "Microsoft", url: "https://outlook.live.com", mark: "microsoft", what: "Your Outlook events and To Do tasks, if you connect them." },
   { name: "GitHub", url: "https://github.com", mark: "github", what: "Updates, and your repositories if you connect it." },
   { name: "GitLab", url: "https://gitlab.com", mark: "gitlab", what: "Your to-do list, if you connect it." },
+  { name: "Twitch", url: "https://www.twitch.tv", mark: "twitch", what: "Who’s live of those you follow, if you connect it." },
   { name: "ntfy", url: "https://ntfy.sh", mark: "ntfy", what: "Messages sent to your topics, if you connect it." },
 ];
 

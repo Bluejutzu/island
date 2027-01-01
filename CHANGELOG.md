@@ -14,6 +14,8 @@ More apps to connect, and it starts where you read about them.
   Its events are in your calendar, and its tasks are with your notes, where you tick them off.
 - **See how long you've been recording or live.** Connect OBS with one click under *Settings › More apps*. A
   note tells you when a recording or replay is saved, and a click shows the file.
+- **Know who's live on Twitch.** A note tells you when someone you follow starts, and a click opens the stream.
+  A card says who's on right now. Connect it under *Settings › More apps*.
 - **Get messages from your own scripts.** Connect a topic of ntfy, and what's sent there comes up on the island.
 - **Keep an eye on your home.** Connect Home Assistant for its notifications, and a card with whatever has
   the label *Island* there.

@@ -188,9 +188,9 @@ around* in the settings does that again.
   wrote and what, for a moment, and a click opens the app. You choose which apps may, and whether it
   shows what they say. Windows shows its own as well until you turn its banners off. What you **missed**
   waits next to what's going on, sorted by app: go to its app, be reminded in an hour, or take it off.
-- **Outlook, To Do, OBS, ntfy, Home Assistant and GitLab**, [if you connect them](#more-apps):
-  your calendar and tasks, how long you've been recording or live, messages from your own scripts, a card
-  about your home, and who waits for your review.
+- **Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab**, [if you connect them](#more-apps):
+  your calendar and tasks, how long you've been recording or live, who's live of those you follow, messages
+  from your own scripts, a card about your home, and who waits for your review.
 - **Short notes** when Spotify, GitHub or Claude Code has to be connected again, where a click
   does that, or when you plug in or out, the battery runs low, a Bluetooth device
   connects, Caps Lock is switched, an app starts using the microphone or camera, or you
@@ -616,6 +616,9 @@ the others mostly wait until they're told something. *Disconnect* deletes the ke
 - **GitLab**: *Connect* opens the page to make a token that may only read. Copy it and click
   *Connect* again. For your own GitLab, copy its address, a space and the token. The island looks
   every two minutes for what's new on your to-do list.
+- **Twitch**: *Connect* opens Twitch, where you only say yes. A note comes when someone you follow goes live,
+  and a click opens the stream. Up to eight who are live are on a card on the page *Yours*. The island looks
+  every two minutes.
 - **Outlook and To Do**: sign in with a personal Microsoft account. Events are in your calendar, and open
   in Outlook to change them. Tasks are with your notes, and ticking one off does so in To Do too. The island
   looks every five minutes.

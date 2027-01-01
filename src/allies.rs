@@ -19,7 +19,7 @@ pub enum Ally {
 const LINK: &str = "island://connect/";
 
 impl Ally {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Spotify,
         Self::Google,
         Self::GitHub,
@@ -28,6 +28,7 @@ impl Ally {
         Self::Feed(Feed::Home),
         Self::Feed(Feed::GitLab),
         Self::Feed(Feed::Microsoft),
+        Self::Feed(Feed::Twitch),
         Self::Agent(Agent::Claude),
         Self::Agent(Agent::Codex),
         Self::Agent(Agent::Copilot),

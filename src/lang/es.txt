@@ -5722,8 +5722,8 @@ Después de conectar Spotify, Google Calendar, Outlook o Home Assistant, tu nave
 More apps
 Más apps
 
-Outlook, To Do, OBS, ntfy, Home Assistant and GitLab
-Outlook, To Do, OBS, ntfy, Home Assistant y GitLab
+Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab
+Outlook, To Do, OBS, Twitch, ntfy, Home Assistant y GitLab
 
 Connect OBS
 Conectar OBS
@@ -5865,6 +5865,36 @@ Microsoft quiere que inicies sesión otra vez
 
 There’s no way to Microsoft right now
 Ahora no se llega a Microsoft
+
+Connect Twitch
+Conectar Twitch
+
+Who’s live of those you follow
+Quién está en directo de los que sigues
+
+streams streamers channels live games sign in
+streams streamers canales directo juegos iniciar sesión
+
+You get a note when someone goes live, and a card with who’s on.
+Recibes un aviso cuando alguien empieza un directo, y una tarjeta con quién está.
+
+It looks every two minutes.
+Mira cada dos minutos.
+
+Live now
+En directo ahora
+
+There’s no way to Twitch right now
+Ahora no se llega a Twitch
+
+Twitch turned that down
+Twitch lo ha rechazado
+
+Twitch wants you to sign in again
+Twitch quiere que inicies sesión otra vez
+
+Only if you connect it: every two minutes the island asks api.twitch.tv who’s live of those you follow. It can’t do anything else there. You sign in at twitch.tv in your browser, and the island never sees your password. Who’s live is gone once the island quits. The key is encrypted for your Windows account and swapped at id.twitch.tv every hour. Disconnect deletes it here, and twitch.tv/settings/connections takes it back at Twitch. All of that uses HTTPS, and Twitch sees your IP address, as any site does.
+Solo si lo conectas: cada dos minutos la isla pregunta a api.twitch.tv quién está en directo de los que sigues. No puede hacer nada más allí. Inicias sesión en twitch.tv en tu navegador, y la isla nunca ve tu contraseña. Quién está en directo se olvida al cerrar la isla. La clave está cifrada para tu cuenta de Windows y se cambia cada hora en id.twitch.tv. Desconectar la borra aquí, y twitch.tv/settings/connections la retira en Twitch. Todo eso va por HTTPS, y Twitch ve tu dirección IP, como cualquier sitio.
 
 That couldn’t be changed at Microsoft
 Eso no se pudo cambiar en Microsoft

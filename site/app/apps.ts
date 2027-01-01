@@ -129,6 +129,19 @@ const APPS: Record<string, App> = {
     ],
     off: "*Settings › More apps › Disconnect*. Nothing changes in OBS.",
   },
+  twitch: {
+    name: "Twitch",
+    mark: "twitch",
+    colours: ["#a970ff", "#9146ff", "#5a2ca0", "#25124a"],
+    about: "Who’s live of those you follow.",
+    connect: "Click *Connect* under *Settings › More apps*, and say yes on Twitch’s page. The code is filled in already.",
+    shows: "golive",
+    steps: [
+      { title: "Don’t miss the start", text: "A note comes when someone you follow goes live. Click it to open the stream.", shows: "golive" },
+      { title: "See who’s on", text: "Up to eight of them are on a card on the page *Yours*, with what they play.", shows: "streams" },
+    ],
+    off: "*Settings › More apps › Disconnect* deletes the key from your PC.",
+  },
   ntfy: {
     name: "ntfy",
     mark: "ntfy",

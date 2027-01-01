@@ -437,7 +437,7 @@ impl Section {
             Self::Chats => "Claude Code, Codex, and how long you’re in a call",
             Self::GitHub => "Your repositories: pull requests, checks and pushes, as they happen",
             Self::Changes => "What a commit changed, and how its code looks",
-            Self::Feeds => "Outlook, To Do, OBS, ntfy, Home Assistant and GitLab",
+            Self::Feeds => "Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab",
             Self::Notifications => "What your other apps tell you, and the island’s short notes",
             Self::History => "What apps did on the island",
             Self::General => "Language, start with Windows, and resetting everything",
@@ -2235,6 +2235,9 @@ impl Line {
             Self::Do(Part::Feed(Feed::Microsoft)) => {
                 ("Connect Outlook and To Do", "Your calendar and tasks at Microsoft")
             }
+            Self::Do(Part::Feed(Feed::Twitch)) => {
+                ("Connect Twitch", "Who’s live of those you follow")
+            }
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Text) => {
                 ("Copy text from the screen", "Drag a box around it. Windows reads it on your PC")
@@ -2408,6 +2411,7 @@ impl Line {
             Self::Do(Part::Feed(Feed::Microsoft)) => {
                 "microsoft 365 hotmail live account calendar events tasks sync sign in"
             }
+            Self::Do(Part::Feed(Feed::Twitch)) => "streams streamers channels live games sign in",
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
             Self::Pick(Pick::Dye | Pick::Beside, ..) => {
@@ -3386,6 +3390,10 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Head("When you record or stream"),
             Do(Part::Feed(Feed::Obs)),
             Note("Switch on the WebSocket server in OBS first. It’s under Tools."),
+            Head("Who’s live of those you follow"),
+            Do(Part::Feed(Feed::Twitch)),
+            Note("You get a note when someone goes live, and a card with who’s on."),
+            Note("It looks every two minutes."),
             Head("Messages from scripts and servers"),
             Do(Part::Feed(Feed::Ntfy)),
             Note("A topic has an address, such as ntfy.sh/my-topic. Copy it, then connect."),

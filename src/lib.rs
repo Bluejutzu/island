@@ -85,6 +85,7 @@ pub mod toasts;
 pub mod tour;
 pub mod tuck;
 pub mod turn;
+pub mod twitch;
 pub mod typed;
 pub mod update;
 pub mod waves;

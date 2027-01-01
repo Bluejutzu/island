@@ -60,6 +60,7 @@ export default defineConfig({
         "app/github/index.html",
         "app/gitlab/index.html",
         "app/obs/index.html",
+        "app/twitch/index.html",
         "app/ntfy/index.html",
         "app/home-assistant/index.html",
         "app/claude/index.html",

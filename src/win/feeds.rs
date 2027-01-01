@@ -19,6 +19,7 @@ use island::ntfy::{self, Topic};
 use island::obs::{self, Door};
 use island::song::Colour;
 use island::talk::clean;
+use island::twitch;
 use island::welcome::App;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
@@ -35,12 +36,14 @@ use super::{crash, others};
 
 /// More than any answer needs.
 const MOST: usize = 4 << 20;
-/// How often GitLab is asked, as it doesn't say anything by itself.
+/// How often GitLab and Twitch are asked, as they don't say anything by themselves.
 const EVERY: Duration = Duration::from_secs(2 * 60);
 /// A calendar changes less often.
 const LOOKS_AGAIN: Duration = Duration::from_secs(5 * 60);
-/// Nobody has more pages of events or tasks than this.
+/// Nobody has more pages of events, tasks or people who are live than this.
 const PAGES: usize = 8;
+/// Twitch wants to be asked whose key it is once an hour, and the others need a new one by then.
+const HOUR: u64 = 60 * 60;
 /// Until the next try, from the first one to the longest.
 const SOON: Duration = Duration::from_secs(5);
 const LATE: Duration = Duration::from_secs(2 * 60);
@@ -200,6 +203,10 @@ impl Line {
         let rope = Arc::new(Rope::default());
         (self.news, self.rope) = (news, Some(rope.clone()));
         let (feed, file, window) = (self.feed, self.file.clone(), self.window);
+        let at = match feed {
+            Feed::Twitch => [twitch::LOGIN, twitch::API],
+            _ => [microsoft::LOGIN, microsoft::GRAPH],
+        };
         Desk {
             feed,
             file,
@@ -211,9 +218,11 @@ impl Line {
             window,
             last: None,
             seen: None,
-            at: [microsoft::LOGIN, microsoft::GRAPH].map(String::from),
+            at: at.map(String::from),
             access: None,
             past: Past::default(),
+            who: String::new(),
+            lately: twitch::Seen::default(),
         }
     }
 }
@@ -226,7 +235,7 @@ fn kept(file: &Path) -> Option<String> {
 fn named(feed: Feed, key: &str) -> String {
     let bare = |site: &str| site.split("://").nth(1).unwrap_or_default().to_owned();
     let name = match feed {
-        Feed::Obs | Feed::Microsoft => String::new(),
+        Feed::Obs | Feed::Microsoft | Feed::Twitch => String::new(),
         Feed::Ntfy => Topic::read(key).map(|t| t.name()).unwrap_or_default(),
         Feed::Home => bare(key.lines().next().unwrap_or_default()),
         Feed::GitLab => Token::read(key).map(|t| bare(&t.site)).unwrap_or_default(),
@@ -235,8 +244,6 @@ fn named(feed: Feed, key: &str) -> String {
 }
 
 const FORM: &str = "Content-Type: application/x-www-form-urlencoded";
-/// There's nothing to say to Microsoft for now.
-const AWAY: &str = "There’s no way to Microsoft right now";
 
 /// Home Assistant forgets the key as well.
 fn revoke(key: &str) {
@@ -261,11 +268,14 @@ struct Desk {
     /// The last message of ntfy, and the newest line of GitLab's list.
     last: Option<String>,
     seen: Option<u64>,
-    /// Where Microsoft lets someone in, and where their things are.
+    /// Where Microsoft or Twitch lets someone in, and where their things are.
     at: [String; 2],
     /// What opens them, and until when.
     access: Option<(String, Instant)>,
     past: Past,
+    /// Who that is at Twitch, and who was live there lately.
+    who: String,
+    lately: twitch::Seen,
 }
 
 impl Desk {
@@ -292,6 +302,7 @@ impl Desk {
                 Feed::Home => self.home(),
                 Feed::GitLab => self.gitlab(),
                 Feed::Microsoft => self.microsoft(),
+                Feed::Twitch => self.twitch(),
             };
             if !self.rope.hold(None) {
                 return;
@@ -416,8 +427,10 @@ impl Desk {
         tint: Colour,
         open: &dyn Fn(&str),
     ) -> Result<(), &'static str> {
-        if self.feed == Feed::Microsoft {
-            return self.enter_microsoft(tint, open);
+        match self.feed {
+            Feed::Microsoft => return self.enter_microsoft(tint, open),
+            Feed::Twitch => return self.enter_twitch(open),
+            _ => {}
         }
         let there = |site: &&String| {
             let page = ask(&format!("{site}/auth/providers"), "", None, MOST, |_| {});
@@ -486,20 +499,63 @@ impl Desk {
         }
     }
 
-    /// Gets what opens everything at Microsoft for an hour, and the next key with it.
-    fn exchange(&mut self, form: &str) -> Result<(), End> {
-        const LOST: &str = "Microsoft wants you to sign in again";
-        let page = match ask(&format!("{}/token", self.at[0]), FORM, Some(form), MOST, |_| {}) {
-            Ok((200, page)) => page,
-            Ok((400, page)) if page.windows(13).any(|w| w == b"invalid_grant") => {
-                return Err(End::Lost(LOST));
-            }
-            _ => return Err(End::Away(AWAY)),
+    /// Twitch has a page that knows the code already, so nobody comes back from there.
+    fn enter_twitch(&mut self, open: &dyn Fn(&str)) -> Result<(), &'static str> {
+        const NO: &str = "Twitch turned that down";
+        let device = format!("{}/device", self.at[0]);
+        let door = match ask(&device, FORM, Some(&twitch::asks()), MOST, |_| {}) {
+            Ok((200, page)) => twitch::Door::read(&page).ok_or(NO)?,
+            Ok(_) => return Err(NO),
+            Err(_) => return Err(self.away()),
         };
-        let k = keys(&page).ok_or(End::Away(AWAY))?;
-        // a minute early, so it's never too late
-        let until = Instant::now() + Duration::from_secs(k.seconds.saturating_sub(60));
-        self.access = Some((k.access, until));
+        if self.rope.is_cut() {
+            return Err(ODD);
+        }
+        open(&door.page);
+        let (since, token) = (Instant::now(), format!("{}/token", self.at[0]));
+        while since.elapsed() < Duration::from_secs(door.lasts) {
+            if !self.rope.rest(Duration::from_secs(door.every)) {
+                return Err(ODD);
+            }
+            match ask(&token, FORM, Some(&door.form()), MOST, |_| {}) {
+                Ok((200, page)) => return self.take(&page).map_err(|_| NO),
+                Ok((400, page)) if twitch::Door::waits(&page) => {}
+                Ok((400..=428, _)) => return Err(SAID_NO),
+                // it may only be gone for a moment
+                _ => {}
+            }
+        }
+        Err("Nobody said yes in the browser")
+    }
+
+    /// There's nothing to say to them for now.
+    fn away(&self) -> &'static str {
+        match self.feed {
+            Feed::Twitch => "There’s no way to Twitch right now",
+            _ => "There’s no way to Microsoft right now",
+        }
+    }
+
+    /// Gets what opens everything there for an hour, and the next key with it.
+    fn exchange(&mut self, form: &str) -> Result<(), End> {
+        let lost = match self.feed {
+            Feed::Twitch => "Twitch wants you to sign in again",
+            _ => "Microsoft wants you to sign in again",
+        };
+        let gone = |page: &[u8]| {
+            let page = String::from_utf8_lossy(page);
+            page.contains("invalid_grant") || page.contains("Invalid refresh token")
+        };
+        match ask(&format!("{}/token", self.at[0]), FORM, Some(form), MOST, |_| {}) {
+            Ok((200, page)) => self.take(&page),
+            Ok((400 | 401, page)) if gone(&page) => Err(End::Lost(lost)),
+            _ => Err(End::Away(self.away())),
+        }
+    }
+
+    fn take(&mut self, page: &[u8]) -> Result<(), End> {
+        let k = keys(page).ok_or(End::Away(self.away()))?;
+        // the old one is no good any more, so that comes first
         if let Some(refresh) = k.refresh
             && refresh != self.key
         {
@@ -508,18 +564,45 @@ impl Desk {
                 self.keep();
             }
         }
+        if self.feed == Feed::Twitch {
+            let header = format!("Authorization: OAuth {}", k.access);
+            let page = ask(&format!("{}/validate", self.at[0]), &header, None, MOST, |_| {});
+            let who = page.ok().filter(|(said, _)| *said == 200).and_then(|(_, p)| twitch::who(&p));
+            self.who = who.ok_or(End::Away(self.away()))?;
+        }
+        // a minute early, so it's never too late
+        let until = Duration::from_secs(k.seconds.min(HOUR).saturating_sub(60));
+        self.access = Some((k.access, Instant::now() + until));
         Ok(())
     }
 
+    /// What opens everything, which is a new one if the last is over.
+    fn opener(&mut self) -> Result<String, End> {
+        if self.access.as_ref().is_none_or(|(_, until)| Instant::now() >= *until) {
+            let form = match self.feed {
+                Feed::Twitch => twitch::with_token(&self.key),
+                _ => microsoft::with_token(&self.key),
+            };
+            self.exchange(&form)?;
+        }
+        self.access.as_ref().map(|(key, _)| key.clone()).ok_or(End::Away(self.away()))
+    }
+
     /// Something of theirs, or `None` if it isn't there or can't be seen.
-    fn graph(&mut self, how: PCWSTR, to: &str, body: Option<&str>) -> Result<Option<Vec<u8>>, End> {
+    fn theirs(
+        &mut self,
+        how: PCWSTR,
+        to: &str,
+        body: Option<&str>,
+    ) -> Result<Option<Vec<u8>>, End> {
         for _ in 0..2 {
-            if self.access.as_ref().is_none_or(|(_, until)| Instant::now() >= *until) {
-                self.exchange(&microsoft::with_token(&self.key.clone()))?;
+            let mut header = format!("Authorization: Bearer {}", self.opener()?);
+            if self.feed == Feed::Twitch {
+                header += &format!("\r\nClient-Id: {}", twitch::CLIENT);
             }
-            let Some((key, _)) = &self.access else { break };
-            let kind = if body.is_some() { "\r\nContent-Type: application/json" } else { "" };
-            let header = format!("Authorization: Bearer {key}{kind}");
+            if body.is_some() {
+                header += "\r\nContent-Type: application/json";
+            }
             match ask_to(how, to, &header, body, MOST, |_| {}) {
                 Ok((200..=299, page)) => return Ok(Some(page)),
                 Ok((401, _)) => self.access = None,
@@ -527,7 +610,7 @@ impl Desk {
                 _ => break,
             }
         }
-        Err(End::Away(AWAY))
+        Err(End::Away(self.away()))
     }
 
     /// Everything on all pages of a list there, read with `read`.
@@ -539,7 +622,7 @@ impl Desk {
         let (mut all, mut next) = (Vec::new(), Some(format!("{}{to}", self.at[1])));
         for _ in 0..PAGES {
             let Some(to) = next else { break };
-            let Some(page) = self.graph(w!("GET"), &to, None)? else { break };
+            let Some(page) = self.theirs(w!("GET"), &to, None)? else { break };
             all.extend(read(&page).into_iter().flatten());
             next = microsoft::more(&page, &self.at[1]);
         }
@@ -573,7 +656,7 @@ impl Desk {
         loop {
             for (id, done) in self.rope.ticked() {
                 let to = format!("{}{id}", self.at[1]);
-                let said = self.graph(w!("PATCH"), &to, Some(&microsoft::ticked(done)));
+                let said = self.theirs(w!("PATCH"), &to, Some(&microsoft::ticked(done)));
                 if !matches!(said, Ok(Some(_))) {
                     let own = "That couldn’t be changed at Microsoft";
                     self.says(vec![Word::Note(Note { own, ..Note::default() })]);
@@ -590,7 +673,45 @@ impl Desk {
             }
             self.says(words);
             if !self.rope.rest(LOOKS_AGAIN) {
-                return End::Away(AWAY);
+                return End::Away(self.away());
+            }
+        }
+    }
+
+    fn live(&mut self) -> Result<Vec<twitch::Live>, End> {
+        let (mut all, mut after) = (Vec::new(), String::new());
+        for _ in 0..PAGES {
+            // that also says who it is
+            self.opener()?;
+            let to = format!("{}{}", self.at[1], twitch::follows(&self.who, &after));
+            let page = self.theirs(w!("GET"), &to, None)?;
+            let page = page.and_then(|p| twitch::read(&p));
+            let (some, more) = page.ok_or(End::Away(self.away()))?;
+            all.extend(some);
+            after = more;
+            if after.is_empty() {
+                break;
+            }
+        }
+        Ok(all)
+    }
+
+    fn twitch(&mut self) -> End {
+        loop {
+            let all = match self.live() {
+                Ok(all) => all,
+                Err(end) => return end,
+            };
+            if !self.opened
+                && let Err(end) = self.open()
+            {
+                return end;
+            }
+            let mut words = self.lately.news(&all, now());
+            words.push(twitch::card(&all));
+            self.says(words);
+            if !self.rope.rest(EVERY) {
+                return End::Away(self.away());
             }
         }
     }
@@ -1006,6 +1127,67 @@ mod tests {
         let desk = line.desk("late".into(), false);
         line.unlink();
         assert!(!desk.keep() && !line.file.exists());
+    }
+
+    #[test]
+    fn knows_who_is_live_at_twitch() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let at = format!("http://{}", door.local_addr().unwrap());
+        let (opened, page) = channel();
+        let other = thread::spawn(move || {
+            let code = r#"{"device_code":"secret","user_code":"ABCDEFGH","interval":1,"expires_in":60,"verification_uri":"https://www.twitch.tv/activate?device-code=ABCDEFGH"}"#;
+            assert!(serve(&door, "200 OK", code).starts_with("POST /device "));
+            let waits = r#"{"status":400,"message":"authorization_pending"}"#;
+            serve(&door, "400 Bad Request", waits);
+            let keys = |n: u8| {
+                format!(
+                    r#"{{"access_token":"short{n}","refresh_token":"long{n}","expires_in":14000,"scope":["user:read:follows"]}}"#
+                )
+            };
+            let asked = serve(&door, "200 OK", &keys(1));
+            assert!(asked.contains("&device_code=secret&"), "{asked}");
+            let whose = |n: u8| {
+                let asked = serve(&door, "200 OK", r#"{"user_id":"4711","expires_in":14000}"#);
+                assert!(asked.starts_with("GET /validate "), "{asked}");
+                assert!(asked.contains(&format!("Authorization: OAuth short{n}\r\n")), "{asked}");
+            };
+            whose(1);
+            // the key was no good any more, so it gets the next one
+            serve(&door, "401 Unauthorized", "{}");
+            let asked = serve(&door, "200 OK", &keys(2));
+            assert!(asked.contains("grant_type=refresh_token&refresh_token=long1&"), "{asked}");
+            whose(2);
+            let one = |login: &str, more: &str| {
+                format!(
+                    r#"{{"data":[{{"user_login":"{login}","user_name":"{login}","game_name":"Chess","started_at":"2027-01-01T10:00:00Z"}}],"pagination":{{{more}}}}}"#
+                )
+            };
+            let asked = serve(&door, "200 OK", &one("harbour", r#""cursor":"next""#));
+            assert!(asked.starts_with("GET /streams/followed?user_id=4711&"), "{asked}");
+            assert!(asked.contains(&format!("Client-Id: {}\r\n", twitch::CLIENT)), "{asked}");
+            assert!(serve(&door, "200 OK", &one("quay", "")).contains("&after=next "));
+            // let go of at Twitch
+            serve(&door, "400 Bad Request", r#"{"status":400,"message":"Invalid refresh token"}"#);
+        });
+        let mut line = line(Feed::Twitch, "twitch");
+        let mut desk = line.desk(String::new(), true);
+        desk.at = [at.clone(), at.clone()];
+        desk.enter(&[], island::song::PEACH, &|p| opened.send(p.to_owned()).unwrap()).unwrap();
+        assert!(page.recv().unwrap().starts_with("https://www.twitch.tv/activate?"));
+        thread::spawn(move || desk.run());
+        assert_eq!(link(&line), Link::On);
+        assert_eq!(kept(&line.file).as_deref(), Some("long2"));
+        let heard = words(&line);
+        // nobody is new at the first look
+        let [Word::Card(lines, _)] = &heard[..] else { panic!("{heard:?}") };
+        let names: Vec<_> = lines.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(names, ["harbour", "quay"]);
+        let mut desk = line.desk("long2".into(), false);
+        desk.at = [at.clone(), at];
+        thread::spawn(move || desk.run());
+        assert!(matches!(link(&line), Link::No("Twitch wants you to sign in again")));
+        other.join().unwrap();
+        assert!(!line.file.exists());
     }
 
     #[test]
