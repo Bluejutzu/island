@@ -35,6 +35,7 @@ jobs:
             target/checks/island.exe
             target/checks/island-command.exe
             target/checks/examples/fake_player.exe
+            target/checks/examples/places.exe
           if-no-files-found: error
   try:
     needs: build

@@ -23,6 +23,8 @@ public static class Win {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref P p);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, int[] r);
+  public static int[] Size() { var r = new int[4]; GetClientRect(GetForegroundWindow(), r); return new[] { r[2], r[3] }; }
   public static string Front() { var s = new StringBuilder(200); GetWindowText(GetForegroundWindow(), s, 200); return s.ToString(); }
   public static P Corner() { var p = new P(); ClientToScreen(GetForegroundWindow(), ref p); return p; }
 }
@@ -98,22 +100,27 @@ try {
   Click-At $middle 6 8; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500
   $corner = [Win]::Corner()
   Check "its settings open" ([Win]::Front() -like "*Island*" -or [Win]::Front() -like "*ettings*") ([Win]::Front())
-  # the last names at the left are further down
-  [void][Win]::SetCursorPos($corner.X + 112, $corner.Y + 400); Start-Sleep -Milliseconds 300
-  [Win]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes(-2400), 0), [UIntPtr]::Zero); Start-Sleep -Milliseconds 700
-  Click-At ($corner.X + 112) ($corner.Y + 572); Picture "store-updates"
-  Click-At ($corner.X + 112) ($corner.Y + 440); Picture "store-general"
+  # everything in there is clicked by its name, see examples/places.rs. Nothing on these pages has to be scrolled to, only their names
+  function Wheel($by) { [void][Win]::SetCursorPos($corner.X + 112, $corner.Y + 400); Start-Sleep -Milliseconds 300; [Win]::mouse_event(0x800, 0, 0, [BitConverter]::ToUInt32([BitConverter]::GetBytes(120 * $by), 0), [UIntPtr]::Zero); Start-Sleep -Milliseconds 700 }
+  function Click-Setting($page, $what) {
+    $wide, $high = [Win]::Size(); $free = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom - $corner.Y
+    $said = "" | & "$Programs\examples\places.exe" $wide $high $free $page 0 $what; if ($LASTEXITCODE) { Note "can't click it: $said"; return }
+    $at = [int[]]($said -split " "); if ($what -like "Section(*") { Wheel 20; if ($at[0]) { Wheel (-$at[0]) } }
+    Click-At ($corner.X + $at[2]) ($corner.Y + $at[3])
+  }
+  Click-Setting "Look" "Section(Updates)"; Picture "store-updates"
+  Click-Setting "Look" "Section(General)"; Picture "store-general"
   $task = "HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData\$family\Island"
   function State { (Get-ItemProperty $task -ErrorAction SilentlyContinue).State }
   Check "it doesn't start with Windows by itself" ((State) -ne 2) "state $(State)"
-  Click-At ($corner.X + 600) ($corner.Y + 221); Picture "store-starts"
+  Click-Setting "General" "Toggle(Start)"; Picture "store-starts"
   Check "but does if you want" (Wait-For 5 { (State) -eq 2 }) "state $(State)"
-  Click-At ($corner.X + 600) ($corner.Y + 221)
+  Click-Setting "General" "Toggle(Start)"
   Check "and not any more" (Wait-For 5 { (State) -ne 2 }) "state $(State)"
   $run = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
   Check "without an entry of its own" (-not (Get-ItemProperty $run -ErrorAction SilentlyContinue).Island) $run
-  Click-At ($corner.X + 112) ($corner.Y + 440)
-  Click-At ($corner.X + 600) ($corner.Y + 409)
+  Click-Setting "Look" "Section(General)"
+  Click-Setting "General" "Toggle(Tips)"
   Check "what you change is where others find it" (Wait-For 5 { (Get-Content "$own\settings.txt" -Raw) -match "tips = off" }) "$own\settings.txt"
   Check "and not where the other one keeps it" ((Get-Content "$usual\settings.txt" -Raw) -notmatch "tips") $usual
 
