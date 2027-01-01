@@ -122,6 +122,7 @@ use super::zips::{self, Zipper};
 
 mod agenda;
 mod copied;
+mod feeds;
 mod hub;
 mod inside;
 mod links;
@@ -259,6 +260,8 @@ enum Tap {
     Task(String),
     /// Opens an app by Windows' name for it.
     App(String),
+    /// Shows a file where it is.
+    Folder(PathBuf),
     /// The list with downloads, and hiding the browser that has this one.
     Loads,
     Behind(String),
@@ -4035,6 +4038,8 @@ impl App {
                     Some(Tap::Behind(part)) => self.hide_browser(&part),
                     Some(Tap::Link(link)) => others::open(&link),
                     Some(Tap::App(app)) => others::open_app(&app),
+                    Some(Tap::Folder(file)) if file.exists() => others::show_in_folder(&file),
+                    Some(Tap::Folder(_)) => {}
                     Some(Tap::Update) => self.get_update(),
                     Some(Tap::Mend(who, again)) => {
                         if let Err(e) = self.mend(who, again) {
@@ -6681,6 +6686,7 @@ impl App {
             Event::Map => self.hear_maps(),
             Event::Hub => self.hear_hub(),
             Event::Offer => self.hear_offers(),
+            Event::Feed => self.hear_feeds(),
             Event::Colour => self.hear_picked(),
             Event::Weather => self.hear_weather(),
             Event::Picked => {
@@ -7056,6 +7062,8 @@ impl App {
             hub: self.hub_facts(),
             spotify: self.scout.link,
             google: self.more.google.link,
+            only_main: self.more.google.listed.only_main,
+            feeds: self.more.feeds.facts(),
             likes: self.scout.likes,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
                 Some(Told::Weather(_, name)) => Some(name.clone()),
@@ -7540,6 +7548,7 @@ impl App {
             Part::Location => others::open(LOCATION),
             Part::Spotify => self.link_spotify(),
             Part::Google => self.link_google(),
+            Part::Feed(feed) => self.link_feed(feed),
             Part::Dashboard => others::open(island::next::DASHBOARD),
             Part::Address => {
                 let done = others::copy_words(self.windows.island, island::next::BACK);

@@ -26,6 +26,15 @@ impl Voice {
     }
 }
 
+/// It's on a list somewhere else, and only looked at here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Theirs {
+    /// What it's called there.
+    pub id: String,
+    /// The day it's due, in days since 1970.
+    pub due: Option<i64>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Line {
     /// Empty if it's a voice note.
@@ -40,6 +49,7 @@ pub struct Line {
     pub every: Option<Every>,
     /// Tells it from another with the same words, as long as the island runs.
     pub id: u32,
+    pub there: Option<Theirs>,
 }
 
 impl PartialEq for Line {
@@ -61,12 +71,13 @@ impl Line {
             rang: false,
             every: None,
             id: 0,
+            there: None,
         })
     }
 
     fn speak(voice: Voice) -> Self {
         let (text, voice) = (String::new(), Some(voice));
-        Self { text, voice, done: false, at: None, rang: false, every: None, id: 0 }
+        Self { text, voice, done: false, at: None, rang: false, every: None, id: 0, there: None }
     }
 
     fn parse(line: &str) -> Option<Self> {
@@ -133,7 +144,31 @@ impl Notes {
     }
 
     pub fn write(&self) -> String {
-        self.0.iter().filter(|l| !l.done).map(Line::write).collect()
+        self.0.iter().filter(|l| !l.done && l.there.is_none()).map(Line::write).collect()
+    }
+
+    /// Whether there's no room for another one.
+    pub fn is_full(&self) -> bool {
+        self.0.iter().filter(|l| l.there.is_none()).count() >= MOST
+    }
+
+    /// What's on the list somewhere else now, behind your own, the next one due first.
+    pub fn bring(&mut self, mut all: Vec<(String, Theirs)>) {
+        all.sort_by_key(|(_, t)| t.due.unwrap_or(i64::MAX));
+        let (was, own) = std::mem::take(&mut self.0).into_iter().partition(|l| l.there.is_some());
+        self.0 = own;
+        let mut was: Vec<Line> = was;
+        let mut next = self.0.iter().chain(&was).map(|l| l.id).max().unwrap_or(0) + 1;
+        for (text, there) in all {
+            let Some(new) = Line::new(&text, None) else { continue };
+            let same = |l: &Line| l.there.as_ref().is_some_and(|t| t.id == there.id);
+            let before = was.iter().position(same).map(|i| was.remove(i));
+            let (id, done) = before.map_or((next, false), |l| (l.id, l.done));
+            next += (id == next) as u32;
+            self.0.push(Line { id, done, there: Some(there), ..new });
+        }
+        // what was just ticked off stays until someone looks away
+        self.0.extend(was.into_iter().filter(|l| l.done));
     }
 
     /// Whether there was anything to add, and room for it.
@@ -152,7 +187,7 @@ impl Notes {
     }
 
     fn put(&mut self, line: Option<Line>) -> bool {
-        let Some(mut line) = line.filter(|l| l.voice.is_some() || self.0.len() < MOST) else {
+        let Some(mut line) = line.filter(|l| l.voice.is_some() || !self.is_full()) else {
             return false;
         };
         line.id = self.0.iter().map(|l| l.id).max().unwrap_or(0) + 1;
@@ -234,6 +269,31 @@ mod tests {
         n.tick(1);
         assert!(n.sweep() && n.all().len() == 1);
         n.tick(7);
+    }
+
+    #[test]
+    fn some_are_on_a_list_somewhere_else() {
+        let task = |id: &str, due| (format!("do {id}"), Theirs { id: id.into(), due });
+        let texts = |n: &Notes| n.all().iter().map(|l| l.text.clone()).collect::<Vec<_>>();
+        let mut n = Notes::default();
+        n.add("buy milk");
+        n.bring(vec![task("a", None), task("b", Some(9)), task("c", Some(7))]);
+        assert_eq!(texts(&n), ["buy milk", "do c", "do b", "do a"]);
+        // they're never saved here, and take nobody's place
+        assert_eq!(n.write(), "buy milk\n");
+        n.tick(1);
+        let ids: Vec<_> = n.all().iter().map(|l| l.id).collect();
+        n.add("call Sam");
+        n.bring(vec![task("b", Some(9)), task("a", None)]);
+        assert_eq!(texts(&n), ["call Sam", "buy milk", "do b", "do a", "do c"]);
+        assert!(n.all()[4].done && n.all()[3].id == ids[3] && n.all()[4].id == ids[1]);
+        // it may not have heard of it yet
+        n.bring(vec![task("c", Some(7))]);
+        assert!(n.all()[2].done && n.sweep());
+        n.bring(Vec::new());
+        assert_eq!(texts(&n), ["call Sam", "buy milk"]);
+        n.bring((0..90).map(|i| task(&i.to_string(), None)).collect());
+        assert!(!n.is_full() && n.add("one more"));
     }
 
     #[test]

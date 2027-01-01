@@ -6,16 +6,30 @@ shows all of it with pictures.
 
 ## Next
 
-The island understands what you type in every language, keeps what you saved and connected safe, and reads
-better in German, Spanish and French. Connecting an app now starts where you read about it.
+There are more apps to connect, and it starts where you read about them. The island also understands what
+you type in every language, keeps what you saved and connected safe, and reads better in German, Spanish
+and French.
 
 ### New
 
+- **Your Outlook calendar and To Do tasks.** Connect a personal Microsoft account under *Settings › More apps*.
+  Its events are in your calendar, and its tasks are with your notes, where you tick them off.
+- **See how long you've been recording or live.** Connect OBS with one click under *Settings › More apps*. A
+  note tells you when a recording or replay is saved, and a click shows the file.
+- **Know who's live on Twitch.** A note tells you when someone you follow starts, and a click opens the stream.
+  A card says who's on right now. Connect it under *Settings › More apps*.
+- **Get messages from your own scripts.** Connect a topic of ntfy, and what's sent there comes up on the island.
+- **Keep an eye on your home.** Connect Home Assistant for its notifications, and a card with whatever has
+  the label *Island* there.
+- **Know who waits for you at GitLab.** Reviews, mentions and failed checks from your to-do list, also from a
+  GitLab of your own.
 - **Connect an app from the website.** Each one on [islandapp.dev/apps](https://islandapp.dev/apps) has a
   *Connect* button. It opens the island, which asks you first and then goes on to sign in.
 
 ### Improved
 
+- **More time to read after you connect something.** The page in your browser stays for ten seconds before it
+  goes on, instead of three.
 - **Answers of a chat keep their lines.** A list stays a list, and each paragraph begins on its own line.
 - **Songs, albums and artists fade out at the bottom** when there's more to scroll to, instead of ending in
   the middle of a row.
@@ -28,6 +42,9 @@ better in German, Spanish and French. Connecting an app now starts where you rea
 
 ### Fixed
 
+- **Google Calendar shows all your events.** Only your main calendar was there, and nothing older than two
+  months. Now it goes back three years, and has every calendar you ticked at Google, such as your family's.
+  Connect it once more to see those.
 - **Your notes, settings and recordings stay when another program is in the way.** When a backup or a
   virus scanner was using one of the island's files, it could look empty and then be written over.
   Now the island waits a moment, leaves the file alone if that's not enough, and tells you.
