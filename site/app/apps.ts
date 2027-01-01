@@ -264,7 +264,7 @@ export function thanks() {
     `<li><b>Let Windows run it</b><span>Windows doesn’t know who made it. If it warns you, click <em>More info</em>, then <em>Run anyway</em>.</span></li>` +
     `<li><b>Look at the top of your screen</b><span>The island shows you around, and you choose how it looks.</span></li></ol></section>` +
     `<section class="itself next"><h2>Introduce it to your apps</h2><div>` +
-    `<a href="/apps">${pile(["Spotify", "GitHub"])}<b>Every app</b><span>${new Intl.ListFormat("en-GB").format(Object.values(APPS).map((a) => a.name))}.</span></a>` +
+    `<a href="/apps"><span class="pile">${Object.values(APPS).map((a) => tile(a.name, a.mark)).join("")}</span><b>Every app</b><span>${new Intl.ListFormat("en-GB").format(Object.values(APPS).map((a) => a.name))}.</span></a>` +
     `<a href="/music">${pile(["Apple Music", "YouTube Music", "TIDAL", "SoundCloud", "VLC", "Firefox"])}<b>Music and videos</b><span>Play something, and it’s there. Nothing to connect.</span></a>` +
     `</div></section>`
   );
