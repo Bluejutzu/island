@@ -536,6 +536,10 @@ fn sign_at(row: Line) -> Option<char> {
             Part::Guide => '\u{E7BE}',
             Part::File | Part::Written => '\u{E8A5}',
             Part::Reset => '\u{E777}',
+            Part::Backup => '\u{E896}',
+            Part::RecoveryKey => '\u{E8D7}',
+            Part::Passkey => '\u{E928}',
+            Part::Restore => '\u{E898}',
             Part::Browse | Part::BrowseFor | Part::OpenLook => sign::FOLDER,
             Part::Unwatch | Part::Unprofile | Part::Unweek => sign::BIN,
             Part::Site(_) => '\u{E90B}',
@@ -994,6 +998,7 @@ pub struct Facts {
     /// And whether someone's calendar at Google is here.
     pub google: next::Link,
     pub only_main: bool,
+    pub backup: BackupFacts,
     /// The same for those that tell something by themselves, and where they are.
     pub feeds: [(next::Link, String); Feed::ALL.len()],
     /// And whether songs can be liked there, once it said so.
@@ -1023,6 +1028,16 @@ pub struct Facts {
     pub tells: [Tell; 7],
 }
 
+/// How it's going with backups: the button whose work goes on, and why the last one didn't.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BackupFacts {
+    pub goes: Option<Part>,
+    pub why: Option<(Part, &'static str)>,
+    /// Whether the key was ever copied, and whether a passkey opens them too.
+    pub copied: bool,
+    pub passkey: bool,
+}
+
 impl Facts {
     /// Claude Code and Codex have to be told of the island as well.
     fn agent(&self, c: &Card) -> Option<Agent> {
@@ -1042,6 +1057,7 @@ impl Facts {
             Part::Feed(feed) => waits(self.feeds[feed as usize].0),
             Part::GitHub => waits(self.hub.link),
             Part::Check => self.updating,
+            _ if self.backup.goes == Some(p) => Work::Goes,
             _ => Work::Rests,
         }
     }
@@ -2067,8 +2083,10 @@ impl SettingsWindow {
             }
             Part::Usual(d) => return Some(Wish::Step(d, d.usual())),
             Part::UsualPick(p) => return Some(Wish::Click(Part::UsualPick(p))),
-            Part::Clear | Part::Reset | Part::Delete if self.sure.is_none() => self.sure = Some(p),
-            Part::Clear | Part::Reset | Part::Delete => {
+            Part::Clear | Part::Reset | Part::Delete | Part::Restore if self.sure.is_none() => {
+                self.sure = Some(p);
+            }
+            Part::Clear | Part::Reset | Part::Delete | Part::Restore => {
                 self.sure = None;
                 return Some(Wish::Click(p));
             }
@@ -3388,8 +3406,8 @@ impl Frame<'_> {
                 let b = button(a);
                 self.says(pen, a, left, b.left - 10.0, &name, lacks.unwrap_or(about));
                 let leaves = go == "Disconnect";
-                let gone =
-                    matches!(p, Part::Reset | Part::Unprofile | Part::Unwatch | Part::Unweek);
+                let gone = self.sure == Some(Part::Restore) && p == Part::Restore
+                    || matches!(p, Part::Reset | Part::Unprofile | Part::Unwatch | Part::Unweek);
                 if gone || leaves {
                     return self.danger(pen, p, b, go);
                 }
@@ -3888,6 +3906,7 @@ impl Frame<'_> {
             l if l == Lines::Both || l == who => own,
             _ => "Isn’t asked",
         };
+        let why = f.backup.why.filter(|(of, _)| *of == p).map(|(_, why)| why);
         let (name, about, go) = match p {
             Part::GitHub => match f.hub.link {
                 next::Link::On => {
@@ -4064,6 +4083,35 @@ impl Frame<'_> {
             Part::Guide => ("Show me around", "The introduction from the first start", "Show"),
             Part::File => {
                 ("Settings file", "Everything here as text, except what’s personal", "Open")
+            }
+            Part::Backup => {
+                let about = match &f.backup {
+                    b if b.goes == Some(p) => "Packing it all up …",
+                    b if b.copied || b.passkey => "Settings, notes, history and more, encrypted",
+                    _ => "Settings, notes, history and more. Copy your key as well",
+                };
+                ("Save a backup", why.unwrap_or(about), "Save")
+            }
+            Part::RecoveryKey => {
+                ("Recovery key", "Opens every backup. Keep it in your password manager", "Copy")
+            }
+            Part::Passkey => {
+                let (about, go) = match &f.backup {
+                    b if b.goes == Some(p) => {
+                        ("Follow Windows. It asks twice, to try it out", "Add")
+                    }
+                    b if b.passkey => ("It’s on your phone or security key", "Remove"),
+                    _ => ("From your phone or a security key, next to the key above", "Add"),
+                };
+                ("Open backups with a passkey", why.unwrap_or(about), go)
+            }
+            Part::Restore => {
+                let (about, go) = match &f.backup {
+                    _ if self.sure == Some(p) => ("It replaces what’s here now", "Sure?"),
+                    b if b.goes == Some(p) => ("Opening it …", "Open"),
+                    _ => ("Copy its recovery key first, or use your passkey", "Open"),
+                };
+                ("Restore a backup", why.unwrap_or(about), go)
             }
             _ => (
                 "Reset all settings",
@@ -4969,6 +5017,7 @@ mod tests {
             spotify: next::Link::Off,
             google: next::Link::Off,
             only_main: false,
+            backup: BackupFacts::default(),
             feeds: Default::default(),
             likes: None,
             keys_taken: [false; Deed::COUNT],
@@ -5172,6 +5221,7 @@ mod tests {
         for (name, section, p) in [
             ("reset-sure", Section::General, Part::Reset),
             ("delete-sure", Section::Privacy, Part::Delete),
+            ("restore-sure", Section::General, Part::Restore),
         ] {
             (s.section, s.hover, s.sure) = (section, None, Some(p));
             s.scroll_by(1e6 * (section == Section::General) as u8 as f32);
@@ -5185,6 +5235,22 @@ mod tests {
             s.section = section;
             s.scroll_by(1e6);
             show(&mut s, &f, &format!("{section:?}-end").to_lowercase());
+            s.scroll_by(-1e6);
+        }
+        for (name, goes, why, passkey) in [
+            ("backup-waits", Some(Part::Passkey), None, false),
+            (
+                "backup-failed",
+                None,
+                Some((Part::Restore, "Copy the recovery key of this backup first")),
+                true,
+            ),
+        ] {
+            let mut backed = facts();
+            backed.backup = BackupFacts { goes, why, copied: true, passkey };
+            (s.section, s.hover) = (Section::General, None);
+            s.scroll_by(1e6);
+            show(&mut s, &backed, name);
             s.scroll_by(-1e6);
         }
         let mut told = facts();

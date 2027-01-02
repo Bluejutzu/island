@@ -72,6 +72,15 @@ pub enum For {
     /// A look to use, and one to write.
     Look,
     Save(String),
+    /// The same two for a backup.
+    Restore,
+    Backup,
+}
+
+impl For {
+    fn saves(&self) -> bool {
+        matches!(self, Self::Save(_) | Self::Backup)
+    }
 }
 
 /// Lets someone pick a file, on a thread of its own so that the
@@ -93,7 +102,7 @@ impl Picker {
         let (tell, window, over) = (self.tell.clone(), self.window, over.0 as isize);
         std::thread::spawn(move || {
             let file = pick(&what, HWND(over as *mut _));
-            let saves = matches!(what, For::Save(_));
+            let saves = what.saves();
             // whoever closes it wants none
             let Some(file) = file.ok().filter(|f| saves || Path::new(f).is_file()) else { return };
             if tell.send((what, file)).is_ok() {
@@ -107,25 +116,37 @@ impl Picker {
 fn pick(what: &For, over: HWND) -> Result<String> {
     unsafe {
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-        let dialog: IFileDialog = match what {
-            For::Save(_) => CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)?,
-            _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?,
+        let dialog: IFileDialog = if what.saves() {
+            CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)?
+        } else {
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?
         };
         dialog.SetTitle(&HSTRING::from(match what {
             For::Over => "Which app should the island stay over?",
             For::Profile(_) => "Which app should this profile come with?",
             For::Look => "Which look would you like?",
             For::Save(_) => "Where should your look go?",
+            For::Restore => "Which backup would you like back?",
+            For::Backup => "Where should your backup go?",
         }))?;
-        let kinds = ["Island looks", "Programs"].map(HSTRING::from);
-        let [looks, programs] = [(0, w!("*.island")), (1, w!("*.exe"))].map(|(i, like)| {
-            COMDLG_FILTERSPEC { pszName: PCWSTR(kinds[i].as_ptr()), pszSpec: like }
-        });
-        let look = matches!(what, For::Look | For::Save(_));
-        dialog.SetFileTypes(&[if look { looks } else { programs }])?;
-        if matches!(what, For::Save(_)) {
-            dialog.SetDefaultExtension(w!("island"))?;
-            dialog.SetFileName(w!("My look.island"))?;
+        let (kind, like, end, name) = match what {
+            For::Look | For::Save(_) => {
+                ("Island looks", w!("*.island"), w!("island"), w!("My look.island"))
+            }
+            For::Restore | For::Backup => (
+                "Island backups",
+                w!("*.islandbackup"),
+                w!("islandbackup"),
+                w!("My island.islandbackup"),
+            ),
+            For::Over | For::Profile(_) => ("Programs", w!("*.exe"), w!("exe"), w!("")),
+        };
+        let kind = HSTRING::from(kind);
+        let kind = COMDLG_FILTERSPEC { pszName: PCWSTR(kind.as_ptr()), pszSpec: like };
+        dialog.SetFileTypes(&[kind])?;
+        if what.saves() {
+            dialog.SetDefaultExtension(end)?;
+            dialog.SetFileName(name)?;
         }
         dialog.Show(Some(over))?;
         let name = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;

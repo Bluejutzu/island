@@ -431,6 +431,19 @@ pub fn copy_words(window: HWND, words: &str) -> bool {
     copy(window, &[(CF_UNICODETEXT.0 as u32, &wide.collect::<Vec<_>>())])
 }
 
+/// The same for a secret, which no history of copied things keeps.
+pub fn copy_secret(window: HWND, words: &str) -> bool {
+    let wide = words.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).collect::<Vec<_>>();
+    let [skips, keeps, sends] = [
+        w!("ExcludeClipboardContentFromMonitorProcessing"),
+        w!("CanIncludeInClipboardHistory"),
+        w!("CanUploadToCloudClipboard"),
+    ]
+    .map(|name| unsafe { RegisterClipboardFormatW(name) });
+    let no = &[0; 4][..];
+    copy(window, &[(skips, no), (keeps, no), (sends, no), (CF_UNICODETEXT.0 as u32, &wide)])
+}
+
 /// The same for a picture.
 pub fn copy_picture(window: HWND, png: &[u8], dib: &[u8]) -> bool {
     let kind = unsafe { RegisterClipboardFormatW(w!("PNG")) };
@@ -477,26 +490,31 @@ pub fn pasted(window: HWND) -> Option<String> {
 
 /// The same, as long as it's no longer than this.
 pub fn held(window: HWND, most: usize) -> Option<String> {
-    let read = |all: &[u8]| {
-        let wide = all.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c));
-        super::from_wide(&wide.take(most).collect::<Vec<_>>())
-    };
-    look(window, CF_UNICODETEXT.0 as u32, read)
+    look(window, CF_UNICODETEXT.0 as u32, false, |all| words(all, most))
+}
+
+/// The same even if it's a secret. Only for when someone wants to give the island one.
+pub fn secret(window: HWND) -> Option<String> {
+    look(window, CF_UNICODETEXT.0 as u32, true, |all| words(all, 200))
+}
+
+fn words(all: &[u8], most: usize) -> String {
+    let wide = all.as_chunks().0.iter().map(|c| u16::from_le_bytes(*c));
+    super::from_wide(&wide.take(most).collect::<Vec<_>>())
 }
 
 /// A picture that was copied, unless it's a secret or huge.
 pub fn held_picture(window: HWND) -> Option<Vec<u8>> {
-    look(window, CF_DIB.0 as u32, |all| (all.len() <= HUGE).then(|| all.to_vec()))?
+    look(window, CF_DIB.0 as u32, false, |all| (all.len() <= HUGE).then(|| all.to_vec()))?
 }
 
-fn look<T>(window: HWND, kind: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
+fn look<T>(window: HWND, kind: u32, secrets: bool, read: impl FnOnce(&[u8]) -> T) -> Option<T> {
     unsafe {
         let there =
             |name: PCWSTR| IsClipboardFormatAvailable(RegisterClipboardFormatW(name)).is_ok();
-        if there(w!("ExcludeClipboardContentFromMonitorProcessing"))
-            || there(w!("Clipboard Viewer Ignore"))
-            || IsClipboardFormatAvailable(kind).is_err()
-        {
+        let skips = there(w!("ExcludeClipboardContentFromMonitorProcessing"))
+            || there(w!("Clipboard Viewer Ignore"));
+        if skips && !secrets || IsClipboardFormatAvailable(kind).is_err() {
             return None;
         }
         if !open_clipboard(window) {
@@ -510,7 +528,7 @@ fn look<T>(window: HWND, kind: u32, read: impl FnOnce(&[u8]) -> T) -> Option<T> 
             let _ = GlobalUnlock(data);
             value
         };
-        let secret = number(w!("CanIncludeInClipboardHistory")) == Some(0);
+        let secret = !secrets && number(w!("CanIncludeInClipboardHistory")) == Some(0);
         let found = GetClipboardData(kind).ok().filter(|_| !secret).and_then(|d| {
             let data = HGLOBAL(d.0);
             let at = GlobalLock(data) as *const u8;

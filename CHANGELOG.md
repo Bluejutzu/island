@@ -11,6 +11,8 @@ of them.
 
 ### New
 
+- **Backups.** *Settings › General* saves your settings, notes, history and more as one encrypted file,
+  and puts it back on any PC. Your recovery key opens it, or a passkey from your phone or a security key.
 - **Home Assistant from the start.** [A guide](https://islandapp.dev/app/home-assistant#guide) says what it is,
   what to install, and how to get your home and its notifications on the island. *Show me* on its page in
   the settings opens it.

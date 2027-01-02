@@ -307,6 +307,14 @@ always with HTTPS. The same is in [PRIVACY.md](PRIVACY.md). *Delete all* disconn
 the island ever saved, except for your own files. Whatever it saves about you is encrypted for
 your Windows account, so another account, or someone with a copy of the files, can't read it.
 
+**Backups** are at the end of *General*. *Save* puts your settings, history, notes, events, snippets and
+what you pinned into one encrypted file, for another PC or just to be safe. Your **recovery key** opens
+it: *Copy* it once and keep it in your password manager, as nobody can open a backup without it. You can also
+add a **passkey** from your phone or a security key, which opens the backups you save from then on. An iPhone
+needs iOS 18.4 or newer for that. To restore one, copy the key and choose *Open*, or open it and say yes with
+your passkey. The island then starts again, with the backup in place of what was there. Files on the shelf
+and connected apps aren't in it.
+
 **History** lists which apps used the island: what they showed or asked, in which folder,
 which permission that took, through which programs it came, and what you answered. It
 also says who used the microphone and the camera, and for how long. Type to search it. It
