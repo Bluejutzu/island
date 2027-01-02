@@ -724,7 +724,7 @@ try {
     Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
     & $Command timer focus; Pump 1200; Picture "16d-focus"; Shows "rounds of work start from the terminal" -50 20
     & $Command timer tea 5; Pump 800
-    Click-At 0 20 1200; Picture "16da-two-timers"; Shows "two timers are on the same page" 0 145
+    Click-At 0 20 1200; Picture "16da-two-timers"; Shows "two timers are on the same page" 0 125
     Click-At 161 45 900; Shows "and the other one goes on" 0 60
     Click-At 161 45 300; Move-To $middle 600 1500
 
