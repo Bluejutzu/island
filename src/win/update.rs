@@ -264,8 +264,20 @@ pub fn ask_to(
     most: usize,
     tell: impl FnMut(usize),
 ) -> Result<(u32, Vec<u8>)> {
+    send(how, address, headers, form.unwrap_or_default().as_bytes(), most, tell)
+}
+
+/// And for what isn't text.
+pub fn send(
+    how: PCWSTR,
+    address: &str,
+    headers: &str,
+    what: &[u8],
+    most: usize,
+    tell: impl FnMut(usize),
+) -> Result<(u32, Vec<u8>)> {
     let since = Instant::now();
-    let answer = ask_quietly(how, address, headers, form, most, tell);
+    let answer = ask_quietly(how, address, headers, what, most, tell);
     crash::detail(|| {
         let host = address.split("://").nth(1).unwrap_or_default();
         let host = log::site(host.split(['/', ':']).next().unwrap_or_default());
@@ -282,7 +294,7 @@ fn ask_quietly(
     how: PCWSTR,
     address: &str,
     headers: &str,
-    form: Option<&str>,
+    what: &[u8],
     most: usize,
     mut tell: impl FnMut(usize),
 ) -> Result<(u32, Vec<u8>)> {
@@ -298,7 +310,9 @@ fn ask_quietly(
         let proxy = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
         let name = introduction(address);
         let all = Web::new(WinHttpOpen(&HSTRING::from(name), proxy, None, None, 0))?;
-        WinHttpSetTimeouts(all.0, 10_000, 10_000, 10_000, 30_000)?;
+        // a lot takes longer, also where the internet is slow
+        let sends = 10_000 + what.len() as i32 / 50;
+        WinHttpSetTimeouts(all.0, 10_000, 10_000, sends, 30_000)?;
         let site = Web::new(WinHttpConnect(all.0, &HSTRING::from(host), port, 0))?;
         let flags = if secure { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
         let (path, none) = (HSTRING::from(path), std::ptr::null());
@@ -307,9 +321,8 @@ fn ask_quietly(
             let wide: Vec<u16> = headers.encode_utf16().collect();
             WinHttpAddRequestHeaders(page.0, &wide, WINHTTP_ADDREQ_FLAG_ADD)?;
         }
-        let form = form.unwrap_or_default();
-        let body = (!form.is_empty()).then(|| form.as_ptr().cast());
-        let long = form.len() as u32;
+        let body = (!what.is_empty()).then(|| what.as_ptr().cast());
+        let long = what.len() as u32;
         WinHttpSendRequest(page.0, None, body, long, long, 0)?;
         WinHttpReceiveResponse(page.0, std::ptr::null_mut())?;
         let said = page.status()?;

@@ -3,7 +3,7 @@ name: Build
 # runs at the same time, as far as it can, with the profile that builds faster.
 on:
   pull_request:
-    paths-ignore: ["README.md", "CHANGELOG.md", "docs/**", "site/**"]
+    paths-ignore: ["README.md", "CHANGELOG.md", "docs/**", "site/**", "cloud/**"]
   workflow_dispatch:
 permissions:
   contents: read

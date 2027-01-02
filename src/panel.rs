@@ -545,6 +545,8 @@ pub enum Toggle {
     Wraps,
     Faces,
     KeepsPictures,
+    /// A backup in the cloud, once a day.
+    Cloud,
     Details,
     Reads,
     Smileys,
@@ -593,7 +595,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    const EXTRAS: usize = 66;
+    const EXTRAS: usize = 67;
     const PAGES: usize = Self::EXTRAS + Extra::ALL.len();
     pub const COUNT: usize = Self::PAGES + Tab::EXTRA.len();
 
@@ -641,6 +643,7 @@ impl Toggle {
             Self::Wraps => s.wraps,
             Self::Faces => s.wrap_pictures,
             Self::KeepsPictures => s.keeps_pictures,
+            Self::Cloud => s.cloud,
             Self::Details => s.details,
             Self::Reads => s.reads,
             Self::Smileys => s.smileys,
@@ -707,6 +710,7 @@ impl Toggle {
             Self::Wraps => &mut s.wraps,
             Self::Faces => &mut s.wrap_pictures,
             Self::KeepsPictures => &mut s.keeps_pictures,
+            Self::Cloud => &mut s.cloud,
             Self::Details => &mut s.details,
             Self::Reads => &mut s.reads,
             Self::Smileys => &mut s.smileys,
@@ -820,6 +824,7 @@ impl Toggle {
             Self::Performance,
             Self::Links,
             Self::Google,
+            Self::Cloud,
         ];
         rest.into_iter().chain(Extra::ALL.map(Self::Extra)).chain(Tab::EXTRA.map(Self::Page))
     }
@@ -892,6 +897,7 @@ impl Toggle {
             Self::Performance => 63,
             Self::Links => 64,
             Self::Google => 65,
+            Self::Cloud => 66,
             Self::Extra(e) => Self::EXTRAS + e as usize,
             Self::Page(t) => Self::PAGES + Tab::EXTRA.iter().position(|e| *e == t).unwrap_or(0),
         }
@@ -1975,6 +1981,10 @@ pub enum Part {
     RecoveryKey,
     Passkey,
     Restore,
+    /// The same in our cloud.
+    Cloud,
+    Fetch,
+    Wipe,
     /// Adds the calendar whose link was copied, takes one off, and gives it another
     /// colour.
     Calendar,
@@ -2254,6 +2264,9 @@ impl Line {
             Self::Do(Part::RecoveryKey) => ("Recovery key", "Opens your backups"),
             Self::Do(Part::Passkey) => ("Open backups with a passkey", "On your phone"),
             Self::Do(Part::Restore) => ("Restore a backup", ""),
+            Self::Do(Part::Cloud) => ("Save to the cloud", "Encrypted, on cloud.islandapp.dev"),
+            Self::Do(Part::Fetch) => ("Restore from the cloud", ""),
+            Self::Do(Part::Wipe) => ("Delete from the cloud", ""),
             Self::Do(Part::Check) => ("Look for updates", "Version"),
             Self::Do(Part::News) => ("What’s new", ""),
             Self::Do(Part::Licences) => ("Licences", ""),
@@ -2354,6 +2367,10 @@ impl Line {
             Self::Do(Part::RecoveryKey) => "password code secret encryption",
             Self::Do(Part::Passkey) => "iphone android webauthn fido yubikey security key unlock",
             Self::Do(Part::Restore) => "import new pc computer move transfer load",
+            Self::Do(Part::Cloud) => "backup upload online sync",
+            Self::Toggle(Toggle::Cloud, ..) => "automatic backup upload online sync daily",
+            Self::Do(Part::Fetch) => "backup download online sync new pc computer move",
+            Self::Do(Part::Wipe) => "backup remove online",
             Self::Pick(Pick::Updates, ..) => "automatic install upgrade",
             Self::Do(Part::CopyLook | Part::SaveLook) => "share export friend theme copy",
             Self::Do(Part::PasteLook | Part::OpenLook) => "import paste friend theme",
@@ -3509,6 +3526,15 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Do(Part::RecoveryKey),
             Do(Part::Passkey),
             Do(Part::Restore),
+            Head("In the cloud"),
+            Do(Part::Cloud),
+            toggle(
+                Toggle::Cloud,
+                "Save to the cloud every day",
+                "The newest one takes the place of the one before",
+            ),
+            Do(Part::Fetch),
+            Do(Part::Wipe),
             Note(
                 "Only your key or passkey opens it. Files on the shelf and connected apps aren’t in it.",
             ),

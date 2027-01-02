@@ -555,6 +555,8 @@ pub struct Settings {
     pub keeps_words: bool,
     /// The same for pictures from the internet, for a day.
     pub keeps_pictures: bool,
+    /// A backup goes to the cloud once a day.
+    pub cloud: bool,
     /// What the island does is in its log as well.
     pub details: bool,
     /// Every song that plays is written down, for a look back at the week and the month.
@@ -855,6 +857,7 @@ impl Default for Settings {
             keeps_loads: false,
             keeps_words: true,
             keeps_pictures: true,
+            cloud: false,
             details: false,
             wraps: false,
             only_songs: true,
@@ -1187,6 +1190,7 @@ impl Settings {
                 "listening" => s.listening = value == "count",
                 "lyrics kept" => s.keeps_words = value != "off",
                 "pictures kept" => s.keeps_pictures = value != "off",
+                "cloud" => s.cloud = value == "on",
                 "log" => s.details = value == "detailed",
                 "wraps" => s.wraps = value == "on",
                 "only music" => s.only_songs = value != "off",
@@ -1422,6 +1426,7 @@ impl Settings {
         let (maps, whose) = (on(self.maps), self.opens.word());
         let events = if self.google { "google" } else { "here" };
         let (pictures, images) = (on(self.wrap_pictures), on(self.keeps_pictures));
+        let cloud = on(self.cloud);
         let log = if self.details { "detailed" } else { "short" };
         let downloaded = if self.keeps_loads { "shelf" } else { "folder" };
         let (behind, in_call) = (self.behind.word(), shows(self.in_call));
@@ -1567,6 +1572,7 @@ impl Settings {
              # wrap pictures: covers and artists in it, which come from Deezer, on or off\nwrap pictures = {pictures}\n\n\
              # lyrics kept: keep the lyrics of songs on this PC for 30 days, on or off\nlyrics kept = {words}\n\n\
              # pictures kept: keep covers and artists from the internet for a day, on or off\npictures kept = {images}\n\n\
+             # cloud: save an encrypted backup to cloud.islandapp.dev once a day, on or off\ncloud = {cloud}\n\n\
              # log: short, only when something goes wrong, or detailed to find out why\nlog = {log}\n\n\
              # ahead: minutes before a meeting it counts down, 0 to 30\nahead = {ahead:.0}\n\n\
              # calendar: show its page always, or only once one is linked\ncalendar = {agenda}\n\n\
@@ -1946,6 +1952,7 @@ mod tests {
             keeps_loads: true,
             keeps_words: false,
             keeps_pictures: false,
+            cloud: true,
             details: true,
             wraps: true,
             only_songs: false,

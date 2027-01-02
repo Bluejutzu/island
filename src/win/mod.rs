@@ -5,6 +5,7 @@ mod calendars;
 mod calls;
 mod canvas;
 mod carry;
+mod cloud;
 pub mod crash;
 mod discord;
 mod faces;
