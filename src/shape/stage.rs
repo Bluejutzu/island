@@ -5,7 +5,8 @@
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
     Song,
-    Timer,
+    /// By its number.
+    Timer(u32),
     /// By its id.
     Task(String),
 }
@@ -88,7 +89,7 @@ mod tests {
     use super::*;
 
     fn acts() -> Vec<Act> {
-        vec![Act::Song, Act::Timer, Act::Task("a".into())]
+        vec![Act::Song, Act::Timer(1), Act::Task("a".into())]
     }
 
     #[test]

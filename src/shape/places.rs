@@ -6,6 +6,7 @@ use std::cell::Cell;
 
 use crate::chats::offer::Offer;
 use crate::chats::turn::TurnFace;
+use crate::day::timers;
 use crate::music::stats::Kind;
 use crate::setup::settings::{
     self, Card, Extra, Extras, Gauges, Hand, Settings, Spot, TILES, Thing, Tile, Times, WIDE,
@@ -39,6 +40,8 @@ const OUTPUTS: f32 = 40.0;
 /// The most things going on in sight, and how high each of them is.
 pub const GOING: usize = 4;
 pub const ROW_HIGH: f32 = 48.0;
+/// How high the line of another timer is.
+pub const OTHER: f32 = 36.0;
 /// The line below them that brings back a chat.
 const CLOSED: f32 = 36.0;
 
@@ -207,6 +210,11 @@ pub enum Button {
     /// Pauses the stopwatch.
     Hold,
     StopTimer,
+    /// Goes to where one can be added.
+    Another,
+    /// One of the others that run, and what ends it.
+    Other(usize),
+    EndOther(usize),
     /// One of the timers to choose from.
     Preset(usize),
     /// Where a timer can be typed.
@@ -1910,12 +1918,13 @@ pub enum Page {
     /// One of them up close, and whether there are others to go on to.
     Peek(bool),
     Board(Board),
-    /// A timer or stopwatch that runs.
+    /// A timer or stopwatch that runs, and how many others do.
     Running {
         stopwatch: bool,
+        others: usize,
     },
-    /// The same page when none does, with this many to choose from.
-    Clock(usize),
+    /// The same page to start one, with this many to choose from, and whether some run already.
+    Clock(usize, bool),
     Controls {
         volume: bool,
         light: bool,
@@ -2111,7 +2120,7 @@ impl Page {
             Self::Going(..) | Self::Chat(_) => Tab::Going,
             Self::Shelf(..) | Self::Peek(_) => Tab::Shelf,
             Self::Board(b) => b.pane.tab(),
-            Self::Running { .. } | Self::Clock(_) => Tab::Clock,
+            Self::Running { .. } | Self::Clock(..) => Tab::Clock,
             Self::Controls { .. } => Tab::Controls,
             Self::Busy(_) => Tab::Busy,
             Self::Weather(_) => Tab::Weather,
@@ -2144,8 +2153,9 @@ impl Page {
             Self::Shelf(0, p) => 102.0 + if p.heads(Tab::Shelf).is_empty() { 0.0 } else { 26.0 },
             Self::Shelf(..) => 142.0,
             Self::Board(b) => b.height(),
-            Self::Running { .. } => 88.0,
-            Self::Clock(_) => 114.0,
+            Self::Running { others: 0, .. } => 88.0,
+            Self::Running { others, .. } => 90.0 + OTHER * others as f32,
+            Self::Clock(..) => 114.0,
             Self::Weather(Weather { knows: Knows::Nowhere, .. }) => 132.0,
             Self::Weather(w) => 262.0 + if w.outside { 64.0 } else { 0.0 },
             Self::Busy(m) => m.height(),
@@ -2555,13 +2565,25 @@ pub fn buttons(view: View) -> Vec<(Button, Area)> {
             }
             list.push((Button::Peeked, PEEK));
         }
-        Page::Running { stopwatch } => {
+        Page::Running { stopwatch, others } => {
+            if others + 1 < timers::MOST {
+                list.push((Button::Another, Area::new(190.0, 24.0, 230.0, 66.0)));
+            }
             let first = if stopwatch { Button::Hold } else { Button::AddMinute };
             list.push((first, Area::new(240.0, 24.0, 330.0, 66.0)));
             list.push((Button::StopTimer, Area::new(342.0, 24.0, 420.0, 66.0)));
+            for i in 0..others {
+                let top = 84.0 + OTHER * i as f32;
+                list.push((Button::Other(i), Area::new(12.0, top, 384.0, top + OTHER - 2.0)));
+                list.push((Button::EndOther(i), Area::new(388.0, top, 424.0, top + OTHER - 2.0)));
+            }
         }
-        Page::Clock(presets) => {
-            list.push((Button::Field, Area::new(20.0, 18.0, 220.0, 56.0)));
+        Page::Clock(presets, back) => {
+            let left = if back { 48.0 } else { 20.0 };
+            if back {
+                list.push((Button::Before, Area::new(12.0, 21.0, 44.0, 53.0)));
+            }
+            list.push((Button::Field, Area::new(left, 18.0, 220.0, 56.0)));
             list.push((Button::Focus, Area::new(230.0, 18.0, 300.0, 56.0)));
             list.push((Button::Stopwatch, Area::new(310.0, 18.0, 420.0, 56.0)));
             let n = presets.clamp(1, PRESETS);
@@ -2846,7 +2868,9 @@ mod tests {
                     list.push(View::Open(page));
                 }
             }
-            list.push(View::Open(Page::Running { stopwatch: on }));
+            list.extend(
+                (0..timers::MOST).map(|others| View::Open(Page::Running { stopwatch: on, others })),
+            );
         }
         list.extend(Step::ALL.map(View::Guide));
         for (lines, answers) in [(0, 1), (1, 2), (3, 3), (LINES, 4), (LINES, 5)] {
@@ -2986,7 +3010,7 @@ mod tests {
             }
         }
         list.extend([true, false].map(|joins| View::Call(210.0, joins)));
-        list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n))));
+        list.extend((0..=PRESETS).map(|n| View::Open(Page::Clock(n, n % 2 == 0))));
         for knows in [Knows::Looks, Knows::Weather, Knows::Nowhere, Knows::Nothing] {
             for (others, outside) in [(false, false), (false, true), (true, false), (true, true)] {
                 list.push(View::Open(Page::Weather(Weather { others, outside, knows })));

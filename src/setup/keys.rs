@@ -556,7 +556,8 @@ mod tests {
         let player = |e| Page::Player(Layout::new(Some(200.0), true, e));
         let (volume, light, microphone, gadgets) = (true, true, true, true);
         let controls = Page::Controls { volume, light, outputs: 3, apps: 4, microphone, gadgets };
-        let pages = [player(Extras::default()), player(Extras::NONE), controls, Page::Clock(4)];
+        let pages =
+            [player(Extras::default()), player(Extras::NONE), controls, Page::Clock(4, true)];
         let stats = crate::shape::places::Stats {
             found: true,
             by: true,
@@ -568,7 +569,7 @@ mod tests {
             Page::Shelf(5, Default::default()),
             Page::Peek(true),
             Page::Going(4, true, false),
-            Page::Running { stopwatch: true },
+            Page::Running { stopwatch: true, others: 3 },
         ];
         let large = |e| Page::Large(Layout::new(Some(200.0), true, e));
         let large = [large(Extras::default()), large(Extras::NONE)];

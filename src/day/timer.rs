@@ -148,6 +148,77 @@ impl Timer {
         is(SLEEP, &self.label.to_lowercase()) && !self.is_stopwatch()
     }
 
+    pub fn is_focus(&self) -> bool {
+        self.rounds.is_some()
+    }
+
+    /// Nobody needs two of these at once.
+    pub fn is_like(&self, o: &Self) -> bool {
+        let both = |is: fn(&Self) -> bool| is(self) && is(o);
+        both(Self::is_stopwatch) || both(Self::is_focus) || both(Self::sleeps)
+    }
+
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// When it does, which a stopwatch never does.
+    pub fn ends(&self) -> f64 {
+        match self.kind {
+            Kind::Down { ends, .. } => ends,
+            Kind::Up { .. } => f64::INFINITY,
+        }
+    }
+
+    /// Seconds since it ended.
+    pub fn late(&self, now: f64) -> f64 {
+        now - self.ends()
+    }
+
+    /// As a line, with the seconds since 1970, which are `ahead` of its own.
+    pub fn write(&self, ahead: f64) -> String {
+        match self.kind {
+            Kind::Down { ends, total, .. } => {
+                let r =
+                    self.rounds.unwrap_or(Rounds { work: 0, rest: 0, round: 0, resting: false });
+                let Rounds { work, rest, round, resting } = r;
+                let (ends, resting) = (ends + ahead, resting as u8);
+                format!("down {ends:.1} {total} {work} {rest} {round} {resting} {}", self.label)
+            }
+            Kind::Up { since, held } => {
+                let held = held.map_or("-".into(), |h| format!("{h:.1}"));
+                format!("up {:.1} {held} {}", since + ahead, self.label)
+            }
+        }
+    }
+
+    pub fn parse(line: &str, now: f64, ahead: f64) -> Option<Self> {
+        let number = |w: Option<&str>| w?.parse::<f64>().ok().filter(|n| n.is_finite());
+        let (kind, rest) = line.split_once(' ')?;
+        let (kind, rounds, label) = match kind {
+            "down" => {
+                let mut words = rest.splitn(7, ' ');
+                let (ends, total) = (number(words.next())? - ahead, number(words.next())?);
+                let mut count = || words.next()?.parse::<u32>().ok();
+                let (work, rest, round, resting) = (count()?, count()?, count()?, count()? > 0);
+                let rounds = (round > 0).then_some(Rounds { work, rest, round, resting });
+                let total = total.max(1.0);
+                // the clock of the PC may have changed since
+                let ends = ends.min(now + total);
+                (Kind::Down { ends, total, rang: false }, rounds, words.next()?)
+            }
+            "up" => {
+                let mut words = rest.splitn(3, ' ');
+                let since = (number(words.next())? - ahead).min(now);
+                let held = words.next()?;
+                let held = if held == "-" { None } else { Some(number(Some(held))?) };
+                (Kind::Up { since, held }, None, words.next()?)
+            }
+            _ => return None,
+        };
+        Some(Self { label: label.into(), kind, rounds })
+    }
+
     pub fn rang(&self) -> bool {
         matches!(self.kind, Kind::Down { rang: true, .. })
     }

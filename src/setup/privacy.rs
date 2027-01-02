@@ -152,7 +152,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shelf,
                 "Notes, calendars and your listening",
-                "Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you \
+                "Your quick notes and reminders, until you tick them off, with the sound of your voice notes. Timers that run, until they end. The last 8 colours you \
                  picked. The links of your calendars, \
                  encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
@@ -165,7 +165,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 "Backups",
                 "Only when you save one: your settings, history, notes and voice notes, events, \
                  snippets, what you listened to and what you pinned, in one file where you want \
-                 it. Files on the shelf and the keys of connected apps aren’t in it. It’s encrypted \
+                 it. Files on the shelf, timers and the keys of connected apps aren’t in it. It’s encrypted \
                  with a recovery key made on this PC, which is kept here, encrypted for your \
                  Windows account. If you add a passkey, Windows asks your phone or security key for it, \
                  and the file says which one fits. The island sends the file nowhere, unless you \

@@ -347,7 +347,7 @@ impl App {
             }
             Found::Time(_, time, _) => self.copy_found(&time, Icon::Ended(true)),
             Found::Colour(c, code) => self.copy_found(&code, Icon::Swatch(c)),
-            Found::Timer(t) => self.start_timer(t),
+            Found::Timer(t) => _ = self.start_timer(t),
             Found::Snippet(s, _) => {
                 if self.copy(&s.text) {
                     let words = format!(";{} is copied", s.name);

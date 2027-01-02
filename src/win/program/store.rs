@@ -27,6 +27,7 @@ const NAME: PCWSTR = w!("Island");
 
 const SHELF: &str = "shelf.locked";
 const HISTORY: &str = "history.locked";
+const TIMERS: &str = "timers.locked";
 /// The folder with copied pictures that were pinned, which are locked as well.
 const PINNED: &str = "pinned";
 /// The same for voice notes.
@@ -34,7 +35,7 @@ const VOICES: &str = "voices";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
-const LOCKED: [&str; 11] = [
+const LOCKED: [&str; 12] = [
     SHELF,
     HISTORY,
     PERSONAL,
@@ -46,6 +47,7 @@ const LOCKED: [&str; 11] = [
     "snippets.locked",
     "clips.locked",
     "timings.locked",
+    TIMERS,
 ];
 /// A backup that's put back with the next start, and what opens the ones made here.
 const RESTORE: &str = "restore.locked";
@@ -279,10 +281,10 @@ fn move_in(from: &Path, own: &Path) {
     }
 }
 
-/// What another PC can use as well. Files on the shelf are only here, and the keys of other
-/// apps stay here.
+/// What another PC can use as well. Files on the shelf are only here, timers are over by
+/// then, and the keys of other apps stay here.
 fn goes_along(name: &str) -> bool {
-    let locked = |n: &str| n != SHELF && LOCKED.contains(&n);
+    let locked = |n: &str| ![SHELF, TIMERS].contains(&n) && LOCKED.contains(&n);
     let inside = |(folder, file): (&str, &str)| {
         let id = file.strip_suffix(".locked").unwrap_or_default();
         [PINNED, VOICES].contains(&folder)
@@ -826,6 +828,7 @@ mod tests {
         for (name, what) in [
             ("notes.locked", "buy milk\n"),
             (SHELF, "C:\\a.png\n"),
+            (TIMERS, "an old one"),
             ("voices/1f.locked", "a voice"),
             ("pinned/2e.locked", "a picture"),
         ] {
@@ -837,9 +840,12 @@ mod tests {
         let names: Vec<_> = files.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(names, ["settings.txt", "notes.locked", "pinned/2e.locked", "voices/1f.locked"]);
 
-        for (name, what) in
-            [("history.locked", "npm test"), (SHELF, "C:\\b.png\n"), ("voices/3d.locked", "mine")]
-        {
+        for (name, what) in [
+            ("history.locked", "npm test"),
+            (SHELF, "C:\\b.png\n"),
+            (TIMERS, "tea"),
+            ("voices/3d.locked", "mine"),
+        ] {
             assert!(keep_bytes(&new.join(name), what.as_bytes()));
         }
         let mut files = files;
@@ -862,6 +868,7 @@ mod tests {
         // what the backup doesn't have is gone, but the shelf is about this PC
         assert_eq!((text("history.locked"), text("voices/3d.locked")), (None, None));
         assert_eq!(text(SHELF).as_deref(), Some("C:\\b.png\n"));
+        assert_eq!(text(TIMERS).as_deref(), Some("tea"));
         assert!(!new.join("github.key").exists() && !env::temp_dir().join("out.locked").exists());
 
         // a file that's in use right now isn't left out without a word

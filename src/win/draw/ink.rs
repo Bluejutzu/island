@@ -249,6 +249,8 @@ pub struct Scene {
     /// While it's thrown, held or on its way back.
     pub bent: Option<Splash>,
     pub timer: Option<Face>,
+    /// The others, on the same page.
+    pub timers: Vec<Face>,
     /// What another program is busy with.
     pub task: Option<TaskFace>,
     pub task_by: Option<Emblem>,
@@ -352,6 +354,7 @@ impl Scene {
             load: (0.0, 0.0),
             bent: None,
             timer: None,
+            timers: Vec::new(),
             task: None,
             task_by: None,
             second: None,
@@ -1416,6 +1419,8 @@ pub struct ClockFace {
     /// It was entered but makes no sense.
     pub wrong: bool,
     pub presets: Vec<u32>,
+    /// Some run already, and this goes back to them.
+    pub back: bool,
 }
 
 /// The time the way it's written where you live.
@@ -2601,9 +2606,11 @@ impl<'a> Pen<'a> {
                 }
                 9 => {
                     if let Some(face) = &scene.timer {
-                        at(self, WIDTH, 88.0);
-                        let view = View::Open(Page::Running { stopwatch: face.stopwatch });
-                        self.open_timer(face, scene, view);
+                        let others = scene.timers.len();
+                        let page = Page::Running { stopwatch: face.stopwatch, others };
+                        at(self, WIDTH, page.height());
+                        self.open_timer(face, scene, View::Open(page));
+                        self.other_timers(scene, View::Open(page))?;
                     }
                 }
                 10 => {
@@ -6408,8 +6415,16 @@ impl<'a> Pen<'a> {
 
     fn open_timer(&self, face: &Face, scene: &Scene, view: View) {
         let texts = &self.ink.texts;
-        self.text(timer_name(face), &texts.artist, GREY, rect(20.0, 14.0, 230.0, 34.0));
-        self.text(&face.text, &texts.big, AMBER, rect(20.0, 33.0, 230.0, 75.0));
+        // the one that rings has no room for that
+        let another = area(view, Button::Another).filter(|_| view != View::Rang);
+        let right = another.map_or(230.0, |a| a.left - 8.0);
+        self.text(timer_name(face), &texts.artist, GREY, rect(20.0, 14.0, right, 34.0));
+        self.text(&face.text, &texts.big, AMBER, rect(20.0, 33.0, right, 75.0));
+        if let Some(a) = another {
+            self.back(Button::Another, a, GROOVE, scene);
+            let (x, y) = a.middle();
+            self.sign(sign::PLUS, false, WHITE, x, y);
+        }
         let light = [1.0, 0.78, 0.486, 1.0];
         let back = thin(AMBER, 0.2);
         self.button(Button::AddMinute, "+1 min", back, light, view, scene);
@@ -6418,8 +6433,35 @@ impl<'a> Pen<'a> {
         self.button(Button::StopTimer, "Stop", GROOVE, WHITE, view, scene);
     }
 
+    fn other_timers(&self, scene: &Scene, view: View) -> Result<()> {
+        for (i, face) in scene.timers.iter().enumerate() {
+            let (Some(a), Some(end)) =
+                (area(view, Button::Other(i)), area(view, Button::EndOther(i)))
+            else {
+                continue;
+            };
+            if scene.over(Button::Other(i)) {
+                self.back(Button::Other(i), a, TILE, scene);
+            }
+            let texts = &self.ink.texts;
+            let c = if face.held { thin(AMBER, 0.6) } else { AMBER };
+            self.ring(face.part, c, a.left + 18.0, a.middle().1, RING)?;
+            let r = rect(a.left + 36.0, a.top, a.right - 84.0, a.bottom);
+            self.text(timer_name(face), &texts.small_title, WHITE, r);
+            let r = rect(a.right - 80.0, a.top, a.right - 8.0, a.bottom);
+            self.text(&face.text, &texts.number, c, r);
+            let over = scene.over(Button::EndOther(i));
+            self.back(Button::EndOther(i), end, if over { TILE } else { thin(TILE, 0.0) }, scene);
+            self.cross(end.middle(), if over { WHITE } else { GREY });
+        }
+        Ok(())
+    }
+
     fn clock(&mut self, c: &ClockFace, scene: &Scene) {
-        let view = View::Open(Page::Clock(c.presets.len()));
+        let view = View::Open(Page::Clock(c.presets.len(), c.back));
+        if c.back {
+            self.turns(Button::Before, false, view, scene);
+        }
         self.arrive(0);
         if let Some(a) = area(view, Button::Field) {
             let r = of(a);
@@ -6430,7 +6472,12 @@ impl<'a> Pen<'a> {
             };
             self.rounded(TILE, r, 12.0);
             self.line_box(r, 12.0, 1.4, edge);
-            self.field(c.typed.as_ref(), "“tea 5”, “90s”, “sleep 30”", r);
+            let hint = if c.back {
+                "“tea 5”, “90s”"
+            } else {
+                "“tea 5”, “90s”, “sleep 30”"
+            };
+            self.field(c.typed.as_ref(), hint, r);
         }
         self.arrive(1);
         self.button(Button::Focus, "Focus", GROOVE, WHITE, view, scene);

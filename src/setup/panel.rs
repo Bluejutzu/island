@@ -7,6 +7,7 @@ use crate::connect::feeds::Feed;
 use crate::connect::github::{self, Matter, Tell};
 use crate::day::calendar::CALENDARS;
 use crate::day::maps::Maps;
+use crate::day::timers;
 use crate::day::weather::{Degrees, Near, PLACES, Place};
 use crate::day::zones::CITIES;
 use crate::desk::quick::Match;
@@ -102,27 +103,29 @@ impl Menu {
         Self { rows: list, height: y + EDGE }
     }
 
-    /// With `profiles` to switch between, if anyone does that.
+    /// With how many timers `run`, and `profiles` to switch between, if anyone does that.
     pub fn main(
         timers: &[u32],
-        timer: bool,
+        run: usize,
         awake: bool,
         hidden: bool,
         tucks: bool,
         profiles: &[(Uses, String)],
     ) -> Self {
         let item = |a, words| vec![Row::Item(a, words)];
-        let mut rows = if timer {
-            vec![item(Act::StopTimer, "Stop the timer")]
-        } else {
-            let chip = |m: &u32| Row::Chip(Act::Timer(*m), m.to_string());
-            let chips: Vec<_> = timers.iter().take(5).map(chip).collect();
-            if chips.is_empty() {
-                Vec::new()
-            } else {
-                vec![vec![Row::Title("Start a timer, in minutes")], chips]
-            }
-        };
+        let chip = |m: &u32| Row::Chip(Act::Timer(*m), m.to_string());
+        let chips: Vec<_> = timers.iter().take(5).map(chip).collect();
+        let mut rows = Vec::new();
+        if !chips.is_empty() && run < timers::MOST {
+            let title =
+                if run > 0 { "Start another, in minutes" } else { "Start a timer, in minutes" };
+            rows.extend([vec![Row::Title(title)], chips]);
+        }
+        match run {
+            0 => {}
+            1 => rows.push(item(Act::StopTimer, "Stop the timer")),
+            _ => rows.push(item(Act::StopTimer, "Stop all timers")),
+        }
         let sleep = if awake { "Let the PC sleep again" } else { "Keep the PC awake" };
         rows.push(item(Act::Awake(!awake), sleep));
         rows.push(item(Act::Colour, "Pick a colour"));
@@ -4568,8 +4571,8 @@ mod tests {
         ];
         let some = ["None", "Gaming", "Work", "Music"].map(|n| (Uses::ByApp, n.to_string()));
         for on in [false, true] {
-            list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on, on, on, on, &some));
-            list.push(Menu::main(&[], on, !on, on, !on, &[]));
+            list.push(Menu::main(&[1, 5, 10, 25, 1440, 7], on as usize, on, on, on, &some));
+            list.push(Menu::main(&[], 2 * on as usize, !on, on, !on, &[]));
         }
         list
     }
