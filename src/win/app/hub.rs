@@ -9,7 +9,7 @@ use island::github::{
 use island::places::Hub as Size;
 
 use super::super::github::{Keeper, Said};
-use super::super::ink::{HubBranch, HubFace, HubRow, HubSide, Stage, What};
+use super::super::ink::{HubBranch, HubFace, HubRow, HubSide, Source, Stage, What};
 use super::super::panel::{HubFacts, Watched};
 use super::inside::Level;
 use super::*;
@@ -310,13 +310,20 @@ impl App {
             Mood::Plain => (Icon::Words, ""),
         };
         let face = if self.settings.smileys { face } else { "" };
-        let words = format!("{}{face} · {}", e.words, e.about);
-        let logo = match e.by.picture.is_empty() {
-            true => Mark::named("github").map(Logo::Mark),
-            false => Some(Logo::App(e.by.picture)),
+        let words = match e.about.is_empty() {
+            true => format!("{}{face}", e.words),
+            false => format!("{}{face} · {}", e.words, e.about),
         };
+        let github = Mark::named("github");
+        // once is enough
+        let (logo, mark) = match e.by.picture.is_empty() {
+            true => (github.map(Logo::Mark), None),
+            false => (Some(Logo::App(e.by.picture)), github),
+        };
+        let name = e.repo.rsplit('/').next().unwrap_or_default().to_owned();
+        let note = Note { words, icon, by: None, from: Some(Source { name, mark }) };
         let tap = if e.address.is_empty() { Tap::Open(Tab::Hub) } else { Tap::Link(e.address) };
-        self.say_for(logo, words, icon, tap);
+        self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }
 
     /// Goes to the page if this is one of its tasks.

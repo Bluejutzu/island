@@ -1265,6 +1265,15 @@ pub struct Note {
     pub icon: Icon,
     /// Takes the place of the icon, which leaves a dot at its corner.
     pub by: Option<Emblem>,
+    /// Where it comes from, at its right end.
+    pub from: Option<Source>,
+}
+
+/// Such as a repository, and the mark of the site it's on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Source {
+    pub name: String,
+    pub mark: Option<Mark>,
 }
 
 #[derive(Clone, Debug)]
@@ -1850,7 +1859,14 @@ impl Ink {
 
     /// How wide a note is, with its icon.
     pub fn measure_note(&self, n: &Note) -> f32 {
-        self.wide(&n.words).min(300.0) + 64.0
+        let from = self.measure_source(n);
+        self.wide(&n.words).min(300.0).min(376.0 - from) + from + 64.0
+    }
+
+    /// The same for where it comes from, with the room before it.
+    fn measure_source(&self, n: &Note) -> f32 {
+        let mark = |s: &Source| if s.mark.is_some() { 20.0 } else { 0.0 };
+        n.from.as_ref().map_or(0.0, |s| 12.0 + mark(s) + self.wide(&s.name).ceil().min(110.0))
     }
 
     /// How wide the words of a note are.
@@ -3254,9 +3270,19 @@ impl<'a> Pen<'a> {
             Icon::Photo(Some(p)) => self.picture(p, rect(12.0, 7.0, 40.0, 33.0), 4.0)?,
             Icon::Photo(None) => self.sign(sign::PHOTO, true, WHITE, 28.0, 20.0),
         }
-        let r = rect(left, 0.0, wide - 6.0, 40.0);
         let format = &self.ink.texts.small_title;
-        self.text(&n.words, format, WHITE, r);
+        let mut end = wide - 6.0;
+        if let Some(s) = &n.from {
+            let start = wide - 18.0 - self.ink.measure_source(n) + 12.0;
+            let mut name = start;
+            if let Some(m) = s.mark {
+                self.mark(m, GREY, start + 7.0, 20.0, 14.0)?;
+                name += 20.0;
+            }
+            self.text(&s.name, format, GREY, rect(name, 0.0, wide - 15.0, 40.0));
+            end = start - 8.0;
+        }
+        self.text(&n.words, format, WHITE, rect(left, 0.0, end, 40.0));
         Ok(())
     }
 

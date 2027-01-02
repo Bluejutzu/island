@@ -815,6 +815,12 @@ h2 {
   justify-content: center;
   color: var(--c);
 }
+.isl .from {
+  color: var(--grey);
+}
+.v.in .note a {
+  pointer-events: auto;
+}
 .mark b {
   width: 15px;
   height: 15px;

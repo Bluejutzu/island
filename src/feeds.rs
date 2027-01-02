@@ -93,6 +93,8 @@ pub struct Note {
     pub own: &'static str,
     /// And what the app said.
     pub words: String,
+    /// Where that is, such as a project.
+    pub from: String,
     /// What a click opens: a site, or a file in its folder.
     pub link: String,
     pub file: Option<PathBuf>,

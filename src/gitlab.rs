@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::feeds::{Note, Word, split};
+use crate::talk::clean;
 
 pub const SITE: &str = "https://gitlab.com";
 /// The last ones are enough, as it asks again soon.
@@ -73,8 +74,9 @@ fn item(v: &Value) -> Option<(u64, Word)> {
     let text = |s: &Value| s.as_str().unwrap_or_default().to_owned();
     let title = text(&v["target"]["title"]);
     let title = if title.is_empty() { text(&v["body"]) } else { title };
-    let note = Note::new(&title, &text(&v["project"]["name"]), &text(&v["target_url"]));
-    Some((v["id"].as_u64()?, Word::Note(Note { own, ..note })))
+    let note = Note::new(&title, "", &text(&v["target_url"]));
+    let from = clean(&text(&v["project"]["name"]), 40);
+    Some((v["id"].as_u64()?, Word::Note(Note { own, from, ..note })))
 }
 
 /// What came since the last look. At the first one nothing is new.
@@ -125,8 +127,8 @@ mod tests {
         let all = read(&page(&[9, 7])).unwrap();
         let Word::Note(n) = &all[1].1 else { panic!() };
         assert_eq!(
-            (all[1].0, n.own, n.words.as_str()),
-            (9, "Waits for your review", "Winter hours · harbour")
+            (all[1].0, n.own, n.words.as_str(), n.from.as_str()),
+            (9, "Waits for your review", "Winter hours", "harbour")
         );
         assert!(n.link.ends_with("/merge_requests/4"));
         let mut last = None;

@@ -95,7 +95,7 @@ const APPS: Record<string, App> = {
     shows: "checks",
     picture: ["changes", "The files of a commit on the left, and what changed in one of them on the right"],
     steps: [
-      { title: "Choose your repositories", text: "Pick one it suggests, type `owner/name` or paste a link, under *Settings › GitHub*. You hear about what happens in them.", shows: "github" },
+      { title: "Choose your repositories", text: "Pick one it suggests, type `owner/name` or paste a link, under *Settings › GitHub*. You hear about what happens in them, and a click on a note opens it on GitHub.", shows: "github" },
       { title: "Read what changed", text: "Click a commit or a pull request. Its files are on the left, and the code is beside them.", at: [286, 496] },
       { title: "Find out why a check failed", text: "*Checks* lists how each of them went.", at: [1410, 53] },
       { title: "Go on in your browser", text: "The globe opens what you’re looking at on GitHub.", at: [1543, 53], ring: true },

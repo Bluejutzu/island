@@ -40,13 +40,17 @@ export function preview(shows: string, name: string, mark: string, colour: strin
     case "meeting":
       return one(note("Standup in 5 min", { button: "Join" }));
     case "checks":
-      return one(note("Checks passed"));
+      return one(note("Checks passed", { from: "island" }));
     case "github":
-      return ["Sam pushed to main", "Kim wants your review", "Checks failed on main"].map((t) => ({ want: note(t), lasts: 2.4 }));
+      return [
+        ["Sam pushed to main", "commits/main"],
+        ["Kim wants your review", "pulls"],
+        ["Checks failed on main", "actions"],
+      ].map(([t, page]) => ({ want: note(t, { from: "island", link: `https://github.com/Bluejutzu/island/${page}` }), lasts: 2.4 }));
     case "gitlab":
-      return ["Waits for your review", "You were mentioned", "Checks failed"].map((t) => ({ want: note(`${t} · Winter hours`), lasts: 2.4 }));
+      return ["Waits for your review", "You were mentioned", "Checks failed"].map((t) => ({ want: note(`${t} · Winter hours`, { from: "harbour" }), lasts: 2.4 }));
     case "review":
-      return one(note("Waits for your review · Winter hours"));
+      return one(note("Waits for your review · Winter hours", { from: "harbour" }));
     case "records":
       return one(note("Recording", { end: "12:04" }));
     case "live":
