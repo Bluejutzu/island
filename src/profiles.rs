@@ -1,6 +1,5 @@
 //! Other looks and hiding rules for some apps, and a look as a code for others.
 
-use crate::lang::say;
 use crate::settings::{Settings, same_app};
 
 /// What makes up a look, by the words in the settings file. Nothing in here says
@@ -126,7 +125,7 @@ impl Profile {
     /// Those that are there at first.
     pub fn usual() -> Vec<Self> {
         let one = |name: &str, apps: &[&str], sets: &[(&str, &str)]| Self {
-            name: say(name).into(),
+            name: name.into(),
             apps: apps.iter().map(|a| a.to_string()).collect(),
             sets: sets.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
         };

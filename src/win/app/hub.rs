@@ -6,7 +6,6 @@ use island::change::{Act, Found, Goal};
 use island::github::{
     Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
 };
-use island::lang::say;
 use island::places::Hub as Size;
 
 use super::super::github::{Keeper, Said};
@@ -311,13 +310,13 @@ impl App {
             Mood::Plain => (Icon::Words, ""),
         };
         let face = if self.settings.smileys { face } else { "" };
-        let words = format!("{}{face} · {}", say(&e.words), e.about);
+        let words = format!("{}{face} · {}", e.words, e.about);
         let logo = match e.by.picture.is_empty() {
             true => Mark::named("github").map(Logo::Mark),
             false => Some(Logo::App(e.by.picture)),
         };
         let tap = if e.address.is_empty() { Tap::Open(Tab::Hub) } else { Tap::Link(e.address) };
-        self.say_own_for(logo, words, icon, tap);
+        self.say_for(logo, words, icon, tap);
     }
 
     /// Goes to the page if this is one of its tasks.
@@ -419,7 +418,7 @@ impl App {
             by: hub.emblem(&i.by.picture),
             name: i.by.name.clone(),
             title: i.title.clone(),
-            about: format!("{} {} · {}", r.short(), i.mark, say(i.why.words())),
+            about: format!("{} {} · {}", r.short(), i.mark, i.why.words()),
             yours: i.why.is_yours(),
             run: i.checks.run,
             part: i.checks.part(),
@@ -470,22 +469,20 @@ impl App {
         let watched = self.settings.watches.iter().map(|w| match known(&w.name) {
             Some(r) => Watched {
                 about: match r.branches.first() {
-                    Some(b) => say("{} pushed to {}")
-                        .replacen("{}", &b.by.name, 1)
-                        .replacen("{}", &b.name, 1),
-                    None => say("Nothing in there yet").into_owned(),
+                    Some(b) => format!("{} pushed to {}", b.by.name, b.name),
+                    None => "Nothing in there yet".to_owned(),
                 },
                 icon: self.hub.icon(r),
                 branches: r.branches.iter().map(|b| b.name.clone()).collect(),
             },
             None => Watched {
-                about: say(match (self.hub.is_on(), asks) {
+                about: match (self.hub.is_on(), asks) {
                     (false, _) => "Needs GitHub to be connected",
                     _ if !self.has_hub() => "It may not use the island right now",
                     (_, true) => "Asking for it …",
                     _ => "GitHub doesn’t show this one to you",
-                })
-                .into_owned(),
+                }
+                .into(),
                 ..Watched::default()
             },
         });

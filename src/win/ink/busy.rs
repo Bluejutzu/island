@@ -68,7 +68,7 @@ impl Pen<'_> {
         let texts = &self.ink.texts;
         let line = |top: f32| rect(a.left + 14.0, a.top + top, a.left + 142.0, a.top + top + 20.0);
         let value = rect(a.left + 14.0, a.top + 26.0, a.left + 142.0, a.top + 62.0);
-        self.own(&percent(f.load.cpu), &texts.title, busy(f.load.cpu), value);
+        self.text(&percent(f.load.cpu), &texts.title, busy(f.load.cpu), value);
         if let Some(most) = f.past.most() {
             self.text(&format!("Up to {most}%"), &texts.time, GREY, line(56.0));
         }
@@ -106,14 +106,14 @@ impl Pen<'_> {
             let (left, right) = (a.left + 14.0, a.right - 12.0);
             if !large {
                 let r = rect(left, a.top + 7.0, right, a.top + 27.0);
-                self.own(&percent(much), &texts.time_right, busy(much), r);
+                self.text(&percent(much), &texts.time_right, busy(much), r);
                 let r = rect(left, a.top + 27.0, right, a.top + 45.0);
                 self.text(&about, &texts.time, GREY, r);
                 self.gauge(rect(left, a.bottom - 15.0, right, a.bottom - 10.0), much, c);
                 continue;
             }
             let r = rect(left, a.top + 26.0, right, a.top + 56.0);
-            self.own(&percent(much), &texts.title, busy(much), r);
+            self.text(&percent(much), &texts.title, busy(much), r);
             self.text(&about, &texts.time, GREY, rect(left, a.top + 54.0, right, a.top + 74.0));
             let r = rect(left, a.top + 88.0, right, a.bottom - 14.0);
             if i == 0 {
@@ -128,7 +128,7 @@ impl Pen<'_> {
             }
             if let Some((taken, all)) = space {
                 let r = rect(x - 28.0, y - 16.0, x + 28.0, y + 1.0);
-                self.own(&room(all - taken), &texts.time_middle, WHITE, r);
+                self.text(&room(all - taken), &texts.time_middle, WHITE, r);
                 let r = rect(x - 28.0, y - 1.0, x + 28.0, y + 15.0);
                 self.text("free", &texts.time_middle, GREY, r);
             }
@@ -147,7 +147,7 @@ impl Pen<'_> {
             let end = if large { right } else { left + 74.0 };
             let words = format!("{way} {}", speed(much));
             let format = if large && i == 0 { &texts.small_title } else { &texts.time };
-            self.own(&words, format, c, rect(left, top, end, top + 20.0));
+            self.text(&words, format, c, rect(left, top, end, top + 20.0));
         }
         let r = if large {
             rect(left, net.top + 88.0, right, net.bottom - 14.0)
@@ -196,7 +196,7 @@ impl Pen<'_> {
             let y = (r.top + r.bottom) / 2.0 - if large { 2.0 } else { 0.0 };
             let line = |left: f32, right: f32| rect(left, y - 10.0, right, y + 10.0);
             let (left, name) = (r.left + 14.0, r.left + if large { 156.0 } else { 136.0 });
-            self.own(&app.name, &texts.time, thin(WHITE, 0.9), line(left, name));
+            self.text(&app.name, &texts.time, thin(WHITE, 0.9), line(left, name));
             // below the name if there's a line for it, else beside it
             let (from, end, y) = if large {
                 (left, r.right - 14.0, r.bottom - 3.5)
@@ -209,9 +209,9 @@ impl Pen<'_> {
             if let Some(p) = app.cpu.filter(|p| *p > 0.0) {
                 self.rounded(CPU, bar(from + ((end - from) * p / most).max(4.0)), half);
             }
-            self.own(&share(app.cpu), &texts.time_right, WHITE, line(cpu - 46.0, cpu));
+            self.text(&share(app.cpu), &texts.time_right, WHITE, line(cpu - 46.0, cpu));
             let r = line(cpu, cpu + memory);
-            self.own(&room(app.memory), &texts.time_right, GREY, r);
+            self.text(&room(app.memory), &texts.time_right, GREY, r);
         }
     }
 
@@ -359,7 +359,7 @@ impl Pen<'_> {
             let (y, end) = (a.top + 16.0 + 29.0 * i as f32, a.right - 12.0);
             self.typed(name, GREY, a.left + 12.0, y, false);
             let words = of.map(part).unwrap_or_default();
-            self.typed(&say(&words), WHITE, a.left + 12.0 + letter * 5.0, y, false);
+            self.typed(&words, WHITE, a.left + 12.0 + letter * 5.0, y, false);
             let c = heat(much.unwrap_or(0) as f32 / 100.0);
             self.typed(&percent(much), c, end, y, true);
             self.cells(rect(a.left + 12.0, y + 9.0, end, y + 15.0), much);
@@ -386,7 +386,7 @@ impl Pen<'_> {
         let a = size.apps();
         self.boxed(a, "proc", "", BOXES[3]);
         let over = scene.over(Button::Tasks);
-        self.tagged(a, &say("Task Manager"), if over { WHITE } else { DOWNWARD });
+        self.tagged(a, "Task Manager", if over { WHITE } else { DOWNWARD });
         let (memory, cpu) = (a.right - 12.0, a.right - 12.0 - letter * 10.0);
         let y = a.top + 15.0;
         self.typed("name", GREY, a.left + 12.0, y, false);
@@ -397,7 +397,7 @@ impl Pen<'_> {
             let y = (r.top + r.bottom) / 2.0;
             let (from, to) = (r.left + 12.0, cpu - letter * 7.0);
             let name = rect(from, y - 9.0, to, y + 9.0);
-            self.own(&app.name, &self.ink.texts.small_code, thin(WHITE, 0.9), name);
+            self.text(&app.name, &self.ink.texts.small_code, thin(WHITE, 0.9), name);
             // half of the processor is a lot for one of them
             let c = app.cpu.map_or(GREY, |p| heat(p / 50.0));
             self.typed(&share(app.cpu), c, cpu, y, true);
@@ -409,7 +409,7 @@ impl Pen<'_> {
     fn typed(&self, words: &str, c: Paint, x: f32, y: f32, ends: bool) {
         let wide = self.ink.letter * words.chars().count() as f32 + 2.0;
         let left = if ends { x - wide + 2.0 } else { x };
-        self.own(words, &self.ink.texts.small_code, c, rect(left, y - 9.0, left + wide, y + 9.0));
+        self.text(words, &self.ink.texts.small_code, c, rect(left, y - 9.0, left + wide, y + 9.0));
     }
 
     /// A frame with its name on the line, and a value next to that.

@@ -1388,6 +1388,74 @@
   margin-top: 54px;
   color: var(--muted);
 }
+.top .new {
+  display: block;
+  width: fit-content;
+  margin-top: 22px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.guide {
+  max-width: 920px;
+  margin-top: 110px;
+  scroll-margin-top: 40px;
+}
+.guide .about {
+  margin-bottom: 40px;
+}
+.guide article {
+  scroll-margin-top: 30px;
+}
+.guide article > div {
+  min-width: 0;
+}
+.guide article :is(p, ol, ul, pre) + * {
+  margin-top: 14px;
+}
+.guide a {
+  color: var(--tint);
+}
+.guide em,
+.guide article b {
+  color: #fff;
+  font-style: normal;
+  font-weight: 500;
+}
+.guide article :is(ol, ul) {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 0;
+  padding-left: 1.3em;
+  color: var(--muted);
+}
+.guide article ol {
+  list-style: decimal;
+}
+.guide article ul {
+  list-style: disc;
+}
+.guide article li {
+  padding: 0 0 0 4px;
+  border-radius: 0;
+  background: none;
+  font-size: inherit;
+}
+.guide code {
+  overflow-wrap: anywhere;
+}
+.guide pre {
+  overflow-x: auto;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--plate);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.guide pre code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+}
 .others-too {
   margin-top: 110px;
 }

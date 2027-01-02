@@ -33,7 +33,7 @@ impl Feed {
             Self::Ntfy => "ntfy",
             Self::Home => "Home Assistant",
             Self::GitLab => "GitLab",
-            Self::Microsoft => "Microsoft",
+            Self::Microsoft => "Outlook",
             Self::Twitch => "Twitch",
         }
     }
@@ -62,6 +62,25 @@ impl Feed {
         Mark::named(mark).map(Logo::Mark)
     }
 
+    /// Other words someone might look for.
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Obs => "connect studio recording streaming live replay websocket",
+            Self::Ntfy => "connect push notifications topic server phone alerts",
+            Self::Home => "connect smart home hass lights sensors doors thermostat sign in",
+            Self::GitLab => "connect git merge requests reviews pipelines todo token",
+            Self::Microsoft => {
+                "connect microsoft 365 hotmail live account calendar events tasks todo sync sign in"
+            }
+            Self::Twitch => "connect streams streamers channels live games sign in",
+        }
+    }
+
+    /// Its page on the site, with what to do step by step.
+    pub fn guide(self) -> String {
+        format!("https://islandapp.dev/app/{}#guide", self.word())
+    }
+
     pub fn file(self) -> String {
         format!("{}.key", self.word())
     }
@@ -70,7 +89,7 @@ impl Feed {
 /// Something to say for a moment.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Note {
-    /// The island's own words, which are translated.
+    /// The island's own words.
     pub own: &'static str,
     /// And what the app said.
     pub words: String,

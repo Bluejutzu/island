@@ -1,6 +1,6 @@
 //! Finds out when a note wants to be heard of again: `call mom at 6`, `Montag 9:30
-//! Zahnarzt`, `llamar en 20 minutos`. The words of all languages of the island count,
-//! whichever it speaks, as people write notes in any of them.
+//! Zahnarzt`, `llamar en 20 minutos`. The island itself is in English, but people write
+//! notes in their own language, so German, Spanish and French words count as well.
 //!
 //! Times are what the clock on the wall shows, in seconds since 1970 there.
 
@@ -805,5 +805,23 @@ mod tests {
         let r = read("tea in 5 min", now() + 7).unwrap();
         assert_eq!((r.at - now(), r.clock), (307, false));
         assert!(read("tea at 5", now()).unwrap().clock);
+    }
+
+    /// What the calendar suggests to type, and what the README says.
+    #[test]
+    fn what_the_calendar_suggests_works() {
+        let day = 20_600;
+        let now = day * 86_400 + 9 * 3600;
+        let p = plan("Lunch tomorrow at 1", now, day).unwrap();
+        assert_eq!((p.start, p.whole), ((day + 1) * 86_400 + 13 * 3600, false));
+        for (words, what, place) in [
+            ("lunch with Sam tomorrow at 1", "lunch with Sam", ""),
+            ("dentist on Friday 16:00", "dentist", ""),
+            ("trip 14-17 May", "trip", ""),
+            ("gym every Monday at 7pm @ Main Street 4", "gym", "Main Street 4"),
+        ] {
+            let p = plan(words, now, day).expect(words);
+            assert_eq!((p.what.as_str(), p.place.as_str()), (what, place));
+        }
     }
 }

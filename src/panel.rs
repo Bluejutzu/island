@@ -3,13 +3,12 @@
 
 use std::sync::LazyLock;
 
-use crate::apps::{Kind, Who};
+use crate::apps::{Kind, Only, Who};
 use crate::calendar::CALENDARS;
 use crate::feeds::Feed;
 use crate::github::{self, Matter, Tell};
 use crate::history::Which;
 use crate::keys::Deed;
-use crate::lang::{decimal, say};
 use crate::maps::Maps;
 use crate::places::{Area, Sight, Small, Tab, Track};
 use crate::profiles::{APPS, PROFILES, Uses};
@@ -18,8 +17,8 @@ use crate::settings::{
     AHEAD, Accent, Adlibs, After, BARS, Beside, Black, Card, Censor, Closes, Code, Colours, Drawn,
     Dye, EARLY, EVERY, Edge, Extra, From, Gauges, Hand, Hears, Kept, LETTERS, Lines, Lip, Look,
     Middle, Motion, NOTES, Names, Next, OPEN, OVER, PACE, Paint, Pair, Paused, ROOMY, ROUND, Rings,
-    SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tile, Times, Tongue, Turns, WIDE,
-    Wheel, add_card, has_room, has_space,
+    SIZES, SOON, STAYS, Settings, Shape, Spot, Sung, Tabs, Thing, Tile, Times, Turns, WIDE, Wheel,
+    add_card, has_room, has_space,
 };
 use crate::stats::Source;
 use crate::title::When;
@@ -274,8 +273,6 @@ pub enum Section {
     GitHub,
     /// What's in a commit.
     Changes,
-    /// Those that tell something by themselves.
-    Feeds,
     Notifications,
     History,
     General,
@@ -289,7 +286,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 35] = [
         Self::Find,
         Self::Look,
         Self::Small,
@@ -316,7 +313,6 @@ impl Section {
         Self::Chats,
         Self::GitHub,
         Self::Changes,
-        Self::Feeds,
         Self::Notifications,
         Self::History,
         Self::General,
@@ -387,7 +383,7 @@ impl Section {
             Self::Chats => "Chats and calls",
             Self::GitHub => "GitHub",
             Self::Changes => "Code changes",
-            Self::Feeds => "More apps",
+
             Self::Notifications => "Notifications",
             Self::History => "History",
             Self::General => "General",
@@ -433,14 +429,13 @@ impl Section {
             Self::Shelf => "Files, screenshots, quick notes and what you copied",
             Self::Loads => "What your browser downloads, also in the background",
             Self::Tools => "Colours and text from the screen, saved texts and currencies",
-            Self::Apps => "Which apps may show something, and connecting Claude or Codex",
+            Self::Apps => "Which apps may show something, and connecting them",
             Self::Chats => "Claude Code, Codex, and how long you’re in a call",
             Self::GitHub => "Your repositories: pull requests, checks and pushes, as they happen",
             Self::Changes => "What a commit changed, and how its code looks",
-            Self::Feeds => "Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab",
             Self::Notifications => "What your other apps tell you, and the island’s short notes",
             Self::History => "What apps did on the island",
-            Self::General => "Language, start with Windows, and resetting everything",
+            Self::General => "Start with Windows, and resetting everything",
             Self::Sound => "Volume of your apps, and how the island sounds",
             Self::Keys => "Keys that work everywhere on your PC",
             Self::Mouse => "The wheel, the middle button, and keys once it’s open",
@@ -458,18 +453,18 @@ impl Section {
             Self::Hiding => "hide fullscreen",
             Self::Profiles => "share export import code theme preset gaming switch friend",
             Self::Large => "large fullscreen expanded",
-            Self::Chats => "ai agents discord teams zoom voice",
+            Self::Chats => "ai agents assistant discord teams zoom voice",
             Self::Calendar => {
                 "meeting event appointment google outlook ics teams zoom join week month trip"
             }
             Self::Loads => "browser file chrome edge firefox save",
             Self::Timers => "clock pomodoro countdown",
             Self::Tools => "search calculator launcher snippets",
-            Self::Apps => "programs block allow browser spotify chatgpt permissions",
+            Self::Apps => "programs block allow browser spotify chatgpt permissions integrations",
             Self::History => "log who accessed permissions",
             Self::GitHub => "git repository repo pull request pr commit branch ci actions merge",
             Self::Changes => "git commits diff pull request files",
-            Self::Feeds => "connect integrations smart home stream",
+
             Self::Keys => {
                 "hotkeys keybinds keyboard shortcut play pause next mute timer clipboard screenshot"
             }
@@ -1117,7 +1112,6 @@ pub enum Pick {
     Profile,
     Motion,
     Kept,
-    Tongue,
     /// What a hidden browser does after its download.
     Behind,
     /// How a picked colour is copied.
@@ -1386,11 +1380,6 @@ macro_rules! picked {
                 let $at = $s.motion;
                 $do
             }
-            Pick::Tongue => {
-                type $kind = Tongue;
-                let $at = $s.tongue;
-                $do
-            }
             Pick::Behind => {
                 type $kind = After;
                 let $at = $s.behind;
@@ -1442,7 +1431,7 @@ macro_rules! picked {
 }
 
 impl Pick {
-    pub const ALL: [Self; 62] = [
+    pub const ALL: [Self; 61] = [
         Self::Accent,
         Self::Tabs,
         Self::Hears,
@@ -1492,7 +1481,6 @@ impl Pick {
         Self::PageCloses,
         Self::Rings,
         Self::Tones,
-        Self::Tongue,
         Self::Dye,
         Self::Beside,
         Self::Sight,
@@ -1602,7 +1590,6 @@ impl Pick {
             Self::PageCloses => s.closes[1] = Closes::ALL[i],
             Self::Rings => s.rings = Rings::ALL[i],
             Self::Tones => s.tones = Colours::ALL[i],
-            Self::Tongue => s.tongue = Tongue::ALL[i],
             Self::Dye => s.dye = Dye::ALL[i],
             Self::Beside => s.beside = Beside::ALL[i],
             Self::Sight => s.sight = Sight::ALL[i],
@@ -1701,8 +1688,8 @@ impl Dial {
         match self {
             Self::Stays if s.stays == 0.0 => "Not at all".into(),
             Self::Stays => format!("{:.0} min", s.stays),
-            Self::After => decimal(&format!("{:.1} s", s.after)),
-            Self::Notes => decimal(&format!("{:.1} s", s.notes)),
+            Self::After => format!("{:.1} s", s.after),
+            Self::Notes => format!("{:.1} s", s.notes),
             Self::Every => format!("{:.0} s", s.titles.every),
             Self::Soon => format!("{:.0} s", s.soon),
             Self::Letters => format!("{:.0}%", s.letters * 100.0),
@@ -1719,8 +1706,8 @@ impl Dial {
             Self::Early | Self::SongEarly => {
                 let own = s.song_early.unwrap_or_default();
                 match if self == Self::Early { s.early } else { own } {
-                    e if e > 0.0 => decimal(&format!("{e:.1} s earlier")),
-                    e if e < 0.0 => decimal(&format!("{:.1} s later", -e)),
+                    e if e > 0.0 => format!("{e:.1} s earlier"),
+                    e if e < 0.0 => format!("{:.1} s later", -e),
                     _ => "On time".into(),
                 }
             }
@@ -1887,10 +1874,12 @@ pub enum Part {
     /// The words to look for, which a click removes.
     Search,
     /// Only apps of this kind.
-    Kind(Option<Kind>),
+    Kind(Only),
     /// One of the apps on the list, and whether it may be on the island.
     Card(usize),
     Add(usize),
+    /// The page of an app, from elsewhere.
+    App(Feed),
     /// The same for the one that's open.
     Flip,
     /// Lets Claude Code or Codex ask on the island, or not any more.
@@ -1987,8 +1976,9 @@ pub enum Part {
     Uncalendar(usize),
     /// Connects Google Calendar, or lets go of it.
     Google,
-    /// The same for one of these.
+    /// The same for one of these, and how that's done, step by step.
     Feed(Feed),
+    Steps(Feed),
     Shade(usize),
     /// Sound may be switched to this one, or not any more.
     Output(usize),
@@ -2029,9 +2019,11 @@ pub enum Opened {
     /// The list itself.
     #[default]
     List,
-    /// An app, whether that's one to connect, and how much it did lately.
+    /// An app, whether that's one with hooks or one that tells something by itself,
+    /// and how much it did lately.
     Card {
         connects: bool,
+        feed: Option<Feed>,
         lately: usize,
     },
     Entry,
@@ -2042,9 +2034,13 @@ pub enum Opened {
 pub struct Counts {
     pub screens: usize,
     pub timers: usize,
-    /// All apps on the list, and those that come first because they were there.
+    /// All apps on the list. Those that are connected come first, and then those
+    /// that were there.
     pub cards: usize,
+    pub joined: usize,
     pub mine: usize,
+    /// Which of them can be connected, a bit for each.
+    pub allies: u128,
     /// Lines of the history.
     pub entries: usize,
     pub opened: Opened,
@@ -2120,6 +2116,8 @@ pub enum Line {
     Do(Part),
     /// Leads to another page.
     Go(Section, &'static str, &'static str),
+    /// Leads to the page of an app.
+    App(Feed),
     /// Which page the next ones were found on.
     Crumb(Section),
     /// The two shapes of the island.
@@ -2164,7 +2162,7 @@ impl Line {
         match self {
             Self::Head(_) | Self::Crumb(_) => 44.0,
             Self::Toggle(..) | Self::Pick(..) | Self::Count(..) | Self::Dial(..) => ROW,
-            Self::Do(_) | Self::Go(..) | Self::Accents => ROW,
+            Self::Do(_) | Self::Go(..) | Self::App(_) | Self::Accents => ROW,
             Self::Show(..) => ROW + 96.0,
             Self::Looks => 110.0,
             Self::Timers | Self::Rounds => 92.0,
@@ -2199,7 +2197,7 @@ impl Line {
     }
 
     /// What it's called and what that means, as far as that's always the same.
-    fn says(self) -> (&'static str, &'static str) {
+    pub fn says(self) -> (&'static str, &'static str) {
         match self {
             Self::Toggle(_, name, about)
             | Self::Pick(_, name, about)
@@ -2228,16 +2226,14 @@ impl Line {
             Self::Do(Part::Calendar) => ("Add a calendar", "Copy its link first"),
             Self::Do(Part::Google) => ("Connect Google Calendar", "See and change your events"),
             Self::Do(Part::GitHub) => ("Connect GitHub", "Your repositories on the island"),
-            Self::Do(Part::Feed(Feed::Obs)) => ("Connect OBS", "While you record or stream"),
-            Self::Do(Part::Feed(Feed::Ntfy)) => ("Connect ntfy", "Messages from your own scripts"),
-            Self::Do(Part::Feed(Feed::Home)) => ("Connect Home Assistant", "What goes on at home"),
-            Self::Do(Part::Feed(Feed::GitLab)) => ("Connect GitLab", "Your to-do list there"),
-            Self::Do(Part::Feed(Feed::Microsoft)) => {
-                ("Connect Outlook and To Do", "Your calendar and tasks at Microsoft")
+            Self::App(Feed::Obs) => ("OBS", "While you record or stream"),
+            Self::App(Feed::Ntfy) => ("ntfy", "Messages from your own scripts"),
+            Self::App(Feed::Home) => ("Home Assistant", "What goes on in your smart home"),
+            Self::App(Feed::GitLab) => ("GitLab", "Your to-do list there"),
+            Self::App(Feed::Microsoft) => {
+                ("Outlook and To Do", "Your calendar and tasks at Microsoft")
             }
-            Self::Do(Part::Feed(Feed::Twitch)) => {
-                ("Connect Twitch", "Who’s live of those you follow")
-            }
+            Self::App(Feed::Twitch) => ("Twitch", "Who’s live of those you follow"),
             Self::Do(Part::Colour) => ("Pick a colour", "From anywhere on the screen"),
             Self::Do(Part::Text) => {
                 ("Copy text from the screen", "Drag a box around it. Windows reads it on your PC")
@@ -2351,10 +2347,6 @@ impl Line {
             Self::Do(Part::NewProfile) | Self::Pick(Pick::Profile, ..) => {
                 "gaming work game automatic mode preset"
             }
-            Self::Pick(Pick::Tongue, ..) => {
-                "language translate english german deutsch sprache spanish español idioma french \
-                 français langue"
-            }
             Self::Pick(Pick::Motion, ..) => "animation reduce accessibility",
             Self::Toggle(Toggle::Texts, ..) => "accessibility font bigger letters zoom",
             Self::Toggle(Toggle::Notebook, ..) => {
@@ -2404,14 +2396,7 @@ impl Line {
             Self::Do(Part::Calendar) => "meeting ics ical google outlook apple events link",
             Self::Do(Part::Google) => "sign in login account gmail events edit sync disconnect",
             Self::Do(Part::GitHub) => "sign in login account authorize token disconnect browser gh",
-            Self::Do(Part::Feed(Feed::Obs)) => "studio recording streaming live replay websocket",
-            Self::Do(Part::Feed(Feed::Ntfy)) => "push notifications topic server phone alerts",
-            Self::Do(Part::Feed(Feed::Home)) => "smart home hass lights sensors doors sign in",
-            Self::Do(Part::Feed(Feed::GitLab)) => "git merge requests reviews pipelines todo token",
-            Self::Do(Part::Feed(Feed::Microsoft)) => {
-                "microsoft 365 hotmail live account calendar events tasks sync sign in"
-            }
-            Self::Do(Part::Feed(Feed::Twitch)) => "streams streamers channels live games sign in",
+            Self::App(f) => f.words(),
             Self::Toggle(Toggle::Bots, ..) => "dependabot renovate",
             Self::Toggle(Toggle::Runs, ..) => "ci actions workflow build tests progress",
             Self::Pick(Pick::Dye | Pick::Beside, ..) => {
@@ -2515,6 +2500,9 @@ pub fn by_name(at: impl Fn(&str) -> Option<usize>) -> Vec<(usize, Match)> {
     for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
         let page = s.name();
         all.extend(at(page).map(|i| (i, Match::Setting(s, page))));
+        if s == Section::Apps {
+            all.extend(Feed::ALL.iter().filter_map(|f| Some((at(f.name())?, Match::App(*f)))));
+        }
         for row in rows(s, &n) {
             let name = row.says().0;
             let thing = match row {
@@ -2545,9 +2533,9 @@ fn split(text: &str) -> Vec<String> {
     words.map(Into::into).collect()
 }
 
-/// Words that mean about the same, in all languages, a line for each meaning.
+/// Words that mean about the same, a line for each meaning.
 static ALIKE: LazyLock<Vec<Vec<String>>> =
-    LazyLock::new(|| include_str!("lang/alike.txt").lines().map(split).collect());
+    LazyLock::new(|| include_str!("alike.txt").lines().map(split).collect());
 
 /// The start of a word, unless it's so short that it starts many others.
 fn starts(word: &str, with: &str) -> bool {
@@ -2616,20 +2604,16 @@ impl Hits {
         for s in Section::ALL.into_iter().filter(|s| *s != Section::Find) {
             let page = Line::Go(s, s.name(), s.about());
             let path = s.path();
-            let texts = [
-                (s.name(), 5),
-                (&*say(s.name()), 5),
-                (s.more(), 4),
-                (&path, 2),
-                (s.about(), 1),
-                (&say(s.about()), 1),
-            ];
+            let texts = [(s.name(), 5), (s.more(), 4), (&path, 2), (s.about(), 1)];
             all.push((points(&texts), s, page));
             let mut head = "";
-            for row in rows(s, &plain) {
+            // the apps with a page of their own there
+            let own = Feed::ALL.into_iter().filter(|_| s == Section::Apps).map(Line::App);
+            for row in rows(s, &plain).into_iter().chain(own) {
                 match row {
                     Line::Head(words) => head = words,
                     Line::Go(..) => {}
+                    Line::App(_) if s != Section::Apps => {}
                     row if row.says().0.is_empty() => {}
                     row => {
                         let (name, about) = row.says();
@@ -2637,17 +2621,7 @@ impl Hits {
                             Line::Pick(p, ..) | Line::Show(p, ..) => p.names().join(" "),
                             _ => String::new(),
                         };
-                        let own = match row {
-                            Line::Pick(p, ..) | Line::Show(p, ..) => {
-                                p.names().iter().map(|n| say(n)).collect::<Vec<_>>().join(" ")
-                            }
-                            _ => String::new(),
-                        };
                         let texts = [
-                            (&*say(name), 6),
-                            (&*say(head), 2),
-                            (&*say(about), 1),
-                            (&own, 3),
                             (name, 6),
                             (row.more(), 4),
                             (&names, 3),
@@ -2730,7 +2704,7 @@ impl Hits {
 /// What a page has from top to bottom. Every name says what it's about without
 /// the heading above it, as it can also be found from elsewhere.
 pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
-    use Line::{Count, Do, Go, Head, Note, Show};
+    use Line::{App, Count, Do, Go, Head, Note, Show};
     let toggle = Line::Toggle;
     let pick = Line::Pick;
     let dial = Line::Dial;
@@ -3263,10 +3237,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 true => "Only your main calendar. Disconnect and connect again to see the others.",
                 false => "You see the calendars that are ticked at Google.",
             }));
-            list.extend([
-                Head("Outlook"),
-                Go(Section::Feeds, "Outlook and To Do", "Connect it under More apps"),
-            ]);
+            list.extend([Head("Outlook"), App(Feed::Microsoft)]);
             list.extend([
                 Head("Days and places"),
                 pick(
@@ -3382,30 +3353,7 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
                 "So names, numbers and texts are easy to tell apart",
             ),
         ],
-        Section::Feeds => vec![
-            Head("Your calendar and tasks at Microsoft"),
-            Do(Part::Feed(Feed::Microsoft)),
-            Note("Outlook’s events are in your calendar, and tasks from To Do with your notes."),
-            Note("For personal accounts. Those from work or school can’t be connected."),
-            Head("When you record or stream"),
-            Do(Part::Feed(Feed::Obs)),
-            Note("Switch on the WebSocket server in OBS first. It’s under Tools."),
-            Head("Who’s live of those you follow"),
-            Do(Part::Feed(Feed::Twitch)),
-            Note("You get a note when someone goes live, and a card with who’s on."),
-            Note("It looks every two minutes."),
-            Head("Messages from scripts and servers"),
-            Do(Part::Feed(Feed::Ntfy)),
-            Note("A topic has an address, such as ntfy.sh/my-topic. Copy it, then connect."),
-            Head("Your home"),
-            Do(Part::Feed(Feed::Home)),
-            Note("You get its notifications, and a card with what has the label Island there."),
-            Note("If it isn’t at homeassistant.local, copy its address first."),
-            Head("Your to-do list at GitLab"),
-            Do(Part::Feed(Feed::GitLab)),
-            Note("Reviews, mentions and failed checks. It looks every two minutes."),
-            Note("For a GitLab of your own, copy its address, a space and the token."),
-        ],
+
         Section::Weather => {
             let mut list = vec![
                 Head("Weather"),
@@ -3510,7 +3458,6 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
         }
         Section::General => vec![
             Head("Windows"),
-            pick(Pick::Tongue, "Language", "Of the island and these settings"),
             toggle(Toggle::Start, "Start with Windows", "So it’s there right after you sign in"),
             Head("Easier to see"),
             toggle(
@@ -3587,8 +3534,75 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             ),
             pick(Pick::Kept, "How long it goes back", "Older entries of the history are deleted"),
         ],
-        Section::Apps | Section::History | Section::Keys | Section::Privacy => Vec::new(),
+        Section::Apps => match n.opened {
+            Opened::Card { feed: Some(feed), .. } => connection(feed),
+            _ => Vec::new(),
+        },
+        Section::History | Section::Keys | Section::Privacy => Vec::new(),
     }
+}
+
+/// How to connect an app that tells something by itself, and what comes of it.
+fn connection(feed: Feed) -> Vec<Line> {
+    use Line::{Do, Head, Note};
+    let to = [Head("Connection"), Do(Part::Feed(feed))];
+    let mut list = Vec::new();
+    match feed {
+        Feed::Microsoft => {
+            list.extend(to);
+            list.extend([
+                Note(
+                    "Outlook’s events are in your calendar, and tasks from To Do with your notes.",
+                ),
+                Note("For personal accounts. Those from work or school can’t be connected."),
+            ]);
+        }
+        Feed::Obs => {
+            list.extend(to);
+            list.push(Note("Switch on the WebSocket server in OBS first. It’s under Tools."));
+        }
+        Feed::Twitch => {
+            list.extend(to);
+            list.extend([
+                Note("You get a note when someone goes live, and a card with who’s on."),
+                Note("It looks every two minutes."),
+            ]);
+        }
+        Feed::Ntfy => {
+            list.push(Note(
+                "A free service that sends messages from your scripts to your devices.",
+            ));
+            list.extend(to);
+            list.extend([
+                Do(Part::Steps(feed)),
+                Note("A topic has an address, such as ntfy.sh/my-topic. Copy it, then connect."),
+                Note("Whoever knows the name of a public topic can read it, so pick an odd one."),
+            ]);
+        }
+        Feed::Home => {
+            list.extend([
+                Note("A free program that runs a smart home. You need to have it running already."),
+                Note("You get its notifications and a card with up to eight things, but can’t switch them."),
+            ]);
+            list.extend(to);
+            list.extend([
+                Do(Part::Steps(feed)),
+                Note("If it isn’t at homeassistant.local, copy its address first."),
+                Head("What’s on the card"),
+                Note("Such as “Living room 21.5 °C”. Each needs the label “Island” in Home Assistant."),
+                Note("Go to Settings › Devices & services › Entities, click it, then Settings at the top."),
+                Note("The label has to be on the thing itself, not on its device or area."),
+            ]);
+        }
+        Feed::GitLab => {
+            list.extend(to);
+            list.extend([
+                Note("Reviews, mentions and failed checks. It looks every two minutes."),
+                Note("For a GitLab of your own, copy its address, a space and the token."),
+            ]);
+        }
+    }
+    list
 }
 
 /// Where the rows of a page start. What's above them stays in its place.
@@ -3600,9 +3614,17 @@ pub fn upper(section: Section) -> f32 {
         Section::Player => 260.0,
         Section::Small => 280.0,
         // whether it may be there comes first
-        Section::GitHub => 134.0,
+        Section::GitHub | Section::Spotify => 134.0,
         _ if section.has_preview() => 210.0,
         _ => 72.0,
+    }
+}
+
+/// The same with what's open there.
+pub fn first_row(section: Section, n: &Counts) -> f32 {
+    match n.opened {
+        Opened::Card { .. } if section == Section::Apps => 196.0,
+        _ => upper(section),
     }
 }
 
@@ -3610,7 +3632,7 @@ pub fn upper(section: Section) -> f32 {
 pub fn laid(section: Section, n: &Counts) -> Vec<(Line, Area)> {
     let (left, right) = n.room.page(section);
     let scroll = if section == Section::History { 0.0 } else { n.scroll };
-    let mut top = upper(section) - scroll;
+    let mut top = first_row(section, n) - scroll;
     let mut above = None;
     let place = |row: Line| {
         let joins = row.joins(above);
@@ -4026,8 +4048,14 @@ const CHOICE: f32 = 34.0;
 pub const ROUNDS: usize = 100;
 
 /// What to look for on the page with the apps.
-pub const KINDS: [Option<Kind>; 5] =
-    [None, Some(Kind::Music), Some(Kind::Video), Some(Kind::Browser), Some(Kind::Tool)];
+pub const KINDS: [Only; 6] = [
+    Only::All,
+    Only::Allies,
+    Only::Kind(Kind::Music),
+    Only::Kind(Kind::Video),
+    Only::Kind(Kind::Browser),
+    Only::Kind(Kind::Tool),
+];
 
 /// Where the lists start.
 pub const CARDS: f32 = 158.0;
@@ -4047,20 +4075,22 @@ const LINE: f32 = 52.0;
 /// Below the last one.
 const END: f32 = 24.0;
 
-/// Where the words above the first cards are, or above all others.
-pub fn heading(n: &Counts, others: bool) -> Option<f32> {
-    let top = CARDS - n.scroll;
-    match others {
-        false => (n.mine > 0).then_some(top),
-        true if n.cards == n.mine => None,
-        true => Some(top + above(n)),
-    }
+/// What the cards are sorted into: connected, there already, and all others.
+pub const GROUPS: [&str; 3] = ["Connected", "On your PC", "Works with the island"];
+
+fn groups(n: &Counts) -> [usize; 3] {
+    [n.joined, n.mine, n.cards.saturating_sub(n.joined + n.mine)]
 }
 
-/// What the first cards take, with the words above them.
-fn above(n: &Counts) -> f32 {
-    let lines = n.mine.div_ceil(columns(n)) as f32;
-    if n.mine == 0 { 0.0 } else { HEADING + lines * (CARD.1 + BETWEEN) + 6.0 }
+/// Where the words above a group are, if anyone is in it.
+pub fn heading(n: &Counts, group: usize) -> Option<f32> {
+    (groups(n)[group] > 0).then(|| CARDS - n.scroll + above(n, group))
+}
+
+/// What the groups before it take, with the words above them.
+fn above(n: &Counts, group: usize) -> f32 {
+    let lines = |count: usize| count.div_ceil(columns(n)) as f32 * (CARD.1 + BETWEEN);
+    groups(n)[..group].iter().filter(|c| **c > 0).map(|c| HEADING + lines(*c) + 6.0).sum()
 }
 
 fn columns(n: &Counts) -> usize {
@@ -4073,9 +4103,14 @@ pub fn card(n: &Counts, i: usize) -> Area {
     let (left, right) = n.room.page(Section::Apps);
     let columns = columns(n);
     let wide = (right - left + BETWEEN) / columns as f32;
-    let (i, top) = if i < n.mine { (i, 0.0) } else { (i - n.mine, above(n)) };
+    let (mut i, mut group) = (i, 0);
+    while group < 2 && i >= groups(n)[group] {
+        i -= groups(n)[group];
+        group += 1;
+    }
     let left = left + wide * (i % columns) as f32;
-    let top = CARDS - n.scroll + top + HEADING + (CARD.1 + BETWEEN) * (i / columns) as f32;
+    let top = CARDS - n.scroll + above(n, group) + HEADING;
+    let top = top + (CARD.1 + BETWEEN) * (i / columns) as f32;
     Area { left, top, right: left + wide - BETWEEN, bottom: top + CARD.1 }
 }
 
@@ -4086,16 +4121,19 @@ pub fn add(card: Area) -> Area {
     Area { left: right - 32.0, top: y - 16.0, right, bottom: y + 16.0 }
 }
 
+/// Whether it can be connected. Those have a word for that in their corner.
+pub fn is_ally(n: &Counts, i: usize) -> bool {
+    n.allies.checked_shr(i as u32).is_some_and(|a| a & 1 == 1)
+}
+
 /// Where the lines of the history start, all of them or only an app's.
 pub fn first_entry(n: &Counts) -> f32 {
     match n.opened {
-        Opened::Card { connects, .. } => {
-            if connects {
-                284.0
-            } else {
-                230.0
-            }
+        Opened::Card { feed: Some(_), .. } => {
+            laid(Section::Apps, n).last().map_or(0.0, |(_, a)| a.bottom) + 44.0
         }
+        Opened::Card { connects: true, .. } => 284.0,
+        Opened::Card { .. } => 230.0,
         _ => ENTRIES - n.scroll,
     }
 }
@@ -4124,8 +4162,9 @@ pub fn deed(n: &Counts, d: Deed) -> Area {
 }
 
 /// How many of an app's fit below it.
-pub fn lately(connects: bool, room: Room) -> usize {
-    let n = Counts { opened: Opened::Card { connects, lately: 0 }, room, ..Counts::default() };
+pub fn lately(connects: bool, feed: Option<Feed>, room: Room) -> usize {
+    let opened = Opened::Card { connects, feed, lately: 0 };
+    let n = Counts { opened, room, ..Counts::default() };
     ((room.high - first_entry(&n) - 10.0) / ENTRY).max(0.0) as usize
 }
 
@@ -4179,8 +4218,8 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         let one = |i: usize| area(a.left + 6.0, line(i), a.right - 6.0, line(i + 1));
         return (0..many(p, &n)).map(|i| (Part::Pick(p, i), one(i))).collect();
     }
-    if n.opened == Opened::List {
-        let top = upper(section);
+    if n.opened != Opened::Entry {
+        let top = first_row(section, &n);
         for (row, a) in laid(section, &n) {
             let mut put = |p: Part, a: Area| {
                 list.extend(in_sight(a, top, &n).map(|a| (p, a)));
@@ -4208,6 +4247,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
                     }
                 }
                 Line::Go(s, ..) => put(Part::Go(s), a),
+                Line::App(f) => put(Part::App(f), a),
                 Line::Crumb(s) => put(Part::Go(s), Area { top: a.top + 12.0, ..a }),
                 Line::Looks => {
                     let half = (a.right - a.left - 12.0) / 2.0;
@@ -4269,7 +4309,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             list.push((Part::Files, go(127.0)));
             list.push((Part::Delete, go(181.0)));
         }
-        Section::GitHub => list.push((Part::Flip, row(72.0))),
+        Section::GitHub | Section::Spotify => list.push((Part::Flip, row(72.0))),
         Section::Small => {
             list.extend(spots(&n).map(|(p, a)| (Part::Open(p), a)));
             if spots(&n).iter().any(|(p, _)| n.changed.1 >> *p as u32 & 1 == 1) {
@@ -4278,7 +4318,7 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
         }
         Section::Apps | Section::History if n.opened != Opened::List => {
             list.push((Part::Back, area(start, 18.0, start + 34.0, 50.0)));
-            if let Opened::Card { connects, lately } = n.opened {
+            if let Opened::Card { connects, lately, .. } = n.opened {
                 list.push((Part::Flip, row(142.0)));
                 if connects {
                     list.push((Part::Connect, go(203.0)));
@@ -4296,9 +4336,14 @@ pub fn parts(section: Section, n: Counts) -> Vec<(Part, Area)> {
             }
             for i in 0..n.cards {
                 let a = card(&n, i);
+                let seen = |p, a| in_sight(a, CARDS, &n).map(|a| (p, a));
+                // what there is to do with those is on their pages
+                if is_ally(&n, i) {
+                    list.extend(seen(Part::Card(i), a));
+                    continue;
+                }
                 let b = add(a);
                 let a = Area { right: b.left - 6.0, ..a };
-                let seen = |p, a| in_sight(a, CARDS, &n).map(|a| (p, a));
                 list.extend(seen(Part::Card(i), a));
                 list.extend(seen(Part::Add(i), b));
             }
@@ -4528,7 +4573,8 @@ mod tests {
                 for opened in [
                     Opened::List,
                     Opened::Entry,
-                    Opened::Card { connects: true, lately: lately(true, Room::default()) },
+                    Opened::Card { connects: true, feed: None, lately: 0 },
+                    Opened::Card { connects: false, feed: Some(Feed::Home), lately: 0 },
                 ] {
                     for (wide, high, side) in [
                         (960., 640., 1.),
@@ -4537,9 +4583,8 @@ mod tests {
                         (760., 640., 0.),
                     ] {
                         let room = Room { wide, high, side };
-                        let lately = lately(true, room);
-                        let opened = if let Opened::Card { connects, .. } = opened {
-                            Opened::Card { connects, lately }
+                        let opened = if let Opened::Card { connects, feed, .. } = opened {
+                            Opened::Card { connects, feed, lately: lately(connects, feed, room) }
                         } else {
                             opened
                         };
@@ -4553,7 +4598,9 @@ mod tests {
                                 (0, 0, [false; 2])
                             },
                             timers,
-                            mine,
+                            mine: mine - mine / 2,
+                            joined: mine / 2,
+                            allies: 0b1011,
                             cards,
                             entries: cards,
                             opened,
@@ -4636,6 +4683,22 @@ mod tests {
         assert!(without.is_empty(), "{without:#?}");
     }
 
+    /// All there is to say about an app fits below it, also in the smallest window.
+    #[test]
+    fn every_connection_fits() {
+        let room = Room { wide: LEAST.0, high: LEAST.1, side: 1.0 };
+        for feed in Feed::ALL {
+            let opened = Opened::Card { connects: false, feed: Some(feed), lately: 0 };
+            let n = Counts { opened, room, ..Counts::default() };
+            let (_, last) = laid(Section::Apps, &n).pop().unwrap();
+            assert!(last.bottom < room.high - 8.0, "{feed:?}: {last:?}");
+            let all = parts(Section::Apps, n);
+            for p in [Part::Back, Part::Flip, Part::Feed(feed)] {
+                assert_eq!(all.iter().filter(|(o, _)| *o == p).count(), 1, "{feed:?}: {p:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_list_scrolls_to_its_end() {
         let n = Counts { mine: 3, cards: 48, entries: 100, ..Counts::default() };
@@ -4651,6 +4714,11 @@ mod tests {
             let (_, a) = shows(longest(section, &n)).unwrap();
             assert!(a.bottom < n.room.high && a.bottom > n.room.high - 40.0);
         }
+        // those that are connected are above all others
+        let some = Counts { joined: 2, ..n };
+        assert!(card(&some, 2).top > heading(&some, 1).unwrap());
+        assert!(heading(&some, 1).unwrap() > card(&some, 1).bottom);
+        assert_eq!((heading(&n, 0), card(&some, 0)), (None, card(&n, 0)));
         // more room, more next to each other
         let broad = Counts { room: Room { wide: 1400.0, ..Room::default() }, ..n };
         assert!(card(&n, 1).top == card(&n, 0).top && card(&n, 2).top > card(&n, 0).top);
@@ -4674,6 +4742,7 @@ mod tests {
                 timers: 4,
                 mine: 3,
                 cards: 48,
+                allies: 0b110,
                 entries: 9,
                 ..Counts::default()
             };
@@ -4686,7 +4755,9 @@ mod tests {
             for i in 1..n.cards * (section == Section::Apps) as usize {
                 let at = |p| all.iter().position(|(t, _)| *t == Touch::Part(p)).unwrap();
                 assert!(at(Part::Card(i)) > at(Part::Card(i - 1)));
-                assert_eq!(at(Part::Add(i)), at(Part::Card(i)) + 1);
+                if !is_ally(&n, i) {
+                    assert_eq!(at(Part::Add(i)), at(Part::Card(i)) + 1);
+                }
             }
         }
     }
@@ -4904,17 +4975,8 @@ mod tests {
             ("fahrenheit", Section::Weather),
             ("pull requests", Section::GitHub),
             ("dependabot", Section::GitHub),
-            // in other languages, and without their accents
-            ("farbe", Section::Colours),
-            ("couleur", Section::Colours),
-            ("zurücksetzen", Section::General),
-            ("wetter", Section::Weather),
-            ("meteo", Section::Weather),
-            ("calendario", Section::Calendar),
-            ("kopfhörer", Section::Sound),
             ("mixer", Section::Sound),
             ("toast", Section::Notifications),
-            ("benachrichtigung", Section::Notifications),
             ("exchange", Section::Tools),
             ("ocr", Section::Tools),
             ("big player", Section::Large),
@@ -4922,9 +4984,6 @@ mod tests {
             ("lrclib", Section::Sources),
             ("wrapped", Section::Wraps),
             ("debug", Section::Updates),
-            ("sprache", Section::General),
-            ("idioma", Section::General),
-            ("vollbild", Section::Hiding),
             // and what's like it
             ("celsius", Section::Weather),
             ("changelog", Section::Updates),
@@ -4946,10 +5005,32 @@ mod tests {
             let on = |row: &Line| matches!(row, Line::Go(s, ..) if *s == page);
             assert!(list.iter().any(on), "{words}: {list:?}");
         }
+        // an app is found itself, and nowhere else
+        for (words, feed) in [
+            ("obs", Feed::Obs),
+            ("recording", Feed::Obs),
+            ("ntfy", Feed::Ntfy),
+            ("push notifications", Feed::Ntfy),
+            ("home assistant", Feed::Home),
+            ("smart home", Feed::Home),
+            ("gitlab", Feed::GitLab),
+            ("merge requests", Feed::GitLab),
+            ("outlook", Feed::Microsoft),
+            ("connect microsoft", Feed::Microsoft),
+            ("todo", Feed::Microsoft),
+            ("twitch", Feed::Twitch),
+            ("streamers", Feed::Twitch),
+        ] {
+            let list = first(words);
+            let at = list.iter().position(|r| *r == Line::App(feed));
+            assert!(at.is_some_and(|i| i < 6), "{words}: {list:?}");
+            assert_eq!(list.iter().filter(|r| **r == Line::App(feed)).count(), 1, "{words}");
+        }
+        assert_eq!(first("twitch")[..2], [Line::Crumb(Section::Apps), Line::App(Feed::Twitch)]);
         assert!(matches!(first("xyzzy")[..], [Line::Note(_)]));
         // what's called that comes before what's only like it
         assert!(first("volume").iter().all(|r| r.says().0 != "Song title"));
-        for words in ["volume", "language", "size", "number of bars"] {
+        for words in ["volume", "size", "number of bars"] {
             let name = split(first(words)[1].says().0);
             assert!(split(words).iter().all(|w| name.contains(w)), "{words}: {name:?}");
         }

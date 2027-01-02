@@ -630,13 +630,6 @@ try {
     Click-Setting "UsualTimes(false)"; Check "the arrow brings back what it was" ((Settings) -match "timers = 1, 5, 10, 25") "settings file"
     Pump 4800
     Open-Page "General"; Picture "26-settings-general" 700
-    $x, $y = Show-Setting "Toggle(Start)"; $x += $corner.X; $y += $corner.Y - 20
-    $words = Look-At $x $y 300 40
-    Click-Setting "Pick(Tongue, 2)" 1200; Check "it speaks German" ((Settings) -match "language = deutsch") "settings file"
-    Check "right away" ([Win]::Differ($words, (Look-At $x $y 300 40)) -gt 200) "the row below"
-    Check "its title too" ([Win]::Front() -eq "Einstellungen der Insel") ([Win]::Front())
-    Picture "26-settings-german" 700
-    Click-Setting "Pick(Tongue, 0)" 1200; Check "and like Windows again" ((Settings) -match "language = windows") "settings file"
     Open-Page "Sound"; Picture "26z-settings-sounds" 700
     Open-Page "Notifications"; Picture "26y-settings-notifications" 700
     Click-Setting "Toggle(Toasts)"; Check "notifications of other apps can show" ((Settings) -match "(?m)^notifications = show") "settings file"

@@ -122,7 +122,7 @@ impl App {
     }
 
     pub(super) fn zip(&mut self, files: Vec<PathBuf>) {
-        self.zipper.zip(files, island::lang::say("Files").into_owned(), self.windows.island);
+        self.zipper.zip(files, "Files".to_owned(), self.windows.island);
         let words = "Zipping, that can take a moment".into();
         self.say(words, Icon::Shelf, Tap::Open(Tab::Shelf), None);
     }
@@ -134,9 +134,9 @@ impl App {
                 self.say(words, Icon::Shelf, Tap::Open(Tab::Shelf), None);
                 continue;
             };
-            let words = self.smiling(say_with("{} is ready", &shelf::name(&zip)), ":)");
+            let words = self.smiling(format!("{} is ready", shelf::name(&zip)), ":)");
             self.put_on_shelf(vec![zip.clone()]);
-            self.say_own(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(zip));
+            self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(zip));
         }
     }
 }

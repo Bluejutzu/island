@@ -409,14 +409,6 @@ mod tests {
     }
 
     #[test]
-    fn everyone_can_read_it() {
-        let german: Vec<_> = include_str!("lang/de.txt").lines().step_by(3).collect();
-        for i in GROUPS.iter().flat_map(|g| g.1) {
-            assert!(german.contains(&i.text), "nobody translated {}", i.text);
-        }
-    }
-
-    #[test]
     fn what_goes_out_is_in_there() {
         let all = page();
         // every site the program itself talks to

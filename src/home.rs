@@ -6,13 +6,12 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use crate::feeds::{Note, Word, split};
-use crate::lang::say;
 use crate::lyrics::encoded;
 use crate::slips::{LINES, Line};
 use crate::talk::clean;
 
-/// Where it is unless someone moved it.
-pub const USUAL: &str = "http://homeassistant.local:8123";
+/// Where it is unless someone moved it. Newer versions may have no port in it.
+pub const USUAL: [&str; 2] = ["http://homeassistant.local:8123", "http://homeassistant.local"];
 /// What's on the card has this label.
 const LABEL: &str = "island";
 const WORDS: usize = 40;
@@ -206,8 +205,8 @@ fn line(id: &str, state: &Map<String, Value>) -> Line {
         // nobody needs more than that of a temperature
         Some(n) if value.split('.').nth(1).is_some_and(|d| d.len() > 2) => format!("{n:.1}"),
         Some(_) => value.into(),
-        None if value == "on" => say("On").into_owned(),
-        None if value == "off" => say("Off").into_owned(),
+        None if value == "on" => "On".to_owned(),
+        None if value == "off" => "Off".to_owned(),
         None => {
             let words = value.replace('_', " ");
             let mut all = words.chars();

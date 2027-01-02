@@ -457,7 +457,7 @@ impl Desk {
             page.is_ok_and(|(said, page)| said == 200 && page.windows(6).any(|w| w == b"\"type\""))
         };
         let site = sites.iter().find(there);
-        let site = site.ok_or("There’s no Home Assistant. Copy its address, then connect")?;
+        let site = site.ok_or("No Home Assistant found. Start it, or copy its address first")?;
         let client = |port: u16| format!("http://{}:{port}/", Ipv4Addr::LOCALHOST);
         let (port, code, verifier, visitor) = self.browse(tint, &|port, hash, state| {
             let client = client(port);

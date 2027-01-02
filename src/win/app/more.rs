@@ -295,7 +295,7 @@ pub(super) fn when(at: i64, every: Option<Every>) -> String {
 
 /// `Voice note, 0:42`, where there's no room for its bars.
 fn spoken(v: Voice) -> String {
-    format!("{}, {}", island::lang::say("Voice note"), island::song::clock(v.seconds as f32))
+    format!("{}, {}", "Voice note", island::song::clock(v.seconds as f32))
 }
 
 /// Which task a reminder is on the small island.
@@ -487,7 +487,7 @@ impl App {
                 }
                 None => m.recent.get(i - m.loads.list.len()).map(|r| {
                     let gone = r.when.elapsed().map_or(0, |d| d.as_secs());
-                    let mut about = format!("{}, {}", loads::sized(r.size), say(&loads::ago(gone)));
+                    let mut about = format!("{}, {}", loads::sized(r.size), loads::ago(gone));
                     if let Some(site) = &r.from {
                         about = format!("{about}, {site}");
                     }
@@ -499,7 +499,7 @@ impl App {
             },
             Pane::Songs | Pane::Artists => {
                 m.tops[(pane == Pane::Artists) as usize].get(i).map(|t| {
-                    let often = say(&week::often(t.times)).into_owned();
+                    let often = week::often(t.times).to_owned();
                     let about = if t.by.is_empty() { often } else { format!("{}, {often}", t.by) };
                     RowFace {
                         text: week::lasted(t.seconds),
@@ -697,7 +697,7 @@ impl App {
             let news = tasks::News {
                 id: note_id(l),
                 title: l.text.clone(),
-                about: say("Reminder").into_owned(),
+                about: "Reminder".to_owned(),
                 count: l.at.map(|at| now::clock(&stamp(at))),
                 part: Some(1.0),
                 held: true,
@@ -1008,10 +1008,9 @@ impl App {
 
     /// Words with a smiley at their end, unless those are switched off.
     pub(super) fn smile(&self, words: &str, face: &str) -> String {
-        self.smiling(say(words).into_owned(), face)
+        self.smiling(words.to_owned(), face)
     }
 
-    /// The same for words that are in the language of the island already.
     pub(super) fn smiling(&self, words: String, face: &str) -> String {
         if self.settings.smileys && !face.is_empty() { format!("{words} {face}") } else { words }
     }
@@ -1067,8 +1066,8 @@ impl App {
             self.put_on_shelf(vec![file.clone()]);
         }
         if shown {
-            let words = self.smiling(say_with("{} is here", &name), ":)");
-            self.say_own(words, Icon::Photo(None), Tap::Loads, Some(file));
+            let words = self.smiling(format!("{name} is here"), ":)");
+            self.say(words, Icon::Photo(None), Tap::Loads, Some(file));
         }
     }
 
@@ -1133,7 +1132,7 @@ impl App {
             let news = tasks::News {
                 id: CALL.into(),
                 title: u.name.clone(),
-                about: say("In a call").into_owned(),
+                about: "In a call".to_owned(),
                 held: true,
                 logo: Some(Logo::App(u.app.clone())),
                 ..tasks::News::default()
@@ -1210,7 +1209,7 @@ impl App {
         let news = tasks::News {
             id: MEET.into(),
             title: m.title.clone(),
-            about: if place.is_empty() { say("Next meeting").into_owned() } else { place.into() },
+            about: if place.is_empty() { "Next meeting".to_owned() } else { place.into() },
             count: Some(count),
             part: Some((left as f32 / ahead as f32).clamp(0.0, 1.0)),
             held: true,
@@ -1224,8 +1223,8 @@ impl App {
             if left > -60 {
                 self.calls_until = self.now() + self.settings.notes as f64;
                 let (words, tap) = match m.link {
-                    Some(l) => (say_with("Click to join {}", &m.title), Tap::Link(l)),
-                    None => (say_with("{} starts now", &m.title), Tap::Open(Tab::Calendar)),
+                    Some(l) => (format!("Click to join {}", m.title), Tap::Link(l)),
+                    None => (format!("{} starts now", m.title), Tap::Open(Tab::Calendar)),
                 };
                 self.say_needed(None, words, Icon::Clock, tap);
             }
@@ -1417,10 +1416,10 @@ impl App {
 
     /// What someone has to know who reads the log.
     fn introduce(&self) {
-        let (speech, motion) = (Speech::now().code(), if self.motion { "on" } else { "off" });
+        let motion = if self.motion { "on" } else { "off" };
         crash::detail(|| {
             format!(
-                "detailed log is on: Windows {}, language {speech}, motion {motion}, by {:?}",
+                "detailed log is on: Windows {}, motion {motion}, by {:?}",
                 store::build(),
                 self.updater.able
             )
@@ -1583,7 +1582,7 @@ impl App {
     /// For the overview: the next meeting, the notes, and what was listened to.
     pub(super) fn home_more(&self) -> [(String, String); 3] {
         let m = &self.more;
-        let own = |words: &str| say(words).into_owned();
+        let own = |words: &str| words.to_owned();
         let coming = || self.days.coming(LATE);
         let meeting = match coming().find(|m| !m.all_day).or_else(|| coming().next()) {
             Some(next) => {

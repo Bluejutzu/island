@@ -5,7 +5,6 @@ use crate::apps::{Apps, Who};
 use crate::clip::{hex, hsl_code};
 use crate::github::{Tell, Watch};
 use crate::keys::{Deed, Shortcut, Shortcuts};
-use crate::lang::Speech;
 use crate::maps::Maps;
 use crate::motion::Feel;
 use crate::next::is_client;
@@ -173,28 +172,6 @@ choice! {
         Windows = "windows", "Like Windows";
         Full = "full", "Always";
         Less = "less", "Never";
-    }
-}
-choice! {
-    /// What the island speaks.
-    Tongue {
-        Windows = "windows", "As in Windows";
-        English = "english", "English";
-        German = "deutsch", "Deutsch";
-        Spanish = "español", "Español";
-        French = "français", "Français";
-    }
-}
-impl Tongue {
-    /// `windows` is what's spoken there.
-    pub fn speech(self, windows: Speech) -> Speech {
-        match self {
-            Self::Windows => windows,
-            Self::English => Speech::English,
-            Self::German => Speech::German,
-            Self::Spanish => Speech::Spanish,
-            Self::French => Speech::French,
-        }
     }
 }
 choice! {
@@ -753,7 +730,6 @@ pub struct Settings {
     pub motion: Motion,
     /// Nothing moves, and the graphics card has less to do.
     pub performance: bool,
-    pub tongue: Tongue,
     /// As large as Windows makes text.
     pub texts: bool,
     pub kept: Kept,
@@ -988,7 +964,6 @@ impl Default for Settings {
             uses: Uses::default(),
             motion: Motion::default(),
             performance: false,
-            tongue: Tongue::default(),
             texts: true,
             kept: Kept::default(),
         }
@@ -1128,7 +1103,13 @@ impl Settings {
                 "hears" => s.hears = Hears::read(value).unwrap_or(s.hears),
                 "comes" if value == "on" => s.comes = true,
                 "comes" if value == "off" => s.comes = false,
-                "quiet" => s.quiet = words(value),
+                "quiet" => {
+                    s.quiet = words(value);
+                    // that's what it was called until 0.4.3
+                    s.quiet.iter_mut().filter(|q| *q == "Microsoft").for_each(|q| {
+                        *q = "Outlook".into();
+                    });
+                }
                 "over" => {
                     let files = value.split(';').map(str::trim).filter(|f| !f.is_empty());
                     s.over = files.take(OVER).map(String::from).collect();
@@ -1332,7 +1313,6 @@ impl Settings {
                 "clock" if value == "hide" => s.clock = false,
                 "shortcut" => s.keys.read(Deed::Open.word(), value, &mut keyed),
                 n if n.starts_with("keys ") => s.keys.read(n[5..].trim(), value, &mut keyed),
-                "language" => s.tongue = Tongue::read(value).unwrap_or(s.tongue),
                 "motion" => s.motion = Motion::read(value).unwrap_or(s.motion),
                 "performance" => s.performance = value == "on",
                 "texts" => s.texts = value != "usual",
@@ -1479,7 +1459,7 @@ impl Settings {
         let keys = self.keys.write();
         let texts = if self.texts { "windows" } else { "usual" };
         let (motion, kept, edge) = (self.motion.word(), self.kept.word(), self.edge.word());
-        let tongue = self.tongue.word();
+
         let uses = match self.uses {
             Uses::None => "none",
             Uses::ByApp => "by app",
@@ -1665,7 +1645,6 @@ impl Settings {
              # middle: a click with that button: pause, next, mute or nothing\nmiddle = {}\n\n\
              # notes: how many seconds a few words show, 1.5 to 10\nnotes = {:.1}\n\n\
              # focus: minutes of work and of a break\nfocus = {}, {}\n\n\
-             # language: windows, english, deutsch, español or français\nlanguage = {tongue}\n\n\
              # motion: like windows has it, full or less\nmotion = {motion}\n\n\
              # performance: nothing moves and the graphics card has less to do, on or off\nperformance = {performance}\n\n\
              # texts: as large as windows makes them, or usual\ntexts = {texts}\n\n\
@@ -1843,6 +1822,12 @@ mod tests {
         let mut all = read("time wide, weather wide, song wide, going");
         assert!(add_card(&mut all, Card::Shelf) && !add_card(&mut all, Card::Notes));
         assert!(!add_card(&mut all, Card::Shelf) && all.len() == 5);
+    }
+
+    #[test]
+    fn older_files_know_outlook_by_another_name() {
+        let s = Settings::parse("quiet = npm, Microsoft");
+        assert_eq!(s.quiet, ["npm", "Outlook"]);
     }
 
     #[test]
@@ -2070,7 +2055,6 @@ mod tests {
             uses: Uses::One(1),
             motion: Motion::Less,
             performance: true,
-            tongue: Tongue::Spanish,
             texts: false,
             kept: Kept::Month,
         };

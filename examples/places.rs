@@ -6,6 +6,7 @@
 
 use std::io::Read;
 
+use island::feeds::Feed;
 use island::panel::*;
 use island::places::{Area, Small};
 use island::settings::Settings;
@@ -39,10 +40,14 @@ fn answer(args: &[String], s: &Settings) -> Result<String, String> {
     let section = Section::ALL.into_iter().find(named).ok_or(format!("no page {page}"))?;
     let room = Room { wide: number(wide)?, high: number(high)?, side: 1.0 };
     let n = counts(s, room, words.first().map_or("", |w| w));
-    let connects = Opened::Card { connects: true, lately: 0 };
+    // or an app is open there
+    let open = |feed: Option<Feed>| {
+        let opened = Opened::Card { connects: feed.is_none(), feed, lately: 0 };
+        find(section, Counts { opened, ..n }, until, scroll, what)
+    };
     let (down, to, points) = find(section, n, until, scroll, what)
-        // or an app is open there
-        .or_else(|| find(section, Counts { opened: connects, ..n }, until, scroll, what))
+        .or_else(|| open(None))
+        .or_else(|| Feed::ALL.into_iter().find_map(|f| open(Some(f))))
         .ok_or(format!("no {what} on the page {page}"))?;
     let points: Vec<_> = points.iter().map(|(x, y)| format!("{x:.0} {y:.0}")).collect();
     Ok(format!("{down} {to:.0} {}", points.join(" ")))

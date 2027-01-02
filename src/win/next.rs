@@ -12,7 +12,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use island::lang::say;
 use island::next::*;
 use island::song::{Colour, Cover, Song, shades};
 use island::welcome::{self, App};
@@ -374,7 +373,7 @@ fn answer(mut s: TcpStream, state: &str, tint: Colour) -> Option<Result<(String,
             Some(Err(()))
         }
         None => {
-            let words = say("There’s nothing here.");
+            let words = "There’s nothing here.";
             let page = format!("<!doctype html><meta charset=utf-8><title>Island</title>{words}");
             send(&mut s, "404 Not Found", &page);
             None

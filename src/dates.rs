@@ -1,5 +1,5 @@
 //! Counts days: `days until 1 March`, `Tage seit 24.12.2020` or `today + 6 weeks`. The
-//! words of all languages of the island count, as with reminders.
+//! words of English, German, Spanish and French count, as with reminders.
 
 use crate::calendar::{date, days, weekday};
 use crate::remind::{AHEAD, WEEK, is};

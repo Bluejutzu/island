@@ -1,7 +1,6 @@
 //! What your browser shows once you're back from signing in somewhere: how that went. If
 //! it worked, it goes on to islandapp.dev, which says what you can do now.
 
-use crate::lang::{Speech, say};
 use crate::marks::Mark;
 use crate::song::Colour;
 
@@ -70,7 +69,6 @@ fn fill(how: &str, title: &str, tint: Colour, flow: &[&str], rest: &str) -> Stri
     let [r, g, b] = bytes(tint);
     let flow: String = flow.iter().map(|c| format!("<i style=\"background: {c}\"></i>")).collect();
     include_str!("welcome.html")
-        .replace("[lang]", &Speech::now().code()[..2])
         .replace("[how]", how)
         .replace("[title]", title)
         .replace("[tint]", &format!("{r} {g} {b}"))
@@ -82,13 +80,14 @@ fn fill(how: &str, title: &str, tint: Colour, flow: &[&str], rest: &str) -> Stri
 /// It's connected, and the browser goes on by itself unless someone wants to stay.
 pub fn connected(app: App, tint: Colour) -> String {
     let title = format!("{} is connected", app.name());
-    let to = format!("Taking you to {SITE}");
+
     let link = format!("<a href=\"{}\">{SITE}</a>", app.page(tint));
     let rest = format!(
         "<h1><span class=\"name\">{}{}</span> <span class=\"now\"><svg viewBox=\"0 0 44 44\" \
          aria-hidden=\"true\"><circle class=\"ring\" cx=\"22\" cy=\"22\" r=\"20\" pathLength=\"1\"/>\
-         <path class=\"tick\" d=\"M14 23l6 6 11-13\" pathLength=\"1\"/></svg>{}</span></h1>\n\
-         <p class=\"on\">{}</p><p class=\"done\" hidden>{}</p><button>{}</button>\n\
+         <path class=\"tick\" d=\"M14 23l6 6 11-13\" pathLength=\"1\"/></svg>is now connected</span></h1>\n\
+         <p class=\"on\">Taking you to {link}</p>\
+         <p class=\"done\" hidden>You can close this page.</p><button>Stay here</button>\n\
          <script>\n\
          const q = (s) => document.querySelector(s);\n\
          // the code from signing in has no place in the history\n\
@@ -102,20 +101,16 @@ pub fn connected(app: App, tint: Colour) -> String {
          }};\n\
          </script>",
         app.mark().map(|m| m.svg()).unwrap_or_default(),
-        say(app.name()),
-        say("is now connected"),
-        say(&to).replace(SITE, &link),
-        say("You can close this page."),
-        say("Stay here"),
+        app.name(),
     );
-    fill("yes", &say(&title), tint, &app.colours(), &rest)
+    fill("yes", &title, tint, &app.colours(), &rest)
 }
 
 /// It isn't, and why.
 pub fn refused(why: &str) -> String {
-    let (title, close) = (say("Nothing was connected"), say("You can close this page."));
-    let rest = format!("<h1>{title}</h1><p>{}. {close}</p>", say(why));
-    fill("no", &title, [0.69; 3], &["#3a3a3f", "#2a2a2e", "#333338"], &rest)
+    let title = "Nothing was connected";
+    let rest = format!("<h1>{title}</h1><p>{why}. You can close this page.</p>");
+    fill("no", title, [0.69; 3], &["#3a3a3f", "#2a2a2e", "#333338"], &rest)
 }
 
 #[cfg(test)]

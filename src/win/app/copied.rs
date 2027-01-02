@@ -4,7 +4,6 @@ use std::collections::HashMap;
 
 use island::clip::Clip as Read;
 use island::clips::{self, Clips, What};
-use island::lang::say;
 use island::places::{Pane, Tab};
 use windows::Win32::Foundation::HWND;
 
@@ -55,11 +54,11 @@ impl App {
     fn lines(&self) -> Vec<Line<'_>> {
         let typed = self.typing.as_ref().filter(|_| self.is_searching());
         let sought = typed.map(|t| t.text.trim().to_lowercase()).unwrap_or_default();
-        let picture = say("Picture");
+        let picture = "Picture";
         let all = self.more.copied.clips.all();
         let known = |p: &&String| !all.iter().any(|c| matches!(&c.what, What::Text(t) if t == *p));
         let clips = all.iter().enumerate();
-        let clips = clips.filter(|(_, c)| sought.is_empty() || c.fits(&sought, &picture));
+        let clips = clips.filter(|(_, c)| sought.is_empty() || c.fits(&sought, picture));
         let picks = self.more.picks.iter().filter(known);
         let picks = picks.filter(|p| p.to_lowercase().contains(&sought));
         clips.map(|(i, c)| Line::Clip(i, c)).chain(picks.map(Line::Pick)).collect()
@@ -93,7 +92,7 @@ impl App {
                     let small = self.more.copied.seen.get(id).map(|s| s.small.clone());
                     return Some(RowFace {
                         icon: RowIcon::Photo(small),
-                        title: say("Picture").into_owned(),
+                        title: "Picture".to_owned(),
                         about: format!("{wide} × {high}"),
                         pinned: c.pinned,
                         ..RowFace::default()
@@ -110,7 +109,7 @@ impl App {
             Some(Read::Link(..)) => RowIcon::Link,
             None => RowIcon::Words,
         };
-        let about = say(&about).into_owned();
+        let about = about.to_owned();
         Some(RowFace { icon, title, about, pinned, ..RowFace::default() })
     }
 

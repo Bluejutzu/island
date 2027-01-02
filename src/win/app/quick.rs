@@ -2,11 +2,11 @@
 //! runs something, or becomes a note.
 
 use island::brain::View;
+use island::calendar::short_date;
 use island::clip::{self, Clip};
 use island::clips;
 use island::dates;
 use island::keys::Deed;
-use island::lang::{self, say, say_with};
 use island::money;
 use island::next::{self, Playlist};
 use island::panel::{Part, Toggle};
@@ -239,7 +239,7 @@ impl App {
         let m = &self.more;
         let yours = Yours { snippets: &m.snippets, notes: &m.notes, clips: &m.copied.clips };
         let yours = self.settings.seeks.then_some(yours);
-        let found = quick::find(text, |n| say(n).into_owned(), yours).into_iter();
+        let found = quick::find(text, yours).into_iter();
         let of = |m| match m {
             Match::Deed(d) => Found::Deed(d),
             Match::Snippet(s) => Found::Snippet(s, true),
@@ -279,8 +279,8 @@ impl App {
             Err(why) => return Some(Found::NoRates(why)),
         };
         let (_, month, day) = rates.day;
-        let from = say("Rate of {}, European Central Bank");
-        let about = from.replace("{}", &lang::date(day, month.wrapping_sub(1)));
+        let day = short_date(day, month.wrapping_sub(1));
+        let about = format!("Rate of {day}, European Central Bank");
         Some(Found::Money(rates.turn(asks, comma)?, about))
     }
 
@@ -377,6 +377,9 @@ impl App {
             Found::Match(Match::Setting(s, _)) => {
                 let _ = self.show_settings(s);
             }
+            Found::Match(Match::App(feed)) => {
+                let _ = self.show_app(feed.name());
+            }
             Found::Match(Match::Copied(text)) => {
                 let done = self.copy(&text);
                 if self.settings.clipboard {
@@ -392,9 +395,8 @@ impl App {
 
     fn flip_found(&mut self, t: Toggle, name: &str) {
         let _ = self.fulfil(Wish::Click(Part::Toggle(t)));
-        let words = if t.of(&self.settings) { "{} is on" } else { "{} is off" };
-        let words = say(words).replace("{}", &say(name));
-        self.say(words, Icon::Look, Tap::Nothing, None);
+        let is = if t.of(&self.settings) { "on" } else { "off" };
+        self.say(format!("{name} is {is}"), Icon::Look, Tap::Nothing, None);
     }
 
     fn save_snippet(&mut self, s: Snippet) {
@@ -486,11 +488,11 @@ impl App {
             }
             Found::Timer(t) => {
                 let face = t.face(self.started.elapsed().as_secs_f64());
-                let about = timer_name(&face).into_owned();
+                let about = timer_name(&face).to_owned();
                 (ItemIcon::Clock, face.text, about, "Start it")
             }
             Found::Deed(d) => {
-                let keys = self.settings.keys.of(*d).map(|k| k.shown()).unwrap_or_default();
+                let keys = self.settings.keys.of(*d).map(|k| k.write()).unwrap_or_default();
                 return ItemFace {
                     icon: ItemIcon::Deed,
                     title: d.name().into(),
@@ -505,11 +507,12 @@ impl App {
                         (ItemIcon::Setting, (*name).into(), if on { "On" } else { "Off" })
                     }
                     Match::Setting(_, name) => (ItemIcon::Setting, (*name).into(), "Settings"),
+                    Match::App(feed) => (ItemIcon::Setting, feed.name().into(), "Settings"),
                     Match::Note(text) => (ItemIcon::Kept, clips::says(text).0, "Notes"),
                     Match::Copied(text) => (ItemIcon::Copied, clips::says(text).0, "Copied"),
                     Match::Deed(_) | Match::Snippet(_) => return ItemFace::default(),
                 };
-                let does = say(does).into_owned();
+                let does = does.to_owned();
                 return ItemFace { icon, title, about: String::new(), does };
             }
             Found::Snippet(s, true) => {
@@ -530,13 +533,13 @@ impl App {
             }
             Found::Save(s) => {
                 let new = !self.more.snippets.has(&s.name);
-                let words = if new { "Save it as ;{}" } else { "Change ;{}" };
-                (ItemIcon::Save, say_with(words, &s.name), s.text.clone(), "Save")
+                let words = if new { "Save it as" } else { "Change" };
+                (ItemIcon::Save, format!("{words} ;{}", s.name), s.text.clone(), "Save")
             }
             Found::SaveCopied(name) => (
                 ItemIcon::Save,
-                say_with("Save it as ;{}", name),
-                say("What you copied last").into_owned(),
+                format!("Save it as ;{name}"),
+                "What you copied last".to_owned(),
                 "Save",
             ),
             Found::Into(_, p) => (ItemIcon::List, p.name.clone(), String::new(), "Add"),
@@ -546,7 +549,7 @@ impl App {
                 (ItemIcon::Note, "Keep it as a note".into(), String::new(), keys)
             }
         };
-        ItemFace { icon, title, about, does: say(does).into_owned() }
+        ItemFace { icon, title, about, does: does.to_owned() }
     }
 }
 

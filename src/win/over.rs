@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use island::lang::say;
 use island::settings::same_app;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::*;
@@ -112,13 +111,13 @@ fn pick(what: &For, over: HWND) -> Result<String> {
             For::Save(_) => CoCreateInstance(&FileSaveDialog, None, CLSCTX_ALL)?,
             _ => CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?,
         };
-        dialog.SetTitle(&HSTRING::from(&*say(match what {
+        dialog.SetTitle(&HSTRING::from(match what {
             For::Over => "Which app should the island stay over?",
             For::Profile(_) => "Which app should this profile come with?",
             For::Look => "Which look would you like?",
             For::Save(_) => "Where should your look go?",
-        })))?;
-        let kinds = ["Island looks", "Programs"].map(|n| HSTRING::from(&*say(n)));
+        }))?;
+        let kinds = ["Island looks", "Programs"].map(HSTRING::from);
         let [looks, programs] = [(0, w!("*.island")), (1, w!("*.exe"))].map(|(i, like)| {
             COMDLG_FILTERSPEC { pszName: PCWSTR(kinds[i].as_ptr()), pszSpec: like }
         });

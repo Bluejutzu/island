@@ -1,9 +1,6 @@
 //! What a coding agent did since you wrote to it, for the page of its chat.
 //! It's only kept while the chat is on the island, and never written down.
 
-use std::borrow::Cow;
-
-use crate::lang::{say, say_with};
 use crate::offer::Offer;
 use crate::song::clock;
 use crate::talk::clean;
@@ -312,7 +309,7 @@ impl Turn {
         let mut names: Vec<_> = self.files.iter().rev().take(3).map(last).collect();
         if self.files.len() > 3 {
             names.truncate(2);
-            names.push(say(&format!("{} more", self.files.len() - 2)).into_owned());
+            names.push(format!("{} more", self.files.len() - 2));
         }
         let answer = if said { self.answer.clone() } else { String::new() };
         let shown = match large {
@@ -500,54 +497,6 @@ fn unlinked(text: &str) -> String {
         }
     }
     out + rest
-}
-
-/// How everything begins that the island says of a chat by itself, before a name or a command.
-const OURS: [&str; 15] = [
-    "Needs your OK: ",
-    "Running ",
-    "Reading ",
-    "Looking for ",
-    "Editing ",
-    "Opening ",
-    "Searching for ",
-    "Using ",
-    "Ran ",
-    "Read ",
-    "Looked for ",
-    "Edited ",
-    "Opened ",
-    "Searched for ",
-    "Used ",
-];
-/// And all it says without one.
-const WHOLE: [&str; 7] = [
-    "Running a command",
-    "Looking for tools",
-    "Sending out a helper",
-    "Making a plan",
-    "Ran a command",
-    "Sent out a helper",
-    "Made a plan",
-];
-
-/// What a chat is doing, in the language of the island. What the chat calls it stays as it is,
-/// and so does the name of what it does that with.
-pub fn told(words: &str) -> Cow<'_, str> {
-    if WHOLE.contains(&words) {
-        return say(words);
-    }
-    let Some((ours, theirs)) =
-        OURS.iter().find_map(|o| words.strip_prefix(o).map(|theirs| (*o, theirs)))
-    else {
-        return Cow::Borrowed(words);
-    };
-    match ours {
-        "Needs your OK: " => format!("{}: {}", say("Needs your OK"), told(theirs)).into(),
-        // Claude also describes its own commands like that, such as `Read the config`
-        "Read " if theirs.contains(' ') => Cow::Borrowed(words),
-        _ => say_with(&format!("{ours}{{}}"), theirs).into(),
-    }
 }
 
 /// `claude-opus-4-8` is Opus 4.8.

@@ -6,6 +6,27 @@ shows all of it with pictures.
 
 ## Next
 
+Every app is in one place now, and there are guides for Home Assistant and ntfy, also if you've never heard
+of them.
+
+### New
+
+- **Home Assistant from the start.** [A guide](https://islandapp.dev/app/home-assistant#guide) says what it is,
+  what to install, and how to get your home and its notifications on the island. *Show me* on its page in
+  the settings opens it.
+- **Your first message with ntfy.** [A short guide](https://islandapp.dev/app/ntfy#guide) helps you choose a
+  topic and send something to it.
+
+### Improved
+
+- **All apps are under *Settings › Apps*.** Outlook, OBS, Twitch, ntfy, Home Assistant and GitLab moved there
+  from *More apps*, and each has a page of its own. What you connected stays connected.
+- **See what's connected.** Those apps come first, and every card says whether you can connect it. A plus or
+  a tick only means that an app may show something.
+- **It says what Home Assistant is**, what you get from it, and where the label *Island* goes.
+- **The island is in English only.** German, Spanish and French are gone for now. It still understands dates
+  and times you type in them.
+
 ## 0.4.3, 1 January 2027
 
 There are more apps to connect, and it starts where you read about them. The island also understands what

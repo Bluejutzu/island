@@ -1,13 +1,13 @@
 //! The menu, the settings window and what buttons do, drawn with the island's own ink.
 
-use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use island::adlibs::Heard;
 use island::agents::Agent;
-use island::apps::{self, Card, Kind, Who};
+use island::allies::Ally;
+use island::apps::{self, Card, Kind, Only, Who};
 use island::censor::censored;
 use island::ease::{ACCEL, DECEL, Glide, ease};
 use island::feeds::Feed;
@@ -15,7 +15,6 @@ use island::flow::Flow;
 use island::github::{self, Tell, Watch, repository};
 use island::history::{self, Entry, Id, Which};
 use island::keys::{Deed, Shortcut, Wrong};
-use island::lang::{say, say_where, say_with};
 use island::lyrics::Lyrics;
 use island::motion::Pose;
 use island::next::Heart;
@@ -30,10 +29,8 @@ use island::settings::{
 };
 use island::song::{Colour, PEACH, Repeat, Song, Timeline, wave};
 use island::spectrum::{Dance, spread};
-use island::talk::how_it_ended;
 use island::title::{Ride, When};
 use island::toasts;
-use island::turn::told;
 use island::typed::{Did, Typed};
 use island::update;
 use island::weather::{At, NAME, PLACES, Place, land, search, town};
@@ -366,7 +363,7 @@ fn sign_on(s: Section) -> char {
         Section::Chats => sign::CHAT,
         Section::GitHub => '\u{EF90}',
         Section::Changes => sign::CODE,
-        Section::Feeds => '\u{E71B}',
+
         Section::Notifications => '\u{EA8F}',
         Section::History => sign::HISTORY,
         Section::General => sign::GEAR,
@@ -383,6 +380,7 @@ fn sign_on(s: Section) -> char {
 fn sign_at(row: Line) -> Option<char> {
     Some(match row {
         Line::Go(s, ..) => sign_on(s),
+        Line::App(f) => return sign_at(Line::Do(Part::Feed(f))),
         Line::Accents => '\u{E790}',
         Line::Toggle(t, ..) => match t {
             Toggle::Song | Toggle::OnlySongs => sign::MUSIC,
@@ -503,7 +501,6 @@ fn sign_at(row: Line) -> Option<char> {
             Pick::Profile => '\u{E748}',
             Pick::Motion => '\u{F4A5}',
             Pick::Kept => '\u{F738}',
-            Pick::Tongue => '\u{E8C1}',
             Pick::Behind => sign::HIDE,
             Pick::Code => sign::COPY,
             Pick::PlayerCloses | Pick::PageCloses => '\u{E73F}',
@@ -555,7 +552,7 @@ fn sign_at(row: Line) -> Option<char> {
             Part::Feed(Feed::GitLab) => '\u{EF90}',
             Part::Feed(Feed::Microsoft) => sign::CALENDAR,
             Part::Feed(Feed::Twitch) => '\u{E93E}',
-            Part::Dashboard | Part::Towns => sign::GLOBE,
+            Part::Dashboard | Part::Towns | Part::Steps(_) => sign::GLOBE,
             Part::Address => '\u{E71B}',
             Part::Rename => '\u{E70F}',
             Part::NewProfile | Part::Calendar => '\u{E710}',
@@ -882,7 +879,7 @@ impl TipWindow {
         let (x, y) = screens::pointer().unwrap_or_default();
         let screen = screens::at(x, y);
         let (area, scale) = screen.map_or(([0, 0, 1 << 20, 1 << 20], 1.0), |s| (s.area, s.scale));
-        let wide = (self.easel.ink.measure(self.words) + 24.0).ceil();
+        let wide = (self.easel.ink.wide(self.words) + 24.0).ceil();
         self.easel.scale = scale;
         self.easel.sheet = Sheet::new(Easel::pixels(wide + 2.0 * EDGE, TIP + 2.0 * EDGE, scale))?;
         let px = |v: f32| (v * scale).round() as i32;
@@ -1029,7 +1026,7 @@ pub struct Facts {
 impl Facts {
     /// Claude Code and Codex have to be told of the island as well.
     fn agent(&self, c: &Card) -> Option<Agent> {
-        Agent::ALL.into_iter().find(|a| c.kind == Kind::Tool && c.name == a.app())
+        c.ally().and_then(|a| if let Ally::Agent(a) = a { Some(a) } else { None })
     }
 
     fn link(&self, a: Agent) -> Link {
@@ -1068,20 +1065,8 @@ impl Facts {
         all
     }
 
-    /// One of them in the language of the island, unless it's the name you gave a profile.
     fn named(&self, p: Pick, i: usize) -> String {
-        let name = self.names(p).into_iter().nth(i).unwrap_or_default();
-        let yours = p == Pick::Profile && i >= p.names().len();
-        if yours { name } else { say(&name).into_owned() }
-    }
-
-    fn is_on(&self, c: &Card) -> bool {
-        let linked = |a| matches!(self.link(a), Link::On | Link::Old);
-        c.on && self.agent(c).is_none_or(linked) && (!c.is_github() || self.has_github())
-    }
-
-    fn has_github(&self) -> bool {
-        self.hub.link == next::Link::On
+        self.names(p).into_iter().nth(i).unwrap_or_default()
     }
 
     fn emblem(&self, logo: &str) -> Option<Emblem> {
@@ -1218,7 +1203,7 @@ struct Hold {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Lists {
     words: Typed,
-    kind: Option<Kind>,
+    kind: Only,
     which: Which,
     card: Option<(String, Kind)>,
     entry: Option<Id>,
@@ -1276,8 +1261,10 @@ impl Lists {
 
     /// The app a page is about.
     fn app<'a>(&self, section: Section, f: &'a Facts) -> Option<&'a Card> {
+        let of = |ally| f.cards.iter().find(|c| c.ally() == Some(ally));
         match section {
-            Section::GitHub => f.cards.iter().find(|c| c.is_github()),
+            Section::GitHub => of(Ally::GitHub),
+            Section::Spotify => of(Ally::Spotify),
             _ => self.card(f),
         }
     }
@@ -1306,8 +1293,13 @@ impl Lists {
             (Some(_), _) if section.is_list() => Opened::Entry,
             (None, Some(c)) if section == Section::Apps => {
                 let connects = f.agent(c).is_some();
-                let lately = self.entries(section, f).take(lately(connects, room)).count();
-                Opened::Card { connects, lately }
+                let feed = match c.ally() {
+                    Some(Ally::Feed(feed)) => Some(feed),
+                    _ => None,
+                };
+                let most = lately(connects, feed, room);
+                let lately = self.entries(section, f).take(most).count();
+                Opened::Card { connects, feed, lately }
             }
             _ => Opened::List,
         };
@@ -1317,7 +1309,11 @@ impl Lists {
             over: f.over.len(),
             running: f.running.len(),
             timers: f.settings.timers.len(),
-            mine: found.iter().filter(|i| f.cards[**i].seen).count(),
+            joined: found.iter().filter(|i| f.cards[**i].joined).count(),
+            mine: found.iter().filter(|i| f.cards[**i].seen && !f.cards[**i].joined).count(),
+            allies: (0..)
+                .zip(found.iter().take(128))
+                .fold(0, |all, (at, i)| all | (f.cards[*i].ally().is_some() as u128) << at),
             cards: found.len(),
             entries: if section == Section::History { self.entries(section, f).count() } else { 0 },
             opened,
@@ -1380,7 +1376,7 @@ impl No {
     fn words(&self, keys: Shortcut) -> String {
         match self {
             Self::Wrong(w) => w.words(keys),
-            Self::Types(c) => format!("{} types {c} on your keyboard. Try others", keys.shown()),
+            Self::Types(c) => format!("{} types {c} on your keyboard. Try others", keys.write()),
             Self::Has(d) => {
                 format!("Those are for “{}”. Press them again to use them here instead", d.name())
             }
@@ -1466,7 +1462,7 @@ impl SettingsWindow {
         let left = (screen.area[0] + screen.area[2] - wide) / 2;
         let top = (screen.area[1] + screen.area[3] - high) / 2;
         let r = RECT { left, top, right: left + wide, bottom: top + high };
-        let window = make(&say(TITLE), style, WS_EX_APPWINDOW, r)?;
+        let window = make(TITLE, style, WS_EX_APPWINDOW, r)?;
         unsafe {
             for kind in [ICON_SMALL, ICON_BIG] {
                 let (kind, icon) = (WPARAM(kind as usize), LPARAM(icon.0 as isize));
@@ -1566,11 +1562,6 @@ impl SettingsWindow {
         matches!(self.section, Player | Small | Bars | Lyrics)
     }
 
-    /// Someone may have picked another language.
-    pub fn name(&self) {
-        let _ = unsafe { SetWindowTextW(self.window, &HSTRING::from(&*say(TITLE))) };
-    }
-
     /// This button is done with what it began.
     pub fn ended(&mut self, part: Part, well: bool) {
         self.ended = Some((part, well, Instant::now()));
@@ -1605,10 +1596,25 @@ impl SettingsWindow {
         self.ended.is_some() || self.feels.iter().any(|f| f.warm.moving() || f.push.moving())
     }
 
-    /// The page of this tool, on the list with apps.
+    /// The page of this app, which is one of those to connect.
     pub fn show_app(&mut self, name: &str) {
-        self.lists.card = Some((name.into(), Kind::Tool));
+        let card = self
+            .seen
+            .as_ref()
+            .and_then(|f| f.cards.iter().find(|c| c.name == name && c.ally().is_some()).cloned());
+        if let Some(c) = card {
+            self.click(Part::Section(Section::Apps));
+            self.open_app(&c);
+        }
         self.dirty = true;
+    }
+
+    fn open_app(&mut self, c: &Card) {
+        self.left_at = self.marks.scroll.to();
+        self.lists.card = Some((c.name.clone(), c.kind));
+        self.marks.flip.aim(c.on as u8 as f32);
+        self.marks.flip.jump();
+        self.turn_page(0.0);
     }
 
     /// To this page, if it isn't open already.
@@ -2024,21 +2030,22 @@ impl SettingsWindow {
             }
             Part::Card(i) | Part::Add(i) => {
                 let c = &f.cards[*shown.get(i)?];
-                // what that does to Claude's own settings is explained there
-                let explain = f.agent(c).is_some_and(|a| f.link(a) != Link::On)
-                    || c.is_github() && !f.has_github();
-                if matches!(p, Part::Add(_)) && !explain {
-                    return Some(Wish::Flip(c.id.clone(), c.kind));
-                }
-                if c.is_github() {
-                    return self.click(Part::Go(Section::GitHub));
-                }
-                self.left_at = self.marks.scroll.to();
-                self.lists.card = Some((c.name.clone(), c.kind));
-                self.marks.flip.aim(c.on as u8 as f32);
-                self.marks.flip.jump();
-                self.turn_page(0.0);
+                // some have a page of their own
+                let page = match c.ally() {
+                    Some(Ally::Spotify) => Section::Spotify,
+                    Some(Ally::Google) => Section::Calendar,
+                    Some(Ally::GitHub) => Section::GitHub,
+                    None if matches!(p, Part::Add(_)) => {
+                        return Some(Wish::Flip(c.id.clone(), c.kind));
+                    }
+                    _ => {
+                        self.open_app(c);
+                        return None;
+                    }
+                };
+                return self.click(Part::Go(page));
             }
+            Part::App(feed) => self.show_app(feed.name()),
             Part::Flip => {
                 let c = self.lists.app(self.section, &f)?;
                 return Some(Wish::Flip(c.id.clone(), c.kind));
@@ -2231,7 +2238,11 @@ impl SettingsWindow {
             return self.click(Part::Entry(0));
         }
         let n = self.counts(self.seen.as_ref()?);
-        let to = rows(self.section, &n).into_iter().find_map(|row| match row {
+        let all = rows(self.section, &n);
+        if let [Line::Crumb(_), Line::App(feed), ..] = all[..] {
+            return self.click(Part::App(feed));
+        }
+        let to = all.into_iter().find_map(|row| match row {
             Line::Crumb(s) | Line::Go(s, ..) => Some(s),
             _ => None,
         })?;
@@ -2553,8 +2564,8 @@ impl SettingsWindow {
             return Ok((false, false));
         }
         self.marks.aim(self.section, facts);
-        let place = |all: &[Option<Kind>]| all.iter().position(|k| *k == self.lists.kind);
-        self.marks.kind.aim(place(&KINDS).unwrap_or(0) as f32);
+        let kind = KINDS.iter().position(|k| *k == self.lists.kind);
+        self.marks.kind.aim(kind.unwrap_or(0) as f32);
         self.marks.which.aim(self.lists.which as usize as f32);
         if let Some(c) = self.lists.app(self.section, facts) {
             self.marks.flip.aim(c.on as u8 as f32);
@@ -2583,7 +2594,7 @@ impl SettingsWindow {
             Section::Spotify
             | Section::Calendar
             | Section::GitHub
-            | Section::Feeds
+            | Section::Apps
             | Section::Updates
             | Section::Find => {
                 let all = [Part::Spotify, Part::Google, Part::GitHub, Part::Check];
@@ -2768,7 +2779,7 @@ impl Frame<'_> {
         pen.rounded(back, of(button), 11.0);
         let words = match (now, keys) {
             (Some(_), _) => "Press the keys".into(),
-            (_, Some(k)) => k.shown(),
+            (_, Some(k)) => k.write(),
             _ => "Add keys".into(),
         };
         pen.text(&words, &texts.label, front, of(button));
@@ -2930,8 +2941,8 @@ impl Frame<'_> {
             Section::Lyrics => pen.rounded(full(island::flow::BLACK), area, 18.0),
             Section::Songs => {
                 pen.rounded(full(island::flow::BLACK), area, 18.0);
-                let words = say("A title that is much too long to fit in here");
-                let (words, room) = (&*words, 171.0);
+                let words = "A title that is much too long to fit in here";
+                let (words, room) = (words, 171.0);
                 let wide = pen.ink.wide(words);
                 let left = (area.left + area.right - room) / 2.0;
                 let y = (area.top + area.bottom) / 2.0;
@@ -2983,7 +2994,7 @@ impl Frame<'_> {
         }
         let rows = laid(self.section, &still);
         if !rows.is_empty() {
-            let top = upper(self.section);
+            let top = first_row(self.section, &self.n);
             pen.clip(rect(0.0, top - 3.0, room.wide, room.high));
             let held = match self.held {
                 Some(Touch::Part(Part::Grip(i))) if self.section == Section::Overview => {
@@ -3038,7 +3049,7 @@ impl Frame<'_> {
                 self.one_entry(&mut pen, f, &list)?
             }
             (Section::Apps, Opened::Card { .. }) => self.one_app(&mut pen, f, &list)?,
-            (Section::GitHub, _) => self.allowed(&pen, f, &list),
+            (Section::GitHub | Section::Spotify, _) => self.allowed(&pen, f, &list),
             (Section::Apps, _) => self.directory(&mut pen, f, &list)?,
             (Section::History, _) => self.history(&mut pen, f, &list)?,
             _ => {}
@@ -3056,7 +3067,7 @@ impl Frame<'_> {
             && let Some(a) = place(Part::Section(s))
         {
             pen.settle();
-            let wide = pen.ink.measure(s.name()) + 24.0;
+            let wide = pen.ink.wide(s.name()) + 24.0;
             let r = rect(a.right + 8.0, a.top + 2.0, a.right + 8.0 + wide, a.bottom - 2.0);
             pen.rounded([0.2, 0.2, 0.22, 1.0], r, 9.0);
             pen.text(s.name(), &texts.label, WHITE, r);
@@ -3167,7 +3178,7 @@ impl Frame<'_> {
                 _ if adds && gone(settings::Card::ALL[i]) => thin(WHITE, 0.35),
                 _ => thin(WHITE, 0.78),
             };
-            pen.own(&f.named(p, i), &pen.ink.texts.artist, c, r);
+            pen.text(&f.named(p, i), &pen.ink.texts.artist, c, r);
             if now {
                 let (x, y) = (a.right - 17.0, a.middle().1);
                 pen.line((x - 5.0, y + 0.5), (x - 1.5, y + 4.0), 1.8, pen.tint());
@@ -3178,19 +3189,14 @@ impl Frame<'_> {
 
     /// The words at the left of a row, up to `right`.
     fn says(&self, pen: &Pen, a: Area, left: f32, right: f32, name: &str, about: &str) {
-        self.says_own(pen, a, left, right, &say(name), &say(about));
-    }
-
-    /// The same for a name that someone gave, drawn just as it is.
-    fn says_own(&self, pen: &Pen, a: Area, left: f32, right: f32, name: &str, about: &str) {
         let texts = &pen.ink.texts;
         let y = a.middle().1;
         if about.is_empty() {
-            pen.own(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
+            pen.text(name, &texts.small_title, WHITE, rect(left, y - 12.0, right, y + 11.0));
             return;
         }
-        pen.own(name, &texts.small_title, WHITE, rect(left, y - 22.0, right, y - 1.0));
-        pen.own(about, &texts.said, QUIET, rect(left, y - 1.0, right, y + 21.0));
+        pen.text(name, &texts.small_title, WHITE, rect(left, y - 22.0, right, y - 1.0));
+        pen.text(about, &texts.said, QUIET, rect(left, y - 1.0, right, y + 21.0));
     }
 
     /// What's picked, with the arrow that folds the others out.
@@ -3201,7 +3207,7 @@ impl Frame<'_> {
         pen.rounded(if over { LIT } else { [1.0, 1.0, 1.0, 0.10] }, of(v), 10.0);
         pen.line_box(of(v), 10.0, 1.0, if open { pen.tint() } else { GROOVE });
         let r = rect(v.left + 14.0, v.top, v.right - 30.0, v.bottom);
-        pen.own(&f.named(p, f.now(p)), &texts.artist, WHITE, r);
+        pen.text(&f.named(p, f.now(p)), &texts.artist, WHITE, r);
         let (x, y) = (v.right - 18.0, v.middle().1);
         let up = if open { -2.5 } else { 2.5 };
         pen.line((x - 4.5, y - up), (x, y + up), 1.8, WHITE);
@@ -3259,12 +3265,17 @@ impl Frame<'_> {
                 let words = s.path();
                 let c = if self.over(Part::Go(s)) { pen.tint() } else { WHITE };
                 pen.text(&words, &texts.group, c, r);
-                let (x, y) = (r.left + pen.ink.measure(&words) * 1.09 + 12.0, a.bottom - 20.0);
+                let (x, y) = (r.left + pen.ink.wide(&words) * 1.09 + 12.0, a.bottom - 20.0);
                 pen.line((x, y - 4.0), (x + 4.0, y), 1.6, c);
                 pen.line((x + 4.0, y), (x, y + 4.0), 1.6, c);
             }
-            Line::Go(s, name, about) => {
-                let over = self.over(Part::Go(s));
+            Line::Go(..) | Line::App(_) => {
+                let (to, (name, about)) = match row {
+                    Line::Go(s, name, about) => (Part::Go(s), (name, about)),
+                    Line::App(feed) => (Part::App(feed), row.says()),
+                    _ => return,
+                };
+                let over = self.over(to);
                 back(over);
                 sign(pen);
                 self.says(pen, a, left, a.right - 44.0, name, about);
@@ -3537,7 +3548,7 @@ impl Frame<'_> {
                 let _ = tile(pen, f, app, sign::APPS, a.left + 29.0, y, 32.0);
                 let c = if *on { WHITE } else { GREY };
                 let r = rect(a.left + 58.0, y - 12.0, a.right - 70.0, y + 11.0);
-                pen.own(name, &texts.small_title, c, r);
+                pen.text(name, &texts.small_title, c, r);
                 pen.large_switch(self.marks.senders[i].now(), a.right - 16.0, y);
             }
             Line::Snippet(i) => {
@@ -3602,7 +3613,7 @@ impl Frame<'_> {
                 } else {
                     right
                 };
-                self.says_own(pen, a, left, right, &p.name, &say(&p.about()));
+                self.says(pen, a, left, right, &p.name, &p.about());
             }
             Line::Watch(i) => {
                 let (Some(w), Some(known)) = (set.watches.get(i), f.hub.watched.get(i)) else {
@@ -3617,7 +3628,7 @@ impl Frame<'_> {
                 let icon = rect(x - 15.0, y - 15.0, x + 15.0, y + 15.0);
                 let short = w.name.rsplit('/').next().unwrap_or(&w.name);
                 pen.likeness(known.icon.as_ref(), short, icon, 8.0);
-                self.says_own(pen, a, left, a.right - 44.0, &w.name, &known.about);
+                self.says(pen, a, left, a.right - 44.0, &w.name, &known.about);
             }
             Line::Branch(i) => {
                 let Some(open) = self.n.watch else { return };
@@ -3628,7 +3639,7 @@ impl Frame<'_> {
                 let on = w.hears(name);
                 let c = if on || over { WHITE } else { GREY };
                 let r = rect(left + 24.0, a.top, a.right - 60.0, a.bottom);
-                pen.own(name, &texts.artist, c, r);
+                pen.text(name, &texts.artist, c, r);
                 let (x, r) = (left + 8.0, 8.0);
                 let ring = rect(x - r, y - r, x + r, y + r);
                 if on {
@@ -3658,10 +3669,10 @@ impl Frame<'_> {
                 let _ = tile(pen, f, file, sign::APPS, a.left + 29.0, y, 32.0);
                 let left = a.left + 58.0;
                 let r = rect(left, y - 12.0, a.right - 230.0, y + 11.0);
-                pen.own(name, &texts.small_title, c, r);
+                pen.text(name, &texts.small_title, c, r);
                 let short = file.rsplit('\\').next().unwrap_or(file);
                 let r = rect(a.right - 230.0, y - 12.0, a.right - 46.0, y + 11.0);
-                pen.own(short, &texts.time_right, GREY, r);
+                pen.text(short, &texts.time_right, GREY, r);
                 let x = a.right - 24.0;
                 if on {
                     pen.sign(sign::CROSS, false, if over { WHITE } else { GREY }, x, y);
@@ -3679,7 +3690,7 @@ impl Frame<'_> {
                     let Some(name) = all.get(i) else { return };
                     back(over);
                     let r = rect(left, a.top, a.right - 46.0, a.bottom);
-                    pen.own(name, &texts.small_title, WHITE, r);
+                    pen.text(name, &texts.small_title, WHITE, r);
                     pen.line((x - 5.0, y), (x + 5.0, y), 1.7, c);
                     pen.line((x, y - 5.0), (x, y + 5.0), 1.7, c);
                     return;
@@ -3778,7 +3789,7 @@ impl Frame<'_> {
                     let full = rect(r.left, r.top, edge.max(r.left + 20.0), r.bottom);
                     pen.rounded(thin(pen.tint(), 0.42), full, 10.0);
                 }
-                pen.own(&format!("{part}%"), label, WHITE, r);
+                pen.text(&format!("{part}%"), label, WHITE, r);
             }
             Work::Goes => {
                 // without a way back there's nothing else to say
@@ -3996,12 +4007,20 @@ impl Frame<'_> {
                 };
                 let on = *link == next::Link::On && !at.is_empty();
                 let name = match feed {
-                    Feed::Microsoft => say("Outlook and To Do").into_owned(),
+                    Feed::Microsoft => "Outlook and To Do".to_owned(),
                     _ if on => format!("{}, {at}", feed.name()),
                     _ => feed.name().into(),
                 };
                 return (name, about, go);
             }
+            Part::Steps(Feed::Ntfy) => {
+                ("New to ntfy?", "How to choose a topic and send a first message", "Show me")
+            }
+            Part::Steps(_) => (
+                "New to Home Assistant?",
+                "What to install, and how to get it on the island",
+                "Show me",
+            ),
             Part::Dashboard => (
                 "An app of your own there",
                 "If Spotify doesn’t let you in. Copy its Client ID, then connect",
@@ -4103,7 +4122,7 @@ impl Frame<'_> {
         {
             Some((name, names, now)) => {
                 let now = names.get(now).map_or("", |n| n);
-                pen.own(&format!("{} · {}", say(name), say(now)), &texts.label, WHITE, r);
+                pen.text(&format!("{} · {}", name, now), &texts.label, WHITE, r);
             }
             None => pen.text("Click a part of it to choose what’s there", &texts.label, GREY, r),
         }
@@ -4181,7 +4200,7 @@ impl Frame<'_> {
             pen.choices(&cells, names, at, |i| self.over(all[i]));
         };
         self.chosen(pen, f, Pick::Who, who(n.room));
-        let names = ["All", "Music", "Video", "Browsers", "Tools"];
+        let names = ["All", "Connections", "Music", "Video", "Browsers", "Tools"];
         choose(pen, &KINDS.map(Part::Kind), &names, self.marks.kind.now());
         let (left, right) = n.room.page(Section::Apps);
         let what = match f.settings.apps.who {
@@ -4189,8 +4208,8 @@ impl Frame<'_> {
             Who::NoBrowsers => "Browsers only if you add them",
             Who::Picked => "Only those you add",
         };
-        if right - left > 700.0 {
-            pen.text(what, &texts.time_right, GREY, rect(left + 450.0, 112.0, right, 144.0));
+        if right - left > 780.0 {
+            pen.text(what, &texts.time_right, GREY, rect(left + 540.0, 112.0, right, 144.0));
         }
 
         let shown = apps::found(&f.cards, self.lists.kind, &self.lists.words);
@@ -4202,8 +4221,8 @@ impl Frame<'_> {
             );
             pen.text(&words, &texts.artist, GREY, rect(left + 2.0, CARDS, right, CARDS + 34.0));
         }
-        for (others, words) in [(false, "On your PC"), (true, "Works with the island")] {
-            if let Some(y) = heading(n, others) {
+        for (group, words) in GROUPS.into_iter().enumerate() {
+            if let Some(y) = heading(n, group) {
                 pen.text(words, &texts.title, WHITE, rect(left + 2.0, y - 2.0, right, y + 26.0));
             }
         }
@@ -4217,15 +4236,35 @@ impl Frame<'_> {
             pen.rounded(if over { GROOVE } else { TILE }, of(a), 16.0);
             let b = add(a);
             let x = a.left + 70.0;
-            // one line of words sits a little lower than two
-            let short = pen.ink.measure_small(&c.about) * 1.05 < b.left - 10.0 - x;
-            let y = a.top + if short { 8.0 } else { 0.0 };
-            pen.own(&c.name, &texts.small_title, WHITE, rect(x, y + 10.0, b.left - 10.0, y + 30.0));
-            let r = rect(x, y + 31.0, b.left - 10.0, y + 66.0);
-            pen.text(&c.about, &texts.about, GREY, r);
-            let (over, on) = (self.over(Part::Add(i)), f.is_on(c));
             let (mx, my) = b.middle();
-            if on {
+            tile(pen, f, &c.logo, sign_of(c.kind), a.left + 36.0, my, 44.0)?;
+            let ally = c.ally().is_some();
+            let end = if ally { a.right - 14.0 } else { b.left - 10.0 };
+            // one line of words sits a little lower than two
+            let short = pen.ink.measure_small(&c.about) * 1.05 < end - x;
+            let y = a.top + if short { 8.0 } else { 0.0 };
+            pen.text(&c.about, &texts.about, GREY, rect(x, y + 31.0, end, y + 66.0));
+            let name = |right: f32| rect(x, y + 10.0, right, y + 30.0);
+            if ally {
+                // a word says more than a tick, as there's also the switch on its page
+                let (words, c_of) = match (c.on, c.joined) {
+                    (false, _) => ("Off", GREY),
+                    (_, true) => ("Connected", pen.tint()),
+                    _ => ("Connect", WHITE),
+                };
+                let wide = pen.ink.measure_small(words) * 1.05 + 20.0;
+                let r = rect(end - wide, y + 9.0, end, y + 31.0);
+                match words {
+                    "Connected" => pen.rounded(thin(pen.tint(), 0.16), r, 8.0),
+                    _ => pen.line_box(r, 8.0, 1.0, if over { QUIET } else { GROOVE }),
+                }
+                pen.text(words, &texts.label, c_of, r);
+                pen.text(&c.name, &texts.small_title, WHITE, name(r.left - 8.0));
+                continue;
+            }
+            pen.text(&c.name, &texts.small_title, WHITE, name(end));
+            let over = self.over(Part::Add(i));
+            if c.on {
                 let back = if over { pen.tint() } else { thin(pen.tint(), 0.16) };
                 pen.rounded(back, of(b), 10.0);
                 let c = if over { DARK } else { pen.tint() };
@@ -4241,7 +4280,6 @@ impl Frame<'_> {
                 pen.line((mx - 5.5, my), (mx + 5.5, my), 1.6, c);
                 pen.line((mx, my - 5.5), (mx, my + 5.5), 1.6, c);
             }
-            tile(pen, f, &c.logo, sign_of(c.kind), a.left + 36.0, my, 44.0)?;
         }
         pen.unclip();
         self.scrolled(pen, CARDS);
@@ -4358,7 +4396,7 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         self.head(pen, place(Part::Back));
         let (left, right) = self.n.room.page(self.section);
-        pen.own(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
+        pen.text(&c.name, &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
         pen.text(&c.about, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
         tile(pen, f, &c.logo, sign_of(c.kind), left + 28.0, 93.0, 56.0)?;
         self.allowed(pen, f, list);
@@ -4371,15 +4409,19 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         if let Some(&(_, a)) = list.iter().find(|(p, _)| *p == Part::Flip) {
             pen.rounded(if self.over(Part::Flip) { GROOVE } else { TILE }, of(a), 13.0);
-            let (words, about) = if c.is_github() {
-                ("May use the island", "A page of its own, notes, and checks while they run")
-            } else if c.kind == Kind::Tool {
-                (
+            let (words, about) = match (c.ally(), c.kind) {
+                (Some(Ally::GitHub), _) => {
+                    ("May use the island", "A page of its own, notes, and checks while they run")
+                }
+                (Some(Ally::Feed(_)), Kind::Tool) => {
+                    ("May use the island", "While it’s off, nothing from it shows")
+                }
+                (_, Kind::Tool) => (
                     "May use the island",
                     "Show how far it is, ask you something, and add to the shelf",
-                )
-            } else {
-                ("May show its songs", "And be controlled from the island")
+                ),
+                (_, Kind::Video) => ("May show its videos", "And be controlled from the island"),
+                _ => ("May show its songs", "And be controlled from the island"),
             };
             pen.text(
                 words,
@@ -4467,7 +4509,9 @@ impl Frame<'_> {
         let y = first_entry(&self.n) - 32.0;
         let nothing = !matches!(self.n.opened, Opened::Card { lately: 1.., .. });
         let words = if nothing { "It wasn’t on the island lately" } else { "Lately" };
-        pen.text(words, &texts.artist, GREY, rect(left + 2.0, y, right, y + 24.0));
+        if y + 24.0 < self.n.room.high {
+            pen.text(words, &texts.artist, GREY, rect(left + 2.0, y, right, y + 24.0));
+        }
         for (i, (_, e)) in self.lists.entries(self.section, f).enumerate() {
             let Some(a) = place(Part::Entry(i)) else { break };
             self.line(pen, f, e, i, a)?;
@@ -4530,13 +4574,18 @@ impl Frame<'_> {
         // whose it is, unless the words say so
         let words = said_of(e);
         let words = if e.times > 1 { format!("{words}  ×{}", e.times) } else { words };
-        let mut below = vec![say(&e.right)];
+        let mut below = vec![e.right.as_str()];
         if !e.detail.is_empty() {
-            below.push(if e.what == WORKED { told(&e.detail) } else { (&e.detail).into() });
+            below.push(&e.detail);
         }
-        pen.own(&words, &texts.small_title, WHITE, rect(x, a.top + 6.0, left - 10.0, a.top + 28.0));
+        pen.text(
+            &words,
+            &texts.small_title,
+            WHITE,
+            rect(x, a.top + 6.0, left - 10.0, a.top + 28.0),
+        );
         let below = below.join("  ·  ");
-        pen.own(&below, &texts.time, GREY, rect(x, a.top + 27.0, left - 10.0, a.bottom - 5.0));
+        pen.text(&below, &texts.time, GREY, rect(x, a.top + 27.0, left - 10.0, a.bottom - 5.0));
         tile(pen, f, &e.logo, sign_for(e), a.left + 28.0, y, 32.0)
     }
 
@@ -4547,7 +4596,7 @@ impl Frame<'_> {
         let texts = &pen.ink.texts;
         self.head(pen, back);
         let (left, right) = self.n.room.page(self.section);
-        pen.own(&said_of(e), &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
+        pen.text(&said_of(e), &texts.heading, WHITE, rect(left + 72.0, 66.0, right, 98.0));
         let at = others::wall_clock(e.at);
         let when = history::when(at, others::wall_clock(f.minute * 60 + 59));
         pen.text(&when, &texts.artist, GREY, rect(left + 72.0, 98.0, right, 120.0));
@@ -4556,7 +4605,7 @@ impl Frame<'_> {
         if !e.detail.is_empty() {
             pen.rounded([0.0, 0.0, 0.0, 0.45], rect(left, y, right, y + 104.0), 13.0);
             let r = rect(left + 16.0, y + 13.0, right - 16.0, y + 94.0);
-            pen.own(&e.detail, &texts.code, WHITE, r);
+            pen.text(&e.detail, &texts.code, WHITE, r);
             y += 118.0;
         }
         let times = if e.times > 1 {
@@ -4565,12 +4614,12 @@ impl Frame<'_> {
             String::new()
         };
         let all = [
-            ("Who", Cow::Borrowed(e.who.as_str())),
-            ("Permission", say(&e.right)),
-            ("Where", Cow::Borrowed(e.folder.as_str())),
-            ("Its own rules", say(&e.mode)),
-            ("Came through", say(&e.through)),
-            ("How often", say(&times)),
+            ("Who", &e.who),
+            ("Permission", &e.right),
+            ("Where", &e.folder),
+            ("Its own rules", &e.mode),
+            ("Came through", &e.through),
+            ("How often", &times),
         ];
         let some: Vec<_> = all.into_iter().filter(|(_, v)| !v.is_empty()).collect();
         let high = 34.0 * (some.len() + 1) as f32;
@@ -4578,7 +4627,7 @@ impl Frame<'_> {
         y += 4.0;
         for (name, value) in some {
             pen.text(name, &texts.artist, GREY, rect(left + 16.0, y, left + 140.0, y + 34.0));
-            pen.own(&value, &texts.artist, WHITE, rect(left + 146.0, y, right - 16.0, y + 34.0));
+            pen.text(value, &texts.artist, WHITE, rect(left + 146.0, y, right - 16.0, y + 34.0));
             y += 34.0;
         }
         pen.text(
@@ -4587,7 +4636,7 @@ impl Frame<'_> {
             GREY,
             rect(left + 16.0, y, left + 140.0, y + 34.0),
         );
-        let wide = pen.ink.wide_small(&came(e)) + 20.0;
+        let wide = pen.ink.measure_small(came(e)) + 20.0;
         result(pen, e, left + 146.0 + wide, y + 17.0);
         Ok(())
     }
@@ -4607,7 +4656,7 @@ const ASIDE: f32 = 50.0;
 fn policy(ink: &Ink, room: Room, mut put: impl FnMut(Policy, f32, f32)) -> f32 {
     let (start, end) = room.page(Section::Privacy);
     let wide = end - 8.0 - start;
-    let high = |words: &str, wide: f32| 16.0 * ink.measure_about(&say(words), wide) as f32;
+    let high = |words: &str, wide: f32| 16.0 * ink.measure_about(words, wide) as f32;
     let mut y = 4.0 + high(privacy::INTRO, wide - 2.0);
     put(Policy::Words(privacy::INTRO), 4.0, y);
     y += 16.0;
@@ -4643,36 +4692,23 @@ fn sign_about(s: Sign) -> char {
     }
 }
 
-/// What a chat did, as the history has it.
-const WORKED: &str = "Worked for you";
-
-/// `Spotify showed its songs`, unless the words say whose they are. In the language of the
-/// island, except for what others wrote.
+/// `Spotify showed its songs`, unless the words say whose they are.
 fn said_of(e: &Entry) -> String {
     if matches!(e.kind, history::Kind::Asked | history::Kind::Told) {
-        let is_of = |a: &Agent| e.what.strip_prefix(a.name()).is_some_and(|w| w.starts_with(' '));
-        let what = match e.what.as_str() {
-            WORKED => say(WORKED).into_owned(),
-            w if Agent::ALL.iter().any(is_of) => say_where(w),
-            w => how_it_ended(w),
-        };
-        return if e.what.starts_with(&e.who) { what } else { format!("{}: {what}", e.who) };
+        let named = e.what.starts_with(&e.who);
+        return if named { e.what.clone() } else { format!("{}: {}", e.who, e.what) };
     }
     let mut letters = e.what.chars();
     let first = letters.next().map(|c| c.to_lowercase().to_string()).unwrap_or_default();
-    say_with(&format!("{{}} {first}{}", letters.as_str()), &e.who)
+    format!("{} {first}{}", e.who, letters.as_str())
 }
 
-/// What came of it, in a word or two. An answer that someone else wrote stays as it is.
-fn came(e: &Entry) -> Cow<'_, str> {
-    use history::*;
-    const KNOWN: [&str; 8] =
-        [ALLOWED, DENIED, TURNED_AWAY, NO_ANSWER, IN_TERMINAL, FAILED, "Yes", "No"];
+/// What came of it, in a word or two.
+fn came(e: &Entry) -> &str {
     match (e.end.as_str(), e.kind) {
-        ("", history::Kind::Asked) => say("Waiting"),
-        ("", _) => say("Going on"),
-        (end, history::Kind::Asked) if !KNOWN.contains(&end) => Cow::Borrowed(end),
-        (end, _) => say(end),
+        ("", history::Kind::Asked) => "Waiting",
+        ("", _) => "Going on",
+        (end, _) => end,
     }
 }
 
@@ -4687,10 +4723,10 @@ fn result(pen: &Pen, e: &Entry, right: f32, y: f32) -> f32 {
         None => WHITE,
     };
     let words = came(e);
-    let left = right - (pen.ink.wide_small(&words) + 20.0).min(150.0);
+    let left = right - (pen.ink.measure_small(words) + 20.0).min(150.0);
     let r = rect(left, y - 11.0, right, y + 11.0);
     pen.rounded(thin(c, 0.14), r, 11.0);
-    pen.own(&words, &pen.ink.texts.time_middle, c, r);
+    pen.text(words, &pen.ink.texts.time_middle, c, r);
     left
 }
 
@@ -4730,13 +4766,13 @@ fn tile(pen: &Pen, f: &Facts, logo: &str, or: char, x: f32, y: f32, side: f32) -
 fn sample(palette: [Colour; 4], set: &Settings) -> Playing {
     let timeline = Timeline { position: 0.0, at: 0.0, length: 214.0, rate: 1.0, seekable: true };
     Playing {
-        name: say("Your song").into(),
+        name: "Your song".into(),
         shape: set.cover,
         turned: 0.0,
         what: Song {
             video: false,
-            title: say("Your song").into(),
-            artist: say("And who sings it").into(),
+            title: "Your song".into(),
+            artist: "And who sings it".into(),
             playing: true,
             previous: true,
             toggle: true,
@@ -4912,6 +4948,7 @@ mod tests {
                 &["Spotify.exe".into(), "Chrome".into(), "Harp.exe".into()],
                 &[("Claude".into(), "claude".into()), ("npm".into(), "npm".into())],
                 &["npm".into()],
+                &[Ally::Agent(Agent::Claude), Ally::Agent(Agent::Copilot)],
             ),
             pictures: Vec::new(),
             history: Rc::new((1..).zip(entries()).collect()),
@@ -4947,7 +4984,7 @@ mod tests {
 
     fn connected() -> HubFacts {
         let watched = |about: &str, all: &[&str]| Watched {
-            about: say(about).into_owned(),
+            about: about.to_owned(),
             icon: None,
             branches: all.iter().map(|b| b.to_string()).collect(),
         };
@@ -5021,10 +5058,6 @@ mod tests {
     #[test]
     #[ignore]
     fn panel_pictures() {
-        // SPEAKS=de draws them in German
-        if let Some(s) = island::lang::Speech::read(&std::env::var("SPEAKS").unwrap_or_default()) {
-            s.speak(true);
-        }
         std::fs::create_dir_all("pictures").unwrap();
         let save = |name: &str, sheet: &mut Sheet| {
             let to = format!("pictures/panel-{name}.bmp");
@@ -5105,8 +5138,13 @@ mod tests {
             (next::Link::On, String::new()),
             (next::Link::Off, String::new()),
         ];
-        s.section = Section::Feeds;
-        show(&mut s, &works, "feeds-some");
+        s.section = Section::Apps;
+        for (feed, name) in Feed::ALL.into_iter().map(|f| (f, f.word())) {
+            let kind = if feed == Feed::Twitch { Kind::Video } else { Kind::Tool };
+            s.lists = Lists { card: Some((feed.name().into(), kind)), ..Lists::default() };
+            show(&mut s, &works, &format!("app-{name}"));
+        }
+        s.lists = Lists::default();
         s.section = Section::Updates;
         works.updating = Work::Gets(42);
         show(&mut s, &works, "updates-loads");
@@ -5306,10 +5344,17 @@ mod tests {
             ("narrow-small", Section::Small),
             ("narrow-music", Section::Spotify),
             ("narrow-history", Section::History),
+            ("narrow-apps", Section::Apps),
         ] {
             s.section = section;
             show(&mut s, &f, name);
         }
+        for feed in [Feed::Home, Feed::Ntfy] {
+            let card = Some((feed.name().into(), Kind::Tool));
+            (s.section, s.lists) = (Section::Apps, Lists { card, ..Lists::default() });
+            show(&mut s, &f, &format!("narrow-{}", feed.word()));
+        }
+        (s.section, s.lists) = (Section::Apps, Lists::default());
         // and every mark there is
         let card =
             |m: Mark| Card { name: m.name.into(), logo: m.name.into(), ..f.cards[0].clone() };
@@ -5684,16 +5729,16 @@ mod tests {
             let (x, y) = (p.0 as i32, p.1 as i32);
             [Event::Down(x, y), Event::Up(x, y)]
         };
-        let n = Counts { mine: 5, cards: 50, ..Counts::default() };
+        let n = Counts { joined: 2, mine: 4, cards: 60, ..Counts::default() };
         // both are further down the sidebar
         let down = [Event::Move(60, 300), Event::Wheel(99.0), Event::Wheel(-4.0)];
         let [apps, log] =
             [Section::Apps, Section::History].map(|s| click((60.0, s.top() + 16.0 - 440.0)));
         act(&down);
         act(&apps);
-        // take off the first, and add it again
-        let (wish, ..) = act(&click(add(card(&n, 0)).middle()));
-        assert_eq!(wish, Some(Wish::Flip("Spotify.exe".into(), Kind::Music)));
+        // take off one that only shows something
+        let (wish, ..) = act(&click(add(card(&n, 4)).middle()));
+        assert_eq!(wish, Some(Wish::Flip("Harp.exe".into(), Kind::Music)));
         let (_, lists, scroll) = act(&[Event::Move(600, 400), Event::Wheel(-2.0)]);
         assert_eq!((lists, scroll), (Lists::default(), 220.0));
         let (_, lists, scroll) = act(&"net\u{8}tf".chars().map(Event::Typed).collect::<Vec<_>>());
@@ -5725,7 +5770,7 @@ mod tests {
         act(&down);
         act(&apps);
         act(&[Event::Move(600, 400), Event::Wheel(-2.0)]);
-        let (_, lists, scroll) = act(&click((300.0, 400.0)));
+        let (_, lists, scroll) = act(&click(card(&Counts { scroll: 220.0, ..n }, 5).middle()));
         assert!(lists.card.is_some() && scroll == 0.0);
         let (_, lists, scroll) = act(&[press(VK_ESCAPE.0)]);
         assert_eq!((lists.card, scroll), (None, 220.0));
@@ -5741,6 +5786,70 @@ mod tests {
         let clear = all.into_iter().find(|(p, _)| *p == Part::Clear).unwrap().1.middle();
         assert_eq!(act(&click(clear)).0, None);
         assert_eq!(act(&click(clear)).0, Some(Wish::Click(Part::Clear)));
+    }
+
+    /// Wherever someone comes from, each app has one page.
+    #[test]
+    fn every_way_to_an_app_leads_to_its_page() {
+        let f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        for a in Ally::ALL {
+            let page = match a {
+                Ally::Spotify => Section::Spotify,
+                Ally::Google => Section::Calendar,
+                Ally::GitHub => Section::GitHub,
+                _ => Section::Apps,
+            };
+            let is = |s: &SettingsWindow| {
+                let open = s.lists.card.as_ref().map(|(name, _)| name.as_str());
+                let own = (page == Section::Apps).then_some(a.app());
+                assert_eq!((s.section, open), (page, own));
+                // with its button there
+                let button = match a {
+                    Ally::Spotify => Part::Spotify,
+                    Ally::Google => Part::Google,
+                    Ally::GitHub => Part::GitHub,
+                    Ally::Feed(feed) => Part::Feed(feed),
+                    Ally::Agent(_) => Part::Connect,
+                };
+                let n = s.counts(&f);
+                let n = Counts { room: Room { high: 9e3, ..n.room }, ..n };
+                assert!(parts(s.section, n).iter().any(|(p, _)| *p == button), "{a:?}");
+            };
+            // its card, which only says what there is to do
+            s.click(Part::Section(Section::Apps));
+            let at = apps::found(&f.cards, Only::All, "");
+            let i = at.iter().position(|i| f.cards[*i].ally() == Some(a)).unwrap();
+            assert_eq!(s.click(Part::Card(i)), None);
+            is(&s);
+            // its name and Enter
+            s.click(Part::Section(Section::Apps));
+            a.app().chars().for_each(|c| _ = s.handle(Event::Typed(c)).unwrap());
+            s.handle(press(VK_RETURN.0)).unwrap();
+            is(&s);
+            // notes and links
+            if page == Section::Apps {
+                s.click(Part::Section(Section::General));
+                s.show_app(a.app());
+                is(&s);
+            }
+            // the search of all settings
+            if let Ally::Feed(feed) = a {
+                s.click(Part::Section(Section::Find));
+                a.app().chars().for_each(|c| _ = s.handle(Event::Typed(c)).unwrap());
+                s.handle(press(VK_RETURN.0)).unwrap();
+                is(&s);
+                s.click(Part::Section(Section::General));
+                s.click(Part::App(feed));
+                is(&s);
+            }
+        }
+        // below Outlook in the calendar as well
+        s.click(Part::Section(Section::Calendar));
+        let n = s.counts(&f);
+        let n = Counts { room: Room { high: 9e3, ..n.room }, ..n };
+        let leads = |(p, _): &(Part, Area)| *p == Part::App(Feed::Microsoft);
+        assert!(parts(Section::Calendar, n).iter().any(leads));
     }
 
     #[test]

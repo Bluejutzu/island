@@ -1,7 +1,6 @@
 //! The keys that do things from anywhere, and getting around on the island with
 //! the arrows.
 
-use crate::lang::say;
 use crate::places::{Area, Hit, Tab};
 use crate::quick::Sought;
 
@@ -62,7 +61,7 @@ impl Wrong {
         match self {
             Self::Alone => "Hold Ctrl, Alt or Win as well, or you couldn’t type it any more".into(),
             Self::Common => {
-                format!("Apps need {} themselves. Hold one more key with it", keys.shown())
+                format!("Apps need {} themselves. Hold one more key with it", keys.write())
             }
             Self::Windows => "Windows needs those itself. Try others".into(),
             Self::Unknown => "That key can’t be part of it. Try others".into(),
@@ -181,11 +180,6 @@ impl Shortcut {
     pub fn write(self) -> String {
         self.names().join(" + ")
     }
-
-    /// As it's shown, with what the keys are called in the language of the island.
-    pub fn shown(self) -> String {
-        self.names().iter().map(|n| say(n)).collect::<Vec<_>>().join(" + ")
-    }
 }
 
 /// Each thing that can have keys: its word in the settings file, its name, and
@@ -293,14 +287,12 @@ impl Deed {
         matches!(self, Self::Louder | Self::Quieter | Self::Brighter | Self::Darker)
     }
 
-    /// Those whose names have all of these words, or how they start. `say` tells the name
-    /// in the language of the island, but the English one counts as well.
-    pub fn find(text: &str, say: impl Fn(&str) -> String) -> Vec<Self> {
+    /// Those whose names have all of these words, or how they start.
+    pub fn find(text: &str) -> Vec<Self> {
         let Some(sought) = Sought::new(text) else { return Vec::new() };
-        let ways =
-            |d: &Self| [sought.at(&say(d.name())), sought.at(d.name())].into_iter().flatten().min();
         let others = Self::ALL.iter().filter(|d| !matches!(d, Self::Open | Self::Quick));
-        let mut all: Vec<_> = others.filter_map(|d| ways(d).map(|at| (at, *d))).collect();
+        let mut all: Vec<_> =
+            others.filter_map(|d| sought.at(d.name()).map(|at| (at, *d))).collect();
         all.sort_by_key(|(at, _)| *at);
         all.into_iter().map(|(_, d)| d).collect()
     }
@@ -441,10 +433,8 @@ mod tests {
 
     #[test]
     fn finds_what_someone_types() {
-        let german = |n: &str| if n == "Next song" { "Nächstes Lied" } else { n }.to_owned();
-        let find = |text| Deed::find(text, german);
+        let find = Deed::find;
         assert_eq!(find("next so"), [Deed::Next]);
-        assert_eq!(find("nächstes"), [Deed::Next]);
         assert_eq!(find("colour"), [Deed::Colour]);
         assert_eq!(find("mute")[..], []);
         // the start of a name comes first

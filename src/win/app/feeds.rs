@@ -61,8 +61,8 @@ impl App {
                 None
             }
             Feed::Home => {
-                let usual = home::USUAL.to_owned();
-                line.sign_in(home::address(&copied).into_iter().chain([usual]).collect(), tint);
+                let usual = home::USUAL.map(String::from);
+                line.sign_in(home::address(&copied).into_iter().chain(usual).collect(), tint);
                 None
             }
             Feed::Microsoft | Feed::Twitch => {
@@ -159,8 +159,8 @@ impl App {
             Word::Goes { id, title, ago, paused } => {
                 let news = tasks::News {
                     id: id.into(),
-                    title: say(title).into_owned(),
-                    count: paused.then(|| say("Paused").into_owned()),
+                    title: title.to_owned(),
+                    count: paused.then(|| "Paused".to_owned()),
                     held: true,
                     ago: Some(ago),
                     logo: feed.logo(),
@@ -210,15 +210,15 @@ impl App {
         let Some((feed, note)) = self.more.feeds.waits.pop_front() else { return };
         let words = match (note.own.is_empty(), note.words.is_empty()) {
             (true, _) => note.words,
-            (_, true) => say(note.own).into_owned(),
-            _ => format!("{} · {}", say(note.own), note.words),
+            (_, true) => note.own.to_owned(),
+            _ => format!("{} · {}", note.own, note.words),
         };
         let tap = match note.file {
             Some(file) => Tap::Folder(file),
             None if note.link.is_empty() => Tap::Nothing,
             None => Tap::Link(note.link),
         };
-        self.say_own_for(feed.logo(), words, Icon::Words, tap);
+        self.say_for(feed.logo(), words, Icon::Words, tap);
     }
 
     /// Brings up OBS if this is about it.

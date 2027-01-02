@@ -146,7 +146,7 @@ impl App {
                 }
             }
             Ally::Feed(feed) => {
-                self.show_settings(Section::Feeds)?;
+                self.show_app(feed.name())?;
                 if can(self.more.feeds.link(feed)) {
                     self.link_feed(feed);
                 }
@@ -157,17 +157,12 @@ impl App {
                     self.needs(who, Need::Done);
                 }
             }
-            Ally::Agent(agent) => {
-                self.show_settings(Section::Apps)?;
-                if let Some(s) = &mut self.settings_window {
-                    s.show_app(agent.app());
-                }
-            }
+            Ally::Agent(agent) => self.show_app(agent.app())?,
         }
         Ok(())
     }
 
-    fn is_linked(&self, who: Ally) -> bool {
+    pub(super) fn is_linked(&self, who: Ally) -> bool {
         match who {
             Ally::Spotify => self.scout.link == next::Link::On,
             Ally::Google => self.more.google.link == next::Link::On,
@@ -201,8 +196,7 @@ impl App {
             return Ok(());
         }
         let mut question = who.question();
-        // what programs ask is never translated, but this is its own
-        question.detail = say(&question.detail).into_owned();
+        question.detail = question.detail.to_owned();
         let lines = self.canvas.measure_lines(&question.detail).min(places::LINES);
         let (reply, _) = std::sync::mpsc::channel();
         let (entry, chat) = (None, String::new());

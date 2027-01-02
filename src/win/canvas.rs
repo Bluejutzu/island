@@ -680,7 +680,6 @@ mod tests {
     use island::flow::Flow;
     use island::github::{Person, Run, Stand};
     use island::keys::Shortcut;
-    use island::lang::{say, say_with};
     use island::load::{App, Close, LOOKS, Load, Past};
     use island::lyrics::{Beat, Line, Lyrics};
     use island::marks::{Logo, Mark};
@@ -953,7 +952,7 @@ mod tests {
             ring: s.ring,
             seen: 1.0,
             title: title.into(),
-            words: words.replace("{}", &Shortcut::QUICK.shown()),
+            words: words.replace("{}", &Shortcut::QUICK.write()),
             count: (stop as usize + 1, Stop::ALL.len()),
             last: stop == Stop::Done,
             over: None,
@@ -1407,10 +1406,6 @@ mod tests {
     }
 
     fn all_pictures() {
-        // SPEAKS=de draws them in German
-        if let Some(s) = island::lang::Speech::read(&std::env::var("SPEAKS").unwrap_or_default()) {
-            s.speak(true);
-        }
         use island::settings::{
             Bars, CARDS, Card, Drawn, Hand, Paint as BarPaint, Shape, Spot, Sung, Thing, Tile,
             Times,
@@ -1474,7 +1469,7 @@ mod tests {
         };
         let ink = Canvas::new(canvas(1.0).screen).unwrap();
         let note = |words: &str, icon| {
-            let note = Note { words: words.into(), icon, by: None, ours: true };
+            let note = Note { words: words.into(), icon, by: None };
             let wide = ink.measure_note(&note);
             settle(edge, None, Some(Notice::Note(wide)), Scene { note: Some(note), ..empty(LIP) })
         };
@@ -1723,7 +1718,7 @@ mod tests {
                 row(Second::Song, "Low Tide", "Harbour Lights", ""),
                 of(State::Busy, "claude"),
                 of(State::Waiting, "chatgpt"),
-                row(Second::Timer(face(48.0)), "Tea", &say("Timer"), "4:12"),
+                row(Second::Timer(face(48.0)), "Tea", "Timer", "4:12"),
             ];
             going.truncate(n);
             let closed = closed.map(Into::into);
@@ -1752,8 +1747,6 @@ mod tests {
                 title: title.into(),
                 detail: detail.into(),
                 answers: answers.iter().map(|a| a.to_string()).collect(),
-                ours: !detail.is_empty(),
-                known: if detail.ends_with('?') { 1 } else { answers.len() },
                 whole: true,
                 logo: mark.map(Logo::Mark),
             };
@@ -1920,7 +1913,7 @@ mod tests {
             let face = WeatherFace {
                 size: places::Weather { others: true, outside: true, knows },
                 name: if knows == Knows::Nowhere {
-                    say("Windows doesn’t say where you are").into_owned()
+                    "Windows doesn’t say where you are".to_owned()
                 } else {
                     "Porto".into()
                 },
@@ -2043,11 +2036,11 @@ mod tests {
                 at: all.all().map(|(i, _)| moved(i)).collect(),
                 lifted: lifted.map(|l| l.0),
                 weather: sky,
-                going: (3, "Fix the login".into(), say("Claude Code is working").into_owned()),
+                going: (3, "Fix the login".into(), "Claude Code is working".to_owned()),
                 files: (2, "Holiday photo.png".into()),
                 yours: slips.short(3),
                 title: "Server".into(),
-                batteries: vec![(say("This PC").into_owned(), 82), ("Headphones".into(), 15)],
+                batteries: vec![("This PC".to_owned(), 82), ("Headphones".into(), 15)],
                 clocks: [
                     ("Tokyo", "04:12", "Tomorrow", false),
                     ("Porto", "19:12", "", false),
@@ -2068,9 +2061,9 @@ mod tests {
                     ..Load::default()
                 },
                 more: [
-                    ("Standup".into(), say("in 12 min").into_owned()),
-                    ("Water the plants".into(), say("3 notes").into_owned()),
-                    ("Nora Field".into(), say("6 h 40 min this week").into_owned()),
+                    ("Standup".into(), "in 12 min".to_owned()),
+                    ("Water the plants".into(), "3 notes".to_owned()),
+                    ("Nora Field".into(), "6 h 40 min this week".to_owned()),
                 ],
             };
             let playing = Some(song.clone());
@@ -2168,7 +2161,7 @@ mod tests {
             };
             let rank = |i, name: &str, about: &str, text: &str| RowFace {
                 text: text.into(),
-                ..row(RowIcon::Rank(i), name, &say(about))
+                ..row(RowIcon::Rank(i), name, about)
             };
             let end = |end, r| RowFace { end, ..r };
             let size_of = |bytes: f64| island::loads::sized(bytes as u64);
@@ -2205,14 +2198,14 @@ mod tests {
                 Pane::Copied => vec![
                     RowFace {
                         pinned: true,
-                        ..row(RowIcon::Photo(picture(128, 72)), &say("Picture"), "1920 × 1080")
+                        ..row(RowIcon::Photo(picture(128, 72)), "Picture", "1920 × 1080")
                     },
                     row(RowIcon::Link, "github.com", "https://github.com/Bluejutzu/island"),
-                    row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", &say("Colour")),
+                    row(RowIcon::Swatch([255, 138, 101]), "#FF8A65", "Colour"),
                     row(
                         RowIcon::Words,
                         "The harbour lights go on one by one, and nobody is counting",
-                        &say("61 characters"),
+                        "61 characters",
                     ),
                 ]
                 .into_iter()
@@ -2236,16 +2229,13 @@ mod tests {
                             row(
                                 RowIcon::Photo(picture(128, 72)),
                                 "beach.png",
-                                &format!("{}, {}, example.com", size_of(2.4e6), say("3 min ago")),
+                                &format!("{}, {}, example.com", size_of(2.4e6), "3 min ago"),
                             ),
                         ),
                         End::Sign,
                     ),
                     (
-                        end(
-                            "done",
-                            row(RowIcon::Photo(None), "Invoice.pdf", &say("180 KB, yesterday")),
-                        ),
+                        end("done", row(RowIcon::Photo(None), "Invoice.pdf", "180 KB, yesterday")),
                         End::Sign,
                     ),
                 ],
@@ -2557,9 +2547,9 @@ mod tests {
                 },
                 label: match inner {
                     Inner::Commits => "Branch".into(),
-                    Inner::Words => say("Open pull request #128").into_owned(),
-                    _ if panel == Panel::None => say("Commit b7d90c1").into_owned(),
-                    _ => say("Commit b7d90c1 in #128").into_owned(),
+                    Inner::Words => "Open pull request #128".to_owned(),
+                    _ if panel == Panel::None => "Commit b7d90c1".to_owned(),
+                    _ => "Commit b7d90c1 in #128".to_owned(),
                 },
                 about: match inner {
                     Inner::Code if !large => "tide.rs",
@@ -2583,10 +2573,7 @@ mod tests {
                     _ => Vec::new(),
                 },
                 at: (inner == Inner::Commits).then_some((0.2, 0.5)),
-                pull: (
-                    What::Pull(Some(Stand::Open), false),
-                    say("Open pull request #128").into_owned(),
-                ),
+                pull: (What::Pull(Some(Stand::Open), false), "Open pull request #128".to_owned()),
                 fold: (panel == Panel::Folded) as u8 as f32,
                 talk: size.talk().map(talked),
                 sheet,
@@ -2616,7 +2603,7 @@ mod tests {
             let f = s.inside.as_mut().unwrap();
             let own = |what, words: &str, about: &str, lines| CommitFace {
                 what,
-                words: say(words).into_owned(),
+                words: words.to_owned(),
                 about: about.into(),
                 lines,
                 ..CommitFace::default()
@@ -2632,7 +2619,7 @@ mod tests {
             (f.what, f.label, f.about) = (f.pull.0, f.pull.1.clone(), "harbour".into());
             f.title = "Show the tide on the way to the harbour".into();
             if panel == Panel::Open {
-                (f.what, f.title) = (What::Nothing, say("What changed").into_owned());
+                (f.what, f.title) = (What::Nothing, "What changed".to_owned());
                 f.about = "4 commits · 6 files".into();
             }
             s
@@ -2647,8 +2634,7 @@ mod tests {
                 r.foot = ["", "2:17 min", "48 s", "9:03 min"][i % 4].into();
                 r.pull = false;
             }
-            (f.what, f.title, f.about) =
-                (What::Nothing, say("Actions").into_owned(), "harbour".into());
+            (f.what, f.title, f.about) = (What::Nothing, "Actions".to_owned(), "harbour".into());
             s
         };
         let steps = |large: bool, panel, hover| {
@@ -2673,7 +2659,7 @@ mod tests {
             ];
             f.size.rows = all.len().min(f.size.rows);
             (f.steps, f.size.folders, f.size.person) = (all.to_vec(), 0b11110, false);
-            (f.what, f.label) = (What::Actions, say("Run #166 of Actions").into_owned());
+            (f.what, f.label) = (What::Actions, "Run #166 of Actions".to_owned());
             (f.title, f.about) = ("Better maps".into(), "Build · main · 4:12 min · 12 min".into());
             s
         };
@@ -2707,8 +2693,8 @@ mod tests {
         let heard = |many: usize| Spoken { bars: (0..many).map(loud).collect(), on: 0.5 };
         let records = |hover| {
             let task = TaskFace {
-                title: say("Voice note").into_owned(),
-                words: say("Voice note").into_owned(),
+                title: "Voice note".to_owned(),
+                words: "Voice note".to_owned(),
                 about: String::new(),
                 state: State::Busy,
                 text: "0:42".into(),
@@ -2772,7 +2758,7 @@ mod tests {
                 icon: *icon,
                 title: (*title).into(),
                 about: (*about).into(),
-                does: say(does).into_owned(),
+                does: (*does).into(),
             };
             let typed = writes(typed);
             let lines = canvas(1.0).measure_typed(&typed);
@@ -2878,8 +2864,8 @@ mod tests {
         let keep = (ItemIcon::Note, "Keep it as a note", "", "Ctrl + Enter");
         let only = [(ItemIcon::Note, "Keep it as a note", "", "Enter")];
         let deed = |title, keys| (ItemIcon::Deed, title, "", keys);
-        let next_keys = Shortcut::parse("Ctrl + Alt + N").unwrap().shown();
-        let save = say_with("Save it as ;{}", "sign");
+        let next_keys = Shortcut::parse("Ctrl + Alt + N").unwrap().write();
+        let save = format!("Save it as ;{}", "sign");
         let long = "Talked to Sam about the parcel: it goes to the post office on Friday, \
                     and the other one stays here until someone picks it up in the new year";
         // every sign there is
@@ -3035,7 +3021,7 @@ mod tests {
                         (
                             ItemIcon::Sum,
                             "18.70 EUR",
-                            &say("Rate of {}, European Central Bank").replace("{}", "24 Dec"),
+                            "Rate of 24 Dec, European Central Bank",
                             "Copy",
                         ),
                         keep,
@@ -3452,7 +3438,7 @@ mod tests {
             ("note-link", note("Open github.com", Icon::Link)),
             ("note-photo", note("Screenshot on the shelf", Icon::Photo(picture(128, 72)))),
             ("note-new", {
-                let words = island::lang::say("Updated to 0.4.0, click for what’s new");
+                let words = "Updated to 0.4.0, click for what’s new";
                 note(&format!("{words} :)"), Icon::New)
             }),
             ("note-microphone", note("Discord is listening", Icon::Microphone)),
@@ -3630,14 +3616,14 @@ mod tests {
             ),
             ("asks-link", {
                 let question = island::allies::Ally::Google.question();
-                let detail = island::lang::say(&question.detail).into_owned();
+                let detail = question.detail.to_owned();
                 let lines = canvas(1.0).measure_lines(&detail);
                 let question = Question { detail, ..question };
                 let asked_by = Mark::named("googlecalendar").map(Emblem::Mark);
                 let asked = Some(Asked { question, lines, waiting: 0 });
                 settle(edge, None, None, Scene { asked, asked_by, ..empty(LIP) })
             }),
-            ("asks-fell", asks(&FELL, &island::lang::say(&island::fell::why("0xC0000374")), None)),
+            ("asks-fell", asks(&FELL, &island::fell::why("0xC0000374"), None)),
             (
                 "note-lost",
                 by(

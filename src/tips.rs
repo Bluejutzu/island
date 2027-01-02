@@ -230,7 +230,7 @@ pub fn part(p: Part) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::places::{Agenda, Board, Hub, Inside};
+    use crate::places::{Agenda, Board};
 
     const PLAY: Option<Over> = Some(Over::Island(Button::Toggle));
     const NEXT: Option<Over> = Some(Over::Island(Button::Next));
@@ -283,93 +283,5 @@ mod tests {
         assert_eq!(at(Page::Nothing, Button::Toggle), Some("Play the song"));
         assert_eq!(button(View::Open(Page::Nothing), Button::Toggle, true), Some("Pause"));
         assert_eq!(button(View::Call(200.0, false), Button::Mute, true), Some("Unmute"));
-    }
-
-    /// All of it is there in other languages as well.
-    #[test]
-    fn speaks_every_language() {
-        let folded = Inside { panel: Panel::Folded, large: true, ..Inside::default() };
-        let boards = [Pane::Notes, Pane::Copied, Pane::Loads, Pane::Missed].map(|pane| {
-            let end = match pane {
-                Pane::Copied | Pane::Missed => End::Two,
-                Pane::Notes => End::Voice,
-                _ => End::Sign,
-            };
-            Page::Board(Board { pane, rows: 1, ends: [end; 5], ..Board::default() })
-        });
-        let mut views = vec![
-            View::Call(200.0, false),
-            View::Open(Page::Agenda(Agenda { large: true, ..Agenda::default() })),
-            View::Open(Page::Weather(Default::default())),
-            View::Open(Page::Wrap(Default::default())),
-            View::Open(Page::Peek(true)),
-            View::Open(Page::Slip(Default::default())),
-            View::Open(Page::Hub(Hub::default())),
-            View::Open(Page::Inside(folded)),
-            View::Open(Page::Inside(Inside { panel: Panel::Open, ..folded })),
-        ];
-        views.extend(boards.map(View::Open));
-        let mut buttons = vec![
-            Button::Previous,
-            Button::Toggle,
-            Button::Next,
-            Button::Then,
-            Button::Shuffle,
-            Button::Repeat,
-            Button::Like,
-            Button::Playlists,
-            Button::Genius,
-            Button::Stats,
-            Button::Cover,
-            Button::Times,
-            Button::Larger,
-            Button::Smaller,
-            Button::Mute,
-            Button::Microphone,
-            Button::Record,
-            Button::Faster,
-            Button::Before,
-            Button::Leave,
-            Button::Colour,
-            Button::All,
-            Button::Remove(0),
-            Button::Window,
-            Button::Forget,
-            Button::End(0),
-            Button::Pin(0),
-            Button::RowEnd(0),
-            Button::Turn(false),
-            Button::Turn(true),
-            Button::Write,
-            Button::Delete,
-            Button::Site,
-            Button::Person,
-            Button::Fold,
-        ];
-        buttons.extend(Tab::ALL.map(Button::Tab));
-        let mut all: Vec<_> = views
-            .iter()
-            .flat_map(|v| buttons.iter().flat_map(|b| [true, false].map(|on| button(*v, *b, on))))
-            .flatten()
-            .collect();
-        let parts = [
-            Part::Fold,
-            Part::Back,
-            Part::UsualTimes(false),
-            Part::NoKeys(crate::keys::Deed::Open),
-            Part::Grip(0),
-            Part::Shade(0),
-            Part::Unclock(0),
-            Part::Unsnip(0),
-            Part::Wide(0),
-            Part::Toggle(Toggle::Tips),
-        ];
-        all.extend(parts.into_iter().filter_map(part));
-        // these are the same everywhere
-        all.retain(|w| !["GitHub", "Actions"].contains(w));
-        let german: Vec<_> = include_str!("lang/de.txt").lines().step_by(3).collect();
-        for words in all {
-            assert!(german.contains(&words), "{words}");
-        }
     }
 }

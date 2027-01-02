@@ -44,6 +44,14 @@ impl Ally {
         }
     }
 
+    /// What its card is called on the list with apps.
+    pub fn app(self) -> &'static str {
+        match self {
+            Self::Agent(a) => a.app(),
+            other => other.name(),
+        }
+    }
+
     /// What its page on the site is called, and so the end of its link.
     pub fn word(self) -> &'static str {
         match self {
@@ -100,8 +108,6 @@ impl Ally {
             title: format!("Connect {}?", self.name()),
             detail: detail.into(),
             answers: vec!["Connect".into(), "Not now".into()],
-            ours: true,
-            known: 2,
             logo: self.logo(),
             ..Question::default()
         }
@@ -152,20 +158,6 @@ mod tests {
             let word = a.word();
             let there = [format!("\n  {word}: {{"), format!("\n  \"{word}\": {{")];
             assert!(there.iter().any(|t| site.replace('\r', "").contains(t)), "{word}");
-        }
-    }
-
-    #[test]
-    fn asks_in_every_language() {
-        use crate::lang::Speech;
-        for a in Ally::ALL {
-            let q = a.question();
-            assert!(q.ours && q.known == q.answers.len());
-            for speech in [Speech::German, Speech::Spanish, Speech::French] {
-                for words in [&q.title, &q.detail, &q.answers[0], &q.answers[1]] {
-                    assert_ne!(speech.say(words), words.as_str());
-                }
-            }
         }
     }
 }

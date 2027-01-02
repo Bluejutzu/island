@@ -1,6 +1,5 @@
 //! What's written and drawn on the island.
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -16,7 +15,6 @@ use island::diff::{self, Fate, Paints, Token};
 use island::ease::{DECEL, LETTERS, SPRING, STAGGER, ease};
 use island::flow::{BLACK, Flow, Meeting, mix};
 use island::github::{Run, Stand};
-use island::lang::{decimal, say, say_with};
 use island::large::{CALL, COVER, HIGH, ROW, THEN, Verses, WIDE, WORDS, names};
 use island::load::{Load, percent, speed};
 use island::lyrics::{Lyrics, Moment};
@@ -46,7 +44,7 @@ use island::tasks::{State, TaskFace};
 use island::timer::Face;
 use island::title::{GAP, Slide};
 use island::tour::{self, Press};
-use island::turn::{self, Kind, TurnFace, told};
+use island::turn::{self, Kind, TurnFace};
 use island::typed::Typed;
 use island::waves::{BARS, Wave};
 use island::weather::{DAYS, Forecast, HOURS, Sky, burns, degrees, says};
@@ -501,8 +499,7 @@ pub struct HomeFace {
     pub lifted: Option<usize>,
     pub weather: Option<WeatherFace>,
     pub timer: Option<Face>,
-    /// How many things are going on, and what the first is called and does, that already in
-    /// the language of the island.
+    /// How many things are going on, and what the first is called and does.
     pub going: (usize, String, String),
     pub files: (usize, String),
     pub batteries: Vec<(String, u8)>,
@@ -1268,8 +1265,6 @@ pub struct Note {
     pub icon: Icon,
     /// Takes the place of the icon, which leaves a dot at its corner.
     pub by: Option<Emblem>,
-    /// The island says this itself, so it's in its language.
-    pub ours: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -1643,19 +1638,9 @@ fn outline(factory: &ID2D1Factory, mark: Mark) -> Result<ID2D1PathGeometry> {
     }
 }
 
-/// What a timer is called. What someone typed stays as it is.
-pub fn timer_name(face: &Face) -> Cow<'_, str> {
-    let ours = ["Timer", "Stopwatch", "Break", "Long break", "Time’s up"];
-    match face.label.as_str() {
-        "" => say("Timer"),
-        l if ours.contains(&l)
-            || l.starts_with("Focus, round ")
-            || l.ends_with(" minute timer") =>
-        {
-            say(l)
-        }
-        l => Cow::Borrowed(l),
-    }
+/// What a timer is called.
+pub fn timer_name(face: &Face) -> &str {
+    if face.label.is_empty() { "Timer" } else { &face.label }
 }
 
 /// Where the title of a task begins, after its ring.
@@ -1760,7 +1745,7 @@ impl Ink {
     fn counter(&self, task: &TaskFace) -> f32 {
         // as wide with every digit, so it holds still while it counts
         let text: String =
-            say(&task.text).chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
+            task.text.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect();
         (self.texts.width(&text, &self.texts.number).unwrap_or(0.0) + 10.0).max(COUNTER)
     }
 
@@ -1841,17 +1826,12 @@ impl Ink {
 
     /// The same for a small line.
     pub fn measure_small(&self, words: &str) -> f32 {
-        self.wide_small(&say(words))
-    }
-
-    /// And for one that somebody else wrote.
-    pub fn wide_small(&self, words: &str) -> f32 {
         self.texts.width(words, &self.texts.time).unwrap_or(60.0)
     }
 
     /// How wide the words on a button are.
     pub fn measure_label(&self, words: &str) -> f32 {
-        self.texts.width(&say(words), &self.texts.label).unwrap_or(60.0)
+        self.texts.width(words, &self.texts.label).unwrap_or(60.0)
     }
 
     /// How many lines what was asked and answered in a chat take, and what it asks below that.
@@ -1868,18 +1848,12 @@ impl Ink {
         [asked, self.measure_long(&turn.answer, wide - 4.0), asks]
     }
 
-    /// How wide a note's words are, in units.
-    pub fn measure(&self, words: &str) -> f32 {
-        self.wide(&say(words))
-    }
-
     /// How wide a note is, with its icon.
     pub fn measure_note(&self, n: &Note) -> f32 {
-        let words = if n.ours { self.measure(&n.words) } else { self.wide(&n.words) };
-        words.min(300.0) + 64.0
+        self.wide(&n.words).min(300.0) + 64.0
     }
 
-    /// The same for what somebody else wrote.
+    /// How wide the words of a note are.
     pub fn wide(&self, words: &str) -> f32 {
         self.texts.width(words, &self.texts.small_title).unwrap_or(200.0)
     }
@@ -2695,7 +2669,7 @@ impl<'a> Pen<'a> {
                         at(self, wide, 40.0);
                         let words =
                             rect(before(task), 0.0, wide - 14.0 - self.ink.counter(task), 40.0);
-                        self.own(&task.words, &self.ink.texts.small_title, WHITE, words);
+                        self.text(&task.words, &self.ink.texts.small_title, WHITE, words);
                         self.small_task(task, scene.task_by.as_ref(), wide)?;
                     }
                 }
@@ -2721,7 +2695,7 @@ impl<'a> Pen<'a> {
                             }
                             None => {
                                 let title = &self.ink.texts.small_title;
-                                self.own(&c.task.words, title, WHITE, words);
+                                self.text(&c.task.words, title, WHITE, words);
                             }
                         }
                         self.small_task(&c.task, c.by.as_ref(), wide)?;
@@ -2953,13 +2927,7 @@ impl<'a> Pen<'a> {
         &self.brush
     }
 
-    /// What the island itself says, in its language.
     pub fn text(&self, words: &str, format: &IDWriteTextFormat, c: Paint, r: D2D_RECT_F) {
-        self.own(&say(words), format, c, r);
-    }
-
-    /// What somebody else wrote, such as the name of a song, which stays as it is.
-    pub fn own(&self, words: &str, format: &IDWriteTextFormat, c: Paint, r: D2D_RECT_F) {
         let words: Vec<u16> = words.encode_utf16().collect();
         let options = D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT;
         let measure = DWRITE_MEASURING_MODE_NATURAL;
@@ -2977,7 +2945,7 @@ impl<'a> Pen<'a> {
         slide: Option<Slide>,
     ) -> Result<()> {
         let Some(s) = slide else {
-            self.own(words, format, c, r);
+            self.text(words, format, c, r);
             return Ok(());
         };
         let stop = |position: f32, by: f32| D2D1_GRADIENT_STOP {
@@ -3116,22 +3084,9 @@ impl<'a> Pen<'a> {
 
     /// A button with words on it, which gives a little when pressed.
     fn button(&self, b: Button, words: &str, back: Paint, ink: Paint, view: View, scene: &Scene) {
-        self.own_button(b, &say(words), back, ink, view, scene);
-    }
-
-    /// The same with what somebody else wrote.
-    fn own_button(
-        &self,
-        b: Button,
-        words: &str,
-        back: Paint,
-        ink: Paint,
-        view: View,
-        scene: &Scene,
-    ) {
         let Some(a) = area(view, b) else { return };
         let r = self.back(b, a, back, scene);
-        self.own(words, &self.ink.texts.label, ink, r);
+        self.text(words, &self.ink.texts.label, ink, r);
     }
 
     /// Only its background. Returns where that ended up.
@@ -3301,11 +3256,7 @@ impl<'a> Pen<'a> {
         }
         let r = rect(left, 0.0, wide - 6.0, 40.0);
         let format = &self.ink.texts.small_title;
-        if n.ours {
-            self.text(&n.words, format, WHITE, r);
-        } else {
-            self.own(&n.words, format, WHITE, r);
-        }
+        self.text(&n.words, format, WHITE, r);
         Ok(())
     }
 
@@ -3444,7 +3395,7 @@ impl<'a> Pen<'a> {
         let texts = &self.ink.texts;
         let end = wide - 12.0;
         self.text("Next", &texts.tiny, thin(WHITE, 0.6), rect(COMES, 4.0, end, 17.0));
-        self.own(&c.title, &texts.small_title, WHITE, rect(COMES, 14.0, end, 35.0));
+        self.text(&c.title, &texts.small_title, WHITE, rect(COMES, 14.0, end, 35.0));
         Ok(())
     }
 
@@ -3530,8 +3481,8 @@ impl<'a> Pen<'a> {
             // the same with what someone else wrote
             let own = |pen: &Self, left: f32, title: &str, about: &str| {
                 let texts = &pen.ink.texts;
-                pen.own(title, &texts.small_title, WHITE, rect(left, y - 21.0, end, y + 1.0));
-                pen.own(about, &texts.time, GREY, rect(left, y + 1.0, end, y + 20.0));
+                pen.text(title, &texts.small_title, WHITE, rect(left, y - 21.0, end, y + 1.0));
+                pen.text(about, &texts.time, GREY, rect(left, y + 1.0, end, y + 20.0));
             };
             match card {
                 Card::Nothing => {}
@@ -3555,7 +3506,7 @@ impl<'a> Pen<'a> {
                             Knows::Nowhere => "Choose a town",
                             _ => "Nobody knows right now",
                         };
-                        own(self, r.left + 60.0, &w.name, &say(about));
+                        own(self, r.left + 60.0, &w.name, about);
                         continue;
                     };
                     self.sky(Sky::of(f.code), f.day, (x, y), 1.5, grey);
@@ -3583,7 +3534,7 @@ impl<'a> Pen<'a> {
                         }
                         _ => w.name.clone(),
                     };
-                    self.own(&about, &texts.time, GREY, rect(left + 1.0, y + 9.0, end, y + 29.0));
+                    self.text(&about, &texts.time, GREY, rect(left + 1.0, y + 9.0, end, y + 29.0));
                 }
                 Card::Song => match scene.playing.as_ref().filter(|_| h.cards.plays) {
                     Some(p) => {
@@ -3592,8 +3543,8 @@ impl<'a> Pen<'a> {
                         self.icon(Button::Toggle, p.what.playing, c, r.right - 28.0, y, 0.72)?;
                         let (left, end) = (r.left + 82.0, r.right - 48.0);
                         let (title, by) = (rect(left, y - 21.0, end, y + 1.0), &p.what.artist);
-                        self.own(&p.what.title, &texts.small_title, WHITE, title);
-                        self.own(by, &texts.time, GREY, rect(left, y + 1.0, end, y + 20.0));
+                        self.text(&p.what.title, &texts.small_title, WHITE, title);
+                        self.text(by, &texts.time, GREY, rect(left, y + 1.0, end, y + 20.0));
                     }
                     None => {
                         self.sign(sign::MUSIC, true, GREY, x, y);
@@ -3611,7 +3562,7 @@ impl<'a> Pen<'a> {
                             rect(left, y - 34.0, end, y + 10.0),
                         );
                         let below = rect(left + 1.0, y + 9.0, end, y + 29.0);
-                        self.own(&timer_name(face), &texts.time, GREY, below);
+                        self.text(timer_name(face), &texts.time, GREY, below);
                     }
                     None => {
                         self.sign(sign::CLOCK, true, GREY, x, y);
@@ -3622,12 +3573,11 @@ impl<'a> Pen<'a> {
                     let (count, title, about) = &h.going;
                     self.sign(sign::GOING, true, if *count > 0 { self.tint() } else { GREY }, x, y);
                     let more = match count {
-                        0 => say("Chats, songs, timers"),
-                        1 => about.into(),
-                        n => say(&format!("and {} more", n - 1)).into_owned().into(),
+                        0 => "Chats, songs, timers".into(),
+                        1 => about.clone(),
+                        n => format!("and {} more", n - 1),
                     };
-                    let none = say("Nothing going on");
-                    let title = if *count == 0 { &*none } else { title.as_str() };
+                    let title = if *count == 0 { "Nothing going on" } else { title.as_str() };
                     own(self, r.left + 60.0, title, &more);
                 }
                 Card::Shelf => {
@@ -3638,9 +3588,9 @@ impl<'a> Pen<'a> {
                         1 => "One file".into(),
                         n => format!("{n} files"),
                     };
-                    let none = say("Drop files on the island");
-                    let about = if *count == 0 { &*none } else { name.as_str() };
-                    own(self, r.left + 60.0, &say(&title), about);
+                    let none = "Drop files on the island";
+                    let about = if *count == 0 { none } else { name.as_str() };
+                    own(self, r.left + 60.0, &title, about);
                 }
                 Card::Meeting | Card::Notes | Card::Week => {
                     let (i, sign) = match card {
@@ -3664,10 +3614,10 @@ impl<'a> Pen<'a> {
                         self.text(&c.time, &texts.big, WHITE, above);
                         let below = rect(left + 1.0, y + 9.0, end, y + 29.0);
                         if c.day.is_empty() {
-                            self.own(&c.name, &texts.time, GREY, below);
+                            self.text(&c.name, &texts.time, GREY, below);
                         } else {
-                            let words = format!("{}, {}", c.name, say(c.day));
-                            self.own(&words, &texts.time, GREY, below);
+                            let words = format!("{}, {}", c.name, c.day);
+                            self.text(&words, &texts.time, GREY, below);
                         }
                     }
                     all => {
@@ -3682,11 +3632,11 @@ impl<'a> Pen<'a> {
                             self.text(&c.time, &texts.time, WHITE, at(left, end));
                             if !c.day.is_empty() {
                                 let right = left - 4.0;
-                                left = right - wide(&say(c.day)) - 2.0;
+                                left = right - wide(c.day) - 2.0;
                                 self.text(c.day, &texts.time, GREY, at(left, right));
                             }
                             let r = at(r.left + 42.0, left - 6.0);
-                            self.own(&c.name, &texts.time, thin(WHITE, 0.8), r);
+                            self.text(&c.name, &texts.time, thin(WHITE, 0.8), r);
                         }
                     }
                 },
@@ -3728,11 +3678,11 @@ impl<'a> Pen<'a> {
                     [one] if one.part.is_none() && !one.value.is_empty() => {
                         let left = r.left + 16.0;
                         let above = rect(left, y - 30.0, end, y + 8.0);
-                        self.own(&one.value, &texts.title, WHITE, above);
+                        self.text(&one.value, &texts.title, WHITE, above);
                         let below = rect(left, y + 9.0, end, y + 29.0);
                         let words = format!("{}, {}", h.title, one.name);
                         let words = if one.name == h.title { &one.name } else { &words };
-                        self.own(words, &texts.time, GREY, below);
+                        self.text(words, &texts.time, GREY, below);
                     }
                     all => {
                         let room = self.slip_room(all);
@@ -3754,7 +3704,7 @@ impl<'a> Pen<'a> {
                         self.battery(r.left + 16.0, y, *percent, c);
                         let words = format!("{name}, {percent}%");
                         let r = rect(r.left + 54.0, y - 11.0, end, y + 11.0);
-                        self.own(&words, &texts.time, thin(WHITE, 0.8), r);
+                        self.text(&words, &texts.time, thin(WHITE, 0.8), r);
                     }
                 }
             }
@@ -3802,7 +3752,7 @@ impl<'a> Pen<'a> {
             let mut now = Matrix3x2::default();
             self.t.GetTransform(&mut now);
             self.t.SetTransform(&then(stretch(by, x, y), now));
-            self.own(words, huge, c, rect(0.0, -30.0, room / by, 30.0));
+            self.text(words, huge, c, rect(0.0, -30.0, room / by, 30.0));
             self.t.SetTransform(&now);
         }
         (wide * by).min(room)
@@ -3822,7 +3772,7 @@ impl<'a> Pen<'a> {
             let c = if now || scene.over(b) { WHITE } else { soft };
             self.text(name, &self.ink.texts.hint, c, of(a));
         }
-        self.own(&f.words.when, &self.ink.texts.time_right, soft, rect(170.0, 11.0, 384.0, 35.0));
+        self.text(&f.words.when, &self.ink.texts.time_right, soft, rect(170.0, 11.0, 384.0, 35.0));
         if let Some(a) = area(view, Button::Leave) {
             self.back(Button::Leave, a, thin(TILE, 0.0), scene);
             self.cross(a.middle(), if scene.over(Button::Leave) { WHITE } else { soft });
@@ -4025,11 +3975,11 @@ impl<'a> Pen<'a> {
                 for k in 0..2 {
                     let n = at.floor() + k as f32;
                     unsafe { self.t.SetTransform(&place(54.0 * (n - at))) };
-                    self.own(&(n as u32 % 10).to_string(), &huge, WHITE, r);
+                    self.text(&(n as u32 % 10).to_string(), &huge, WHITE, r);
                 }
             } else {
                 unsafe { self.t.SetTransform(&place(54.0 * (1.0 - ease(DECEL, part)))) };
-                self.own(&c.to_string(), &huge, WHITE, r);
+                self.text(&c.to_string(), &huge, WHITE, r);
             }
         }
         unsafe {
@@ -4089,7 +4039,7 @@ impl<'a> Pen<'a> {
             s.rounded(glass, r, 14.0);
             let (left, wide) = (r.left + 13.0, r.right - r.left - 24.0);
             let y = (r.top + r.bottom) / 2.0;
-            s.grand(&say(value), 0.5, (left, y - 9.0), wide, WHITE);
+            s.grand(value, 0.5, (left, y - 9.0), wide, WHITE);
             s.text(name, &s.ink.texts.time, soft, rect(left, y + 5.0, r.right - 4.0, y + 23.0));
         };
         match sheet {
@@ -4110,7 +4060,7 @@ impl<'a> Pen<'a> {
                     self.record(*c, portrait(0, i), (x, y), r, turned);
                 }
                 let all = [either("Your week", "Your month"), "in music"];
-                let all = all.map(say);
+
                 let texts = &self.ink.texts;
                 let wide = |words: &str| texts.width(words, &texts.huge).unwrap_or(214.0) + 2.0;
                 let by = all.iter().map(|w| 214.0 / wide(w)).fold(1.0, f32::min);
@@ -4120,7 +4070,7 @@ impl<'a> Pen<'a> {
                 }
                 self.arrive_at(0.75);
                 let words = &f.words.when;
-                self.own(words, &self.ink.texts.artist, soft, rect(20.0, 206.0, 240.0, 228.0));
+                self.text(words, &self.ink.texts.artist, soft, rect(20.0, 206.0, 240.0, 228.0));
             }
             Leaf::Total => {
                 let words = if w.whole { "You listened for" } else { "So far you listened for" };
@@ -4174,7 +4124,7 @@ impl<'a> Pen<'a> {
                 self.text(words, &self.ink.texts.artist, soft, rect(180.0, 86.0, 424.0, 108.0));
                 self.risen(&t.name, 0.72, (180.0, 130.0), 240.0, 0.5);
                 self.arrive_at(0.85);
-                self.own(&t.by, &self.ink.texts.artist, WHITE, rect(180.0, 150.0, 420.0, 172.0));
+                self.text(&t.by, &self.ink.texts.artist, WHITE, rect(180.0, 150.0, 420.0, 172.0));
                 self.arrive_at(1.0);
                 let words = format!("{}, {}", often(t.times), lasted(t.seconds));
                 self.text(&words, &self.ink.texts.artist, soft, rect(180.0, 184.0, 420.0, 206.0));
@@ -4196,7 +4146,7 @@ impl<'a> Pen<'a> {
                     if let Some(day) = f.words.each.get(day) {
                         let texts = &self.ink.texts;
                         let r = rect(260.0, 48.0, 420.0, 70.0);
-                        self.own(day, &texts.time_right, WHITE, r);
+                        self.text(day, &texts.time_right, WHITE, r);
                     }
                 }
                 let most = (0..list.len()).map(|i| now(i).0).fold(1.0, f32::max);
@@ -4226,14 +4176,14 @@ impl<'a> Pen<'a> {
                     }
                     let start = 60.0 + 26.0 * room;
                     let texts = &self.ink.texts;
-                    self.own(
+                    self.text(
                         &(place.round() as usize + 1).to_string(),
                         &texts.note,
                         WHITE,
                         rect(16.0, y, 44.0, y + 32.0),
                     );
                     let text = if songs { often(t.times) } else { lasted(seconds) };
-                    let right = 408.0 - texts.width(&say(&text), &texts.time_right).unwrap_or(80.0);
+                    let right = 408.0 - texts.width(&text, &texts.time_right).unwrap_or(80.0);
                     self.text(
                         &text,
                         &texts.time_right,
@@ -4242,10 +4192,10 @@ impl<'a> Pen<'a> {
                     );
                     let name = texts.width(&t.name, &texts.artist).unwrap_or(0.0) + 2.0;
                     let r = rect(start, y, right - 10.0, y + 32.0);
-                    self.own(&t.name, &texts.artist, WHITE, r);
+                    self.text(&t.name, &texts.artist, WHITE, r);
                     if start + name + 60.0 < right && !t.by.is_empty() {
                         let r = rect(start + 8.0 + name, y + 1.0, right - 10.0, y + 32.0);
-                        self.own(&t.by, &texts.time, soft, r);
+                        self.text(&t.by, &texts.time, soft, r);
                     }
                 }
             }
@@ -4277,7 +4227,7 @@ impl<'a> Pen<'a> {
                 }
                 for (i, h) in f.words.hours.iter().enumerate() {
                     let left = 20.0 + 100.8 * i as f32;
-                    self.own(h, &self.ink.texts.time, soft, rect(left, 233.0, left + 90.0, 250.0));
+                    self.text(h, &self.ink.texts.time, soft, rect(left, 233.0, left + 90.0, 250.0));
                 }
             }
             Leaf::Facts => {
@@ -4324,7 +4274,7 @@ impl<'a> Pen<'a> {
                     }
                     if let Some(name) = f.words.days.get(i) {
                         let r = rect(left - 6.0, 233.0, left + wide + 6.0, 251.0);
-                        self.own(name, &self.ink.texts.time_middle, soft, r);
+                        self.text(name, &self.ink.texts.time_middle, soft, r);
                     }
                 }
             }
@@ -4334,7 +4284,7 @@ impl<'a> Pen<'a> {
                 let words = either("This week you were", "This month you were");
                 let texts = &self.ink.texts;
                 self.text(words, &texts.artist, soft, rect(20.0, 92.0, 420.0, 114.0));
-                self.risen(&say(name), 1.15, (18.0, 142.0), 400.0, 0.3);
+                self.risen(name, 1.15, (18.0, 142.0), 400.0, 0.3);
                 self.arrive_at(0.8);
                 self.text(why, &self.ink.texts.artist, WHITE, rect(20.0, 172.0, 424.0, 196.0));
             }
@@ -4360,7 +4310,7 @@ impl<'a> Pen<'a> {
                             self.portrait(&p.face.small, r, [5.0, 10.0][i], 0.0, p.seen);
                         }
                         let r = rect(left + 33.0 + 4.0 * part, y - 11.0, left + 188.0, y + 11.0);
-                        self.own(&t.name, &self.ink.texts.artist, WHITE, r);
+                        self.text(&t.name, &self.ink.texts.artist, WHITE, r);
                     }
                 }
                 let minutes = grouped((w.total / 60.0).round() as u64);
@@ -4420,7 +4370,7 @@ impl<'a> Pen<'a> {
             let end = if b.comes.is_empty() {
                 r.right
             } else {
-                let wide = self.ink.wide(&say(&b.comes)).min(200.0);
+                let wide = self.ink.wide(&b.comes).min(200.0);
                 let at = rect(r.right - 14.0 - wide, r.top, r.right - 14.0, r.bottom);
                 self.text(&b.comes, &self.ink.texts.small_title, self.tint(), at);
                 at.left - 2.0
@@ -4477,7 +4427,7 @@ impl<'a> Pen<'a> {
             None => {
                 self.rounded(GROOVE, r, round);
                 let first = name.chars().next().unwrap_or('?').to_uppercase().to_string();
-                self.own(&first, &self.ink.texts.hint, GREY, r);
+                self.text(&first, &self.ink.texts.hint, GREY, r);
             }
         }
     }
@@ -4559,10 +4509,10 @@ impl<'a> Pen<'a> {
             let words = a.left + 48.0;
             let end = if row.people.is_empty() { end } else { end - 12.0 };
             let r = rect(words, y - 20.0, end, y + 1.0);
-            self.own(&row.title, &texts.small_title, WHITE, r);
+            self.text(&row.title, &texts.small_title, WHITE, r);
             let c = if row.yours { self.tint() } else { GREY };
             self.glyph(row.what, c, words + 6.0, y + 9.5);
-            self.own(&row.about, &texts.time, c, rect(words + 17.0, y - 1.0, end, y + 19.0));
+            self.text(&row.about, &texts.time, c, rect(words + 17.0, y - 1.0, end, y + 19.0));
             if busy {
                 let (y, r) = if row.lines.is_some() { (y - 9.0, 5.0) } else { (y, 6.5) };
                 self.ring(row.part, AMBER, a.right - 52.0, y, r)?;
@@ -4572,7 +4522,7 @@ impl<'a> Pen<'a> {
             match row.lines {
                 Some((new, gone)) => {
                     self.text(&row.count, &texts.time_right, c, count(y - 19.0, y + 1.0));
-                    // there's little room, in every language
+                    // there's little room
                     let few = |n: u64| match n {
                         0..10_000 => n.to_string(),
                         _ => format!("{}k", n / 1000),
@@ -4580,9 +4530,9 @@ impl<'a> Pen<'a> {
                     let (new, gone) = (few(new), few(gone));
                     let wide = self.ink.wide(&format!("−{gone}")).min(40.0);
                     let r = count(y - 1.0, y + 19.0);
-                    self.own(&format!("−{gone}"), &texts.time_right, thin(RED, 0.85), r);
+                    self.text(&format!("−{gone}"), &texts.time_right, thin(RED, 0.85), r);
                     let r = rect(r.left - 20.0, r.top, r.right - wide, r.bottom);
-                    self.own(&format!("+{new}"), &texts.time_right, thin(GREEN, 0.85), r);
+                    self.text(&format!("+{new}"), &texts.time_right, thin(GREEN, 0.85), r);
                 }
                 None => self.text(&row.count, &texts.time_right, c, count(y - 11.0, y + 11.0)),
             }
@@ -4607,15 +4557,15 @@ impl<'a> Pen<'a> {
             let icon = rect(x - 19.0, y - 19.0, x + 19.0, y + 19.0);
             self.likeness(s.icon.as_ref(), &s.name, icon, 9.0);
             let left = x + 31.0;
-            self.own(&s.name, &texts.title, WHITE, rect(left, y - 22.0, a.right - 6.0, y + 2.0));
-            self.own(&s.whose, &texts.time, GREY, rect(left, y, a.right - 6.0, y + 20.0));
+            self.text(&s.name, &texts.title, WHITE, rect(left, y - 22.0, a.right - 6.0, y + 2.0));
+            self.text(&s.whose, &texts.time, GREY, rect(left, y, a.right - 6.0, y + 20.0));
         }
         let left = r.left + 18.0;
         let label = if s.version.is_some() { "Latest version" } else { "No version yet" };
         self.text(label, &texts.time, GREY, rect(left, 74.0, r.right - 18.0, 102.0));
         if let (Some(tag), Some(a)) = (&s.version, area(view, Button::Version)) {
             let r = self.back(Button::Version, a, TILE, scene);
-            self.own(tag, &texts.label, WHITE, r);
+            self.text(tag, &texts.label, WHITE, r);
         }
         self.text("Branches", &texts.time, GREY, rect(left, 112.0, r.right, 134.0));
         if let Some(a) = area(view, Button::Actions) {
@@ -4638,8 +4588,8 @@ impl<'a> Pen<'a> {
             self.likeness(b.by.as_ref(), &b.person, face, 11.0);
             self.fate(b.run, x + 8.5, y + 8.5);
             let (left, right) = (a.left + 42.0, a.right - 58.0);
-            self.own(&b.name, &texts.small_title, WHITE, rect(left, y - 18.0, right, y + 1.0));
-            self.own(&b.words, &texts.time, GREY, rect(left, y - 1.0, right, y + 17.0));
+            self.text(&b.name, &texts.small_title, WHITE, rect(left, y - 18.0, right, y + 1.0));
+            self.text(&b.words, &texts.time, GREY, rect(left, y - 1.0, right, y + 17.0));
             let r = rect(right, a.top, a.right - 10.0, a.bottom);
             self.text(&b.when, &texts.time_right, GREY, r);
         }
@@ -4647,7 +4597,7 @@ impl<'a> Pen<'a> {
         for (i, name) in ["Open pulls", "Issues", "Stars"].into_iter().enumerate() {
             let x = r.left + 12.0 + wide * i as f32;
             let count = short(s.counts[i]);
-            self.own(&count, &texts.label, WHITE, rect(x, 333.0, x + wide, 353.0));
+            self.text(&count, &texts.label, WHITE, rect(x, 333.0, x + wide, 353.0));
             self.text(name, &texts.time_middle, GREY, rect(x, 352.0, x + wide, 371.0));
         }
     }
@@ -4712,13 +4662,13 @@ impl<'a> Pen<'a> {
         if is_person {
             self.text("Profile", &texts.small_title, GREY, rect(words, 10.0, end, 42.0));
         } else {
-            self.own(&i.title, &texts.small_title, WHITE, rect(words, 5.0, end, 25.0));
+            self.text(&i.title, &texts.small_title, WHITE, rect(words, 5.0, end, 25.0));
             let mut from = words;
             if i.what != What::Nothing {
                 from = self.chip(i.what, &i.label, words, 35.0, foot - words) + 8.0;
             }
             if foot - from > 50.0 {
-                self.own(&i.about, &texts.time, GREY, rect(from, 25.0, foot, 45.0));
+                self.text(&i.about, &texts.time, GREY, rect(from, 25.0, foot, 45.0));
             }
         }
         let lists = i.rows.is_empty() && i.leaves.is_empty() && i.steps.is_empty();
@@ -4756,15 +4706,15 @@ impl<'a> Pen<'a> {
             }
             let (from, to) =
                 (a.left + 48.0, a.right - if row.what == What::Actions { 96.0 } else { 70.0 });
-            self.own(&row.words, &texts.small_title, WHITE, rect(from, y - 20.0, to, y + 1.0));
-            self.own(&row.about, &texts.time, GREY, rect(from, y - 1.0, to, y + 19.0));
+            self.text(&row.words, &texts.small_title, WHITE, rect(from, y - 20.0, to, y + 1.0));
+            self.text(&row.about, &texts.time, GREY, rect(from, y - 1.0, to, y + 19.0));
             let end = a.right - 10.0;
             let high = if row.foot.is_empty() { y - 11.0 } else { y - 20.0 };
             let r = rect(to, high, end, high + 22.0);
             self.text(&row.when, &texts.time_right, GREY, r);
             if !row.foot.is_empty() {
                 let r = rect(to, y - 1.0, end, y + 19.0);
-                self.own(&row.foot, &texts.time_right, GREY, r);
+                self.text(&row.foot, &texts.time_right, GREY, r);
                 if row.pull {
                     let wide = texts.width(&row.foot, &texts.time).unwrap_or(24.0);
                     self.glyph(What::Pull(None, false), GREY, end - wide - 10.0, y + 9.5);
@@ -4863,14 +4813,14 @@ impl<'a> Pen<'a> {
                 self.likeness(f.by.as_ref(), &b.by.name, face, 10.0);
                 let end = a.right - texts.width(&f.when, &texts.time).unwrap_or(30.0) - 10.0;
                 let wide = self.ink.wide(&b.by.name).min(end - left);
-                self.own(
+                self.text(
                     &b.by.name,
                     &texts.small_title,
                     WHITE,
                     rect(left, y, left + wide + 2.0, bottom),
                 );
                 self.text(&b.text, &texts.time, GREY, rect(left + wide + 6.0, y, end, bottom));
-                return self.own(&f.when, &texts.time_right, GREY, rect(end, y, a.right, bottom));
+                return self.text(&f.when, &texts.time_right, GREY, rect(end, y, a.right, bottom));
             }
             post::Shape::Fact(run) => {
                 let (x, y) = (a.left + 8.0, y + 9.0);
@@ -4880,8 +4830,12 @@ impl<'a> Pen<'a> {
                     "label" => self.line_circle(x, y, 3.5, 1.4, GREY),
                     _ => self.state(run, false, x, y, 6.5),
                 }
-                let words = if b.ours { say(&b.text) } else { (&b.text).into() };
-                return self.own(&words, &texts.time, QUIET, rect(left, y - 9.0, a.right, y + 9.0));
+                return self.text(
+                    &b.text,
+                    &texts.time,
+                    QUIET,
+                    rect(left, y - 9.0, a.right, y + 9.0),
+                );
             }
             post::Shape::Quote => {
                 self.pill(FAINT, rect(a.left + 1.0, y, a.left + 3.5, bottom));
@@ -4899,7 +4853,7 @@ impl<'a> Pen<'a> {
                     }
                     mark => {
                         let r = rect(left - 16.0, y - 8.5, left, y + 8.5);
-                        self.own(mark, &texts.time, GREY, r);
+                        self.text(mark, &texts.time, GREY, r);
                     }
                 }
             }
@@ -4936,7 +4890,7 @@ impl<'a> Pen<'a> {
         let end = x + wide.min(most.max(24.0));
         self.pill(thin(c, 0.13), rect(x, y - 9.0, end, y + 9.0));
         self.glyph(what, c, x + 12.0, y);
-        self.own(words, &texts.time, c, rect(x + 22.0, y - 10.0, end - 7.0, y + 9.0));
+        self.text(words, &texts.time, c, rect(x + 22.0, y - 10.0, end - 7.0, y + 9.0));
         end
     }
 
@@ -5049,7 +5003,7 @@ impl<'a> Pen<'a> {
             _ => GREY,
         };
         let end = a.right - 100.0;
-        self.own(&s.name, format, c, rect(x + 15.0, a.top, end, a.bottom));
+        self.text(&s.name, format, c, rect(x + 15.0, a.top, end, a.bottom));
         self.text(&s.when, &texts.time_right, GREY, rect(end, a.top, a.right - 10.0, a.bottom));
     }
 
@@ -5067,7 +5021,7 @@ impl<'a> Pen<'a> {
             };
             let wide = texts.width(&words, &texts.time).unwrap_or(30.0);
             let r = rect(end - wide - 2.0, y - 10.0, end, y + 10.0);
-            self.own(&words, &texts.time_right, full(c), r);
+            self.text(&words, &texts.time_right, full(c), r);
             end = r.left - 5.0;
         }
         end
@@ -5092,7 +5046,7 @@ impl<'a> Pen<'a> {
             self.line((x - 3.5, y - 2.0), (x, y + 2.0), 1.4, FAINT);
             self.line((x, y + 2.0), (x + 3.5, y - 2.0), 1.4, FAINT);
             let r = rect(x + 10.0, a.top, a.right - 8.0, a.bottom);
-            return self.own(&l.name, &texts.time, GREY, r);
+            return self.text(&l.name, &texts.time, GREY, r);
         };
         let mut end = a.right - 10.0;
         let (sign, c) = match fate {
@@ -5102,7 +5056,7 @@ impl<'a> Pen<'a> {
             Fate::Renamed => ("R", AMBER),
         };
         if !sign.is_empty() {
-            self.own(sign, &texts.time_right, c, rect(end - 14.0, a.top, end, a.bottom));
+            self.text(sign, &texts.time_right, c, rect(end - 14.0, a.top, end, a.bottom));
             end -= 18.0;
         }
         if !i.size.both() {
@@ -5111,7 +5065,7 @@ impl<'a> Pen<'a> {
         let c = if l.on { WHITE } else { thin(WHITE, 0.86) };
         // in line with the names of the folders next to it
         let from = if l.deep > 0 { x - 2.0 } else { x - 4.0 };
-        self.own(&l.name, &texts.said, c, rect(from, a.top, end - 4.0, a.bottom));
+        self.text(&l.name, &texts.said, c, rect(from, a.top, end - 4.0, a.bottom));
     }
 
     /// The lines of a file, those that are new and gone on their colours.
@@ -5126,10 +5080,10 @@ impl<'a> Pen<'a> {
             let end = self.lines_of(c.lines, p, a.right - 14.0, y) - 8.0;
             let wide = texts.width(&c.name, &texts.said).unwrap_or(100.0) + 2.0;
             let (top, bottom) = (y - 11.0, y + 11.0);
-            self.own(&c.name, &texts.said, WHITE, rect(a.left + 14.0, top, end, bottom));
+            self.text(&c.name, &texts.said, WHITE, rect(a.left + 14.0, top, end, bottom));
             let from = a.left + 22.0 + wide;
             if end - from > 40.0 {
-                self.own(&c.folders, &texts.time, FAINT, rect(from, top, end, bottom));
+                self.text(&c.folders, &texts.time, FAINT, rect(from, top, end, bottom));
             }
         }
         if c.rows.is_empty() {
@@ -5169,16 +5123,16 @@ impl<'a> Pen<'a> {
             if let Some(number) = row.number {
                 let end = lines.left + 12.0 + letter * c.digits as f32;
                 let r = rect(lines.left, y, end + 0.5, y + HIGH);
-                self.own(&number.to_string(), &texts.code_number, ink, r);
+                self.text(&number.to_string(), &texts.code_number, ink, r);
                 if i.beside == Beside::Signs && own.is_some() {
                     let sign = if row.side == diff::Side::New { "+" } else { "−" };
                     let r = rect(end + 8.0, y, end + 8.0 + letter * 2.0, y + HIGH);
-                    self.own(sign, &texts.small_code, ink, r);
+                    self.text(sign, &texts.small_code, ink, r);
                 }
             }
             for (place, token, words) in &row.pieces {
                 let r = rect(from + letter * *place as f32, y, lines.right - 4.0, y + HIGH);
-                self.own(words, &texts.small_code, full(p.token(*token)), r);
+                self.text(words, &texts.small_code, full(p.token(*token)), r);
             }
         }
         for (side, number, r) in skips {
@@ -5206,15 +5160,15 @@ impl<'a> Pen<'a> {
         let texts = &self.ink.texts;
         self.likeness(i.by.as_ref(), &i.name, rect(24.0, 54.0, 96.0, 126.0), 36.0);
         let (left, right) = (114.0, WIDTH - 24.0);
-        self.own(&i.title, &texts.title, WHITE, rect(left, 50.0, right, 74.0));
-        self.own(&p.login, &texts.time, GREY, rect(left, 72.0, right, 92.0));
+        self.text(&i.title, &texts.title, WHITE, rect(left, 50.0, right, 74.0));
+        self.text(&p.login, &texts.time, GREY, rect(left, 72.0, right, 92.0));
         if !p.about.is_empty() {
             let r = rect(left, 95.0, right, 127.0);
-            self.own(&p.about, &texts.about, thin(WHITE, 0.86), r);
+            self.text(&p.about, &texts.about, thin(WHITE, 0.86), r);
         }
         let of = |n: u64, one: &str, many: &str| match n {
-            1 => say(one).into_owned(),
-            _ => say(&format!("{} {many}", short(n))).into_owned(),
+            1 => one.to_owned(),
+            _ => format!("{} {many}", short(n)),
         };
         let [repos, followers] = p.counts;
         let mut all = vec![
@@ -5222,10 +5176,10 @@ impl<'a> Pen<'a> {
             of(followers, "1 follower", "followers"),
         ];
         if !p.since.is_empty() {
-            all.push(say(&format!("Since {}", p.since)).into_owned());
+            all.push(format!("Since {}", p.since));
         }
         let r = rect(left, 136.0, right, 156.0);
-        self.own(&all.join(" · "), &texts.time, GREY, r);
+        self.text(&all.join(" · "), &texts.time, GREY, r);
     }
 
     /// The bar to type into, with what came of that below.
@@ -5291,39 +5245,31 @@ impl<'a> Pen<'a> {
             ItemIcon::Copied => self.sign(sign::COPY, true, ink, x, y),
             ItemIcon::Setting => self.sign(sign::CONTROLS, true, ink, x, y),
         }
-        // what you wrote, copied or named yourself
-        let title = match item.icon {
-            ItemIcon::Snippet
-            | ItemIcon::Save
-            | ItemIcon::List
-            | ItemIcon::Kept
-            | ItemIcon::Copied => Cow::Borrowed(item.title.as_str()),
-            _ => say(&item.title),
-        };
+
         let wide = texts.width(&item.does, &texts.time).unwrap_or(60.0);
         let right = a.right - 14.0;
         let end = if large && picked && !item.does.is_empty() {
             // what Enter does with it
             let r = rect(right - wide - 22.0, y - 14.0, right, y + 14.0);
             self.rounded(self.tint(), r, 14.0);
-            self.own(&item.does, &texts.time_middle, DARK, r);
+            self.text(&item.does, &texts.time_middle, DARK, r);
             r.left - 10.0
         } else {
             let r = rect(right - wide - 1.0, a.top, right + 1.0, a.bottom);
-            self.own(&item.does, &texts.time, GREY, r);
+            self.text(&item.does, &texts.time, GREY, r);
             r.left - 10.0
         };
         if large {
             let left = a.left + 62.0;
-            self.own(&item.about, &texts.time, GREY, rect(left, a.top + 9.0, end, a.top + 27.0));
+            self.text(&item.about, &texts.time, GREY, rect(left, a.top + 9.0, end, a.top + 27.0));
             // the longest ones are written smaller
-            let fits = texts.width(&title, &texts.heading).is_ok_and(|w| w < end - left);
+            let fits = texts.width(&item.title, &texts.heading).is_ok_and(|w| w < end - left);
             let format = if fits { &texts.heading } else { &texts.title };
             let r = rect(left, a.top + 26.0, end, a.bottom - 8.0);
-            self.own(&title, format, WHITE, r);
+            self.text(&item.title, format, WHITE, r);
         } else {
             let r = rect(a.left + 36.0, a.top, end, a.bottom);
-            self.own(&title, &texts.small_title, c, r);
+            self.text(&item.title, &texts.small_title, c, r);
         }
     }
 
@@ -5355,7 +5301,7 @@ impl<'a> Pen<'a> {
             let behind = rect(x(marks.start), y - high, x(marks.end) + 1.0, y + high);
             self.rounded(thin(self.tint(), MARKED), behind, 3.0);
         }
-        self.own(&t[from..], format, WHITE, r);
+        self.text(&t[from..], format, WHITE, r);
         let x = x(t.cursor()) + 1.5;
         self.line((x, y - high), (x, y + high), 1.5, self.tint());
     }
@@ -5379,7 +5325,7 @@ impl<'a> Pen<'a> {
             let behind = rect(m.left, m.top, m.left + m.width, m.top + LINE);
             self.rounded(thin(self.tint(), MARKED), behind, 3.0);
         }
-        self.own(t, format, WHITE, r);
+        self.text(t, format, WHITE, r);
         let (x, y) = (r.left + x.min(r.right - r.left) + 1.5, r.top + y);
         self.line((x, y), (x, y + 20.0), 1.5, self.tint());
         Ok(())
@@ -5441,7 +5387,7 @@ impl<'a> Pen<'a> {
         match area(view, Button::Faster).filter(|_| b.ends[i] == End::Plays) {
             Some(a) => {
                 self.back(Button::Faster, a, GROOVE, scene);
-                self.own(&decimal(v.fast), &texts.hint, WHITE, of(a));
+                self.text(v.fast, &texts.hint, WHITE, of(a));
             }
             None => {
                 let said = rect(t.right + 52.0, y - 12.0, 418.0, y + 12.0);
@@ -5501,20 +5447,20 @@ impl<'a> Pen<'a> {
         }
         // a time with its day is longer than a number
         let wide = match row.icon {
-            RowIcon::Tick(_) => self.ink.wide(&say(&row.text)).min(170.0),
+            RowIcon::Tick(_) => self.ink.wide(&row.text).min(170.0),
             _ => 80.0,
         };
         let right = a.right - if row.text.is_empty() { 8.0 } else { wide + 12.0 };
         let c = if row.done { FAINT } else { WHITE };
         if row.about.is_empty() {
-            self.own(&row.title, &texts.small_title, c, rect(left, a.top, right, a.bottom));
+            self.text(&row.title, &texts.small_title, c, rect(left, a.top, right, a.bottom));
             if row.done {
                 let wide = self.ink.wide(&row.title).min(right - left);
                 self.line((left, y + 1.0), (left + wide, y + 1.0), 1.2, GREY);
             }
         } else {
-            self.own(&row.title, &texts.small_title, c, rect(left, y - 20.0, right, y + 1.0));
-            self.own(&row.about, &texts.time, GREY, rect(left, y - 1.0, right, y + 19.0));
+            self.text(&row.title, &texts.small_title, c, rect(left, y - 20.0, right, y + 1.0));
+            self.text(&row.about, &texts.time, GREY, rect(left, y - 1.0, right, y + 19.0));
         }
         let r = rect(a.right - 10.0 - wide, a.top, a.right - 10.0, a.bottom);
         let c = if row.soon { self.tint() } else { GREY };
@@ -5564,7 +5510,7 @@ impl<'a> Pen<'a> {
         let texts = &self.ink.texts;
         if let (Some(title), Some(a)) = (&scene.closed, area(view, Button::Reopen)) {
             let r = rect(20.0, a.top + 4.0, a.left - 8.0, a.bottom);
-            self.own(&say_with("Closed: {}", title), &texts.time, GREY, r);
+            self.text(&format!("Closed: {title}"), &texts.time, GREY, r);
             self.button(Button::Reopen, "Bring back", TILE, WHITE, view, scene);
         }
         if scene.going.is_empty() {
@@ -5613,9 +5559,9 @@ impl<'a> Pen<'a> {
             let texts = &self.ink.texts;
             let right = if g.text.is_empty() { a.right - 8.0 } else { a.right - 72.0 };
             let r = rect(a.left + 52.0, a.top + 4.0, right, a.top + 25.0);
-            self.own(&g.title, &texts.small_title, WHITE, r);
+            self.text(&g.title, &texts.small_title, WHITE, r);
             let r = rect(a.left + 52.0, a.top + 23.0, right, a.bottom - 3.0);
-            self.own(&g.about, &texts.time, GREY, r);
+            self.text(&g.about, &texts.time, GREY, r);
             let r = rect(a.right - 70.0, a.top, a.right - 8.0, a.bottom);
             self.text(&g.text, &texts.number, c, r);
             let over = scene.over(Button::End(i));
@@ -5684,17 +5630,17 @@ impl<'a> Pen<'a> {
         let request = known.pull.as_ref().zip(area(view, Button::Request));
         let right = request.as_ref().map_or(end - wide, |(_, a)| a.left) - 8.0;
         let start = left + 64.0;
-        self.own(&task.title, &texts.small_title, WHITE, rect(start, 12.0, right, 33.0));
-        let mut about = say(&turn.about).into_owned();
+        self.text(&task.title, &texts.small_title, WHITE, rect(start, 12.0, right, 33.0));
+        let mut about = turn.about.to_owned();
         if size.large && !known.branch.is_empty() {
             about += if about.is_empty() { "" } else { "  ·  " };
             about += &known.branch;
         }
-        self.own(&about, &texts.time, GREY, rect(start, 31.0, right, 49.0));
+        self.text(&about, &texts.time, GREY, rect(start, 31.0, right, 49.0));
         if let Some((p, a)) = request {
             let r = self.back(Button::Request, a, TILE, scene);
-            let words = format!("#{} · {}", p.number, say(p.state));
-            self.own(&words, &self.ink.texts.time_middle, WHITE, r);
+            let words = format!("#{} · {}", p.number, p.state);
+            self.text(&words, &self.ink.texts.time_middle, WHITE, r);
         }
 
         let failed = format!("{} went wrong", turn.failed);
@@ -5734,7 +5680,7 @@ impl<'a> Pen<'a> {
             let bar = rect(left, top + 2.0, left + 2.5, top + high - 1.0);
             self.rounded(thin(c, 0.7), bar, 1.2);
             let r = rect(left + 12.0, top, side, top + high + 1.0);
-            self.own(&turn.asked, &self.ink.texts.about, GREY, r);
+            self.text(&turn.asked, &self.ink.texts.about, GREY, r);
         }
         if size.answer > 0 {
             let (top, high) = (size.answer_at(), LINE * size.answer as f32);
@@ -5743,7 +5689,7 @@ impl<'a> Pen<'a> {
             let y = top - LINE * chat.scrolled;
             let all = chat.lines[1] as f32;
             let r = rect(left, y, side - 4.0, y + LINE * all + 1.0);
-            self.own(&turn.answer, &self.ink.texts.long, WHITE, r);
+            self.text(&turn.answer, &self.ink.texts.long, WHITE, r);
             self.unclip();
             if chat.lines[1] > size.answer {
                 let long = high * size.answer as f32 / all;
@@ -5764,20 +5710,20 @@ impl<'a> Pen<'a> {
             let y = size.files_at() + 9.0;
             self.sign(sign_of(Kind::Change), false, GREY, 30.0, y);
             let r = rect(48.0, y - 9.0, WIDTH - 20.0, y + 9.0);
-            self.own(&turn.files, &self.ink.texts.time, GREY, r);
+            self.text(&turn.files, &self.ink.texts.time, GREY, r);
         }
         if let Some(o) = &turn.offer {
             self.arrive(10);
             let (top, high) = (size.asks_at(), LINE * size.asks as f32);
             let r = rect(left, top, side, top + high + 1.0);
-            self.own(&o.asks, &self.ink.texts.long, WHITE, r);
+            self.text(&o.asks, &self.ink.texts.long, WHITE, r);
             for i in 0..size.replies {
                 let b = Button::Reply(i);
                 let Some(a) = area(view, b) else { continue };
                 let (back, ink) = if i == 0 { (self.tint(), DARK) } else { (GROOVE, WHITE) };
                 let r = self.back(b, a, back, scene);
                 match o.answers.get(i).filter(|_| o.there) {
-                    Some(words) => self.own(words, &self.ink.texts.label, ink, r),
+                    Some(words) => self.text(words, &self.ink.texts.label, ink, r),
                     None => self.text("Answer in Claude", &self.ink.texts.label, ink, r),
                 }
             }
@@ -5786,13 +5732,13 @@ impl<'a> Pen<'a> {
         // what the arrow does
         if let Some(a) = area(view, Button::Window).filter(|_| scene.over(Button::Window)) {
             let words = match &chat.home {
-                Some(h) if !h.is_empty() => say_with("Go to {}", h),
-                _ => say("Go to its window").into_owned(),
+                Some(h) if !h.is_empty() => format!("Go to {h}"),
+                _ => "Go to its window".to_owned(),
             };
-            let wide = self.ink.wide_small(&words) + 20.0;
+            let wide = self.ink.measure_small(&words) + 20.0;
             let r = rect(a.right - wide, a.bottom + 1.0, a.right, a.bottom + 23.0);
             self.rounded([0.2, 0.2, 0.22, 1.0], r, 9.0);
-            self.own(&words, &self.ink.texts.time_middle, WHITE, r);
+            self.text(&words, &self.ink.texts.time_middle, WHITE, r);
         }
         Ok(())
     }
@@ -5807,7 +5753,7 @@ impl<'a> Pen<'a> {
         self.sign(sign_of(s.kind), false, now.unwrap_or(ink), left + 10.0, y);
         let texts = &self.ink.texts;
         let r = rect(left + 28.0, y - 11.0, right - 56.0, y + 11.0);
-        self.own(&told(&s.words), &texts.artist, ink, r);
+        self.text(&s.words, &texts.artist, ink, r);
         let words = if s.failed { "Failed" } else { &s.text };
         let r = rect(right - 54.0, y - 11.0, right - 2.0, y + 11.0);
         self.text(words, &texts.time_right, if s.failed { ink } else { GREY }, r);
@@ -5850,7 +5796,7 @@ impl<'a> Pen<'a> {
                     }
                 };
                 let r = rect(left + 22.0, y - 10.0, right, y + 10.0);
-                self.own(words, &self.ink.texts.artist, ink, r);
+                self.text(words, &self.ink.texts.artist, ink, r);
             }
         }
         if size.changes > 0 {
@@ -5866,9 +5812,9 @@ impl<'a> Pen<'a> {
                 };
                 let texts = &self.ink.texts;
                 let r = rect(left, y - 10.0, right - 78.0, y + 10.0);
-                self.own(&f.name(), &texts.artist, GREY, r);
+                self.text(&f.name(), &texts.artist, GREY, r);
                 let r = rect(right - 76.0, y - 10.0, right, y + 10.0);
-                self.own(&lines, &texts.time_right, GREY, r);
+                self.text(&lines, &texts.time_right, GREY, r);
             }
         }
         if size.beside > 0 {
@@ -5974,17 +5920,22 @@ impl<'a> Pen<'a> {
                             // somebody else's song, right after its name
                             let wide = |t: &str| texts.width(t, &texts.time).unwrap_or(0.0) + 16.0;
                             let name = texts.width(&e.name, &texts.artist).unwrap_or(0.0) + 2.0;
-                            let (long, short) = (say_with("Feature · {}", &e.of), say("Feature"));
+                            let (long, short) = (format!("Feature · {}", e.of), "Feature");
                             let fits = left + name + 8.0 + wide(&long) <= right;
-                            let words = if fits { &*long } else { &*short };
+                            let words = if fits { &*long } else { short };
                             let wide = wide(words);
                             let start = (left + name + 8.0).min(right - wide);
                             self.rounded(TILE, rect(start, y - 9.0, start + wide, y + 9.0), 9.0);
                             let r = rect(start + 7.0, y - 9.0, start + wide, y + 9.0);
-                            self.own(words, &texts.time, GREY, r);
+                            self.text(words, &texts.time, GREY, r);
                             right = start - 6.0;
                         }
-                        self.own(&e.name, &texts.artist, WHITE, rect(left, a.top, right, a.bottom));
+                        self.text(
+                            &e.name,
+                            &texts.artist,
+                            WHITE,
+                            rect(left, a.top, right, a.bottom),
+                        );
                         let r = rect(WIDTH - 110.0, a.top, WIDTH - 40.0, a.bottom);
                         self.text(&e.text, &texts.time_right, GREY, r);
                         self.onward(WIDTH - 28.0, a.middle().1, over);
@@ -5994,7 +5945,7 @@ impl<'a> Pen<'a> {
                     head(if artist { "Who that is" } else { "About it" });
                     let top = y + ABOVE;
                     let r = rect(20.0, top, WIDTH - 20.0, top + LINE * size.words as f32 + 1.0);
-                    self.own(&sheet.words, &texts.long, GREY, r);
+                    self.text(&sheet.words, &texts.long, GREY, r);
                 }
                 places::Part::Sources => {
                     head("Where this is from");
@@ -6050,7 +6001,7 @@ impl<'a> Pen<'a> {
     fn strip(&self, sheet: Option<&Arc<Sheet>>, gone: f32, scene: &Scene) {
         if let Some(sheet) = sheet.filter(|_| gone > 0.0) {
             let r = rect(50.0, 6.0, WIDTH - 50.0, 38.0);
-            self.own(&sheet.name, &self.ink.texts.note, thin(WHITE, gone), r);
+            self.text(&sheet.name, &self.ink.texts.note, thin(WHITE, gone), r);
         }
         let view = scene.stats.as_ref().map(|s| View::Open(Page::Stats(s.size)));
         for b in [Button::Before, Button::Leave] {
@@ -6081,11 +6032,11 @@ impl<'a> Pen<'a> {
         let texts = &self.ink.texts;
         let kind = if f.size.kind == Sort::Album { "Album" } else { "Song" };
         self.text(kind, &texts.time, GREY, rect(108.0, y - 2.0, 420.0, y + 15.0));
-        self.own(&sheet.name, &texts.title, WHITE, rect(108.0, y + 14.0, 420.0, y + 38.0));
+        self.text(&sheet.name, &texts.title, WHITE, rect(108.0, y + 14.0, 420.0, y + 38.0));
         if let Some(by) = &sheet.by {
             let over = scene.over(Button::By);
             let c = if over { WHITE } else { GREY };
-            self.own(&by.name, &texts.artist, c, rect(108.0, y + 40.0, 396.0, y + 62.0));
+            self.text(&by.name, &texts.artist, c, rect(108.0, y + 40.0, 396.0, y + 62.0));
             let wide = texts.width(&by.name, &texts.artist).unwrap_or(0.0).min(288.0);
             self.onward(108.0 + wide + 10.0, y + 51.5, over);
         }
@@ -6119,7 +6070,7 @@ impl<'a> Pen<'a> {
             self.t.GetTransform(&mut now);
             self.t.SetTransform(&then(stretch(by, left, to(middle, 21.5)), now));
             let r = rect(0.0, -29.0, to(room, narrow) / by, 29.0);
-            self.own(&sheet.name, &texts.huge, WHITE, r);
+            self.text(&sheet.name, &texts.huge, WHITE, r);
             self.t.SetTransform(&now);
         }
         let seen = 0.8 * (1.0 - part * 4.0);
@@ -6221,13 +6172,18 @@ impl<'a> Pen<'a> {
         let all = r.right - r.left;
         let wide = texts.width(&l.value, &texts.time).unwrap_or(0.0).min(all * 0.6);
         let value = rect(r.right - wide - 2.0, r.top, r.right, r.bottom);
-        self.own(&l.value, &texts.time_right, WHITE, value);
+        self.text(&l.value, &texts.time_right, WHITE, value);
         let Some(part) = l.part else {
             let name = rect(r.left, r.top, value.left - 8.0, r.bottom);
-            return self.own(&l.name, &texts.time, thin(WHITE, 0.8), name);
+            return self.text(&l.name, &texts.time, thin(WHITE, 0.8), name);
         };
         let (left, right) = (r.left + all * 0.4, r.right - room.min(all * 0.6) - 12.0);
-        self.own(&l.name, &texts.time, thin(WHITE, 0.8), rect(r.left, r.top, left - 6.0, r.bottom));
+        self.text(
+            &l.name,
+            &texts.time,
+            thin(WHITE, 0.8),
+            rect(r.left, r.top, left - 6.0, r.bottom),
+        );
         let y = (r.top + r.bottom) / 2.0;
         if right - left > 12.0 {
             self.rounded(GROOVE, rect(left, y - 2.0, right, y + 2.0), 2.0);
@@ -6274,7 +6230,7 @@ impl<'a> Pen<'a> {
             None => self.sign(sign::TERMINAL, true, self.tint(), 36.0, 30.0),
         }
         let (texts, end) = (&self.ink.texts, s.size.end());
-        self.own(&s.title, &texts.title, WHITE, rect(62.0, 9.0, end, 33.0));
+        self.text(&s.title, &texts.title, WHITE, rect(62.0, 9.0, end, 33.0));
         self.text(&s.about, &texts.time, GREY, rect(62.0, 32.0, end, 50.0));
         let room = self.slip_room(&s.lines);
         for (i, l) in s.lines.iter().enumerate() {
@@ -6304,7 +6260,7 @@ impl<'a> Pen<'a> {
         let Some(f) = &w.forecast else {
             let texts = &self.ink.texts;
             if w.size.knows == Knows::Nowhere {
-                self.own(&w.name, &texts.title, WHITE, rect(20.0, 16.0, end, 42.0));
+                self.text(&w.name, &texts.title, WHITE, rect(20.0, 16.0, end, 42.0));
                 let about = "Choose a town, or let desktop apps have your location";
                 self.text(about, &texts.time, GREY, rect(20.0, 44.0, WIDTH - 20.0, 62.0));
                 for (b, words) in
@@ -6317,7 +6273,7 @@ impl<'a> Pen<'a> {
                 }
                 return;
             }
-            self.own(&w.name, &texts.title, WHITE, rect(20.0, 16.0, end, 42.0));
+            self.text(&w.name, &texts.title, WHITE, rect(20.0, 16.0, end, 42.0));
             let (y, looks) = (high / 2.0, w.size.knows == Knows::Looks);
             let words = if looks { "Looking at the sky …" } else { "Nobody knows right now" };
             self.text(words, &texts.hint, GREY, rect(20.0, y - 12.0, 420.0, y + 12.0));
@@ -6333,7 +6289,7 @@ impl<'a> Pen<'a> {
         let (texts, now) = (&self.ink.texts, degrees(f.warm, w.fahrenheit));
         let left = 74.0 + texts.width(&now, &texts.huge).unwrap_or(70.0) + 12.0;
         self.text(&now, &texts.huge, WHITE, rect(74.0, 14.0, left, 72.0));
-        self.own(&w.name, &texts.title, WHITE, rect(left, 19.0, end, 44.0));
+        self.text(&w.name, &texts.title, WHITE, rect(left, 19.0, end, 44.0));
         let warns = f.warns();
         let feels = degrees(f.feels, w.fahrenheit);
         let about = match &warns {
@@ -6403,16 +6359,16 @@ impl<'a> Pen<'a> {
             self.emblem(by, 33.0, 26.5, 21.0)?;
         }
         let r = rect(left, 13.0, WIDTH - 22.0 - more, 39.0);
-        self.own(&q.heading(), &texts.title, WHITE, r);
+        self.text(&q.title, &texts.title, WHITE, r);
         if a.waiting > 0 {
             let r = rect(WIDTH - 82.0, 13.0, WIDTH - 22.0, 39.0);
             self.text(&format!("+{}", a.waiting), &texts.time_right, GREY, r);
         }
         let r = rect(22.0, DETAIL, WIDTH - 22.0, DETAIL + LINE * a.lines as f32 + 1.0);
-        self.own(&q.detail, &texts.long, GREY, r);
-        for (i, words) in q.shown().enumerate() {
+        self.text(&q.detail, &texts.long, GREY, r);
+        for (i, words) in q.answers.iter().enumerate() {
             let (back, ink) = if i == 0 { (self.tint(), DARK) } else { (GROOVE, WHITE) };
-            self.own_button(Button::Answer(i), &words, back, ink, view, scene);
+            self.button(Button::Answer(i), words, back, ink, view, scene);
         }
         Ok(())
     }
@@ -6426,7 +6382,7 @@ impl<'a> Pen<'a> {
 
     fn open_timer(&self, face: &Face, scene: &Scene, view: View) {
         let texts = &self.ink.texts;
-        self.own(&timer_name(face), &texts.artist, GREY, rect(20.0, 14.0, 230.0, 34.0));
+        self.text(timer_name(face), &texts.artist, GREY, rect(20.0, 14.0, 230.0, 34.0));
         self.text(&face.text, &texts.big, AMBER, rect(20.0, 33.0, 230.0, 75.0));
         let light = [1.0, 0.78, 0.486, 1.0];
         let back = thin(AMBER, 0.2);
@@ -6468,7 +6424,7 @@ impl<'a> Pen<'a> {
         self.turns(Button::Turn(false), false, view, scene);
         self.turns(Button::Turn(true), true, view, scene);
         let end = if p.others { 350.0 } else { 420.0 };
-        self.own(&p.name, &texts.small_title, WHITE, rect(52.0, 8.0, end, 28.0));
+        self.text(&p.name, &texts.small_title, WHITE, rect(52.0, 8.0, end, 28.0));
         self.text(&p.about, &texts.time, GREY, rect(52.0, 26.0, end, 45.0));
         let r = self.back(Button::Peeked, places::PEEK, thin(TILE, 0.5), scene);
         let (x, y) = places::PEEK.middle();
@@ -6486,7 +6442,7 @@ impl<'a> Pen<'a> {
                 for (i, line) in lines.iter().enumerate() {
                     let top = r.top + 12.0 + 15.4 * i as f32;
                     let r = rect(r.left + 14.0, top, r.right - 14.0, top + 15.4);
-                    self.own(line, &texts.small_code, WHITE, r);
+                    self.text(line, &texts.small_code, WHITE, r);
                 }
             }
             Shows::Icon(p) => {
@@ -6554,7 +6510,7 @@ impl<'a> Pen<'a> {
                 None => self.sign(sign::SHELF, true, FAINT, a.middle().0, a.top + 36.0),
             }
             let r = rect(a.left + 5.0, a.top + 68.0, a.right - 5.0, a.bottom - 4.0);
-            self.own(&f.name, &texts.time_middle, GREY, r);
+            self.text(&f.name, &texts.time_middle, GREY, r);
             if over && let Some(x) = area(view, Button::Remove(i)) {
                 let (cx, cy) = x.middle();
                 let c = if scene.over(Button::Remove(i)) {
@@ -6603,7 +6559,7 @@ impl<'a> Pen<'a> {
             let c = if *on { tint } else { GREY };
             self.sign(plays(*kind), false, c, a.left + 18.0, a.middle().1);
             let r = rect(a.left + 34.0, a.top + 5.0, a.right - 8.0, a.bottom - 5.0);
-            self.own(name, &texts.time, if *on || over { WHITE } else { GREY }, r);
+            self.text(name, &texts.time, if *on || over { WHITE } else { GREY }, r);
         }
         if let (Some(p), Some(t)) = (scene.light, track(view, Slider::Light)) {
             self.arrive(row);
@@ -6625,7 +6581,7 @@ impl<'a> Pen<'a> {
             }
             let c = if scene.over(Button::App(i)) { WHITE } else { GREY };
             let words = rect(50.0, t.y - 12.0, 140.0, t.y + 12.0);
-            self.own(&app.name, &texts.time, c, words);
+            self.text(&app.name, &texts.time, c, words);
             self.text(&app.volume.words(), &texts.number, GREY, number(t));
             self.see = see;
             self.bar(view, Slider::App(i), app.volume.part(), GREY, scene);
@@ -6657,7 +6613,7 @@ impl<'a> Pen<'a> {
         if let Some((muted, by)) = &c.microphone {
             let about = match by {
                 _ if *muted => "Off for every app".into(),
-                Some(app) => say_with("{} is listening", app),
+                Some(app) => format!("{app} is listening"),
                 None => "Nobody is listening".into(),
             };
             let on = if *muted { Some(RED) } else { by.as_ref().map(|_| AMBER) };
@@ -6678,7 +6634,7 @@ impl<'a> Pen<'a> {
             let c = if *percent <= 20 { RED } else { GREY };
             self.battery(left, y, *percent, c);
             let r = rect(left + 38.0, y - 12.0, left + wide - 8.0, y + 12.0);
-            self.own(&format!("{name}, {percent}%"), &texts.time, GREY, r);
+            self.text(&format!("{name}, {percent}%"), &texts.time, GREY, r);
         }
         self.settle();
         Ok(())
@@ -6921,7 +6877,7 @@ impl<'a> Pen<'a> {
             let r = rect(a.left, a.top, a.right, a.bottom);
             let c = if over { WHITE } else { SOFTER };
             self.text("Next", &texts.time, thin(WHITE, 0.42), r);
-            self.own(title, &texts.time, c, rect(a.left + 32.0, a.top, a.right, a.bottom));
+            self.text(title, &texts.time, c, rect(a.left + 32.0, a.top, a.right, a.bottom));
         }
         match &f.verses {
             Some(v) if !v.lines.is_empty() => self.verses(f, v, p)?,
@@ -7081,7 +7037,7 @@ impl<'a> Pen<'a> {
                 unsafe { self.t.SetTransform(&place) };
                 let half = wide / 2.0 + 2.0;
                 let r = rect(x - wide / 2.0, middle - 20.0, x + half, middle + 20.0);
-                self.own(&word, format, WHITE, r);
+                self.text(&word, format, WHITE, r);
                 unsafe { self.t.SetTransform(&self.place) };
                 continue;
             }
@@ -7498,7 +7454,7 @@ impl<'a> Pen<'a> {
 
     /// Letter by letter, each turning upright as it lands.
     fn heading(&mut self, words: &str, top: f32) -> Result<()> {
-        let (words, format) = (&*say(words), &self.ink.texts.heading);
+        let (words, format) = (words, &self.ink.texts.heading);
         let starts = self.ink.texts.letters(words, format)?;
         let whole = starts.last().copied().unwrap_or(0.0);
         let left = (WIDTH - whole) / 2.0;
@@ -7913,8 +7869,7 @@ impl Texts {
     /// The words of a piece in a place this wide, with what's bold and what's code.
     fn block(&self, b: &Block, wide: f32) -> Result<IDWriteTextLayout> {
         let is_code = b.shape == post::Shape::Code;
-        let words = if b.ours { say(&b.text) } else { (&b.text).into() };
-        let l = self.layout(&words, if is_code { &self.code } else { &self.about })?;
+        let l = self.layout(&b.text, if is_code { &self.code } else { &self.about })?;
         let all = DWRITE_TEXT_RANGE { startPosition: 0, length: u32::MAX };
         let (size, line, weight) = match b.shape {
             post::Shape::Title => (15.0, 20.0, DWRITE_FONT_WEIGHT_SEMI_BOLD),

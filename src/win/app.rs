@@ -21,7 +21,6 @@ use island::flow::{Flow, mix};
 use island::gadgets::{self as gadget, Gadget};
 use island::history::{self, Entry, History, Id, Kind};
 use island::keys::{Deed, Shortcut, Way, towards};
-use island::lang::{Speech, say, say_where, say_with};
 use island::large::{self, Verses};
 use island::live::User;
 use island::load::LOOKS;
@@ -45,8 +44,8 @@ use island::roam::Roam;
 use island::settings::Next as Upcoming;
 use island::settings::{
     self, Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip,
-    Look, Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Tongue,
-    Turns, Wheel, same_app,
+    Look, Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Turns,
+    Wheel, same_app,
 };
 use island::shelf::{self, Shelf};
 use island::slime::{self, Hand, Slime, near_handle, on_handle};
@@ -55,7 +54,7 @@ use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, clock, lifted,
 use island::spectrum::Dance;
 use island::stage::{self, Act as Going, PULL, Stage, Swipe};
 use island::stats::{Goal, Sheet};
-use island::talk::{Question, Reply, Said, clean, how_it_ended};
+use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::Timer;
 use island::tips::{self, Over, Tips};
@@ -67,7 +66,6 @@ use island::weather::{Degrees, Near, Place, SITE, Sky, Sun, Tries, degrees};
 use island::wraps::Span;
 use island::zones::City;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
-use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::System::Power::{
@@ -931,13 +929,6 @@ fn in_edge(settings: &Settings, brain: &Brain) -> Body {
     Body::new(pose, art(view, pose, small), [side(pose, view, None, small, false, edge); 2])
 }
 
-/// Speaks what these settings say from now on. Returns whether that's another
-/// language.
-fn speak(settings: &Settings) -> bool {
-    let windows = Speech::of(unsafe { GetUserDefaultUILanguage() });
-    settings.tongue.speech(windows).speak(settings.tongue != Tongue::Windows)
-}
-
 fn wants_motion(settings: &Settings) -> bool {
     match settings.motion {
         _ if settings.performance => false,
@@ -993,7 +984,6 @@ impl App {
             _ => None,
         };
         let settings = base.with(profile);
-        speak(&settings);
         let mut history = store.read_history();
         if let Ok(days) = base.kept.word().parse()
             && history.keep(days, unix())
@@ -1403,7 +1393,7 @@ impl App {
         let acts = if shows(Card::Going) { self.all() } else { Vec::new() };
         let first = acts.first().and_then(|a| self.going(a));
         let (title, about) = first.map_or_else(Default::default, |g| (g.title, g.about));
-        let own = self.power.map(|p| (say("This PC").into_owned(), p.percent));
+        let own = self.power.map(|p| ("This PC".to_owned(), p.percent));
         let others = self.gadgets.iter().map(|g| (g.name.clone(), g.percent));
         HomeFace {
             cards,
@@ -1519,12 +1509,12 @@ impl App {
                     _ if f.stopwatch => "Stopwatch",
                     _ => "Timer",
                 };
-                (timer_name(f).into_owned(), say(about).into_owned(), f.text.clone())
+                (timer_name(f).to_owned(), about.to_owned(), f.text.clone())
             }
             Second::Call(c) => {
                 let off = c.muted == Some(true);
                 let about = if off { "In a call, microphone off" } else { "In a call" };
-                (c.task.title.clone(), say(about).into_owned(), c.task.text.clone())
+                (c.task.title.clone(), about.to_owned(), c.task.text.clone())
             }
             Second::Task(f, _) => {
                 let task = match a {
@@ -1746,9 +1736,9 @@ impl App {
             _ => found,
         };
         let name = match size.knows {
-            Knows::Nowhere if self.settings.places.is_empty() => say("No place yet").into_owned(),
-            Knows::Nowhere => say("Windows doesn’t say where you are").into_owned(),
-            _ if name.is_empty() => say("Where you are").into_owned(),
+            Knows::Nowhere if self.settings.places.is_empty() => "No place yet".to_owned(),
+            Knows::Nowhere => "Windows doesn’t say where you are".to_owned(),
+            _ if name.is_empty() => "Where you are".to_owned(),
             _ => name,
         };
         let hours = forecast.iter().flat_map(|f| &f.hours).map(|h| now::hour(h.hour)).collect();
@@ -2107,11 +2097,11 @@ impl App {
             State::Waiting => ":o",
             State::Busy => "",
         };
-        let words = self.smiling(say_where(&news.words), face);
+        let words = self.smiling(news.words.to_owned(), face);
         if news.state == State::Waiting {
             self.say_needed(news.logo.clone(), words, icon, tap);
         } else {
-            self.say_own_for(news.logo.clone(), words, icon, tap);
+            self.say_for(news.logo.clone(), words, icon, tap);
         }
     }
 
@@ -2870,10 +2860,10 @@ impl App {
                 next::News::Lists(said) => self.hear_lists(said),
                 next::News::Added(said) => {
                     let (words, done) = match said {
-                        Ok(name) => (say_with("Added to {}", &name), true),
-                        Err(why) => (say(why).into_owned(), false),
+                        Ok(name) => (format!("Added to {name}"), true),
+                        Err(why) => (why.to_owned(), false),
                     };
-                    self.say_own(words, Icon::Ended(done), Tap::Nothing, None);
+                    self.say(words, Icon::Ended(done), Tap::Nothing, None);
                 }
                 next::News::Next(title, artist, next) => {
                     let s = self.listening.last();
@@ -4554,11 +4544,6 @@ impl App {
 
     /// Passes on what others have to know about the settings.
     fn follow_settings(&mut self) {
-        if speak(&self.settings)
-            && let Some(s) = &self.settings_window
-        {
-            s.name();
-        }
         self.listen();
         self.see_motion();
         self.watch_screenshots();
@@ -5791,7 +5776,7 @@ impl App {
         let now = self.now();
         match said {
             Said::Note { words, logo } => {
-                self.say_own_for(logo, words, Icon::Words, Tap::Nothing);
+                self.say_for(logo, words, Icon::Words, Tap::Nothing);
             }
             Said::Task(news) => {
                 let id = &news.id;
@@ -5818,8 +5803,8 @@ impl App {
                 let logo = logo.or(self.tasks.end(&id));
                 self.see_tasks();
                 self.calls_until = now + self.settings.notes as f64;
-                let words = self.smiling(how_it_ended(&words), if well { ":)" } else { ":(" });
-                self.say_own_for(logo, words, Icon::Ended(well), Tap::Nothing);
+                let words = self.smiling(words, if well { ":)" } else { ":(" });
+                self.say_for(logo, words, Icon::Ended(well), Tap::Nothing);
             }
             Said::Drop(id) => {
                 self.tasks.dismiss(&id);
@@ -5829,11 +5814,11 @@ impl App {
                 let files: Vec<_> = files.into_iter().filter(|f| f.exists()).collect();
                 let Some(first) = files.first().cloned() else { return false };
                 let words = match files.len() {
-                    1 => say_with("{} is on the shelf", &shelf::name(&first)),
-                    n => say(&format!("{n} files are on the shelf")).into_owned(),
+                    1 => format!("{} is on the shelf", shelf::name(&first)),
+                    n => format!("{n} files are on the shelf"),
                 };
                 self.put_on_shelf(files);
-                self.say_own(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
+                self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
             }
             Said::Timer(text) => match Timer::read(&text, self.settings.focus, now) {
                 Some(timer) => self.start_timer(timer),
@@ -5911,10 +5896,8 @@ impl App {
         let Some(left) = self.fell.as_ref().filter(|_| self.is_seen() && !asks) else { return };
         let question = Question {
             title: self.smile("The island had to start again", ":("),
-            // what programs ask is never translated, but this is its own
-            detail: island::lang::say(&island::fell::why(left)).into_owned(),
+            detail: island::fell::why(left).to_owned(),
             answers: FELL.map(Into::into).into(),
-            known: FELL.len(),
             ..Question::default()
         };
         let lines = self.canvas.measure_lines(&question.detail).min(places::LINES);
@@ -6058,30 +6041,19 @@ impl App {
 
     /// Says something for a moment.
     fn say(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        let note = Note { words, icon, by: None, ours: true };
-        self.say_note(Saying { note, tap, file, logo: None, needed: false });
-    }
-
-    /// The same with what someone else wrote, or with that in the middle. It's drawn as it is.
-    fn say_own(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        let note = Note { words, icon, by: None, ours: false };
+        let note = Note { words, icon, by: None };
         self.say_note(Saying { note, tap, file, logo: None, needed: false });
     }
 
     /// With the icon of whoever it's about, if there is one.
     fn say_for(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        let note = Note { words, icon, by: None, ours: true };
-        self.say_note(Saying { note, tap, file: None, logo, needed: false });
-    }
-
-    fn say_own_for(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        let note = Note { words, icon, by: None, ours: false };
+        let note = Note { words, icon, by: None };
         self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }
 
     /// The same for something that someone has to see.
     fn say_needed(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        let note = Note { words, icon, by: None, ours: false };
+        let note = Note { words, icon, by: None };
         self.say_note(Saying { note, tap, file: None, logo, needed: true });
     }
 
@@ -6647,9 +6619,9 @@ impl App {
                         continue;
                     };
                     self.put_on_shelf(files);
-                    let words = say_with("{} is ready", &shelf::name(&first));
+                    let words = format!("{} is ready", shelf::name(&first));
                     let words = self.smiling(words, ":)");
-                    self.say_own(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
+                    self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
                 }
                 self.hear_zips();
             }
@@ -6804,7 +6776,7 @@ impl App {
             && let Some(g) = gadget::news(&self.gadgets, &now)
         {
             let words = format!("{}, {}%", g.name, g.percent);
-            self.say_own(words, Icon::Headphones(g.percent), Tap::Open(Tab::Controls), None);
+            self.say(words, Icon::Headphones(g.percent), Tap::Open(Tab::Controls), None);
         }
         self.knows_gadgets = true;
         self.gadgets = now;
@@ -6992,12 +6964,14 @@ impl App {
     fn facts(&mut self) -> Facts {
         let [over, running] = self.programs();
         let senders = self.senders();
-        let mut spoke = self.history.speakers();
-        if self.hub.link == next::Link::On {
-            spoke.push((apps::GITHUB.into(), "github".into()));
-        }
+        let spoke = self.history.speakers();
+        let joined = |a: &Ally| match *a {
+            Ally::Agent(a) => matches!(self.links[a as usize], Link::On | Link::Old),
+            a => self.is_linked(a),
+        };
+        let joined: Vec<_> = Ally::ALL.into_iter().filter(joined).collect();
         let (chosen, quiet) = (&self.settings.apps, &self.settings.quiet);
-        let cards = apps::directory(chosen, &self.apps, &spoke, quiet);
+        let cards = apps::directory(chosen, &self.apps, &spoke, quiet, &joined);
         let mut logos: Vec<_> = cards.iter().filter(|c| c.seen).map(|c| &c.logo).collect();
         logos.extend(self.past.iter().map(|(_, e)| &e.logo));
         logos.extend(senders.iter().map(|(_, app, _)| app));
@@ -7083,6 +7057,15 @@ impl App {
         Ok(())
     }
 
+    /// On the page of this app.
+    fn show_app(&mut self, name: &str) -> Result<()> {
+        self.show_settings(Section::Apps)?;
+        if let Some(s) = &mut self.settings_window {
+            s.show_app(name);
+        }
+        Ok(())
+    }
+
     fn open_settings(&mut self) -> Result<()> {
         if let Some(s) = &self.settings_window {
             s.to_front();
@@ -7117,15 +7100,15 @@ impl App {
             Act::Tuck(hides) => self.tuck_in(hides),
             Act::Profile(uses) => {
                 let words = match uses {
-                    Uses::None => say("No profile any more").into_owned(),
-                    Uses::ByApp => say("The profile goes by the app").into_owned(),
+                    Uses::None => "No profile any more".to_owned(),
+                    Uses::ByApp => "The profile goes by the app".to_owned(),
                     Uses::One(i) => {
                         let name = self.base.profiles.get(i).map_or("", |p| &p.name);
-                        say_with("{} is on", name)
+                        format!("{name} is on")
                     }
                 };
                 self.put(Settings { uses, ..self.base.clone() })?;
-                self.say_own(words, Icon::Look, Tap::Nothing, None);
+                self.say(words, Icon::Look, Tap::Nothing, None);
             }
             Act::Hide => {
                 self.paused_until = Some(Instant::now() + PAUSE);
@@ -7378,7 +7361,16 @@ impl App {
                 return Ok(());
             }
             Wish::Flip(id, _) => {
-                self.change(|s| s.apps.flip(&id));
+                self.change(|s| {
+                    // what it says may have been off as well
+                    let (before, name) = (s.quiet.len(), apps::name(&id));
+                    if Ally::ALL.iter().any(|a| a.app() == name) {
+                        s.quiet.retain(|q| !q.eq_ignore_ascii_case(&name));
+                    }
+                    if s.quiet.len() == before || !s.apps.count(&id) {
+                        s.apps.flip(&id);
+                    }
+                });
                 return Ok(());
             }
             Wish::Connect(agent) => {
@@ -7549,6 +7541,7 @@ impl App {
             Part::Spotify => self.link_spotify(),
             Part::Google => self.link_google(),
             Part::Feed(feed) => self.link_feed(feed),
+            Part::Steps(feed) => others::open(&feed.guide()),
             Part::Dashboard => others::open(island::next::DASHBOARD),
             Part::Address => {
                 let done = others::copy_words(self.windows.island, island::next::BACK);
@@ -7576,6 +7569,7 @@ impl App {
             | Part::Search
             | Part::Kind(_)
             | Part::Card(_)
+            | Part::App(_)
             | Part::Add(_)
             | Part::Flip
             | Part::Which(_)
