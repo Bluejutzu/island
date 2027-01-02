@@ -1,4 +1,5 @@
 pub mod app;
+mod backup;
 mod badge;
 mod calendars;
 mod calls;
@@ -28,6 +29,7 @@ mod others;
 mod over;
 mod package;
 mod panel;
+mod passkey;
 mod pipe;
 mod pipette;
 mod rates;

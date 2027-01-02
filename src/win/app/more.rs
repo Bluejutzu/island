@@ -26,6 +26,7 @@ use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
 use super::super::pipette::Found;
 use super::super::rates::Teller;
 use super::super::reads::Read;
+use super::backups::Backups;
 use super::copied::Copied;
 use super::feeds::Feeds;
 use super::toasts::Told;
@@ -97,6 +98,7 @@ pub(super) struct More {
     pub(super) calendars: Calendars,
     pub(super) google: Google,
     pub(super) feeds: Feeds,
+    pub(super) backups: Backups,
     pub(super) answers: Vec<Answer>,
     /// The one that's about to start, and the last that was announced.
     pub(super) next: Option<Meeting>,
@@ -173,6 +175,7 @@ impl More {
             calendars: Calendars::new(window, store.path.with_file_name("calendars.key")),
             google: Google::new(window, store.path.with_file_name("google.key")),
             feeds: Feeds::new(window, store),
+            backups: Backups::new(window, store),
             answers: Vec::new(),
             next: None,
             told: None,
@@ -1381,6 +1384,7 @@ impl App {
         (0..self.more.notes.all().len()).for_each(|i| _ = self.quiet_note(i));
         self.more.notes = Notes::default();
         self.forget_voices();
+        self.forget_backups();
         self.forget_copied();
         self.more.picks.clear();
         self.keep_picks();

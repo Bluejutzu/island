@@ -6,6 +6,8 @@ use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::*;
 use windows::core::PCWSTR;
 
+use super::update::sha256;
+
 /// `N` numbers nobody can guess.
 pub fn random<const N: usize>() -> Option<[u8; N]> {
     let mut out = [0; N];
@@ -56,6 +58,22 @@ pub fn unseal(all: &[u8]) -> Option<Vec<u8>> {
     let (nonce, rest) = rest.split_first_chunk::<NONCE>()?;
     let (tag, sealed) = rest.split_first_chunk::<TAG>()?;
     aes(&lock(locked, true)?, &mut nonce.clone(), &mut tag.clone(), sealed, true)
+}
+
+/// Locks it with a secret that isn't from this PC, so another one can open it. `what_for`
+/// keeps what's locked with the same secret apart.
+pub fn seal_with(what_for: &str, secret: &[u8], what: &[u8]) -> Option<Vec<u8>> {
+    let key = sha256(&[what_for.as_bytes(), b"\0", secret].concat())?;
+    let (mut nonce, mut tag) = (random::<NONCE>()?, [0; TAG]);
+    let sealed = aes(&key, &mut nonce, &mut tag, what, false)?;
+    Some([&nonce[..], &tag, &sealed].concat())
+}
+
+pub fn unseal_with(what_for: &str, secret: &[u8], all: &[u8]) -> Option<Vec<u8>> {
+    let key = sha256(&[what_for.as_bytes(), b"\0", secret].concat())?;
+    let (nonce, rest) = all.split_first_chunk::<NONCE>()?;
+    let (tag, sealed) = rest.split_first_chunk::<TAG>()?;
+    aes(&key, &mut nonce.clone(), &mut tag.clone(), sealed, true)
 }
 
 /// AES-GCM, which also notices when something was changed.

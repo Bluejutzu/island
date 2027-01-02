@@ -574,6 +574,8 @@ try {
     Click-Setting "Connect" 900; $with = [IO.File]::ReadAllText($hooks)
     Check "Claude Code can be connected" (($with -match 'PermissionRequest') -and ($with -match 'claude"') -and ($with -match '"model": "opus"')) (($with -replace '\s+', ' '))
     Picture "23j-settings-app-connected" 768
+    # the button does nothing while it shows its checkmark
+    Pump 1700
     Click-Setting "Connect" 900
     Check "and let go without a trace" ([IO.File]::ReadAllText($hooks) -eq $theirs) "settings of Claude Code"
     $copy = Join-Path $env:CLAUDE_CONFIG_DIR "settings.before-island.json"

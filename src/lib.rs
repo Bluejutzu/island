@@ -6,6 +6,7 @@ pub mod agenda;
 pub mod agents;
 pub mod allies;
 pub mod apps;
+pub mod backup;
 pub mod badge;
 pub mod brain;
 pub mod calendar;

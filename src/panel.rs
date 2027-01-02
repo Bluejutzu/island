@@ -1973,6 +1973,11 @@ pub enum Part {
     PasteLook,
     SaveLook,
     OpenLook,
+    /// Everything as a file, and what opens that.
+    Backup,
+    RecoveryKey,
+    Passkey,
+    Restore,
     /// Adds the calendar whose link was copied, takes one off, and gives it another
     /// colour.
     Calendar,
@@ -2248,6 +2253,10 @@ impl Line {
             Self::Do(Part::Guide) => ("Show me around", "The introduction"),
             Self::Do(Part::File) => ("Settings file", ""),
             Self::Do(Part::Reset) => ("Reset all settings", ""),
+            Self::Do(Part::Backup) => ("Save a backup", "Everything the island knows"),
+            Self::Do(Part::RecoveryKey) => ("Recovery key", "Opens your backups"),
+            Self::Do(Part::Passkey) => ("Open backups with a passkey", "On your phone"),
+            Self::Do(Part::Restore) => ("Restore a backup", ""),
             Self::Do(Part::Check) => ("Look for updates", "Version"),
             Self::Do(Part::News) => ("What’s new", ""),
             Self::Do(Part::Licences) => ("Licences", ""),
@@ -2344,6 +2353,10 @@ impl Line {
             Self::Toggle(Toggle::Slider, ..) => "volume loud mixer sound",
             Self::Pick(Pick::Middle, ..) => "mouse wheel button press",
             Self::Do(Part::Reset) => "default restore factory",
+            Self::Do(Part::Backup) => "export new pc computer move copy transfer",
+            Self::Do(Part::RecoveryKey) => "password code secret encryption",
+            Self::Do(Part::Passkey) => "iphone android webauthn fido yubikey security key unlock",
+            Self::Do(Part::Restore) => "import new pc computer move transfer load",
             Self::Pick(Pick::Updates, ..) => "automatic install upgrade",
             Self::Do(Part::CopyLook | Part::SaveLook) => "share export friend theme copy",
             Self::Do(Part::PasteLook | Part::OpenLook) => "import paste friend theme",
@@ -3494,6 +3507,14 @@ pub fn rows(section: Section, n: &Counts) -> Vec<Line> {
             Do(Part::Guide),
             Do(Part::File),
             Do(Part::Reset),
+            Head("Backup"),
+            Do(Part::Backup),
+            Do(Part::RecoveryKey),
+            Do(Part::Passkey),
+            Do(Part::Restore),
+            Note(
+                "Only your key or passkey opens it. Files on the shelf and connected apps aren’t in it.",
+            ),
         ],
         Section::Mouse => vec![
             Head("Mouse, on a song"),

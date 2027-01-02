@@ -12,6 +12,7 @@ use island::adlibs::Heard;
 use island::agents::Agent;
 use island::allies::Ally;
 use island::apps::{self, Apps, Who};
+use island::backup;
 use island::brain::{Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, distance, side};
 use island::brain::{IDLE, MORE, SKY};
 use island::call::Call;
@@ -104,6 +105,7 @@ use super::others::{self, Bmux};
 use super::over::{self, For, Picker};
 use super::package;
 use super::panel::{self, Facts, MenuWindow, SettingsWindow, TipWindow, Wish};
+use super::passkey;
 use super::pipe::{self, News, Whence};
 use super::pipette::{Pipette, Wants};
 use super::rounds;
@@ -120,6 +122,7 @@ use super::window::{Event, Windows, take_events};
 use super::zips::{self, Zipper};
 
 mod agenda;
+mod backups;
 mod copied;
 mod feeds;
 mod hub;
@@ -854,6 +857,8 @@ struct App {
     /// It goes along to the screen the pointer is on.
     roam: Roam,
     updater: Updater,
+    /// Another one starts once this one is gone.
+    starts_again: bool,
     /// It was just updated, and nobody has heard yet.
     updated: bool,
     /// Why the last one had to stop, until someone answered that.
@@ -869,10 +874,13 @@ struct App {
     windows: Windows,
 }
 
+/// What it's started with to put a backup back.
+const RESTORED: &str = "--restored";
+
 /// `word` is what it was started with.
 pub fn run(word: &str) -> Result<()> {
     let fell = word == crash::FELL;
-    let again = fell || word == crash::AGAIN;
+    let again = fell || word == crash::AGAIN || word == RESTORED;
     unsafe {
         // held until the program ends, so there's never a second one
         let mut only = CreateMutexW(None, false, w!("Local\\IslandIsRunning"))?;
@@ -904,15 +912,19 @@ pub fn run(word: &str) -> Result<()> {
         crash::fell(left.as_deref());
     }
     let mut app = App::new(word == "--updated")?;
-    app.fell = left.or(again.then(|| "0x0".into()));
+    app.fell = left.or((again && word != RESTORED).then(|| "0x0".into()));
     app.more.links.wanted = Ally::linked(word).map(|a| (a, Instant::now()));
     let ran = app.run();
     crash::detail(|| "leaves".into());
     rounds::begin();
     rounds::does("puts everything away");
+    let starts_again = app.starts_again;
     drop(app);
     rounds::rest();
     crash::detail(|| "is done".into());
+    if starts_again && let Ok(me) = std::env::current_exe() {
+        let _ = std::process::Command::new(me).arg(RESTORED).spawn();
+    }
     ran
 }
 
@@ -1218,6 +1230,7 @@ impl App {
             hears_keys: true,
             roam: Roam::default(),
             updater: Updater::new(window),
+            starts_again: false,
             updated,
             fell: None,
             view: View::Rest,
@@ -6104,6 +6117,7 @@ impl App {
             self.updater.look();
         }
         self.tell_why();
+        self.tell_of_backup();
         let seen = self.is_seen();
         if self.updated && seen {
             self.updated = false;
@@ -6792,6 +6806,7 @@ impl App {
             Event::Picked => {
                 for (what, file) in self.picker.picked.try_iter().collect::<Vec<_>>() {
                     match what {
+                        For::Backup | For::Restore => self.picked_backup(what, file),
                         For::Over => self.stay_over(file, true),
                         For::Profile(i) => {
                             let mut base = self.base.clone();
@@ -6817,6 +6832,7 @@ impl App {
                         }
                     }
                 }
+                self.hear_backups()?;
             }
             Event::Volume => self.hear_volume(),
             Event::Speaker => {
@@ -7164,6 +7180,7 @@ impl App {
             spotify: self.scout.link,
             google: self.more.google.link,
             only_main: self.more.google.listed.only_main,
+            backup: self.backup_facts(),
             feeds: self.more.feeds.facts(),
             likes: self.scout.likes,
             here: self.airs.iter().find(|a| a.place == Place::Here).and_then(|a| match &a.told {
@@ -7607,6 +7624,9 @@ impl App {
             }
             // so they reach the window
             Part::NoKeys(d) => self.change(|s| s.keys.set(d, None)),
+            Part::Backup | Part::RecoveryKey | Part::Passkey | Part::Restore => {
+                self.click_backup(part);
+            }
             Part::Reset => {
                 // profiles go as well, and with them whichever was in use
                 self.named_change = Some("Everything is as it came".into());
