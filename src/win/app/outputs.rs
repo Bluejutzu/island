@@ -1,6 +1,6 @@
 //! Switches what sound comes out of.
 
-use island::outputs::{self as outs, Kind, Output};
+use island::music::outputs::{self as outs, Kind, Output};
 
 use super::*;
 

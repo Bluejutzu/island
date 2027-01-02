@@ -1,62 +1,20 @@
+//! Windows itself. The folders are the same as outside of it.
+
 pub mod app;
-mod backup;
-mod badge;
-mod calendars;
-mod calls;
-mod canvas;
-mod carry;
-mod cloud;
-pub mod crash;
-mod discord;
-mod faces;
-mod feeds;
-mod gadgets;
-mod github;
-mod google;
-mod hear;
-mod images;
-mod ink;
-mod light;
-mod loads;
-mod lock;
-mod lyrics;
-mod maps;
-mod media;
-mod meter;
-mod next;
-mod now;
-mod offers;
-mod others;
-mod over;
-mod package;
-mod panel;
-mod passkey;
-mod pipe;
-mod pipette;
-mod rates;
-mod reads;
-mod rounds;
-mod screens;
-mod shots;
-mod socket;
-mod sound;
-mod spotify;
-mod stats;
-mod store;
-mod toasts;
-mod tray;
-mod update;
-mod voice;
-mod watch;
-mod weather;
-mod window;
-mod zips;
+mod chats;
+mod connect;
+mod day;
+mod desk;
+mod draw;
+mod music;
+mod pc;
+pub mod program;
 
 use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
 use windows::core::HSTRING;
 
 pub fn tell(text: &str) {
-    rounds::apart(|| unsafe {
+    program::rounds::apart(|| unsafe {
         MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Island"), MB_ICONERROR)
     });
 }

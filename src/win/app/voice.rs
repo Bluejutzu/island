@@ -3,14 +3,14 @@
 use std::sync::Mutex;
 use std::thread;
 
-use island::notes::{Notes, Voice};
-use island::song::clock;
-use island::sounds;
-use island::waves::{self, SPEEDS, Wave};
+use island::desk::notes::{Notes, Voice};
+use island::music::song::clock;
+use island::music::sounds;
+use island::music::waves::{self, SPEEDS, Wave};
 use windows::Win32::Foundation::{E_ACCESSDENIED, ERROR_NOT_FOUND};
 
-use super::super::ink::{Spoken, VoiceFace};
-use super::super::voice::{RATE, Recorder};
+use super::super::draw::ink::{Spoken, VoiceFace};
+use super::super::music::voice::{RATE, Recorder};
 use super::*;
 
 /// The recording, on the small island.

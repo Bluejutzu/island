@@ -151,7 +151,7 @@ function Set-Island($name, $value, $ms = 1500) {
 function Move-To($x, $y, $ms = 700) { [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds $ms }
 function Open-Settings { $script:page, $script:scrolled = "Look", 0; Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
 function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
-# where something in the settings is, by the name of its Part in src/panel.rs: how far to roll
+# where something in the settings is, by the name of its Part in src/setup/panel.rs: how far to roll
 # down, how far down that is, and one or two points to click
 function Find-Setting($what, $words = "") {
   $free = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom - $corner.Y

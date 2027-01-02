@@ -1,4 +1,4 @@
-// What a cursor looks like for what it's doing. The arrow is the tour's own, from ../../src/win/ink.rs,
+// What a cursor looks like for what it's doing. The arrow is the tour's own, from ../../src/win/draw/ink.rs,
 // and the others are drawn like it.
 
 export type Kind = "arrow" | "text" | "cross" | "hand" | "fist" | "updown" | "wide" | "corner";

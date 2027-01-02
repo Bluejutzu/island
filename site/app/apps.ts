@@ -1,6 +1,6 @@
 // What goes with the island: a page for each app you can connect, the ones whose music shows up by
 // itself, one with all of them, and the page you see after downloading. Names, marks and what each
-// plays come from the list the island itself has, in ../../src/apps.rs.
+// plays come from the list the island itself has, in ../../src/pc/apps.rs.
 
 import { GUIDES, type Guide } from "./guides.ts";
 import { OURS } from "../legal/credits.ts";
@@ -223,11 +223,11 @@ interface Known {
   about: string;
 }
 function known(): Known[] {
-  const file = read("src/apps.rs");
+  const file = read("src/pc/apps.rs");
   const all = [...file.matchAll(/^ {8}app\((\w+), (?:"([^"]+)"|GITHUB), "([^"]*)", "([^"]*)",/gm)].map(
     ([, kind, name, mark, about]) => ({ kind: kind as Kind, name: name ?? "GitHub", mark, about }),
   );
-  if (all.length !== +file.match(/DIRECTORY: \[Known; (\d+)\]/)![1]) throw new Error("The list in src/apps.rs looks different than it did");
+  if (all.length !== +file.match(/DIRECTORY: \[Known; (\d+)\]/)![1]) throw new Error("The list in src/pc/apps.rs looks different than it did");
   return all;
 }
 

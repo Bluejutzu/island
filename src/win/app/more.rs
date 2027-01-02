@@ -1,31 +1,33 @@
 //! Notes, what was copied, downloads, calls, meetings and what was listened to:
 //! each has a list on one of the pages, and some of them the small island.
 
-use island::calendar::{self, Meeting, until};
-use island::calls::Calls;
-use island::clips::{self, What};
-use island::ease::{DECEL, ease};
-use island::loads::{self, Loads, News as LoadNews};
-use island::notes::{LONGEST, Line, Notes, Voice};
-use island::places::{Board, End, Pane, Panes};
-use island::remind::{self, Every, Reminder};
-use island::settings;
-use island::snippets::Snippets;
-use island::song::shades;
-use island::stats::Likeness;
-use island::week::{self, Top, Week};
-use island::wraps::{Play, Plays, Sheet, Span, Wrap, starts_over};
+use island::day::calendar::{self, Meeting, until};
+use island::day::remind::{self, Every, Reminder};
+use island::desk::clips::{self, What};
+use island::desk::loads::{self, Loads, News as LoadNews};
+use island::desk::notes::{LONGEST, Line, Notes, Voice};
+use island::desk::snippets::Snippets;
+use island::music::song::shades;
+use island::music::stats::Likeness;
+use island::music::week::{self, Top, Week};
+use island::music::wraps::{Play, Plays, Sheet, Span, Wrap, starts_over};
+use island::pc::calls::Calls;
+use island::setup::settings;
+use island::shape::ease::{DECEL, ease};
+use island::shape::places::{Board, End, Pane, Panes};
 
-use super::super::calendars::{self, Calendars, stamp, wall};
-use super::super::calls::Listeners;
-use super::super::faces::{Face, Faces};
-use super::super::google::Google;
-use super::super::images;
-use super::super::ink::{BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFace, WrapWords};
-use super::super::loads::{Behind, Folder, Recent, bring_back, hidden};
-use super::super::pipette::Found;
-use super::super::rates::Teller;
-use super::super::reads::Read;
+use super::super::connect::google::Google;
+use super::super::day::calendars::{self, Calendars, stamp, wall};
+use super::super::desk::loads::{Behind, Folder, Recent, bring_back, hidden};
+use super::super::desk::pipette::Found;
+use super::super::desk::rates::Teller;
+use super::super::desk::reads::Read;
+use super::super::draw::images;
+use super::super::draw::ink::{
+    BoardFace, CallFace, Portrait, RowFace, RowIcon, WrapFace, WrapWords,
+};
+use super::super::music::faces::{Face, Faces};
+use super::super::pc::calls::Listeners;
 use super::backups::Backups;
 use super::copied::Copied;
 use super::feeds::Feeds;
@@ -161,7 +163,7 @@ impl More {
             copied: Copied::new(window, store),
             picks: {
                 let known = store.read(PICKED);
-                let lines = known.lines().filter(|l| island::clip::read(l).is_some());
+                let lines = known.lines().filter(|l| island::desk::clip::read(l).is_some());
                 lines.take(PICKS).map(String::from).collect()
             },
             own_copy: false,
@@ -298,7 +300,7 @@ pub(super) fn when(at: i64, every: Option<Every>) -> String {
 
 /// `Voice note, 0:42`, where there's no room for its bars.
 fn spoken(v: Voice) -> String {
-    format!("{}, {}", "Voice note", island::song::clock(v.seconds as f32))
+    format!("{}, {}", "Voice note", island::music::song::clock(v.seconds as f32))
 }
 
 /// Which task a reminder is on the small island.
@@ -1126,7 +1128,7 @@ impl App {
         if let Some((u, since)) = self.more.call.take() {
             self.tasks.end(CALL);
             if now - since > CALLED && self.settings.in_call {
-                let long = island::song::clock((now - since) as f32);
+                let long = island::music::song::clock((now - since) as f32);
                 let words = format!("A call of {long} in {}", u.name);
                 self.say_for(Some(Logo::App(u.app)), words, Icon::Words, Tap::Nothing);
             }

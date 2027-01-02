@@ -1,5 +1,5 @@
 // The outline, the drop between two islands, and what a throw does to them. From
-// ../../src/outline.rs and slime.rs.
+// ../../src/shape/outline.rs and slime.rs.
 
 import { Spring, clamp, mix } from "./motion";
 

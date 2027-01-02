@@ -3,7 +3,7 @@
 
 export type Env = { BACKUPS: R2Bucket; READS: RateLimit; WRITES: RateLimit }
 
-/** The same number is in src/win/cloud.rs. */
+/** The same number is in src/win/program/cloud.rs. */
 const MOST = 20_000_000
 const KINDS = ["island backup 1\n", "island key 1\n"]
 

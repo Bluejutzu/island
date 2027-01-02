@@ -1,4 +1,4 @@
-// The song's colours, flowing slowly behind it. From ../../src/flow.rs.
+// The song's colours, flowing slowly behind it. From ../../src/shape/flow.rs.
 
 import { clamp, mix, smooth } from "./motion";
 

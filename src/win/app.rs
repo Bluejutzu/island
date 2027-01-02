@@ -8,64 +8,66 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
-use island::adlibs::Heard;
-use island::agents::Agent;
-use island::allies::Ally;
-use island::apps::{self, Apps, Who};
-use island::backup;
-use island::brain::{Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, distance, side};
-use island::brain::{IDLE, MORE, SKY};
-use island::call::Call;
-use island::clip::Clip;
-use island::ease::Glide;
-use island::flow::{Flow, mix};
-use island::gadgets::{self as gadget, Gadget};
-use island::history::{self, Entry, History, Id, Kind};
-use island::keys::{Deed, Shortcut, Way, towards};
-use island::large::{self, Verses};
-use island::live::User;
-use island::load::LOOKS;
-use island::log;
-use island::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Timings, Wanted};
-use island::marks::{Logo, Mark};
-use island::motion::{Body, Fade};
-use island::next::{CLIENT, Heart, Order, is_client, is_spotify};
-use island::offer::{About, Offer};
-use island::panel::{
+use island::chats::agents::Agent;
+use island::chats::offer::{About, Offer};
+use island::connect::allies::Ally;
+use island::day::timer::Timer;
+use island::day::weather::{Degrees, Near, Place, SITE, Sky, Sun, Tries, degrees};
+use island::day::zones::City;
+use island::desk::clip::Clip;
+use island::desk::shelf::{self, Shelf};
+use island::desk::typed::{Did, Typed};
+use island::music::adlibs::Heard;
+use island::music::lyrics::{EARLY, LASTWAVE, LRCLIB, Lyrics, Timings, Wanted};
+use island::music::next::{CLIENT, Heart, Order, is_client, is_spotify};
+use island::music::song::{Colour, Cover, Listening, PEACH, Repeat, Song, clock, lifted, shades};
+use island::music::spectrum::Dance;
+use island::music::stats::{Goal, Sheet};
+use island::music::wraps::Span;
+use island::pc::apps::{self, Apps, Who};
+use island::pc::gadgets::{self as gadget, Gadget};
+use island::pc::live::User;
+use island::pc::load::LOOKS;
+use island::pc::marks::{Logo, Mark};
+use island::pc::power::Power;
+use island::program::backup;
+use island::program::call::Call;
+use island::program::history::{self, Entry, History, Id, Kind};
+use island::program::log;
+use island::program::slips::Slips;
+use island::program::talk::{Question, Reply, Said, clean};
+use island::program::tasks::{self, State, TaskFace, Tasks};
+use island::program::update::{Able, Newest, Status, Updates, Version};
+use island::setup::keys::{Deed, Shortcut, Way, towards};
+use island::setup::panel::{
     Act, Dial, Menu, Part, Pick, ROUNDS, Sample, Section, Sings, Toggle, Work, minutes, name_of,
     stepped, stepped_round,
 };
-use island::places::{
-    self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, Monitor, PRESETS, Slider, Small,
-    Step, Tab,
-};
-use island::power::Power;
-use island::profiles::{self, Profile, Steps, Uses, code, decode};
-use island::roam::Roam;
-use island::settings::Next as Upcoming;
-use island::settings::{
+use island::setup::profiles::{self, Profile, Steps, Uses, code, decode};
+use island::setup::settings::Next as Upcoming;
+use island::setup::settings::{
     self, Accent, Adlibs, After, Black, Card, Censor, Closes, Colours, Extra, From, Hears, Lip,
     Look, Middle, Motion, Names, OVER, Settings, Shape, Spot, Sung, Tabs, Thing, Times, Turns,
     Wheel, same_app,
 };
-use island::shelf::{self, Shelf};
-use island::slime::{self, Hand, Slime, near_handle, on_handle};
-use island::slips::Slips;
-use island::song::{Colour, Cover, Listening, PEACH, Repeat, Song, clock, lifted, shades};
-use island::spectrum::Dance;
-use island::stage::{self, Act as Going, PULL, Stage, Swipe};
-use island::stats::{Goal, Sheet};
-use island::talk::{Question, Reply, Said, clean};
-use island::tasks::{self, State, TaskFace, Tasks};
-use island::timer::Timer;
-use island::tips::{self, Over, Tips};
-use island::title::{self, READ, REST, Ride, Slide, When};
-use island::tuck::{self, Tuck, pulled_down};
-use island::typed::{Did, Typed};
-use island::update::{Able, Newest, Status, Updates, Version};
-use island::weather::{Degrees, Near, Place, SITE, Sky, Sun, Tries, degrees};
-use island::wraps::Span;
-use island::zones::City;
+use island::setup::tips::{self, Over, Tips};
+use island::shape::brain::{
+    Asking, Big, Brain, Main, Notice, REACH, Signals, View, art, distance, side,
+};
+use island::shape::brain::{IDLE, MORE, SKY};
+use island::shape::ease::Glide;
+use island::shape::flow::{Flow, mix};
+use island::shape::large::{self, Verses};
+use island::shape::motion::{Body, Fade};
+use island::shape::places::{
+    self, APPS, Button, Cards, GOING, Hit, Knows, LINKS, Layout, Monitor, PRESETS, Slider, Small,
+    Step, Tab,
+};
+use island::shape::roam::Roam;
+use island::shape::slime::{self, Hand, Slime, near_handle, on_handle};
+use island::shape::stage::{self, Act as Going, PULL, Stage, Swipe};
+use island::shape::title::{self, READ, REST, Ride, Slide, When};
+use island::shape::tuck::{self, Tuck, pulled_down};
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HWND};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::System::Ole::OleInitialize;
@@ -83,42 +85,42 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{Error, Result, w};
 
-use super::canvas::{Canvas, SPREAD};
-use super::carry::{self, Picture, Pictures};
-use super::crash;
-use super::hear::{Hearing, Whom};
-use super::ink::{
+use super::chats::offers::{self, Offers};
+use super::day::now;
+use super::day::weather::{Lookout, Told, is_american};
+use super::desk::carry::{self, Picture, Pictures};
+use super::desk::pipette::{Pipette, Wants};
+use super::desk::zips::{self, Zipper};
+use super::draw::canvas::{Canvas, SPREAD};
+use super::draw::ink::{
     AppFace, Asked, Badge, BusyFace, ChatFace, ClockFace, Controls, Emblem, File,
     Going as GoingFace, Guide, HomeFace, Icon, LargeFace, LinkFace, MOMENTS, NAME, NAMED, Note,
     Pinned, Playing, QuickFace, Scene, Second, ShelfFace, SkyFace, StatsFace, TALKS, TownFace,
     Turn, Voices, WeatherFace, WrapFace, timer_name,
 };
-use super::light::Light;
-use super::lyrics::Lookup;
-use super::media::{Ask, Media};
-use super::meter::Meter;
-use super::next::{self, Coming, Scout};
-use super::now;
-use super::offers::{self, Offers};
-use super::others::{self, Bmux};
-use super::over::{self, For, Picker};
-use super::package;
-use super::panel::{self, Facts, MenuWindow, SettingsWindow, TipWindow, Wish};
-use super::passkey;
-use super::pipe::{self, News, Whence};
-use super::pipette::{Pipette, Wants};
-use super::rounds;
-use super::screens::{self, Screen};
-use super::sound::{self, Sound, Volume};
-use super::spotify;
-use super::stats::{Finder, Found};
-use super::store::{self, Link, Store};
-use super::tray::Tray;
-use super::update::{self, Updater};
-use super::watch::{Privacy, Screenshots};
-use super::weather::{Lookout, Told, is_american};
-use super::window::{Event, Windows, take_events};
-use super::zips::{self, Zipper};
+use super::draw::panel::{self, Facts, MenuWindow, SettingsWindow, TipWindow, Wish};
+use super::draw::screens::{self, Screen};
+use super::draw::tray::Tray;
+use super::draw::window::{Event, Windows, take_events};
+use super::music::hear::{Hearing, Whom};
+use super::music::lyrics::Lookup;
+use super::music::media::{Ask, Media};
+use super::music::next::{self, Coming, Scout};
+use super::music::sound::{self, Sound, Volume};
+use super::music::spotify;
+use super::music::stats::{Finder, Found};
+use super::pc::light::Light;
+use super::pc::meter::Meter;
+use super::pc::others::{self, Bmux};
+use super::pc::over::{self, For, Picker};
+use super::pc::watch::{Privacy, Screenshots};
+use super::program::crash;
+use super::program::package;
+use super::program::passkey;
+use super::program::pipe::{self, News, Whence};
+use super::program::rounds;
+use super::program::store::{self, Link, Store};
+use super::program::update::{self, Updater};
 
 mod agenda;
 mod backups;
@@ -171,7 +173,7 @@ const VOICES_LAST: Duration = Duration::from_secs(8);
 /// How long the volume shows, in seconds.
 const LEVEL_SHOWS: f64 = 1.6;
 /// How long a timer keeps ringing, in seconds. It stays on show after that.
-const RINGS: f64 = island::sounds::LONG as f64;
+const RINGS: f64 = island::music::sounds::LONG as f64;
 /// The same when someone only wants to hear it.
 const HEARS: f64 = 5.0;
 /// How soon the wheel can go on to another song.
@@ -361,7 +363,9 @@ fn unasked(q: &Question) -> &'static str {
 /// Which settings aren't the same any more, for the log.
 fn tell_changes(how: &str, old: &Settings, new: &Settings) {
     if old != new {
-        crash::detail(|| format!("{how}: {}", island::settings::changes(old, new).join(", ")));
+        crash::detail(|| {
+            format!("{how}: {}", island::setup::settings::changes(old, new).join(", "))
+        });
     }
 }
 
@@ -1042,7 +1046,7 @@ impl App {
             flowed: STILL,
             gadgets: Vec::new(),
             knows_gadgets: false,
-            gadget_news: super::gadgets::start(window),
+            gadget_news: super::pc::gadgets::start(window),
             glides: Glides {
                 handle: [resting(0.0); 2],
                 load: [resting(0.0); 2],
@@ -1756,7 +1760,7 @@ impl App {
         };
         let hours = forecast.iter().flat_map(|f| &f.hours).map(|h| now::hour(h.hour)).collect();
         let days = forecast.iter().flat_map(|f| &f.days).enumerate();
-        let day = |(i, d): (usize, &island::weather::Day)| {
+        let day = |(i, d): (usize, &island::day::weather::Day)| {
             if i == 0 { "Today".into() } else { now::weekday(d.date) }
         };
         let days = days.map(day).collect();
@@ -3675,7 +3679,7 @@ impl App {
         if self.handle == Reach::On {
             d = 0.0;
         }
-        super::window::pulls(self.handle == Reach::On, edge.sideways());
+        super::draw::window::pulls(self.handle == Reach::On, edge.sideways());
         // neither a drag nor typing closes anything, nor does its own menu
         let holds = self.held.is_some() || self.pull.is_some() || self.hand.is_some();
         let busy = holds || self.typing.is_some() || self.menu.is_some() || self.keys.is_some();
@@ -3723,7 +3727,7 @@ impl App {
         } else if self.lies_over && d <= NEAR {
             self.brain.close();
         }
-        super::window::lets_through(self.lies_over);
+        super::draw::window::lets_through(self.lies_over);
         if !self.lies_over {
             self.brain.pointer(d, busy, edge.steady((along, deep)), self.now());
         } else if self.brain.shows_until().is_some_and(|t| self.now() >= t) {
@@ -3885,7 +3889,7 @@ impl App {
         self.let_keys_go();
         self.tuck.put_away();
         (self.thrown, self.handle) = (true, Reach::Far);
-        super::window::pulls(false, false);
+        super::draw::window::pulls(false, false);
         if self.motion {
             self.slime.splat((self.now() * 7.3 % std::f64::consts::TAU) as f32, force);
         } else {
@@ -5113,7 +5117,7 @@ impl App {
             return Ok(());
         }
         self.take_keys()?;
-        self.tour_did(island::tour::Did::Called);
+        self.tour_did(island::setup::tour::Did::Called);
         let busy = matches!(self.view(), View::Asks(_) | View::Rang | View::Guide(_));
         if !busy && (page.is_some() || !matches!(self.view(), View::Open(_))) {
             self.open(page.unwrap_or_else(|| self.signals().first()));
@@ -5867,7 +5871,9 @@ impl App {
     fn see_tasks(&mut self) {
         let now = self.now();
         self.tasks.forget(now);
-        let wide = |t: &island::tasks::Task| (t.id.clone(), self.canvas.measure_task(&t.face(now)));
+        let wide = |t: &island::program::tasks::Task| {
+            (t.id.clone(), self.canvas.measure_task(&t.face(now)))
+        };
         self.widths = self.tasks.all().iter().map(wide).collect();
         let closed = |id: &str| self.tasks.closed().iter().any(|t| t.id == id);
         self.homes.retain(|id, _| self.tasks.has(id) || closed(id));
@@ -5909,7 +5915,7 @@ impl App {
         let Some(left) = self.fell.as_ref().filter(|_| self.is_seen() && !asks) else { return };
         let question = Question {
             title: self.smile("The island had to start again", ":("),
-            detail: island::fell::why(left).to_owned(),
+            detail: island::program::fell::why(left).to_owned(),
             answers: FELL.map(Into::into).into(),
             ..Question::default()
         };
@@ -5937,7 +5943,7 @@ impl App {
     /// Looks for a new version, or gets the one that was found.
     fn get_update(&mut self) {
         let page = match (self.updater.able, self.updater.status) {
-            (Able::Source, _) => format!("{}/latest", island::update::RELEASES),
+            (Able::Source, _) => format!("{}/latest", island::program::update::RELEASES),
             (Able::Store, _) => package::page(),
             (Able::Loose, Status::Found(v)) => Newest::page(v),
             (Able::Installed, Status::Found(v)) => {
@@ -6227,7 +6233,7 @@ impl App {
 
     /// Of the app that plays, or of the whole PC.
     fn louder(&mut self, notches: f32) {
-        self.tour_did(island::tour::Did::Scrolled);
+        self.tour_did(island::setup::tour::Did::Scrolled);
         if self.finds_own(self.view()) {
             self.set_voice(self.own, Loud::By(notches));
             self.show_level(Slider::Own);
@@ -7040,7 +7046,7 @@ impl App {
             update: self.updater.status.words(self.updater.able),
             updating: self.updater.status.work(),
             updates: self.updater.able != Able::Store,
-            dev: island::update::DEV,
+            dev: island::program::update::DEV,
             over,
             running,
             bar: self.changed.as_ref().map(|(words, back, _)| (words.clone(), *back)),
@@ -7523,8 +7529,8 @@ impl App {
             }
             Part::Check => self.get_update(),
             // a dev build has no page
-            Part::News if island::update::DEV || self.updater.able == Able::Source => {
-                others::open(&format!("{}/latest", island::update::RELEASES));
+            Part::News if island::program::update::DEV || self.updater.able == Able::Source => {
+                others::open(&format!("{}/latest", island::program::update::RELEASES));
             }
             Part::News => others::open(&Newest::page(Version::this())),
             Part::Pick(Pick::Who, i) => {
@@ -7569,13 +7575,13 @@ impl App {
             Part::Google => self.link_google(),
             Part::Feed(feed) => self.link_feed(feed),
             Part::Steps(feed) => others::open(&feed.guide()),
-            Part::Dashboard => others::open(island::next::DASHBOARD),
+            Part::Dashboard => others::open(island::music::next::DASHBOARD),
             Part::Address => {
-                let done = others::copy_words(self.windows.island, island::next::BACK);
+                let done = others::copy_words(self.windows.island, island::music::next::BACK);
                 self.went(part, done);
             }
             Part::Forecasts => others::open(SITE),
-            Part::Towns => others::open(island::weather::LIST),
+            Part::Towns => others::open(island::day::weather::LIST),
             Part::Files => {
                 if !self.store.path.exists() {
                     self.save();
@@ -7626,7 +7632,7 @@ impl App {
             Part::GitHub => self.link_hub(),
             Part::Again => self.link_hub_again(),
             Part::Gh => self.borrow_hub(),
-            Part::Repos => others::open(super::github::CHOOSE),
+            Part::Repos => others::open(super::connect::github::CHOOSE),
             Part::Toggle(Toggle::Start) => self.start_with_windows(!self.starts),
             Part::Toggle(t) => self.change(|s| t.flip(s)),
             Part::Less(i) | Part::More(i) => self.change(|s| {

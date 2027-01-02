@@ -1,9 +1,9 @@
 //! Moving the cards of the overview about on the island itself.
 
-use island::brain::View;
-use island::ease::Glide;
-use island::places::{Area, Button, Cards, Hit, Page, carried};
-use island::settings::Card;
+use island::setup::settings::Card;
+use island::shape::brain::View;
+use island::shape::ease::Glide;
+use island::shape::places::{Area, Button, Cards, Hit, Page, carried};
 
 use super::App;
 

@@ -1,12 +1,12 @@
 //! Commits, pull requests and people on GitHub, looked at without leaving the island.
 //! One leads to the next, but never to another repository, and a person leads nowhere.
 
-use island::change::{Act, Change, Commit, Found, Goal, Job, Talk, lasted, safe, short};
-use island::diff::{Cut, File, Leaf, Row, cuts, digits, tree};
-use island::github::{Person, Run, Stand, ago};
-use island::places::{Inner, Inside, Page, Panel};
+use island::connect::change::{Act, Change, Commit, Found, Goal, Job, Talk, lasted, safe, short};
+use island::connect::diff::{Cut, File, Leaf, Row, cuts, digits, tree};
+use island::connect::github::{Person, Run, Stand, ago};
+use island::shape::places::{Inner, Inside, Page, Panel};
 
-use super::super::ink::{
+use super::super::draw::ink::{
     BlockFace, CodeFace, CodeRow, CommitFace, InsideFace, LeafFace, PersonFace, Stage, StepFace,
     TalkFace, What,
 };
@@ -748,7 +748,12 @@ impl App {
         };
         let files = vec![
             file("src/tide.rs", Default::default(), EXAMPLE, (4, 2)),
-            file("src/moon.rs", island::diff::Fate::Added, "@@ -0,0 +1 @@\n+mod height;", (1, 0)),
+            file(
+                "src/moon.rs",
+                island::connect::diff::Fate::Added,
+                "@@ -0,0 +1 @@\n+mod height;",
+                (1, 0),
+            ),
         ];
         let title = "An example".to_owned();
         let change = Change { title, lines: (5, 2), files, ..Change::default() };

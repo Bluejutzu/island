@@ -1,16 +1,16 @@
 //! The repositories on GitHub someone looks after: their page, what's said when something
 //! happens there, and checks that run.
 
-use island::apps::GITHUB;
-use island::change::{Act, Found, Goal};
-use island::github::{
+use island::connect::change::{Act, Found, Goal};
+use island::connect::github::{
     Answer, Checks, Event as Happened, Item, Matter, Mood, Repo, Run, Tell, Whose, ago, items, news,
 };
-use island::places::Hub as Size;
+use island::pc::apps::GITHUB;
+use island::shape::places::Hub as Size;
 
-use super::super::github::{Keeper, Said};
-use super::super::ink::{HubBranch, HubFace, HubRow, HubSide, Source, Stage, What};
-use super::super::panel::{HubFacts, Watched};
+use super::super::connect::github::{Keeper, Said};
+use super::super::draw::ink::{HubBranch, HubFace, HubRow, HubSide, Source, Stage, What};
+use super::super::draw::panel::{HubFacts, Watched};
 use super::inside::Level;
 use super::*;
 
@@ -433,7 +433,7 @@ impl App {
             lines: Some(i.lines).filter(|l| size.large && *l != (0, 0)),
             people: i.people.iter().filter_map(|p| hub.emblem(&p.picture)).take(3).collect(),
         };
-        let branch = |b: &island::github::Branch| HubBranch {
+        let branch = |b: &island::connect::github::Branch| HubBranch {
             by: hub.emblem(&b.by.picture),
             person: b.by.name.clone(),
             name: b.name.clone(),

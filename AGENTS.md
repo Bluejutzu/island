@@ -13,20 +13,35 @@ To see what's under way, look at the open pull requests, which may build on each
 click lands on. It's tested on any system. `src/win` is Windows itself. Put logic in the first
 and keep the second thin. Each file starts with a line saying what it's for.
 
+Both have the same folders, so what belongs together is easy to find. A new file goes into the one it's
+about, and into the `mod.rs` there:
+
+| Folder | What's in it |
+| --- | --- |
+| `shape` | How the island looks and moves, and where things sit. In `src/win` that's `draw` |
+| `music` | Songs, their words, what's known about them, and sound |
+| `connect` | Apps and sites someone can connect, such as GitHub and Google |
+| `chats` | Claude Code, Codex and Copilot |
+| `day` | The calendar, reminders, timers, the weather and maps |
+| `desk` | The shelf, notes, what was copied, downloads and the quick bar |
+| `pc` | Other apps, calls, devices and notifications |
+| `setup` | Settings, shortcuts, profiles, privacy and the tour |
+| `program` | Backups, updates, the log and the `island` command |
+
 | For | Look at |
 | --- | --- |
-| Which shape the island has right now | `src/brain.rs`, `src/stage.rs` |
-| Where everything sits, and what a click hits | `src/places.rs`, `src/large.rs` for the big player |
-| Settings: their names, limits and the file | `src/settings.rs` |
-| The settings window: pages, rows, search | `src/panel.rs`, drawn by `src/win/panel.rs` |
-| Shortcuts | `src/keys.rs` |
-| What it saves, and how that's encrypted | `src/win/store.rs`, `src/win/lock.rs` |
+| Which shape the island has right now | `src/shape/brain.rs`, `src/shape/stage.rs` |
+| Where everything sits, and what a click hits | `src/shape/places.rs`, `src/shape/large.rs` for the big player |
+| Settings: their names, limits and the file | `src/setup/settings.rs` |
+| The settings window: pages, rows, search | `src/setup/panel.rs`, drawn by `src/win/draw/panel.rs` |
+| Shortcuts | `src/setup/keys.rs` |
+| What it saves, and how that's encrypted | `src/win/program/store.rs`, `src/win/program/lock.rs` |
 
 | The main loop, and what a click does | `src/win/app.rs`, `src/win/app/` |
-| Everything drawn on the island | `src/win/ink.rs`, `src/win/canvas.rs` |
-| The privacy page | `src/privacy.rs`, which `PRIVACY.md` is made from |
-| The cloud for backups | `cloud`, and `src/win/cloud.rs` on this side |
-| The `island` command | `src/bin/island-command.rs`, `src/talk.rs`, `src/win/pipe.rs` |
+| Everything drawn on the island | `src/win/draw/ink.rs`, `src/win/draw/canvas.rs` |
+| The privacy page | `src/setup/privacy.rs`, which `PRIVACY.md` is made from |
+| The cloud for backups | `cloud`, and `src/win/program/cloud.rs` on this side |
+| The `island` command | `src/bin/island-command.rs`, `src/program/talk.rs`, `src/win/program/pipe.rs` |
 
 ## Building and testing
 
@@ -62,7 +77,7 @@ cargo test --profile checks --bin island panel_pictures -- --ignored
 
 `PICS` draws only the views of the island with that in their name; without it, it's all of them.
 The second test draws the menu and the settings. New views go into the lists in
-`src/win/canvas.rs` and `src/win/panel.rs`. Always look at the pictures after changing a layout,
+`src/win/draw/canvas.rs` and `src/win/draw/panel.rs`. Always look at the pictures after changing a layout,
 also those of a narrow window.
 
 ### On a real desktop
@@ -72,7 +87,7 @@ pointer, presses keys and changes the clipboard, so ask before running it on som
 quit their island first. GitHub runs it for every pull request, in the parts `first`, `music`,
 `settings`, `keys`, `chats`, `more` and `crash`, and keeps what it saw as `pictures-<part>`.
 
-In the settings it clicks things by the name of their `Part` in `src/panel.rs`, such as
+In the settings it clicks things by the name of their `Part` in `src/setup/panel.rs`, such as
 `Click-Setting "Toggle(Song)"` or `Click-Setting "Pick(Paused, 2)"`, on the page that `Open-Page` opened.
 `examples/places.rs` works out where that is, so a new row moves nothing away from it. What's picked
 is counted from 0, so a new choice in the middle of a list still changes the number. On the island
@@ -88,17 +103,17 @@ failed. Failures and the slowest checks are in the summary of the run on GitHub.
 Everything new can be changed by the user, or switched off. A setting needs all of these, and
 tests catch most of what's missing:
 
-1. A field, its default, and reading and writing it in `src/settings.rs`.
-2. A row in `src/panel.rs`, on the page where someone would look for it. Its name is unique
+1. A field, its default, and reading and writing it in `src/setup/settings.rs`.
+2. A row in `src/setup/panel.rs`, on the page where someone would look for it. Its name is unique
    across the whole window. Give it other words to be found by, and say why if it does nothing
-   right now. Words that mean the same go into `src/alike.txt`.
-3. If it's about looks, its name in `LOOKS` in `src/profiles.rs`.
+   right now. Words that mean the same go into `src/setup/alike.txt`.
+3. If it's about looks, its name in `LOOKS` in `src/setup/profiles.rs`.
 4. Its line in the table of the README.
 5. A preview: changing it shows the part of the island it changes.
-6. If it's about someone, such as a place or an app, its name in `PERSONAL` in `src/settings.rs`,
+6. If it's about someone, such as a place or an app, its name in `PERSONAL` in `src/setup/settings.rs`,
    so it's encrypted. Anything else personal goes through `Store::keep`, never into a plain file.
 
-If it reads, keeps or sends anything new, say so in `src/privacy.rs`, then write the page again
+If it reads, keeps or sends anything new, say so in `src/setup/privacy.rs`, then write the page again
 with `UPDATE` set to 1: `cargo test --lib the_page_says_the_same`.
 
 ### What others made
