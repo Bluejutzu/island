@@ -71,7 +71,7 @@ const NO_BACKUP: Why = "That file isn’t a backup of the island";
 const NO_KEY: Why = "Copy the recovery key of this backup first";
 const NO_PASSKEY: Why = "Your passkey didn’t open it. You can copy the recovery key instead";
 const NOT_MADE: Why = "No passkey was added";
-const NO_SECRET: Why = "That one can’t open a backup. iPhones need iOS 18.4 or newer";
+const NO_SECRET: Why = "That one can’t open a backup. Update your phone, or try another";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {

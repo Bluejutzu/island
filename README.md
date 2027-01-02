@@ -310,8 +310,8 @@ your Windows account, so another account, or someone with a copy of the files, c
 **Backups** are at the end of *General*. *Save* puts your settings, history, notes, events, snippets and
 what you pinned into one encrypted file, for another PC or just to be safe. Your **recovery key** opens
 it: *Copy* it once and keep it in your password manager, as nobody can open a backup without it. You can also
-add a **passkey** from your phone or a security key, which opens the backups you save from then on. An iPhone
-needs iOS 18.4 or newer for that. To restore one, copy the key and choose *Open*, or open it and say yes with
+add a **passkey** from your phone or a security key, which opens the backups you save from then on. It
+needs a phone that's up to date. To restore one, copy the key and choose *Open*, or open it and say yes with
 your passkey. The island then starts again, with the backup in place of what was there. Files on the shelf
 and connected apps aren't in it.
 
