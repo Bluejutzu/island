@@ -149,7 +149,8 @@ around* in the settings does that again.
 - **Your week in music**: the songs and artists you listened to most, if you turn that on.
   Counted on your PC, and it stays there.
 - **Clock**: pick a timer or type one, such as `tea 5` or `90s`, or start a
-  stopwatch. While music plays it splits off into a second island. `sleep 30`
+  stopwatch. While music plays it splits off into a second island. Up to five run at once: the plus
+  starts another, or just type it. They go on while the island is closed. `sleep 30`
   pauses the music at the end instead of ringing. *Focus* goes from 25 minutes of work
   to a break of 5 and back, with a longer break every fourth time. `focus 50 10` picks
   other lengths.
@@ -331,7 +332,6 @@ with a password in it is too.
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
-
 | `look`        | `edge` or `floating`                                     | edge         |
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |

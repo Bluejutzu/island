@@ -151,7 +151,7 @@ function Set-Island($name, $value, $ms = 1500) {
 function Move-To($x, $y, $ms = 700) { [void][Win]::SetCursorPos($x, $y); Start-Sleep -Milliseconds $ms }
 function Open-Settings { $script:page, $script:scrolled = "Look", 0; Move-To $middle 6; Click "right"; Start-Sleep -Milliseconds 700; Press 0x26; Press 0x26; Press 0x0D; Start-Sleep -Milliseconds 1500 }
 function In-Settings($x, $y, $ms = 600) { Move-To ($corner.X + $x) ($corner.Y + $y) 250; Click; Start-Sleep -Milliseconds $ms }
-# where something in the settings is, by the name of its Part in src/panel.rs: how far to roll
+# where something in the settings is, by the name of its Part in src/setup/panel.rs: how far to roll
 # down, how far down that is, and one or two points to click
 function Find-Setting($what, $words = "") {
   $free = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom - $corner.Y
@@ -725,7 +725,10 @@ try {
     Chord 0x5B, 0x12, 0x49; Shows "and the same keys close it" 0 60 "Behind"
     Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
     & $Command timer focus; Pump 1200; Picture "16d-focus"; Shows "rounds of work start from the terminal" -50 20
-    Click-At 0 20 1200; Click-At 161 45 300; Move-To $middle 600 1500
+    & $Command timer tea 5; Pump 800
+    Click-At 0 20 1200; Picture "16da-two-timers"; Shows "two timers are on the same page" 0 125
+    Click-At 161 45 900; Shows "and the other one goes on" 0 60
+    Click-At 161 45 300; Move-To $middle 600 1500
 
     # looks that change with the settings file
     Set-Island "clock" "show"; Picture "16e-time"; Shows "the time shows if you like" -60 20

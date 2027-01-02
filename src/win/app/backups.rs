@@ -1,8 +1,8 @@
 //! Backups: what the buttons for them do, and starting again with one.
 
-use island::loads;
+use island::desk::loads;
 
-use super::super::backup::{self as made, Deed, Own, Why, Worker};
+use super::super::program::backup::{self as made, Deed, Own, Why, Worker};
 use super::*;
 
 const DAY: u64 = 24 * 60 * 60;

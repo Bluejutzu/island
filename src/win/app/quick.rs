@@ -1,33 +1,34 @@
 //! A bar that some keys bring up from anywhere: what's typed is worked out right away,
 //! runs something, or becomes a note.
 
-use island::brain::View;
-use island::calendar::short_date;
-use island::clip::{self, Clip};
-use island::clips;
-use island::dates;
-use island::keys::Deed;
-use island::money;
-use island::next::{self, Playlist};
-use island::panel::{Part, Toggle};
-use island::places::Quick;
-use island::quick::{self, Match, Yours};
-use island::remind::{self, Reminder};
-use island::settings::Code;
-use island::snippets::{self, Asks, Snippet};
-use island::sums;
-use island::timer::Timer;
-use island::weather;
-use island::zones;
+use island::day::calendar::short_date;
+use island::day::dates;
+use island::day::remind::{self, Reminder};
+use island::day::timer::Timer;
+use island::day::weather;
+use island::day::zones;
+use island::desk::clip::{self, Clip};
+use island::desk::clips;
+use island::desk::money;
+use island::desk::quick::{self, Match, Yours};
+use island::desk::snippets::{self, Asks, Snippet};
+use island::desk::sums;
+use island::music::next::{self, Playlist};
+use island::setup::keys::Deed;
+use island::setup::panel::{Part, Toggle};
+use island::setup::settings::Code;
+use island::shape::brain::View;
+use island::shape::places::Quick;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
 use windows::core::Result;
 
-use super::super::calendars::stamp;
-use super::super::ink::{ItemFace, ItemIcon, QuickFace, timer_name};
-use super::super::next::NOT;
-use super::super::panel::Wish;
-use super::super::{now, others};
+use super::super::day::calendars::stamp;
+use super::super::day::now;
+use super::super::draw::ink::{ItemFace, ItemIcon, QuickFace, timer_name};
+use super::super::draw::panel::Wish;
+use super::super::music::next::NOT;
+use super::super::pc::others;
 use super::{App, Icon, Tap, Typing};
 
 /// From here on it's a note, whatever's in it.
@@ -346,7 +347,7 @@ impl App {
             }
             Found::Time(_, time, _) => self.copy_found(&time, Icon::Ended(true)),
             Found::Colour(c, code) => self.copy_found(&code, Icon::Swatch(c)),
-            Found::Timer(t) => self.start_timer(t),
+            Found::Timer(t) => _ = self.start_timer(t),
             Found::Snippet(s, _) => {
                 if self.copy(&s.text) {
                     let words = format!(";{} is copied", s.name);

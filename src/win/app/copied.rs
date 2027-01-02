@@ -2,15 +2,15 @@
 
 use std::collections::HashMap;
 
-use island::clip::Clip as Read;
-use island::clips::{self, Clips, What};
-use island::places::{Pane, Tab};
+use island::desk::clip::Clip as Read;
+use island::desk::clips::{self, Clips, What};
+use island::shape::places::{Pane, Tab};
 use windows::Win32::Foundation::HWND;
 
-use super::super::ink::{RowFace, RowIcon};
-use super::super::others;
-use super::super::shots::{Done, Shot, Shots};
-use super::super::store::{self, Store};
+use super::super::desk::shots::{Done, Shot, Shots};
+use super::super::draw::ink::{RowFace, RowIcon};
+use super::super::pc::others;
+use super::super::program::store::{self, Store};
 use super::{App, Icon, Tap};
 
 const KEPT: &str = "clips.locked";
@@ -104,7 +104,7 @@ impl App {
         if self.more.picks.contains(text) {
             about = "From the screen".into();
         }
-        let icon = match island::clip::read(text) {
+        let icon = match island::desk::clip::read(text) {
             Some(Read::Colour(c)) => RowIcon::Swatch(c),
             Some(Read::Link(..)) => RowIcon::Link,
             None => RowIcon::Words,

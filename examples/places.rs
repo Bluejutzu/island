@@ -6,11 +6,11 @@
 
 use std::io::Read;
 
-use island::feeds::Feed;
-use island::panel::*;
-use island::places::{Area, Small};
-use island::settings::Settings;
-use island::weather::Place;
+use island::connect::feeds::Feed;
+use island::day::weather::Place;
+use island::setup::panel::*;
+use island::setup::settings::Settings;
+use island::shape::places::{Area, Small};
 
 /// What one notch of the wheel scrolls.
 const NOTCH: f32 = 110.0;

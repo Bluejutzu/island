@@ -1,6 +1,6 @@
 // Guides for apps that need something else first. What's said of Home Assistant and ntfy comes from
-// their own docs, which each part links to. What the island does is in ../../src/home.rs and
-// ../../src/ntfy.rs.
+// their own docs, which each part links to. What the island does is in ../../src/connect/home.rs and
+// ../../src/connect/ntfy.rs.
 
 export interface Guide {
   title: string;

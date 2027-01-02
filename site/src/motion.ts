@@ -1,4 +1,4 @@
-// The island's own springs and curves, from ../../src/motion.rs and ease.rs.
+// The island's own springs and curves, from ../../src/shape/motion.rs and ease.rs.
 
 const TAU = Math.PI * 2;
 

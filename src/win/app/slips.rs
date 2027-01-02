@@ -1,11 +1,11 @@
 //! Cards and pages that scripts fill.
 
-use island::loads;
-use island::places::{self, Button, Page};
-use island::slips::is_site;
+use island::desk::loads;
+use island::program::slips::is_site;
+use island::shape::places::{self, Button, Page};
 
-use super::super::ink::SlipFace;
-use super::super::others;
+use super::super::draw::ink::SlipFace;
+use super::super::pc::others;
 use super::*;
 
 impl App {

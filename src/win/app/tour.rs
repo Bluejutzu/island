@@ -1,9 +1,9 @@
 //! The tour on the real island: what it points at, and what's open for it.
 
-use island::motion::Spring;
-use island::tour::{Did, Press, Stop, Tour, hit, spots};
+use island::setup::tour::{Did, Press, Stop, Tour, hit, spots};
+use island::shape::motion::Spring;
 
-use super::super::ink::TourFace;
+use super::super::draw::ink::TourFace;
 use super::*;
 
 /// How it moves: a little past where it's going, and back.

@@ -31,7 +31,7 @@
         <uap:DefaultTile Wide310x150Logo="pictures\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
-        <!-- off until someone wants it; src/win/package.rs knows its name -->
+        <!-- off until someone wants it; src/win/program/package.rs knows its name -->
         <desktop:Extension Category="windows.startupTask" Executable="island.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="Island" Enabled="false" DisplayName="@TITLE@" />
         </desktop:Extension>

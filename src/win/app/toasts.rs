@@ -1,13 +1,13 @@
 //! Shows what other apps tell through Windows, one after the other, and lists what
 //! someone missed.
 
-use island::inbox::{Inbox, Missed};
-use island::places::{End, Pane};
-use island::toasts::{Toast, Toasts};
+use island::pc::inbox::{Inbox, Missed};
+use island::pc::toasts::{Toast, Toasts};
+use island::shape::places::{End, Pane};
 
-use super::super::calendars::{stamp, wall};
-use super::super::ink::{RowFace, RowIcon, Source};
-use super::super::toasts::{News, Reader};
+use super::super::day::calendars::{stamp, wall};
+use super::super::draw::ink::{RowFace, RowIcon, Source};
+use super::super::pc::toasts::{News, Reader};
 use super::more::{DAY, today, utc};
 use super::*;
 

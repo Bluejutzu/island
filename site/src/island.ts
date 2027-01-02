@@ -1,5 +1,5 @@
 // The island itself. Whoever has one says what it should be with `want`, as often as they
-// like, and it finds its own way there. Sizes and places are those of ../../src/brain.rs and
+// like, and it finds its own way there. Sizes and places are those of ../../src/shape/brain.rs and
 // places.rs, in units of 1/96 inch.
 
 import { Flow, css, type Palette } from "./flow";

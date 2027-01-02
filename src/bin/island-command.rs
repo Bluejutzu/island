@@ -19,11 +19,11 @@ mod command {
     use std::path::{Path, PathBuf};
     use std::process::Command as Program;
 
-    use island::agents::{self, Agent};
-    use island::call::Call;
-    use island::marks::Logo;
-    use island::talk::{self, Command, HELP, Origin, Reply, Said};
-    use island::tasks::News;
+    use island::chats::agents::{self, Agent};
+    use island::pc::marks::Logo;
+    use island::program::call::Call;
+    use island::program::talk::{self, Command, HELP, Origin, Reply, Said};
+    use island::program::tasks::News;
     use serde_json::{Value, json};
 
     /// It ends with this when nobody could be asked, or what was typed makes no
@@ -35,7 +35,7 @@ mod command {
             env::args_os().skip(1).map(|w| w.to_string_lossy().into_owned()).collect();
         match talk::command(&words) {
             Ok(Command::Help) => print!("{HELP}"),
-            Ok(Command::Version) => println!("island {}", island::update::name()),
+            Ok(Command::Version) => println!("island {}", island::program::update::name()),
             Ok(Command::Say(said)) => match say(&said) {
                 Ok(Reply::Ok) => {}
                 Ok(_) => return wrong("The island couldn't do that."),

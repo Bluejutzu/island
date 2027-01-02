@@ -3,8 +3,8 @@
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use super::*;
-use crate::win::carry::{Seen, Shows};
-use crate::win::ink::PeekFace;
+use crate::win::desk::carry::{Seen, Shows};
+use crate::win::draw::ink::PeekFace;
 
 /// The view with it.
 const PEEK: usize = 31;

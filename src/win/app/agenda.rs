@@ -3,24 +3,24 @@
 
 use std::cell::RefCell;
 
-use island::agenda::{
+use island::connect::feeds::Feed;
+use island::day::agenda::{
     Block, GAP, Own, SHADES, Span, Time, clashes, first_hour, last_hour, lines, month, sight, time,
     turned, week,
 };
-use island::calendar::{Comes, Meeting, Person, changes, date, room_name, whose};
-use island::feeds::Feed;
-use island::maps::{Frame, RIGHTS, Spot, Stop};
-use island::notes::LONGEST;
-use island::places::{Agenda, Area, Chart, Event as Page, Hub, Pane, Sight};
-use island::remind::{Plan, plan, sentence};
-use island::weather::{At, within};
+use island::day::calendar::{Comes, Meeting, Person, changes, date, room_name, whose};
+use island::day::maps::{Frame, RIGHTS, Spot, Stop};
+use island::day::remind::{Plan, plan, sentence};
+use island::day::weather::{At, within};
+use island::desk::notes::LONGEST;
+use island::shape::places::{Agenda, Area, Chart, Event as Page, Hub, Pane, Sight};
 
-use super::super::calendars::{Added, around, offset, stamp, wall};
-use super::super::google;
-use super::super::ink::{
+use super::super::connect::google;
+use super::super::day::calendars::{Added, around, offset, stamp, wall};
+use super::super::day::maps::Charts;
+use super::super::draw::ink::{
     AgendaFace, ChartFace, DayFace, EntryFace, EventFace, Paint, PieceFace, Pin, REMINDER, full,
 };
-use super::super::maps::Charts;
 use super::more::{DAY, day_at, today, utc, when};
 use super::*;
 
@@ -363,7 +363,7 @@ impl App {
         let several = links.len() > 1 || self.days.has_own() || links.iter().any(|c| c.hidden);
         let is_today = day == today();
         let focus = is_today
-            && self.timer.is_none()
+            && !self.timers.has_focus()
             && match self.free() {
                 Time::Free => true,
                 Time::FreeUntil(t) => t - wall(utc()) >= GAP,
@@ -374,7 +374,9 @@ impl App {
             large,
             calendars: if large && several { links.len() } else { 0 },
             weeks: match sight {
-                Sight::Month if large => island::agenda::sight(sight, day, self.days.first).1 / 7,
+                Sight::Month if large => {
+                    island::day::agenda::sight(sight, day, self.days.first).1 / 7
+                }
                 _ => 0,
             },
             writes: self.days.writes && self.typing.is_some(),

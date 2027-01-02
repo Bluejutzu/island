@@ -2,15 +2,15 @@
 
 use std::collections::VecDeque;
 
-use island::feeds::{Feed, Note, Word};
-use island::gitlab::{self, Token};
-use island::google::Event;
-use island::home;
-use island::ntfy::Topic;
-use island::slips::Slip;
+use island::connect::feeds::{Feed, Note, Word};
+use island::connect::gitlab::{self, Token};
+use island::connect::google::Event;
+use island::connect::home;
+use island::connect::ntfy::Topic;
+use island::program::slips::Slip;
 
-use super::super::feeds::{Line, News as Heard};
-use super::super::ink::{self, Source};
+use super::super::connect::feeds::{Line, News as Heard};
+use super::super::draw::ink::{self, Source};
 use super::*;
 
 const OBS: &str = "own:obs:";
@@ -117,7 +117,9 @@ impl App {
     fn clear_feed(&mut self, feed: Feed) {
         self.more.feeds.waits.retain(|(f, _)| *f != feed);
         match feed {
-            Feed::Obs => island::obs::gone().into_iter().for_each(|w| self.hear_word(feed, w)),
+            Feed::Obs => {
+                island::connect::obs::gone().into_iter().for_each(|w| self.hear_word(feed, w))
+            }
             Feed::Home | Feed::Twitch => {
                 self.hear_word(feed, Word::Card(Vec::new(), String::new()));
             }
