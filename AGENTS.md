@@ -21,7 +21,6 @@ and keep the second thin. Each file starts with a line saying what it's for.
 | The settings window: pages, rows, search | `src/panel.rs`, drawn by `src/win/panel.rs` |
 | Shortcuts | `src/keys.rs` |
 | What it saves, and how that's encrypted | `src/win/store.rs`, `src/win/lock.rs` |
-
 | The main loop, and what a click does | `src/win/app.rs`, `src/win/app/` |
 | Everything drawn on the island | `src/win/ink.rs`, `src/win/canvas.rs` |
 | The privacy page | `src/privacy.rs`, which `PRIVACY.md` is made from |

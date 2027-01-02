@@ -102,6 +102,8 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         Button::Remove(_) => "Take it off the shelf",
         Button::Window => "Go to its window",
         Button::Forget => "Take it off the list",
+        Button::Another => "Start another timer",
+        Button::EndOther(_) => "Stop the timer",
         Button::End(_) => either("Stop the timer", "Take it off the list"),
         Button::Pin(_) if matches!(open, Some(Page::Board(b)) if b.pane == Pane::Missed) => {
             "Remind me in an hour"
@@ -157,6 +159,7 @@ pub fn button(view: View, b: Button, on: bool) -> Option<&'static str> {
         | Button::AddMinute
         | Button::Hold
         | Button::StopTimer
+        | Button::Other(_)
         | Button::Preset(_)
         | Button::Field
         | Button::Stopwatch

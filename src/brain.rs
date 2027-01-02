@@ -73,7 +73,7 @@ impl View {
             Self::Open(Page::Nothing) => 7,
             Self::Open(Page::Shelf(..)) => 8,
             Self::Open(Page::Running { .. }) => 9,
-            Self::Open(Page::Clock(_)) => 10,
+            Self::Open(Page::Clock(..)) => 10,
             Self::Open(Page::Controls { .. }) => 11,
             Self::Open(Page::Going(..)) => 12,
             Self::Guide(_) => 13,
@@ -166,6 +166,9 @@ pub struct Signals {
     pub stats: Option<Stats>,
     /// There's a timer, and whether it's a stopwatch.
     pub timer: Option<bool>,
+    /// How many others there are, and whether someone is about to add one.
+    pub timers: usize,
+    pub adds: bool,
     /// The timer is ringing.
     pub rang: bool,
     pub notice: Option<Notice>,
@@ -228,8 +231,8 @@ impl Signals {
             Tab::Shelf => Page::Shelf(self.shelf, self.panes),
             Tab::Calendar => self.event.map_or(Page::Agenda(self.agenda), Page::Event),
             Tab::Clock => match self.timer {
-                Some(stopwatch) => Page::Running { stopwatch },
-                None => Page::Clock(self.presets),
+                Some(stopwatch) if !self.adds => Page::Running { stopwatch, others: self.timers },
+                timer => Page::Clock(self.presets, timer.is_some()),
             },
             Tab::Busy => Page::Busy(self.monitor),
             Tab::Weather => Page::Weather(self.weather),
@@ -872,8 +875,10 @@ mod tests {
         assert_eq!(b.view(nothing), View::Open(Page::Nothing));
         assert_eq!(b.view(loud), View::Open(Page::Player(layout)));
         b.open(Tab::Clock);
-        assert_eq!(b.view(both), View::Open(Page::Running { stopwatch: false }));
-        assert_eq!(b.view(song), View::Open(Page::Clock(0)));
+        assert_eq!(b.view(both), View::Open(Page::Running { stopwatch: false, others: 0 }));
+        let adds = Signals { adds: true, ..both };
+        assert_eq!(b.view(adds), View::Open(Page::Clock(0, true)));
+        assert_eq!(b.view(song), View::Open(Page::Clock(0, false)));
         // a ringing timer goes before everything but your own hands
         let rang = Signals { rang: true, ..both };
         assert_eq!(b.view(rang), View::Rang);
@@ -892,8 +897,8 @@ mod tests {
             Page::Player(l),
             Page::Nothing,
             Page::Shelf(1, Panes::default()),
-            Page::Running { stopwatch: true },
-            Page::Clock(4),
+            Page::Running { stopwatch: true, others: 1 },
+            Page::Clock(4, false),
             controls,
             Page::Going(2, true, false),
         ];

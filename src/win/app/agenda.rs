@@ -363,7 +363,7 @@ impl App {
         let several = links.len() > 1 || self.days.has_own() || links.iter().any(|c| c.hidden);
         let is_today = day == today();
         let focus = is_today
-            && self.timer.is_none()
+            && !self.timers.has_focus()
             && match self.free() {
                 Time::Free => true,
                 Time::FreeUntil(t) => t - wall(utc()) >= GAP,

@@ -5158,8 +5158,9 @@ mod tests {
         let some = &some[..];
         let main = |timer, on| Menu::main(&[1, 5, 10, 25], timer, on, on, on, some);
         let menus = [
-            ("menu", main(false, false)),
-            ("menu-timer", main(true, true)),
+            ("menu", main(0, false)),
+            ("menu-timer", main(1, true)),
+            ("menu-timers", main(2, true)),
             ("menu-file", Menu::file(&island::shelf::becomes("a.png".as_ref()), true, true)),
             ("menu-film", Menu::file(&[], true, false)),
         ];
@@ -6052,8 +6053,7 @@ mod tests {
     #[test]
     fn a_menu_answers_once() {
         let mut m =
-            MenuWindow::open(Menu::main(&[5], false, false, false, false, &[]), PEACH, false)
-                .unwrap();
+            MenuWindow::open(Menu::main(&[5], 0, false, false, false, &[]), PEACH, false).unwrap();
         m.handle(press(VK_DOWN.0));
         assert_eq!(m.handle(press(VK_RETURN.0)), Some(Act::Timer(5)));
         assert_eq!(m.handle(press(VK_RETURN.0)), None);
