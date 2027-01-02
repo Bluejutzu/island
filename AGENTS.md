@@ -24,6 +24,7 @@ and keep the second thin. Each file starts with a line saying what it's for.
 | The main loop, and what a click does | `src/win/app.rs`, `src/win/app/` |
 | Everything drawn on the island | `src/win/ink.rs`, `src/win/canvas.rs` |
 | The privacy page | `src/privacy.rs`, which `PRIVACY.md` is made from |
+| The cloud for backups | `cloud`, and `src/win/cloud.rs` on this side |
 | The `island` command | `src/bin/island-command.rs`, `src/talk.rs`, `src/win/pipe.rs` |
 
 ## Building and testing

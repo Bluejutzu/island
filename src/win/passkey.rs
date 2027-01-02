@@ -139,10 +139,11 @@ pub fn make(window: HWND) -> Option<Vec<u8>> {
     }
 }
 
-/// The secret of the one with this name, which is the same each time. `None` if nobody
-/// said yes, or if it can't make any.
-pub fn secret(window: HWND, id: &[u8]) -> Option<Vec<u8>> {
-    let (mut id, mut json, mut salt) = (id.to_vec(), asks("get")?, SALT);
+/// The secret of the one with this name, or of whichever someone picks. It's the same each
+/// time. `None` if nobody said yes, or if it can't make any.
+pub fn secret(window: HWND, id: Option<&[u8]>) -> Option<Vec<u8>> {
+    let any = id.is_none();
+    let (mut id, mut json, mut salt) = (id.unwrap_or_default().to_vec(), asks("get")?, SALT);
     let mut one = WEBAUTHN_CREDENTIAL_EX {
         dwVersion: WEBAUTHN_CREDENTIAL_EX_CURRENT_VERSION,
         cbId: id.len() as u32,
@@ -166,7 +167,7 @@ pub fn secret(window: HWND, id: &[u8]) -> Option<Vec<u8>> {
         dwAuthenticatorAttachment: WEBAUTHN_AUTHENTICATOR_ATTACHMENT_CROSS_PLATFORM,
         // with and without it are two different secrets
         dwUserVerificationRequirement: WEBAUTHN_USER_VERIFICATION_REQUIREMENT_REQUIRED,
-        pAllowCredentialList: &raw mut only,
+        pAllowCredentialList: if any { ptr::null_mut() } else { &raw mut only },
         pHmacSecretSaltValues: &raw mut salts,
         ..Default::default()
     };

@@ -6118,6 +6118,7 @@ impl App {
         }
         self.tell_why();
         self.tell_of_backup();
+        self.save_daily();
         let seen = self.is_seen();
         if self.updated && seen {
             self.updated = false;
@@ -7624,7 +7625,13 @@ impl App {
             }
             // so they reach the window
             Part::NoKeys(d) => self.change(|s| s.keys.set(d, None)),
-            Part::Backup | Part::RecoveryKey | Part::Passkey | Part::Restore => {
+            Part::Backup
+            | Part::RecoveryKey
+            | Part::Passkey
+            | Part::Restore
+            | Part::Cloud
+            | Part::Fetch
+            | Part::Wipe => {
                 self.click_backup(part);
             }
             Part::Reset => {

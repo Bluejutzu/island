@@ -8,6 +8,8 @@ use zip::{ZipArchive, ZipWriter};
 
 const FIRST: &str = "island backup 1";
 const PASSKEY: &str = "passkey ";
+/// What a passkey finds in the cloud, where nobody knows the recovery key yet.
+const FINDS: &str = "island key 1";
 /// No zero next to an O, and no one next to an I.
 const SIGNS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// More than anyone has, so a broken file doesn't fill up the memory.
@@ -58,12 +60,14 @@ pub fn read_key(text: &str) -> Option<Key> {
 pub struct Passkey {
     pub id: Vec<u8>,
     pub key: Vec<u8>,
+    /// Where the cloud has that for it, locked with the key. Empty if it isn't known.
+    pub door: Vec<u8>,
 }
 
 impl Passkey {
     pub fn write(&self) -> String {
         let hex = |all: &[u8]| all.iter().map(|b| format!("{b:02x}")).collect::<String>();
-        format!("{PASSKEY}{} {}", hex(&self.id), hex(&self.key))
+        format!("{PASSKEY}{} {} {}", hex(&self.id), hex(&self.key), hex(&self.door))
     }
 
     pub fn read(line: &str) -> Option<Self> {
@@ -73,8 +77,20 @@ impl Passkey {
             let all = pairs.iter().map(|[a, b]| Some(digit(*a)? << 4 | digit(*b)?));
             all.collect::<Option<Vec<_>>>().filter(|a| rest.is_empty() && !a.is_empty())
         };
-        let (id, key) = line.strip_prefix(PASSKEY)?.split_once(' ')?;
-        Some(Self { id: hex(id)?, key: hex(key)? })
+        let mut all = line.strip_prefix(PASSKEY)?.split(' ');
+        let (id, key) = (hex(all.next()?)?, hex(all.next()?)?);
+        let door = all.next().and_then(hex).unwrap_or_default();
+        Some(Self { id, key, door })
+    }
+
+    /// The same as a file of its own.
+    pub fn alone(&self) -> Vec<u8> {
+        format!("{FINDS}\n{}\n", self.write()).into_bytes()
+    }
+
+    pub fn read_alone(file: &[u8]) -> Option<Self> {
+        let mut lines = str::from_utf8(file).ok()?.lines();
+        (lines.next()? == FINDS).then(|| lines.find_map(Self::read))?
     }
 }
 
@@ -139,7 +155,12 @@ mod tests {
 
     #[test]
     fn a_file_says_which_passkey_fits() {
-        let passkey = Passkey { id: vec![1, 171, 0], key: vec![9; 48] };
+        let passkey = Passkey { id: vec![1, 171, 0], key: vec![9; 48], door: vec![3; 40] };
+        assert_eq!(Passkey::read_alone(&passkey.alone()).as_ref(), Some(&passkey));
+        assert_eq!(Passkey::read_alone(&wrap(Some(&passkey), b"")), None);
+        let without = Passkey { door: Vec::new(), ..passkey.clone() };
+        assert_eq!(Passkey::read(&without.write()), Some(without.clone()));
+        assert_eq!(Passkey::read(without.write().trim_end()), Some(without));
         let locked = b"\n\nanything \xff";
         for p in [None, Some(passkey)] {
             let file = wrap(p.as_ref(), locked);
