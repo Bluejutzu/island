@@ -1851,6 +1851,11 @@ impl SettingsWindow {
 
     /// Clicks on the lists that need no one else. What's left is for the island.
     fn click(&mut self, p: Part) -> Option<Wish> {
+        // it shows how it went, not what it would do now
+        let over = |at: Instant| at.elapsed().as_secs_f32() >= ENDED;
+        if self.ended.is_some_and(|(e, _, at)| e == p && !over(at)) {
+            return None;
+        }
         let f = self.seen.clone()?;
         let shown = apps::found(&f.cards, self.lists.kind, &self.lists.words);
         if self.sure != Some(p) {
@@ -5474,6 +5479,22 @@ mod tests {
             s.scroll_by(-1e6);
             let cards = some.iter().map(|m| card(*m)).collect();
             show(&mut s, &Facts { cards, ..facts() }, &format!("marks-{i}"));
+        }
+    }
+
+    #[test]
+    fn a_button_does_nothing_while_it_shows_how_it_went() {
+        let f = facts();
+        let mut s = SettingsWindow::open(&f.screens[0], HICON::default(), &f, false).unwrap();
+        s.click(Part::Section(Section::Spotify));
+        let wish = |p| Some(Wish::Click(p));
+        for well in [true, false] {
+            s.ended(Part::Spotify, well);
+            assert_eq!(s.click(Part::Spotify), None);
+            // the others go on
+            assert_eq!(s.click(Part::Dashboard), wish(Part::Dashboard));
+            s.ended = Some((Part::Spotify, well, Instant::now() - Duration::from_secs(2)));
+            assert_eq!(s.click(Part::Spotify), wish(Part::Spotify));
         }
     }
 
