@@ -29,6 +29,11 @@ of them.
 - **The island is in English only.** German, Spanish and French are gone for now. It still understands dates
   and times you type in them.
 
+### Fixed
+
+- **A button with a checkmark waits.** A second click no longer does what's hidden below it, such as
+  disconnecting what you just connected.
+
 ## 0.4.3, 1 January 2027
 
 There are more apps to connect, and it starts where you read about them. The island also understands what
