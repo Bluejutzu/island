@@ -375,8 +375,6 @@ fn picks(agent: Agent, input: &Value, folder: &str, at: usize) -> Said {
         title: format!("{} has a question{of}{}", agent.name(), place(folder)),
         detail,
         answers: labels.map(String::from).collect(),
-        ours: true,
-        known: 1,
         whole: true,
         logo: agent.logo(),
     };
@@ -482,8 +480,6 @@ fn asks(agent: Agent, tool: &str, inputs: &Inputs, folder: &str, how: &str) -> (
         title: format!("{} wants to {does}{}", agent.name(), place(folder)),
         detail: clean(&detail, DETAIL),
         answers: ["Allow", "Deny", IN_TERMINAL].map(String::from).to_vec(),
-        ours: true,
-        known: 3,
         whole: true,
         logo: agent.logo(),
     };

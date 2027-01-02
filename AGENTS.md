@@ -21,7 +21,7 @@ and keep the second thin. Each file starts with a line saying what it's for.
 | The settings window: pages, rows, search | `src/panel.rs`, drawn by `src/win/panel.rs` |
 | Shortcuts | `src/keys.rs` |
 | What it saves, and how that's encrypted | `src/win/store.rs`, `src/win/lock.rs` |
-| Texts in German, Spanish and French | `src/lang.rs`, `src/lang/*.txt` |
+
 | The main loop, and what a click does | `src/win/app.rs`, `src/win/app/` |
 | Everything drawn on the island | `src/win/ink.rs`, `src/win/canvas.rs` |
 | The privacy page | `src/privacy.rs`, which `PRIVACY.md` is made from |
@@ -60,9 +60,9 @@ cargo test --profile checks --bin island panel_pictures -- --ignored
 ```
 
 `PICS` draws only the views of the island with that in their name; without it, it's all of them.
-The second test draws the menu and the settings. `SPEAKS=de` (or `es`, `fr`) draws in that
-language. New views go into the lists in `src/win/canvas.rs` and `src/win/panel.rs`. Always look
-at the pictures after changing a layout, also in German, where words are longer.
+The second test draws the menu and the settings. New views go into the lists in
+`src/win/canvas.rs` and `src/win/panel.rs`. Always look at the pictures after changing a layout,
+also those of a narrow window.
 
 ### On a real desktop
 
@@ -90,13 +90,11 @@ tests catch most of what's missing:
 1. A field, its default, and reading and writing it in `src/settings.rs`.
 2. A row in `src/panel.rs`, on the page where someone would look for it. Its name is unique
    across the whole window. Give it other words to be found by, and say why if it does nothing
-   right now. What means the same in any language goes into `src/lang/alike.txt`.
+   right now. Words that mean the same go into `src/alike.txt`.
 3. If it's about looks, its name in `LOOKS` in `src/profiles.rs`.
 4. Its line in the table of the README.
-5. Every new text in all three files in `src/lang`: the English line, the translation, an empty
-   line. Same order in each file, as many `{}` as in English, nothing twice.
-6. A preview: changing it shows the part of the island it changes.
-7. If it's about someone, such as a place or an app, its name in `PERSONAL` in `src/settings.rs`,
+5. A preview: changing it shows the part of the island it changes.
+6. If it's about someone, such as a place or an app, its name in `PERSONAL` in `src/settings.rs`,
    so it's encrypted. Anything else personal goes through `Store::keep`, never into a plain file.
 
 If it reads, keeps or sends anything new, say so in `src/privacy.rs`, then write the page again
@@ -130,7 +128,7 @@ when the site is built, so never copy their text into `site`.
   sent, over HTTPS, and the privacy page says so.
 - The icon stays as it is.
 - Words are short and plain, for people rather than programmers, also in comments, commits and
-  the changelog. No em dashes in texts of the app.
+  the changelog. No em dashes in texts of the app. It's in English only.
 
 ## Branches, pull requests and releases
 

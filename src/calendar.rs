@@ -166,6 +166,13 @@ pub fn date(days: i64) -> (i64, i64, i64) {
     (years + era * 400 + (month <= 2) as i64, month, of_year - (153 * m + 2) / 5 + 1)
 }
 
+/// `24 Dec`. The month is counted from 0.
+pub fn short_date(day: usize, month: usize) -> String {
+    const MONTHS: [&str; 12] =
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    MONTHS.get(month).map_or(String::new(), |m| format!("{day} {m}"))
+}
+
 /// Monday is 0.
 pub fn weekday(day: i64) -> i64 {
     (day + 3).rem_euclid(7)

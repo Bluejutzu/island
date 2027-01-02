@@ -2,6 +2,7 @@
 //! together: `Spotify.exe` or `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify` for
 //! the media controls, and the program's file for the sound.
 
+use crate::allies::Ally;
 use crate::live::app_name;
 use crate::marks::{Logo, Mark};
 
@@ -91,6 +92,16 @@ pub enum Kind {
     Tool,
 }
 
+/// Which of them to list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Only {
+    #[default]
+    All,
+    /// Those that can be connected.
+    Allies,
+    Kind(Kind),
+}
+
 /// An app that's worth knowing.
 pub struct Known {
     pub name: &'static str,
@@ -116,12 +127,17 @@ pub const GITHUB: &str = "GitHub";
 
 /// Those whose names begin alike have the longer one first.
 #[rustfmt::skip]
-const DIRECTORY: [Known; 54] = {
+const DIRECTORY: [Known; 59] = {
     use Kind::*;
     [
         app(Tool, "Claude", "claude", "Claude Code asks here, and shows whose turn it is", &[]),
         app(Tool, "ChatGPT", "chatgpt", "Codex asks here, and shows whose turn it is", &[]),
         app(Tool, GITHUB, "github", "Pull requests, checks and pushes of your repositories", &[]),
+        app(Tool, "Google Calendar", "googlecalendar", "Your week, the next meeting, and new events", &[]),
+        app(Tool, "Outlook", "microsoft", "Your calendar at Microsoft, and your tasks from To Do", &[]),
+        app(Tool, "Home Assistant", "homeassistant", "A few things from your smart home, and its notifications", &[]),
+        app(Tool, "OBS", "obsstudio", "How long you’ve been recording or live", &[]),
+        app(Tool, "ntfy", "ntfy", "Messages from your own scripts and servers", &[]),
         app(Music, "Spotify", "spotify", "Songs, playlists and podcasts, with shuffle and repeat", &["spotify"]),
         app(Music, "Apple Music", "applemusic", "Songs from the catalogue and your own library", &["applemusic"]),
         app(Music, "YouTube Music", "youtubemusic", "Songs, live versions and music videos", &["youtube-music", "youtubemusic", "youtube music"]),
@@ -145,7 +161,7 @@ const DIRECTORY: [Known; 54] = {
         app(Video, "Plex", "plex", "The films on your own Plex server", &["plex"]),
         app(Video, "Kodi", "kodi", "Films and series, made for the large screen", &["kodi"]),
         app(Video, "mpv", "mpv", "Films in any format, without anything around them", &["mpv"]),
-        app(Video, "Twitch", "twitch", "Live streams, and those you missed", &["twitch"]),
+        app(Video, "Twitch", "twitch", "Live streams, and who’s live of those you follow", &["twitch"]),
         app(Video, "Crunchyroll", "crunchyroll", "Anime, new episodes included", &["crunchyroll"]),
         app(Browser, "Chrome", "chrome", "Videos and songs from any of its tabs", &[]),
         app(Browser, "Edge", "", "Videos and songs from any of its tabs", &["msedge", "microsoftedge"]),
@@ -171,7 +187,7 @@ const DIRECTORY: [Known; 54] = {
         app(Tool, "Rust", "rust", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Python", "python", "How long it takes, and how it went, with island run", &[]),
         app(Tool, "Go", "go", "How long it takes, and how it went, with island run", &[]),
-        app(Tool, "GitLab", "gitlab", "How long it takes, and how it went, with island run", &[]),
+        app(Tool, "GitLab", "gitlab", "Reviews, mentions and failed checks from your to-do list", &[]),
         app(Tool, "Codeberg", "codeberg", "How long it takes, and how it went, with island run", &[]),
     ]
 };
@@ -203,26 +219,34 @@ pub struct Card {
     pub on: bool,
     /// It was there already.
     pub seen: bool,
+    /// It's connected.
+    pub joined: bool,
     /// Whose icon it has: a mark, or an app.
     pub logo: String,
 }
 
 impl Card {
-    pub fn is_github(&self) -> bool {
-        self.kind == Kind::Tool && self.name == GITHUB
+    /// What to connect, if it's one of those.
+    pub fn ally(&self) -> Option<Ally> {
+        Ally::ALL.into_iter().find(|a| a.app() == self.name)
     }
 }
 
-/// Those that were there lately, and then all others worth knowing. `spoke` are
-/// the ones that used the command, with their icons, and `quiet` those that may not.
+/// Those in `joined`, which are connected, then those that were there lately, and then
+/// all others worth knowing. `spoke` are the ones that used the command, with their icons,
+/// and `quiet` those that may not.
 pub fn directory(
     apps: &Apps,
     lately: &[String],
     spoke: &[(String, String)],
     quiet: &[String],
+    joined: &[Ally],
 ) -> Vec<Card> {
     let mut list: Vec<Card> = Vec::new();
     let hushed = |name: &str| quiet.iter().any(|q| q.eq_ignore_ascii_case(name));
+    // one that plays and can be connected is there once, so it's off if either is
+    let allied = |name: &str| Ally::ALL.iter().any(|a| a.app() == name);
+    let plays = |app: &str, name: &str| apps.count(app) && !(allied(name) && hushed(name));
     let about = |k: Option<&Known>, other: &str| k.map_or(other, |k| k.about).to_string();
     for app in lately {
         let name = name(app);
@@ -232,14 +256,17 @@ pub fn directory(
             id: app.clone(),
             about: about(of, "Played something lately"),
             kind: of.map_or(other, |k| k.kind),
-            on: apps.count(app),
+            on: plays(app, &name),
             seen: true,
+            joined: false,
             logo: app.clone(),
             name,
         });
     }
     for (name, logo) in spoke {
-        if list.iter().any(|c| c.kind == Kind::Tool && c.name.eq_ignore_ascii_case(name)) {
+        let same = |c: &Card| c.name.eq_ignore_ascii_case(name);
+        let once = allied(name) && known(name).is_some_and(|k| k.kind != Kind::Tool);
+        if once || list.iter().any(|c| c.kind == Kind::Tool && same(c)) {
             continue;
         }
         list.push(Card {
@@ -248,6 +275,7 @@ pub fn directory(
             kind: Kind::Tool,
             on: !hushed(name),
             seen: true,
+            joined: false,
             logo: logo.clone(),
             name: name.clone(),
         });
@@ -261,20 +289,37 @@ pub fn directory(
             name: k.name.into(),
             about: k.about.into(),
             kind: k.kind,
-            on: if k.kind == Kind::Tool { !hushed(k.name) } else { apps.count(k.name) },
+            on: if k.kind == Kind::Tool { !hushed(k.name) } else { plays(k.name, k.name) },
             seen: false,
+            joined: false,
             logo: k.mark.into(),
         });
     }
+    for c in &mut list {
+        c.joined = c.ally().is_some_and(|a| joined.contains(&a));
+    }
+    list.sort_by_key(|c| (!c.joined, !c.seen));
     list
 }
 
 /// Which of them are looked for, by a kind or a few letters.
-pub fn found(all: &[Card], kind: Option<Kind>, words: &str) -> Vec<usize> {
+pub fn found(all: &[Card], only: Only, words: &str) -> Vec<usize> {
     let words = words.trim().to_lowercase();
+    let has = |c: &Card| {
+        let more = match c.ally() {
+            Some(Ally::Feed(f)) => f.words(),
+            _ => "",
+        };
+        let texts: [&str; 3] = [&c.name, &c.about, more];
+        texts.iter().any(|t| t.to_lowercase().contains(&words))
+    };
     let fits = |c: &Card| {
-        kind.is_none_or(|k| k == c.kind)
-            && (c.name.to_lowercase().contains(&words) || c.about.to_lowercase().contains(&words))
+        let listed = match only {
+            Only::All => true,
+            Only::Allies => c.ally().is_some(),
+            Only::Kind(k) => k == c.kind,
+        };
+        listed && has(c)
     };
     (0..all.len()).filter(|i| fits(&all[*i])).collect()
 }
@@ -471,7 +516,7 @@ mod tests {
         let spoke = [("npm", "npm"), ("Harp", "C:\\Harp.exe")].map(|(a, b)| (a.into(), b.into()));
         let quiet = ["Npm".to_string()];
         let mut a = Apps::default();
-        let all = |a: &Apps| directory(a, &lately, &spoke, &quiet);
+        let all = |a: &Apps| directory(a, &lately, &spoke, &quiet, &[]);
         let list = all(&a);
         let find =
             |list: &[Card], name: &str| list.iter().find(|c| c.name == name).cloned().unwrap();
@@ -490,9 +535,40 @@ mod tests {
         let names = |kind, words| {
             found(&list, kind, words).iter().map(|i| list[*i].name.clone()).collect::<Vec<_>>()
         };
-        assert_eq!(names(None, " TID"), ["TIDAL"]);
-        assert_eq!(names(Some(Kind::Browser), "").len(), 8);
-        assert_eq!(names(Some(Kind::Music), "firefox"), Vec::<String>::new());
+        assert_eq!(names(Only::All, " TID"), ["TIDAL"]);
+        assert_eq!(names(Only::Kind(Kind::Browser), "").len(), 8);
+        assert_eq!(names(Only::Kind(Kind::Music), "firefox"), Vec::<String>::new());
+        // and by what they're for
+        assert_eq!(names(Only::Allies, "smart home"), ["Home Assistant"]);
+        assert_eq!(names(Only::All, "hotmail"), ["Outlook"]);
+        assert_eq!(names(Only::Allies, "").len(), Ally::ALL.len());
+    }
+
+    /// Whatever it did already, and whatever is connected.
+    #[test]
+    fn everyone_to_connect_is_there_once() {
+        let who = |a: &Ally| (a.app().to_string(), a.word().to_string());
+        let spoke: Vec<_> = Ally::ALL.iter().map(who).collect();
+        let played = ["Spotify.exe", "TwitchInteractive.Twitch_abc!App"].map(String::from);
+        for joined in [&[][..], &Ally::ALL[..]] {
+            for (lately, spoke) in [(&[][..], &[][..]), (&played[..], &spoke[..])] {
+                let list = directory(&Apps::default(), lately, spoke, &[], joined);
+                for a in Ally::ALL {
+                    let own: Vec<_> = list.iter().filter(|c| c.name == a.app()).collect();
+                    assert_eq!(own.len(), 1, "{a:?}");
+                    assert_eq!((own[0].ally(), own[0].on), (Some(a), true));
+                    assert_eq!(own[0].joined, !joined.is_empty());
+                }
+                // those come first
+                let first = list.iter().take_while(|c| c.joined).count();
+                assert_eq!(first, joined.len());
+                assert!(list[first..].windows(2).all(|w| w[0].seen || !w[1].seen));
+            }
+        }
+        // off is off, whether that was said about its streams or its notes
+        let hushed = ["Twitch".to_string()];
+        let list = directory(&Apps::default(), &[], &[], &hushed, &[]);
+        assert!(list.iter().any(|c| c.name == "Twitch" && !c.on));
     }
 
     #[test]

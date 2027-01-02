@@ -40,7 +40,7 @@ pub struct Block {
     pub code: Vec<Part>,
     pub by: Person,
     pub at: i64,
-    /// The island says it, in its language.
+    /// The island says it.
     pub ours: bool,
 }
 

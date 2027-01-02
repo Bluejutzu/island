@@ -167,8 +167,7 @@ around* in the settings does that again.
   from button to button and <kbd>Enter</kbd> presses one. <kbd>Space</kbd> on a file on the
   shelf shows it up close, and the arrows go on to the next. 47 more things can have keys of
   their own, from the next song to a timer: see [shortcuts](#shortcuts).
-- **Your language**: English, German, Spanish or French. It follows Windows unless you choose one
-  under *Settings › General*.
+
 - **Several things at once**: a song, a timer, Claude, Codex and what runs in your
   terminal. Swipe the island to switch between them: drag it, use two fingers on a
   touchpad, or the wheel with Shift. A second island beside it shows the next one, or
@@ -188,7 +187,7 @@ around* in the settings does that again.
   wrote and what, for a moment, and a click opens the app. You choose which apps may, and whether it
   shows what they say. Windows shows its own as well until you turn its banners off. What you **missed**
   waits next to what's going on, sorted by app: go to its app, be reminded in an hour, or take it off.
-- **Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab**, [if you connect them](#more-apps):
+- **Outlook, To Do, OBS, Twitch, ntfy, Home Assistant and GitLab**, [if you connect them](#apps-you-connect):
   your calendar and tasks, how long you've been recording or live, who's live of those you follow, messages
   from your own scripts, a card about your home, and who waits for your review.
 - **Short notes** when Spotify, GitHub or Claude Code has to be connected again, where a click
@@ -294,10 +293,11 @@ else stays the same for all of them.
 has to copy it and click *Paste*. It's in plain words, such as `island-look look=floating;
 cover=record #1a2b`, so you see that nothing about you is in it. It also works as a file.
 
-**Apps** is a directory of what works with the island. Type to search it, and add or
-take off an app with the button on its card. A click on the card shows what that app
-may do and what it did lately. Claude Code, Codex and Copilot CLI are connected there too, or while
-it shows you around.
+**Apps** is a directory of what works with the island. Type to search it. A card says *Connect* or
+*Connected* if an app can be connected, and those you connected come first. The others have a plus
+or a tick, for whether they may show something. A click on the card opens the page of that app,
+where you connect it, and see what it may do and what it did lately. Claude Code, Codex and Copilot
+CLI can also be connected while it shows you around.
 
 You can also start from [the website](https://islandapp.dev/apps): *Connect* on the page of an app opens
 the island, which asks you before it connects anything.
@@ -317,7 +317,7 @@ with a password in it is too.
 
 | Name          | What it does                                             | Default      |
 | ------------- | -------------------------------------------------------- | ------------ |
-| `language`    | `windows` to go by that, `english`, `deutsch`, `español` or `français` | windows |
+
 | `look`        | `edge` or `floating`                                     | edge         |
 | `bounce`      | How far it overshoots, from 0 to 0.6                     | 0.30         |
 | `length`      | Seconds a movement takes, from 0.1 to 3                  | 0.42         |
@@ -598,9 +598,9 @@ deletes the key on your PC. To take the island off your account as well, go to
 [your authorized apps](https://github.com/settings/apps/authorizations). *May use the island* is
 for a break: nothing is asked or shown until you switch it on again.
 
-### More apps
+### Apps you connect
 
-Each has a *Connect* button under *Settings › More apps*, and one on
+Each has a page with a *Connect* button under *Settings › Apps*, and one on
 [islandapp.dev/apps](https://islandapp.dev/apps). What you don't connect doesn't run at all, and
 the others mostly wait until they're told something. *Disconnect* deletes the key on your PC.
 
@@ -609,10 +609,12 @@ the others mostly wait until they're told something. *Disconnect* deletes the ke
   replay to see its file.
 - **ntfy**: copy the address of a topic, such as `ntfy.sh/my-topic`, then connect. Put a comma
   between several. Your own server works as well, and a topic that isn't for everyone if the link
-  has its key as `?auth=`. Messages with a low priority stay off the island.
-- **Home Assistant**: you sign in in your browser. If yours isn't at `homeassistant.local:8123`,
-  copy its address first. Its notifications come up as short notes, and up to eight things with
-  the label *Island* there are on a card on the page *Yours*.
+  has its key as `?auth=`. Messages with a low priority stay off the island. New to it? Here's
+  [a guide](https://islandapp.dev/app/ntfy#guide).
+- **Home Assistant** is a free program that runs a smart home. You sign in in your browser. If yours
+  isn't at `homeassistant.local`, copy its address first. Its notifications come up as short notes,
+  and up to eight things with the label *Island* there are on a card on the page *Yours*. New to it?
+  Here's [a guide](https://islandapp.dev/app/home-assistant#guide), from what to install to the card.
 - **GitLab**: *Connect* opens the page to make a token that may only read. Copy it and click
   *Connect* again. For your own GitLab, copy its address, a space and the token. The island looks
   every two minutes for what's new on your to-do list.

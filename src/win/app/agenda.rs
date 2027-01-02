@@ -611,16 +611,16 @@ impl App {
         let pin = |e: &Entry| stops.iter().position(|s| std::ptr::eq(*s, e)).map(|i| i + 1);
         let rows = here.iter().skip(from).take(size.rows).map(|e| {
             let [time, until] = e.times();
-            let mut about = say(e.about()).into_owned();
+            let mut about = e.about().to_owned();
             if clash(e) {
                 about = match about.is_empty() {
                     true => "Overlaps".into(),
-                    false => format!("{}, {about}", say("Overlaps")),
+                    false => format!("{}, {about}", "Overlaps"),
                 };
             }
             if size.large {
                 let when = match until.is_empty() {
-                    true => say(&time).into_owned(),
+                    true => time.to_owned(),
                     false => format!("{time} – {until}"),
                 };
                 about = if about.is_empty() { when } else { format!("{when}, {about}") };
@@ -1077,7 +1077,7 @@ impl App {
                 google::News::Lost(p, why) => {
                     // nobody has to type it twice
                     let words = match self.add_own(&p) {
-                        true => format!("{}. {} is only on this PC", say(why), p.what),
+                        true => format!("{}. {} is only on this PC", why, p.what),
                         false => why.into(),
                     };
                     self.store.keep(EVENTS, &self.days.own.write());

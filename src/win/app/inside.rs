@@ -4,7 +4,6 @@
 use island::change::{Act, Change, Commit, Found, Goal, Job, Talk, lasted, safe, short};
 use island::diff::{Cut, File, Leaf, Row, cuts, digits, tree};
 use island::github::{Person, Run, Stand, ago};
-use island::lang::say;
 use island::places::{Inner, Inside, Page, Panel};
 
 use super::super::ink::{
@@ -618,7 +617,7 @@ impl App {
                     [one] => format!("{GITHUB}{one}/actions"),
                     _ => GITHUB.into(),
                 };
-                let title = say("Actions").into_owned();
+                let title = "Actions".to_owned();
                 let goal = Goal::Runs(repos);
                 Some(Level::new(goal, title, Person::default(), 0, address))
             }
@@ -665,8 +664,7 @@ impl App {
                 };
                 let repo = l.goal.repo().map(str::to_owned);
                 let Some((repo, id)) = repo.zip(id) else { return true };
-                let (title, address) =
-                    (say("Checks").into_owned(), format!("{}/checks", l.address));
+                let (title, address) = ("Checks".to_owned(), format!("{}/checks", l.address));
                 let goal = Goal::Checks { repo, id };
                 self.go_inside(Level::new(goal, title, Person::default(), 0, address));
             }
@@ -752,7 +750,7 @@ impl App {
             file("src/tide.rs", Default::default(), EXAMPLE, (4, 2)),
             file("src/moon.rs", island::diff::Fate::Added, "@@ -0,0 +1 @@\n+mod height;", (1, 0)),
         ];
-        let title = say("An example").into_owned();
+        let title = "An example".to_owned();
         let change = Change { title, lines: (5, 2), files, ..Change::default() };
         let goal = Goal::Commit { repo: String::new(), id: String::new() };
         let mut level = Level::new(goal, String::new(), Person::default(), 0, String::new());
@@ -771,7 +769,7 @@ impl App {
             (long > fits).then(|| (from / long, (from + fits) / long))
         };
         let change = l.change();
-        let when = if l.at > 0 { say(&ago(now - l.at)).into_owned() } else { String::new() };
+        let when = if l.at > 0 { ago(now - l.at).to_owned() } else { String::new() };
         let files = change.map(|c| count(c.files.iter().filter(|f| !f.words).count(), c.more));
         let repo = l.goal.repo().unwrap_or_default();
         let repo = repo.split('/').next_back().unwrap_or_default();
@@ -781,15 +779,15 @@ impl App {
             // the pull request itself is next to it
             Goal::Pull { .. } if is_beside => {
                 let commits = match l.talk().map_or(0, |t| t.many) {
-                    1 => say("1 commit").into_owned(),
-                    n => say(&format!("{n} commits")).into_owned(),
+                    1 => "1 commit".to_owned(),
+                    n => format!("{n} commits"),
                 };
                 let files = l.talk().map(|t| count(t.files, false)).unwrap_or_default();
-                let title = say("What changed").into_owned();
+                let title = "What changed".to_owned();
                 (Default::default(), title, vec![commits, files])
             }
             Goal::Files { .. } => {
-                let title = say("All changes").into_owned();
+                let title = "All changes".to_owned();
                 (hub.what(l), title, vec![files.unwrap_or_default(), repo.into()])
             }
             Goal::Commit { .. } => {
@@ -798,13 +796,13 @@ impl App {
             }
             Goal::Pull { .. } => (hub.what(l), l.title.clone(), vec![repo.into(), when]),
             Goal::Branch { .. } => {
-                let about = vec![say("Latest commits").into_owned(), repo.into()];
+                let about = vec!["Latest commits".to_owned(), repo.into()];
                 (hub.what(l), l.title.clone(), about)
             }
             Goal::Runs(all) => {
                 let about = match all.len() {
                     1 => repo.to_owned(),
-                    _ => say("All your repositories").into_owned(),
+                    _ => "All your repositories".to_owned(),
                 };
                 (Default::default(), l.title.clone(), vec![about])
             }
@@ -827,7 +825,7 @@ impl App {
         let about = match size.inner {
             // which one it is has to be clear without its list
             Inner::Code if !size.large => l.file().map(called).unwrap_or_default(),
-            Inner::Words => say("Description").into_owned(),
+            Inner::Words => "Description".to_owned(),
             _ => {
                 let all: Vec<_> = about.into_iter().filter(|p| !p.is_empty()).collect();
                 all.join(" · ")
@@ -847,7 +845,7 @@ impl App {
         };
         let own = |what, words: &str, about, lines| CommitFace {
             what,
-            words: say(words).into_owned(),
+            words: words.to_owned(),
             about,
             lines,
             ..CommitFace::default()
@@ -858,12 +856,11 @@ impl App {
             }
             Some(Found::Pull(t)) if size.inner == Inner::Commits => {
                 let said = match t.said {
-                    0 => say("Nobody said anything yet"),
-                    1 => say("1 comment"),
-                    n => say(&format!("{n} comments")).into_owned().into(),
+                    0 => "Nobody said anything yet".into(),
+                    1 => "1 comment".into(),
+                    n => format!("{n} comments"),
                 };
-                let words = (!size.large)
-                    .then(|| own(What::Words, "Description", said.into_owned(), (0, 0)));
+                let words = (!size.large).then(|| own(What::Words, "Description", said, (0, 0)));
                 let all = own(What::Changes, "All changes", count(t.files, false), t.lines);
                 let commits = t.commits.iter().map(|c| commit(c, None));
                 let all = words.into_iter().chain([all]).chain(commits);
@@ -916,7 +913,7 @@ impl App {
             LeafFace {
                 deep: leaf.deep,
                 name: if file.is_some_and(|f| f.words) {
-                    say(&leaf.name).into_owned()
+                    leaf.name.to_owned()
                 } else {
                     leaf.name.clone()
                 },
@@ -1026,7 +1023,7 @@ impl App {
                 top: top - from,
                 high: end - more - top,
                 by: self.hub.emblem(&b.by.picture),
-                when: if b.at > 0 { say(&ago(now - b.at)).into_owned() } else { String::new() },
+                when: if b.at > 0 { ago(now - b.at).to_owned() } else { String::new() },
             })
         };
         Some(TalkFace {
@@ -1047,9 +1044,9 @@ fn words(act: &Act, stage: Stage) -> &'static str {
 
 fn count(files: usize, more: bool) -> String {
     match (files, more) {
-        (1, false) => say("1 file").into_owned(),
-        (n, false) => say(&format!("{n} files")).into_owned(),
-        (n, true) => say(&format!("{n}+ files")).into_owned(),
+        (1, false) => "1 file".to_owned(),
+        (n, false) => format!("{n} files"),
+        (n, true) => format!("{n}+ files"),
     }
 }
 
@@ -1057,13 +1054,13 @@ fn count(files: usize, more: bool) -> String {
 fn took(j: &Job) -> String {
     match j.idle {
         "" => j.took.map(lasted).unwrap_or_default(),
-        idle => say(idle).into_owned(),
+        idle => idle.to_owned(),
     }
 }
 
-/// What the island calls a file, which is only in its language if it's no real one.
+/// What the island calls a file.
 fn called(f: &File) -> String {
-    if f.words { say(&f.name).into_owned() } else { f.split().0.into() }
+    if f.words { f.name.clone() } else { f.split().0.into() }
 }
 
 impl Hub {
@@ -1096,21 +1093,20 @@ impl Hub {
             Goal::Pull { number, .. } => Some(number),
             _ => None,
         });
-        let ours = |words: String| say(&words).into_owned();
         let commit = |id: &str, came: Option<u64>| {
             let id = short(id);
             match (pull, came) {
                 _ if id.is_empty() => Default::default(),
-                (Some(n), _) => (What::Commit, ours(format!("Commit {id} in #{n}"))),
-                (_, Some(n)) => (What::Commit, ours(format!("Commit {id} from #{n}"))),
-                _ => (What::Commit, ours(format!("Commit {id}"))),
+                (Some(n), _) => (What::Commit, format!("Commit {id} in #{n}")),
+                (_, Some(n)) => (What::Commit, format!("Commit {id} from #{n}")),
+                _ => (What::Commit, format!("Commit {id}")),
             }
         };
         match &l.goal {
             Goal::Pull { number, .. } | Goal::Files { number, .. } => {
                 let talk = l.talk().or_else(|| self.pull()?.talk());
                 let Some(t) = talk else {
-                    return (What::Pull(None, false), ours(format!("Pull request #{number}")));
+                    return (What::Pull(None, false), format!("Pull request #{number}"));
                 };
                 let is = match t.stand {
                     Stand::Merged => "Merged",
@@ -1118,7 +1114,7 @@ impl Hub {
                     Stand::Open if t.draft => "Draft",
                     Stand::Open => "Open",
                 };
-                let words = ours(format!("{is} pull request #{number}"));
+                let words = format!("{is} pull request #{number}");
                 (What::Pull(Some(t.stand), t.draft), words)
             }
             Goal::Commit { id, .. } => commit(id, l.change().and_then(|c| c.pull)),
@@ -1128,12 +1124,12 @@ impl Hub {
                 let before = self.levels.iter().rev().find(is);
                 before.map_or_else(|| commit(id, None), |b| self.what(b))
             }
-            Goal::Branch { .. } => (What::Branch, ours("Branch".into())),
+            Goal::Branch { .. } => (What::Branch, "Branch".into()),
             Goal::Run { .. } => match l.found() {
                 Some(Found::Run(run, _)) => {
-                    (What::Actions, ours(format!("Run #{} of Actions", run.number)))
+                    (What::Actions, format!("Run #{} of Actions", run.number))
                 }
-                _ => (What::Actions, ours("Actions".into())),
+                _ => (What::Actions, "Actions".into()),
             },
             Goal::Runs(_) | Goal::Person(_) => Default::default(),
         }

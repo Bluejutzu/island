@@ -204,8 +204,8 @@ impl App {
         self.more.voices.recorder = Some(Recorder::start(now.map_or(0, |d| d.as_millis() as u64)));
         let news = tasks::News {
             id: VOICE.into(),
-            title: say("Voice note").into_owned(),
-            about: say("Recording").into_owned(),
+            title: "Voice note".to_owned(),
+            about: "Recording".to_owned(),
             held: true,
             ..tasks::News::default()
         };

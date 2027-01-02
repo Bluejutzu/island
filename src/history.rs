@@ -1,7 +1,7 @@
 //! Which apps used the island, what they wanted to do and what came of it. It never
 //! leaves the PC.
 
-use crate::lang;
+use crate::calendar::short_date;
 use crate::talk::clean;
 
 /// Older ones than these are forgotten.
@@ -314,7 +314,7 @@ pub fn when(at: i64, now: i64) -> String {
         1 => format!("Yesterday {time}"),
         _ => {
             let (day, month) = date(day);
-            format!("{} {time}", lang::date(day as usize, month))
+            format!("{} {time}", short_date(day as usize, month))
         }
     }
 }

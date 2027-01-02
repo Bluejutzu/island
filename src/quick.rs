@@ -1,6 +1,7 @@
 //! What the quick bar finds among your things and the settings, the likeliest first.
 
 use crate::clips::{Clips, What};
+use crate::feeds::Feed;
 use crate::keys::Deed;
 use crate::notes::Notes;
 use crate::panel::{self, Section, Toggle};
@@ -55,6 +56,8 @@ pub enum Match {
     Switch(Toggle, &'static str),
     /// What's on that page of the settings.
     Setting(Section, &'static str),
+    /// Where it's connected.
+    App(Feed),
     Snippet(Snippet),
     Note(String),
     Copied(String),
@@ -75,17 +78,15 @@ pub struct Yours<'a> {
     pub clips: &'a Clips,
 }
 
-/// `say` tells a name in the language of the island.
-pub fn find(text: &str, say: impl Fn(&str) -> String, yours: Option<Yours>) -> Vec<Match> {
-    let deeds: Vec<_> = Deed::find(text, &say).into_iter().take(DEEDS).collect();
+pub fn find(text: &str, yours: Option<Yours>) -> Vec<Match> {
+    let deeds: Vec<_> = Deed::find(text).into_iter().take(DEEDS).collect();
     let mut all: Vec<_> = deeds.iter().copied().map(Match::Deed).collect();
     let (Some(sought), Some(yours)) = (Sought::new(text), yours) else { return all };
     let first = |mut found: Vec<(usize, Match)>| {
         found.sort_by_key(|(at, _)| *at);
         found.into_iter().map(|(_, t)| t).take(OTHERS)
     };
-    let at = |name: &str| [sought.at(&say(name)), sought.at(name)].into_iter().flatten().min();
-    let settings = panel::by_name(at);
+    let settings = panel::by_name(|name: &str| sought.at(name));
     let new = |(_, t): &(usize, Match)| match t {
         Match::Switch(_, name) | Match::Setting(_, name) => deeds.iter().all(|d| d.name() != *name),
         _ => true,
@@ -136,8 +137,7 @@ mod tests {
             clips.add(What::Text(text.into()));
         }
         let yours = || Some(Yours { snippets: &snippets, notes: &notes, clips: &clips });
-        let same = |n: &str| n.to_owned();
-        let found = find("mail", same, yours());
+        let found = find("mail", yours());
         let mail = Snippet { name: "mail".into(), text: "sam@example.com".into() };
         assert_eq!(found[0], Match::Snippet(mail));
         let own: Vec<_> = found.iter().filter(|t| !t.is_named()).collect();
@@ -146,23 +146,36 @@ mod tests {
         assert_eq!(own[1], &Match::Copied("Mail from Nora".into()));
         assert!(found.len() <= MOST && !found.contains(&note("Buy milk")));
         // what nobody wants to be looked through isn't
-        assert_eq!(find("mail", same, None), []);
-        assert_eq!(find("", same, yours()), []);
+        assert_eq!(find("mail", None), []);
+        assert_eq!(find("", yours()), []);
     }
 
     #[test]
     fn finds_settings_by_their_names() {
         let (snippets, notes, clips) = Default::default();
         let yours = || Some(Yours { snippets: &snippets, notes: &notes, clips: &clips });
-        let german = |n: &str| if n == "Quick notes" { "Schnelle Notizen" } else { n }.to_owned();
         let notebook = Match::Switch(Toggle::Notebook, "Quick notes");
-        assert!(find("quick not", german, yours()).contains(&notebook));
-        assert!(find("schnelle notizen", german, yours()).contains(&notebook));
-        let pages = find("shortcuts", german, yours());
+        assert!(find("quick not", yours()).contains(&notebook));
+        let pages = find("shortcuts", yours());
         assert!(pages.contains(&Match::Setting(Section::Keys, "Shortcuts")), "{pages:?}");
+        assert!(find("home assistant", yours()).contains(&Match::App(Feed::Home)));
         // not everything that only sounds a bit like one
         for text in ["buy milk", "call the dentist", "play with the dog"] {
-            assert_eq!(find(text, german, yours()), [], "{text}");
+            assert_eq!(find(text, yours()), [], "{text}");
         }
+    }
+
+    /// What the quick bar suggests to type is understood by it.
+    #[test]
+    fn what_the_bar_suggests_works() {
+        const WORDS: &str = "12*8, 5 km in miles, time in Tokyo, tea 5 min, call Sam at 6";
+        let [sum, unit, time, timer, reminder] =
+            WORDS.split(", ").collect::<Vec<_>>().try_into().expect("five of them");
+        assert_eq!(crate::sums::answer(sum, false).unwrap().value, "96");
+        assert!(crate::sums::answer(unit, false).unwrap().shown.starts_with("3.10"));
+        let town = crate::zones::asks(time).and_then(|t| crate::weather::search(t, 1).pop());
+        assert_eq!(town.expect(time).zone, "Tokyo Standard Time");
+        assert!(crate::timer::Timer::is_meant(timer));
+        assert!(crate::remind::read(reminder, 1_800_000_000).is_some());
     }
 }

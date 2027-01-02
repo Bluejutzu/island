@@ -34,7 +34,7 @@ impl City {
     }
 }
 
-/// How someone asks for the time somewhere else, in the languages of the island.
+/// How someone asks for the time somewhere else, in English, German, Spanish and French.
 const ASKS: [&str; 16] = [
     "time in ",
     "the time in ",

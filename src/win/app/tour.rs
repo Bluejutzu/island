@@ -180,7 +180,7 @@ impl App {
             title = self.smile("Just like that", ":)");
         }
         let deed = if stop == Stop::Quick { Deed::Quick } else { Deed::Open };
-        let keys = self.settings.keys.of(deed).map(|k| k.shown()).unwrap_or_default();
+        let keys = self.settings.keys.of(deed).map(|k| k.write()).unwrap_or_default();
         let [left, top, a, b, c, d] = t.springs.map(|s| s.at);
         let since = t.since.elapsed().as_secs_f32();
         Some(TourFace {

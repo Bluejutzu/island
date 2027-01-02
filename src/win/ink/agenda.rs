@@ -157,11 +157,11 @@ impl Pen<'_> {
                 let c = if now || over { WHITE } else { GREY };
                 self.text(Sight::NAMES[*s as usize], &texts.hint, c, of(a));
             }
-            self.own(&f.title, &texts.said, WHITE, rect(90.0, 10.0, end, 34.0));
+            self.text(&f.title, &texts.said, WHITE, rect(90.0, 10.0, end, 34.0));
             self.rounded(thin(TILE, 0.7), of(Agenda::SIDE), 14.0);
-            self.own(&f.day, &texts.small_title, WHITE, rect(368.0, 10.0, 526.0, 34.0));
+            self.text(&f.day, &texts.small_title, WHITE, rect(368.0, 10.0, 526.0, 34.0));
         } else {
-            self.own(&f.title, &texts.small_title, WHITE, rect(20.0, 9.0, end, 33.0));
+            self.text(&f.title, &texts.small_title, WHITE, rect(20.0, 9.0, end, 33.0));
         }
         self.button(Button::Today, "Today", TILE, WHITE, view, scene);
         for on in [false, true] {
@@ -222,7 +222,7 @@ impl Pen<'_> {
                 self.circle(*c, (x, y), 4.5, 1.4);
             }
             let r = rect(a.left + 22.0, a.top, a.right - 4.0, a.bottom);
-            self.own(name, &self.ink.texts.time, if *on { WHITE } else { FAINT }, r);
+            self.text(name, &self.ink.texts.time, if *on { WHITE } else { FAINT }, r);
         }
     }
 
@@ -241,7 +241,7 @@ impl Pen<'_> {
     fn opens(&self, name: &str, view: View, scene: &Scene) {
         let Some(a) = area(view, Button::Place) else { return };
         let r = self.back(Button::Place, a, TILE, scene);
-        self.own(&say_with("Open in {}", name), &self.ink.texts.label, WHITE, r);
+        self.text(&format!("Open in {name}"), &self.ink.texts.label, WHITE, r);
     }
 
     /// Where something new is typed, with when that is at its end.
@@ -255,7 +255,7 @@ impl Pen<'_> {
             if f.size.large {
                 self.text(&f.comes, &texts.time, self.tint(), of(f.size.caption()));
             } else {
-                let wide = self.ink.wide(&say(&f.comes)).min(200.0);
+                let wide = self.ink.wide(&f.comes).min(200.0);
                 let at = rect(r.right - 12.0 - wide, r.top, r.right - 12.0, r.bottom);
                 self.text(&f.comes, &texts.small_title, self.tint(), at);
                 end = at.left - 2.0;
@@ -278,13 +278,13 @@ impl Pen<'_> {
             if f.size.large {
                 let words = format!("{} {}", d.name, d.number);
                 let c = if d.today || d.picked || over { c } else { GREY };
-                self.own(&words, &texts.time_middle, c, of(a));
+                self.text(&words, &texts.time_middle, c, of(a));
                 continue;
             }
             let r = rect(a.left, a.top + 3.0, a.right, a.top + 19.0);
-            self.own(&d.name, &texts.time_middle, if d.today { c } else { GREY }, r);
+            self.text(&d.name, &texts.time_middle, if d.today { c } else { GREY }, r);
             let r = rect(a.left, a.top + 18.0, a.right, a.top + 38.0);
-            self.own(&d.number, &texts.label, c, r);
+            self.text(&d.number, &texts.label, c, r);
             let (x, many) = (a.middle().0, d.on.len());
             for (n, (_, c)) in d.on.iter().enumerate() {
                 let x = x + 7.0 * (n as f32 - (many as f32 - 1.0) / 2.0);
@@ -306,7 +306,7 @@ impl Pen<'_> {
             self.line((a.left, y), (a.right, y), 1.0, thin(TILE, 0.8));
             if y < a.bottom - 8.0 {
                 let r = rect(Agenda::MONTH.left, y - 8.0, a.left - 7.0, y + 8.0);
-                self.own(name, &self.ink.texts.end_right, thin(WHITE, 0.55), r);
+                self.text(name, &self.ink.texts.end_right, thin(WHITE, 0.55), r);
             }
         }
         for i in 1..f.count {
@@ -349,7 +349,7 @@ impl Pen<'_> {
         let left = r.left + 8.5;
         if high > 11.0 && r.right - left > 14.0 {
             let low = if high < 28.0 { r.bottom } else { r.top + 17.0 };
-            self.own(&b.title, &texts.end, WHITE, rect(left, r.top, r.right - 2.0, low));
+            self.text(&b.title, &texts.end, WHITE, rect(left, r.top, r.right - 2.0, low));
             if high >= 30.0 && r.right - left > 40.0 {
                 let r = rect(left, r.top + 14.0, r.right - 2.0, r.top + 29.0);
                 self.text(&b.time, &texts.end, GREY, r);
@@ -364,7 +364,7 @@ impl Pen<'_> {
             let texts = &self.ink.texts;
             if i < 7 {
                 let r = rect(a.left, a.top - 17.0, a.right, a.top - 1.0);
-                self.own(&d.name, &texts.time_middle, GREY, r);
+                self.text(&d.name, &texts.time_middle, GREY, r);
             }
             let over = scene.over(Button::Day(i));
             let back = if d.picked { GROOVE } else { thin(TILE, if over { 1.0 } else { 0.45 }) };
@@ -372,7 +372,7 @@ impl Pen<'_> {
             self.see = self.seen * if d.other { 0.45 } else { 1.0 };
             let r = rect(a.left + 6.0, a.top + 2.0, a.right - 4.0, a.top + 17.0);
             let c = if d.today { self.tint() } else { WHITE };
-            self.own(&d.number, if d.today { &texts.said } else { &texts.end }, c, r);
+            self.text(&d.number, if d.today { &texts.said } else { &texts.end }, c, r);
             let line = |n: usize| {
                 let y = a.top + 17.0 + 14.0 * n as f32;
                 rect(a.left + 5.0, y, a.right - 2.0, y + 14.0)
@@ -381,10 +381,10 @@ impl Pen<'_> {
                 let r = line(n);
                 self.pill(*c, rect(r.left, r.top + 2.5, r.left + 2.5, r.bottom - 2.5));
                 let r = rect(r.left + 5.5, r.top, r.right, r.bottom);
-                self.own(name, &texts.end, WHITE, r);
+                self.text(name, &texts.end, WHITE, r);
             }
             if d.more > 0 {
-                self.own(&format!("+{}", d.more), &texts.end, GREY, line(d.on.len()));
+                self.text(&format!("+{}", d.more), &texts.end, GREY, line(d.on.len()));
             }
             self.see = self.seen;
         }
@@ -415,7 +415,7 @@ impl Pen<'_> {
             Some(n) => {
                 self.dot(e.colour, left + 6.0, y, 9.0);
                 let r = rect(left - 6.0, y - 9.0, left + 18.0, y + 9.0);
-                self.own(&n.to_string(), &texts.time_middle, DARK, r);
+                self.text(&n.to_string(), &texts.time_middle, DARK, r);
                 left += 22.0;
             }
             None => {
@@ -425,12 +425,12 @@ impl Pen<'_> {
         }
         let (high, end) = (if size.large { 18.0 } else { 20.0 }, a.right - 6.0);
         if e.about.is_empty() {
-            self.own(&e.title, &texts.small_title, WHITE, rect(left, a.top, end, a.bottom));
+            self.text(&e.title, &texts.small_title, WHITE, rect(left, a.top, end, a.bottom));
         } else {
             let r = rect(left, y - high, end, y + 1.0);
-            self.own(&e.title, &texts.small_title, WHITE, r);
+            self.text(&e.title, &texts.small_title, WHITE, r);
             let c = if e.clash { AMBER } else { GREY };
-            self.own(&e.about, &texts.time, c, rect(left, y - 1.0, end, y + high - 1.0));
+            self.text(&e.about, &texts.time, c, rect(left, y - 1.0, end, y + high - 1.0));
         }
         let b = Button::RowEnd(i);
         if size.large {
@@ -476,7 +476,7 @@ impl Pen<'_> {
                 self.dot(p.colour, x, y, round);
                 if let Some(n) = p.number {
                     let r = rect(x - 14.0, y - 10.0, x + 14.0, y + 10.0);
-                    self.own(&n.to_string(), &self.ink.texts.time_middle, DARK, r);
+                    self.text(&n.to_string(), &self.ink.texts.time_middle, DARK, r);
                 }
             }
             self.unclip();
@@ -485,7 +485,7 @@ impl Pen<'_> {
             self.rounded(thin(full(BLACK), 0.72), of(a), 6.0);
             let c = if scene.over(Button::Site) { WHITE } else { QUIET };
             let r = rect(a.left, a.top, a.right - 6.0, a.bottom);
-            self.own("© OpenStreetMap contributors", &self.ink.texts.end_right, c, r);
+            self.text("© OpenStreetMap contributors", &self.ink.texts.end_right, c, r);
         }
     }
 
@@ -497,7 +497,7 @@ impl Pen<'_> {
         let end = size.end() - 6.0;
         self.pill(f.colour, rect(left + 38.0, 12.0, left + 41.0, 42.0));
         let words = left + 50.0;
-        self.own(&f.title, &texts.small_title, WHITE, rect(words, 8.0, end, 28.0));
+        self.text(&f.title, &texts.small_title, WHITE, rect(words, 8.0, end, 28.0));
         if f.sure {
             let r = rect(words, 26.0, end, 45.0);
             self.text("Click again to delete it", &texts.time, RED, r);
@@ -506,7 +506,7 @@ impl Pen<'_> {
                 true => f.when.clone(),
                 false => format!("{} · {}", f.when, f.from),
             };
-            self.own(&about, &texts.time, GREY, rect(words, 26.0, end, 45.0));
+            self.text(&about, &texts.time, GREY, rect(words, 26.0, end, 45.0));
         }
         if let Some(a) = area(view, Button::Delete) {
             let over = scene.over(Button::Delete);
@@ -537,7 +537,7 @@ impl Pen<'_> {
         if size.place {
             let y = size.place_at();
             self.sign(sign::PIN, false, GREY, icons, y + 10.0);
-            self.own(&f.address, &texts.said, WHITE, rect(left + 36.0, y, right, y + 20.0));
+            self.text(&f.address, &texts.said, WHITE, rect(left + 36.0, y, right, y + 20.0));
             self.opens(f.opens, view, scene);
             if !size.large {
                 self.button(Button::Allow, "Show on a map", TILE, WHITE, view, scene);
@@ -562,7 +562,7 @@ impl Pen<'_> {
             self.clip(rect(left, top, right, top + high));
             let from = top - SMALL * f.scrolled;
             let r = rect(left + 10.0, from, right - 4.0, from + 100_000.0);
-            self.own(&f.notes, &self.ink.texts.about, QUIET, r);
+            self.text(&f.notes, &self.ink.texts.about, QUIET, r);
             self.unclip();
         }
     }

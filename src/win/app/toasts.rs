@@ -80,9 +80,8 @@ impl App {
 
     fn show_toast(&mut self, t: &Toast) {
         let words = t.words().filter(|_| self.settings.toast_words);
-        let ours = words.is_none();
         let words = words.unwrap_or_else(|| format!("Something new from {}", t.name));
-        let note = Note { words, icon: Icon::Words, by: None, ours };
+        let note = Note { words, icon: Icon::Words, by: None };
         let (tap, logo) = (Tap::App(t.app.clone()), Some(Logo::App(t.app.clone())));
         self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }

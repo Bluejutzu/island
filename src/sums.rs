@@ -262,7 +262,7 @@ enum Kind {
 }
 
 /// How it's written, how much of the first of its kind it is, and what people type
-/// in the languages of the island.
+/// in English, German, Spanish and French.
 type Unit = (Kind, &'static str, f64, &'static str);
 
 const UNITS: &[Unit] = &[
@@ -362,7 +362,7 @@ fn unit(word: &str) -> Option<&'static Unit> {
     UNITS.iter().find(|u| u.3.split(' ').any(|w| w == word))
 }
 
-/// What's between the two units, in the languages of the island.
+/// What's between the two units, in English, German, Spanish and French.
 pub(crate) const INTO: [&str; 11] =
     ["in", "to", "as", "into", "nach", "en", "a", "à", "vers", "=", "->"];
 

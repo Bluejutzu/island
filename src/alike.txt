@@ -1,0 +1,42 @@
+sound audio volume loud noise
+mute silent quiet
+music song track title
+lyrics karaoke
+colour color theme tint
+look appearance style design
+size scale zoom
+hide hidden invisible disappear
+animation motion movement speed
+notification alert popup toast
+calendar appointment meeting event schedule
+weather forecast rain temperature
+clock time hour
+timer alarm countdown stopwatch pomodoro
+shortcut hotkey keybind keyboard
+screen monitor display
+screenshot capture
+processor cpu memory ram performance
+network internet wifi wlan
+battery power charge
+shelf files folder drop
+clipboard copy paste
+picture image photo cover
+font text letters
+update upgrade version
+privacy data personal encrypted
+delete remove erase clear
+reset default restore
+startup boot launch autostart
+chat ai agent claude codex
+microphone mic camera
+call discord teams zoom
+mouse wheel pointer scroll
+github git repository repo
+bars visualizer equalizer spectrum
+headphones speakers headset
+map place location address
+help guide tutorial introduction
+fullscreen game gaming
+history log past
+pause stop
+currency money exchange

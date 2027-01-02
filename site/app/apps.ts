@@ -2,6 +2,7 @@
 // itself, one with all of them, and the page you see after downloading. Names, marks and what each
 // plays come from the list the island itself has, in ../../src/apps.rs.
 
+import { GUIDES, type Guide } from "./guides.ts";
 import { OURS } from "../legal/credits.ts";
 import { read, safe, size } from "../legal/text.ts";
 import { icon } from "../src/icons.ts";
@@ -74,7 +75,7 @@ const APPS: Record<string, App> = {
     mark: "microsoft",
     colours: ["#0f8ce0", "#2564cf", "#17408f", "#101f4d"],
     about: "Your calendar and tasks at Microsoft.",
-    connect: "Click *Connect* under *Settings › More apps* and sign in in your browser. It’s for personal accounts, not those from work or school.",
+    connect: "Open *Settings › Apps*, pick *Outlook* and click *Connect* and sign in in your browser. It’s for personal accounts, not those from work or school.",
     shows: "meeting",
     picture: ["calendar", "A week with meetings and a trip, and the day you picked beside it"],
     steps: [
@@ -83,7 +84,7 @@ const APPS: Record<string, App> = {
       { title: "Open it in Outlook", text: "Click an event, then the pen, to change it in your browser.", at: [1417, 488] },
       { title: "Tick off your tasks", text: "They’re with your notes on the shelf, and a tick there is one in To Do. Those with a day are in the calendar as well.", at: [1000, 150] },
     ],
-    off: "*Settings › More apps › Disconnect* deletes the key from your PC.",
+    off: "*Disconnect* is in the same place, and deletes the key from your PC.",
   },
   github: {
     name: "GitHub",
@@ -106,68 +107,68 @@ const APPS: Record<string, App> = {
     mark: "gitlab",
     colours: ["#fc6d26", "#e24329", "#7b3fa0", "#2e1f4d"],
     about: "Reviews, mentions and failed checks from your to-do list.",
-    connect: "Click *Connect* under *Settings › More apps*. It opens the page where you make a token that may only read. Copy it, then click *Connect* again.",
+    connect: "Open *Settings › Apps*, pick *GitLab* and click *Connect*. It opens the page where you make a token that may only read. Copy it, then click *Connect* again.",
     shows: "gitlab",
     steps: [
       { title: "Hear what’s new", text: "A note tells you when someone wants your review, mentions you, or a check failed.", shows: "gitlab" },
       { title: "Go there with a click", text: "Click the note, and the merge request opens in your browser.", shows: "review" },
       { title: "Use your own GitLab", text: "Copy its address, a space and the token, such as `git.example.com glpat-…`, then connect.", shows: "gitlab" },
     ],
-    off: "*Settings › More apps › Disconnect* deletes the token from your PC. Remove it at GitLab too if you don’t need it any more.",
+    off: "*Disconnect* is in the same place, and deletes the token from your PC. Remove it at GitLab too if you don’t need it any more.",
   },
   obs: {
     name: "OBS",
     mark: "obsstudio",
     colours: ["#8b87a3", "#57536e", "#35324a", "#1b1a26"],
     about: "How long you’ve been recording or live.",
-    connect: "Switch on the WebSocket server in OBS, under *Tools*. Then click *Connect* under *Settings › More apps*. There’s no password to copy.",
+    connect: "Switch on the WebSocket server in OBS, under *Tools*. Then open *Settings › Apps*, pick *OBS* and click *Connect*. There’s no password to copy.",
     shows: "records",
     steps: [
       { title: "See that it’s running", text: "Start recording or go live, and the island counts along. It also says when you paused.", shows: "records" },
       { title: "Find the file", text: "A note comes when a recording or a replay is saved. Click it to see the file in its folder.", shows: "saved" },
       { title: "Go back to OBS", text: "Click what’s running on the island, and OBS comes to the front.", shows: "live" },
     ],
-    off: "*Settings › More apps › Disconnect*. Nothing changes in OBS.",
+    off: "*Disconnect* is in the same place. Nothing changes in OBS.",
   },
   twitch: {
     name: "Twitch",
     mark: "twitch",
     colours: ["#a970ff", "#9146ff", "#5a2ca0", "#25124a"],
     about: "Who’s live of those you follow.",
-    connect: "Click *Connect* under *Settings › More apps*, and say yes on Twitch’s page. The code is filled in already.",
+    connect: "Open *Settings › Apps*, pick *Twitch* and click *Connect*, and say yes on Twitch’s page. The code is filled in already.",
     shows: "golive",
     steps: [
       { title: "Don’t miss the start", text: "A note comes when someone you follow goes live. Click it to open the stream.", shows: "golive" },
       { title: "See who’s on", text: "Up to eight of them are on a card on the page *Yours*, with what they play.", shows: "streams" },
     ],
-    off: "*Settings › More apps › Disconnect* deletes the key from your PC.",
+    off: "*Disconnect* is in the same place, and deletes the key from your PC.",
   },
   ntfy: {
     name: "ntfy",
     mark: "ntfy",
     colours: ["#56bda8", "#317f6f", "#1f5a66", "#123038"],
     about: "Messages from your own scripts and servers.",
-    connect: "Copy the address of a topic, such as `ntfy.sh/my-topic`. Then click *Connect* under *Settings › More apps*.",
+    connect: "Copy the address of a topic, such as `ntfy.sh/my-topic`. Then open *Settings › Apps*, pick *ntfy* and click *Connect*.",
     shows: "ntfy",
     steps: [
       { title: "Send yourself something", text: "Type `curl -d \"Backup is done\" ntfy.sh/my-topic` anywhere, and it’s on your island.", shows: "ntfy" },
       { title: "Keep it quiet", text: "Messages with a low priority stay off the island. Those with a link open it with a click.", shows: "ntfy" },
       { title: "Use your own server", text: "Copy the address of a topic there. Put a comma between several, such as `ntfy.sh/door,backup`.", shows: "ntfy" },
     ],
-    off: "*Settings › More apps › Disconnect* deletes the address from your PC.",
+    off: "*Disconnect* is in the same place, and deletes the address from your PC.",
   },
   "home-assistant": {
     name: "Home Assistant",
     mark: "homeassistant",
     colours: ["#18bcf2", "#1380c4", "#1d4f91", "#14284f"],
     about: "What goes on at home, on a card and in short notes.",
-    connect: "Click *Connect* under *Settings › More apps* and sign in in your browser. If yours isn’t at `homeassistant.local`, copy its address first.",
+    connect: "Open *Settings › Apps*, pick *Home Assistant* and click *Connect*. You sign in in your browser. If yours isn’t at `homeassistant.local`, copy its address first.",
     shows: "home",
     steps: [
       { title: "Choose what’s on the card", text: "Give up to eight things the label *Island* in Home Assistant. They’re on the page *Yours*, and always up to date.", shows: "home" },
       { title: "Read its notifications", text: "Whatever your automations put there also comes up on the island.", shows: "washing" },
     ],
-    off: "*Settings › More apps › Disconnect* deletes the key, on your PC and at home.",
+    off: "*Disconnect* is in the same place, and deletes the key, on your PC and at home.",
   },
   claude: {
     name: "Claude Code",
@@ -279,6 +280,22 @@ function look([wide, high]: number[], at?: [number, number]) {
   return `--x: ${move(u)}; --y: ${move(v)}; --z: ${ZOOM}; --u: ${(u * 100).toFixed(2)}%; --v: ${(v * 100).toFixed(2)}%`;
 }
 
+/** Step by step, for someone who has never heard of it. */
+function guideOf(g: Guide) {
+  const list = (tag: string, all: string[]) => `<${tag}>${all.map((l) => `<li>${html(l)}</li>`).join("")}</${tag}>`;
+  const part = (p: Guide["parts"][0]["says"][0]) => {
+    if (typeof p === "string") return `<p>${html(p)}</p>`;
+    if ("code" in p) return `<pre><code>${safe(p.code)}</code></pre>`;
+    return "steps" in p ? list("ol", p.steps) : list("ul", p.list);
+  };
+  const skip = g.parts.find((p) => p.skip);
+  return (
+    `<section class="guide" id="guide"><h2>${g.title}</h2><p class="about">${html(g.about)}${skip ? ` <a href="#connect">${skip.skip}</a>` : ""}</p>` +
+    g.parts.map((p) => `<article${p.skip ? ' id="connect"' : ""}><h3>${p.title}</h3><div>${p.says.map(part).join("")}</div></article>`).join("") +
+    `</section>`
+  );
+}
+
 export function app(page: string) {
   const a = APPS[page];
   if (!a) throw new Error(`There's nothing to say about ${page} yet`);
@@ -292,6 +309,7 @@ export function app(page: string) {
   );
   const others = Object.entries(APPS).filter(([k]) => k !== page);
   const mark = OURS.get(a.mark)!;
+  const guide = GUIDES[page];
   return (
     top(
       a.name,
@@ -301,11 +319,12 @@ export function app(page: string) {
       mark.svg,
       "",
       "",
-      `<div class="open not"><a href="island://connect/${page}">Connect</a><span hidden>Nothing happened? <a href="/download">Get the newest island</a></span></div>`,
+      `<div class="open not"><a href="island://connect/${page}">Connect</a><span hidden>Nothing happened? <a href="/download">Get the newest island</a></span></div>${guide ? `<a class="new not" href="#guide">${guide.link}</a>` : ""}`,
     ) +
     `<section class="try" data-name="${a.name.replace(" Code", "").replace(" CLI", "")}" data-colour="${mark.colour}"><h2>${came("Try this first", "What you can do")}</h2><div><ul>${steps.join("")}</ul>` +
     `<div class="frame">${a.picture ? `<div class="shot"><img src="/pictures/${a.picture[0]}.webp" alt="${a.picture[1]}" width="${of[0]}" height="${of[1]}" /><i></i></div>` : ""}${a.steps.some((s) => s.shows) ? live() : ""}</div></div>` +
     `<p class="undo"><b>Changed your mind?</b> ${html(a.off)}</p></section>` +
+    (guide ? guideOf(guide) : "") +
     `<section class="others-too"><h2>Connect more</h2><ul>${others.map(([k, o]) => `<li><a href="/app/${k}">${tile(o.name, o.mark)}${o.name}</a></li>`).join("")}<li><a href="/music">${tile("Media Player", "")}Music apps</a></li></ul></section>`
   );
 }

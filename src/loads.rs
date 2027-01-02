@@ -1,8 +1,6 @@
 //! What browsers are downloading, by the files they leave in the folder for it.
 //! None of them says how large it's going to be, so nobody claims to know.
 
-use crate::lang::{decimal, say};
-
 /// A file there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
@@ -90,7 +88,7 @@ impl Load {
 
     pub fn about(&self) -> String {
         match self.speed() {
-            Some(s) if s < 1.0 => format!("{}, {}", sized(self.size), say("waiting")),
+            Some(s) if s < 1.0 => format!("{}, {}", sized(self.size), "waiting"),
             Some(s) => format!("{}, {}/s", sized(self.size), sized(s as u64)),
             None => sized(self.size),
         }
@@ -198,9 +196,9 @@ pub fn sized(bytes: u64) -> String {
     match b {
         _ if b < 1e3 => format!("{bytes} B"),
         _ if b < 1e6 => format!("{:.0} KB", b / 1e3),
-        _ if b < 1e7 => decimal(&format!("{:.1} MB", b / 1e6)),
+        _ if b < 1e7 => format!("{:.1} MB", b / 1e6),
         _ if b < 1e9 => format!("{:.0} MB", b / 1e6),
-        _ => decimal(&format!("{:.1} GB", b / 1e9)),
+        _ => format!("{:.1} GB", b / 1e9),
     }
 }
 
