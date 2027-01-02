@@ -423,6 +423,7 @@ fn sign_at(row: Line) -> Option<char> {
             Toggle::Listening => '\u{E9F9}',
             Toggle::Wraps => '\u{F133}',
             Toggle::Faces | Toggle::KeepsPictures => '\u{E8B9}',
+            Toggle::Cloud => '\u{E895}',
             Toggle::Smileys => '\u{E76E}',
             Toggle::Tips => '\u{E946}',
             Toggle::Performance => '\u{EC4A}',
@@ -540,6 +541,9 @@ fn sign_at(row: Line) -> Option<char> {
             Part::RecoveryKey => '\u{E8D7}',
             Part::Passkey => '\u{E928}',
             Part::Restore => '\u{E898}',
+            Part::Cloud => sign::CLOUD,
+            Part::Fetch => '\u{EBD3}',
+            Part::Wipe => sign::BIN,
             Part::Browse | Part::BrowseFor | Part::OpenLook => sign::FOLDER,
             Part::Unwatch | Part::Unprofile | Part::Unweek => sign::BIN,
             Part::Site(_) => '\u{E90B}',
@@ -1036,6 +1040,9 @@ pub struct BackupFacts {
     /// Whether the key was ever copied, and whether a passkey opens them too.
     pub copied: bool,
     pub passkey: bool,
+    /// When the cloud last had the same as this PC, and whether another one has since.
+    pub cloud: Option<String>,
+    pub taken: bool,
 }
 
 impl Facts {
@@ -2088,10 +2095,12 @@ impl SettingsWindow {
             }
             Part::Usual(d) => return Some(Wish::Step(d, d.usual())),
             Part::UsualPick(p) => return Some(Wish::Click(Part::UsualPick(p))),
-            Part::Clear | Part::Reset | Part::Delete | Part::Restore if self.sure.is_none() => {
+            Part::Clear | Part::Reset | Part::Delete | Part::Restore | Part::Fetch | Part::Wipe
+                if self.sure.is_none() =>
+            {
                 self.sure = Some(p);
             }
-            Part::Clear | Part::Reset | Part::Delete | Part::Restore => {
+            Part::Clear | Part::Reset | Part::Delete | Part::Restore | Part::Fetch | Part::Wipe => {
                 self.sure = None;
                 return Some(Wish::Click(p));
             }
@@ -3411,8 +3420,12 @@ impl Frame<'_> {
                 let b = button(a);
                 self.says(pen, a, left, b.left - 10.0, &name, lacks.unwrap_or(about));
                 let leaves = go == "Disconnect";
-                let gone = self.sure == Some(Part::Restore) && p == Part::Restore
-                    || matches!(p, Part::Reset | Part::Unprofile | Part::Unwatch | Part::Unweek);
+                let gone = self.sure == Some(p) && matches!(p, Part::Restore | Part::Fetch)
+                    || go == "Replace"
+                    || matches!(
+                        p,
+                        Part::Wipe | Part::Reset | Part::Unprofile | Part::Unwatch | Part::Unweek
+                    );
                 if gone || leaves {
                     return self.danger(pen, p, b, go);
                 }
@@ -4117,6 +4130,29 @@ impl Frame<'_> {
                     _ => ("Copy its recovery key first, or use your passkey", "Open"),
                 };
                 ("Restore a backup", why.unwrap_or(about), go)
+            }
+            Part::Cloud => {
+                let about = match &f.backup {
+                    b if b.goes == Some(p) => "Saving …",
+                    b if !b.copied && !b.passkey => "Copy your key as well, or nobody can open it",
+                    BackupFacts { cloud: Some(when), .. } => when,
+                    _ => "So it’s safe if something happens to this PC",
+                };
+                let go = if f.backup.taken { "Replace" } else { "Save" };
+                ("Save to the cloud", why.unwrap_or(about), go)
+            }
+            Part::Fetch => {
+                let (about, go) = match &f.backup {
+                    _ if self.sure == Some(p) => ("It replaces what’s here now", "Sure?"),
+                    b if b.goes == Some(p) => ("Looking for it …", "Restore"),
+                    _ => ("Copy your recovery key first, or use your passkey", "Restore"),
+                };
+                ("Restore from the cloud", why.unwrap_or(about), go)
+            }
+            Part::Wipe => {
+                let about = "What’s on your PCs stays. It no longer saves every day";
+                let go = if self.sure == Some(p) { "Sure?" } else { "Delete" };
+                ("Delete from the cloud", why.unwrap_or(about), go)
             }
             _ => (
                 "Reset all settings",
@@ -5227,6 +5263,7 @@ mod tests {
             ("reset-sure", Section::General, Part::Reset),
             ("delete-sure", Section::Privacy, Part::Delete),
             ("restore-sure", Section::General, Part::Restore),
+            ("wipe-sure", Section::General, Part::Wipe),
         ] {
             (s.section, s.hover, s.sure) = (section, None, Some(p));
             s.scroll_by(1e6 * (section == Section::General) as u8 as f32);
@@ -5245,6 +5282,12 @@ mod tests {
         for (name, goes, why, passkey) in [
             ("backup-waits", Some(Part::Passkey), None, false),
             (
+                "cloud-taken",
+                None,
+                Some((Part::Cloud, "Another PC saved there since. Restore that, or replace it")),
+                true,
+            ),
+            (
                 "backup-failed",
                 None,
                 Some((Part::Restore, "Copy the recovery key of this backup first")),
@@ -5252,7 +5295,9 @@ mod tests {
             ),
         ] {
             let mut backed = facts();
-            backed.backup = BackupFacts { goes, why, copied: true, passkey };
+            let cloud = Some("Up to date as of 5 h ago".into());
+            let taken = name == "cloud-taken";
+            backed.backup = BackupFacts { goes, why, copied: true, passkey, cloud, taken };
             (s.section, s.hover) = (Section::General, None);
             s.scroll_by(1e6);
             show(&mut s, &backed, name);

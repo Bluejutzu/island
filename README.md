@@ -315,6 +315,12 @@ needs a phone that's up to date. To restore one, copy the key and choose *Open*,
 your passkey. The island then starts again, with the backup in place of what was there. Files on the shelf
 and connected apps aren't in it.
 
+It can also go **to the cloud**, at `cloud.islandapp.dev`, once or every day. There's no account: your recovery key
+or passkey finds it on another PC, and nobody else can open it, us included. It takes up to 20 MB, and is
+deleted after a year without a new one. If two PCs save with the same key, the second is told before it
+replaces what the first one saved. *Delete all* only clears this PC, so choose *Delete from the cloud* first. The code of
+the server is in [cloud](cloud).
+
 **History** lists which apps used the island: what they showed or asked, in which folder,
 which permission that took, through which programs it came, and what you answered. It
 also says who used the microphone and the camera, and for how long. Type to search it. It
@@ -425,6 +431,7 @@ with a password in it is too.
 | `wraps`       | `on` for a look back at each week and month, or `off`    | off          |
 | `wrap pictures` | `on` for covers and artists in it, which come from Deezer, or `off` | on    |
 | `only music`  | `on` so that videos in a browser only count there and in your week if they're surely songs, or `off` | on |
+| `cloud`       | `on` saves an encrypted backup to the cloud once a day, or `off` | off |
 | `pictures kept` | `on` keeps covers and artists from the internet for a day, or `off` | on |
 | `lyrics kept` | keep lyrics on this PC for 30 days, `on` or `off`        | on           |
 | `log`         | `detailed` writes down what the island does, to find out what goes wrong | short |

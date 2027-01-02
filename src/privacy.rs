@@ -30,7 +30,8 @@ const fn item(sign: Sign, title: &'static str, text: &'static str) -> Item {
 }
 
 pub const INTRO: &str = "The island has no account, no ads and no tracking. Nothing about you or \
-                         this PC is collected, and what it knows stays here.";
+                         this PC is collected, and what it knows stays here, unless you save an encrypted \
+                         backup to the cloud.";
 
 /// Under the words above them.
 pub const GROUPS: [(&str, &[Item]); 3] = [
@@ -167,7 +168,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  it. Files on the shelf and the keys of connected apps aren’t in it. It’s encrypted \
                  with a recovery key made on this PC, which is kept here, encrypted for your \
                  Windows account. If you add a passkey, Windows asks your phone or security key for it, \
-                 and the file says which one fits. The island sends the file nowhere.",
+                 and the file says which one fits. The island sends the file nowhere, unless you \
+                 save it to the cloud.",
             ),
             item(
                 Sign::Folder,
@@ -382,6 +384,18 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  Connect on the island.",
             ),
             item(
+                Sign::Lock,
+                "Backups in the cloud",
+                "Only if you save one, or switch on that it happens every day: the same encrypted \
+                 backup goes to cloud.islandapp.dev, which runs at Cloudflare and keeps it in the EU. \
+                 There’s no account. It’s found with a secret made from your recovery key, and \
+                 with one from your passkey if you have one. The key itself is never sent, so \
+                 nobody there can open it. Cloudflare sees your IP address, and it’s used to stop \
+                 too many requests, but it isn’t kept with the backup. The newest one replaces the one \
+                 before. It’s deleted when you choose that in the settings, or after a year without \
+                 a new one. Delete all only clears this PC, so delete it from the cloud first.",
+            ),
+            item(
                 Sign::Shield,
                 "Nothing else",
                 "The covers of what plays come from the player and icons from your apps. The island command reaches \
@@ -432,6 +446,7 @@ mod tests {
             "lrclib.net",
             "clashgram.org",
             "islandapp.dev",
+            "cloud.islandapp.dev",
         ];
         let hub = ["api.github.com", "githubusercontent.com"];
         let google = ["www.googleapis.com", "accounts.google.com", "oauth2.googleapis.com"];
