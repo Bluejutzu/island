@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 use std::{env, fs, io, thread};
 
 use island::agents::Agent;
+use island::backup::{self, Files};
 use island::feeds::Feed;
 use island::history::History;
 use island::hooks::{self, Connected, Program};
@@ -46,6 +47,9 @@ const LOCKED: [&str; 11] = [
     "clips.locked",
     "timings.locked",
 ];
+/// A backup that's put back with the next start, and what opens the ones made here.
+const RESTORE: &str = "restore.locked";
+pub const BACKUP: &str = "backup.key";
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);
 /// How often it tries again to read a file that another program holds on to, and how long
@@ -67,6 +71,8 @@ pub struct Store {
     typed: bool,
     /// What couldn't be written, to try that again.
     late: RefCell<Vec<(PathBuf, String)>>,
+    /// A backup was just put back, and whether all of it was.
+    pub restored: Option<bool>,
 }
 
 fn usual(name: &str) -> PathBuf {
@@ -74,7 +80,7 @@ fn usual(name: &str) -> PathBuf {
 }
 
 /// Writes a file in one go, so there's no half of it if the PC goes off meanwhile.
-fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
+pub fn replace(path: &Path, data: &[u8]) -> io::Result<()> {
     let new = path.with_extension("new");
     fs::write(&new, data)?;
     fs::rename(&new, path).inspect_err(|_| _ = fs::remove_file(&new))
@@ -273,8 +279,83 @@ fn move_in(from: &Path, own: &Path) {
     }
 }
 
+/// What another PC can use as well. Files on the shelf are only here, and the keys of other
+/// apps stay here.
+fn goes_along(name: &str) -> bool {
+    let locked = |n: &str| n != SHELF && LOCKED.contains(&n);
+    let inside = |(folder, file): (&str, &str)| {
+        let id = file.strip_suffix(".locked").unwrap_or_default();
+        [PINNED, VOICES].contains(&folder)
+            && !id.is_empty()
+            && id.bytes().all(|b| b.is_ascii_hexdigit())
+    };
+    name == "settings.txt" || locked(name) || name.split_once('/').is_some_and(inside)
+}
+
+/// All of that, opened. It's an error if something can't be read right now.
+pub fn collect(own: &Path) -> io::Result<Files> {
+    let mut all = Files::new();
+    if let Some(text) = read(&own.join("settings.txt"))? {
+        all.push(("settings.txt".into(), text));
+    }
+    let mut names: Vec<String> = LOCKED.map(String::from).into();
+    for folder in [PINNED, VOICES] {
+        for file in fs::read_dir(own.join(folder)).into_iter().flatten() {
+            names.push(format!("{folder}/{}", file?.file_name().to_string_lossy()));
+        }
+    }
+    for name in names.into_iter().filter(|n| goes_along(n)) {
+        if let Some(what) = take_bytes(&own.join(&name))? {
+            all.push((name, what));
+        }
+    }
+    Ok(all)
+}
+
+/// Keeps what's in a backup until the next start, when nothing else writes here.
+pub fn restore(own: &Path, packed: &[u8]) -> bool {
+    backup::unpack(packed).is_some() && keep_bytes(&own.join(RESTORE), packed)
+}
+
+/// Puts that in place of what's here. Starting over after half of it is fine.
+fn put_back(own: &Path) -> Option<bool> {
+    let path = own.join(RESTORE);
+    let packed = take_bytes(&path).ok()?;
+    let files = packed.and_then(|all| backup::unpack(&all));
+    let Some(files) = files else {
+        let _ = fs::remove_file(path);
+        return None;
+    };
+    for name in LOCKED.into_iter().filter(|n| goes_along(n)) {
+        let _ = fs::remove_file(own.join(name));
+    }
+    for folder in [PINNED, VOICES] {
+        let _ = fs::remove_dir_all(own.join(folder));
+    }
+    let mut well = true;
+    for (name, what) in files.iter().filter(|(name, _)| goes_along(name)) {
+        let path = own.join(name);
+        let done = match name.as_str() {
+            "settings.txt" => replace(&path, what).is_ok(),
+            _ => keep_bytes(&path, what),
+        };
+        if !done {
+            crash::note(&format!("{name} couldn't be restored"));
+        }
+        well &= done;
+    }
+    let _ = fs::remove_file(path);
+    Some(well)
+}
+
 impl Store {
     pub fn new() -> Self {
+        let mut store = Self::find();
+        store.restored = store.path.parent().and_then(put_back);
+        store
+    }
+
+    fn find() -> Self {
         let Some(own) = package::folder() else {
             return Self::at(usual("APPDATA").join("settings.txt"));
         };
@@ -290,7 +371,7 @@ impl Store {
 
     pub(super) fn at(path: PathBuf) -> Self {
         let (alone, late) = (String::new(), RefCell::default());
-        Self { path, seen: None, personal: None, alone, typed: false, late }
+        Self { path, seen: None, personal: None, alone, typed: false, late, restored: None }
     }
 
     /// The settings, if the file is new or was edited since the last look.
@@ -425,8 +506,11 @@ impl Store {
     fn forget_here(&mut self) {
         let keys = ["spotify.key", "calendars.key", "google.key", "github.key"];
         let feeds = Feed::ALL.map(Feed::file);
-        for name in
-            ["settings.txt", "licences.txt"].into_iter().chain(keys).map(String::from).chain(feeds)
+        for name in ["settings.txt", "licences.txt", RESTORE, BACKUP]
+            .into_iter()
+            .chain(keys)
+            .map(String::from)
+            .chain(feeds)
         {
             let path = self.path.with_file_name(name);
             let _ = fs::remove_file(path.with_extension("new"));
@@ -733,6 +817,60 @@ mod tests {
         assert_eq!(store.read("notes.locked"), "");
         assert!(!plain.exists());
         let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_backup_takes_the_place_of_what_is_there() {
+        let (old, new) = (folder("backup-old"), folder("backup-new"));
+        fs::write(old.join("settings.txt"), "bounce = 0.10\r\n").unwrap();
+        for (name, what) in [
+            ("notes.locked", "buy milk\n"),
+            (SHELF, "C:\\a.png\n"),
+            ("voices/1f.locked", "a voice"),
+            ("pinned/2e.locked", "a picture"),
+        ] {
+            assert!(keep_bytes(&old.join(name), what.as_bytes()));
+        }
+        assert!(keep_key(&old.join("github.key"), b"token"));
+        fs::write(old.join("voices/other.txt"), "no").unwrap();
+        let files = collect(&old).unwrap();
+        let names: Vec<_> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["settings.txt", "notes.locked", "pinned/2e.locked", "voices/1f.locked"]);
+
+        for (name, what) in
+            [("history.locked", "npm test"), (SHELF, "C:\\b.png\n"), ("voices/3d.locked", "mine")]
+        {
+            assert!(keep_bytes(&new.join(name), what.as_bytes()));
+        }
+        let mut files = files;
+        // nothing gets out of the folder
+        for name in ["../out.locked", "voices/../out.locked", "github.key", "voices/", "x/1.locked"]
+        {
+            files.push((name.into(), b"bad".to_vec()));
+        }
+        assert_eq!(put_back(&new), None);
+        assert!(!restore(&new, b"broken"));
+        assert!(restore(&new, &backup::pack(&files).unwrap()));
+        assert!(!has(&new.join(RESTORE), "milk"));
+        assert_eq!(put_back(&new), Some(true));
+        assert_eq!(put_back(&new), None);
+        let text = |name: &str| open(&new.join(name));
+        assert!(has(&new.join("settings.txt"), "bounce = 0.10"));
+        assert_eq!(text("notes.locked").as_deref(), Some("buy milk\n"));
+        assert_eq!(text("voices/1f.locked").as_deref(), Some("a voice"));
+        assert_eq!(text("pinned/2e.locked").as_deref(), Some("a picture"));
+        // what the backup doesn't have is gone, but the shelf is about this PC
+        assert_eq!((text("history.locked"), text("voices/3d.locked")), (None, None));
+        assert_eq!(text(SHELF).as_deref(), Some("C:\\b.png\n"));
+        assert!(!new.join("github.key").exists() && !env::temp_dir().join("out.locked").exists());
+
+        // a file that's in use right now isn't left out without a word
+        let held = hold(&old.join("notes.locked"));
+        assert!(collect(&old).is_err());
+        drop(held);
+        for folder in [old, new] {
+            let _ = fs::remove_dir_all(folder);
+        }
     }
 
     #[test]

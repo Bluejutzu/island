@@ -57,7 +57,8 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                 Sign::Copy,
                 "What you copy",
                 "Only to spot links and colours, if that’s switched on. None of it is saved, and \
-                 what password managers mark as secret isn’t read.",
+                 what password managers mark as secret isn’t read. Only when you restore a backup, it \
+                 looks there for your recovery key.",
             ),
             item(
                 Sign::Words,
@@ -157,6 +158,16 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
                  If you switch wraps on, every play for 100 days: when it began, how long it \
                  went on, its title, artist and album, the colours of its cover and the app. \
                  What you copied, also pictures, is only kept while the island runs, and only if you switch that on. What you pin there stays until you take the pin off. What a password manager marks as secret is skipped.",
+            ),
+            item(
+                Sign::Lock,
+                "Backups",
+                "Only when you save one: your settings, history, notes and voice notes, events, \
+                 snippets, what you listened to and what you pinned, in one file where you want \
+                 it. Files on the shelf and the keys of connected apps aren’t in it. It’s encrypted \
+                 with a recovery key made on this PC, which is kept here, encrypted for your \
+                 Windows account. If you add a passkey, Windows asks your phone or security key for it, \
+                 and the file says which one fits. The island sends the file nowhere.",
             ),
             item(
                 Sign::Folder,
