@@ -861,7 +861,13 @@ mod tests {
             missed: scene.board.as_ref().map(|b| b.board).filter(|b| b.pane.tab() == Tab::Going),
             chat: scene.chat.as_ref().map(|c| c.size),
             stats: scene.stats.as_ref().map(|s| s.size),
-            timer: scene.timer.as_ref().map(|t| t.stopwatch),
+            timer: scene.timer.as_ref().map(|t| t.stopwatch).or(scene
+                .clock
+                .as_ref()
+                .filter(|c| c.back)
+                .map(|_| false)),
+            timers: scene.timers.len(),
+            adds: scene.clock.is_some(),
             rang: scene.timer.as_ref().is_some_and(|t| t.rang),
             notice,
             guide: scene.guide.as_ref().map(|g| g.step),
@@ -1520,8 +1526,20 @@ mod tests {
         let wordy = "A very long name of a file that nobody would ever type by hand.txt";
         let clock = |typed: Option<&str>, wrong| {
             let typed = typed.map(writes);
-            let clock = Some(ClockFace { typed, wrong, presets: vec![1, 5, 10, 25] });
+            let clock = Some(ClockFace { typed, wrong, presets: vec![1, 5, 10, 25], back: false });
             settle(edge, Some(Tab::Clock), None, Scene { clock, ..empty(LIP) })
+        };
+        let another = {
+            let clock =
+                ClockFace { typed: None, wrong: false, presets: vec![1, 5, 10], back: true };
+            settle(edge, Some(Tab::Clock), None, Scene { clock: Some(clock), ..empty(LIP) })
+        };
+        let several = |texts: &[&str], hover| {
+            let face = |t: &&str| Timer::read(t, [25, 5], 0.0).unwrap().face(48.0);
+            let mut timers: Vec<_> = texts.iter().map(face).collect();
+            timers.push(Timer::stopwatch(0.0).face(83.0));
+            let timer = Some(timers.remove(0));
+            settle(edge, Some(Tab::Clock), None, Scene { timer, timers, hover, ..empty(LIP) })
         };
         let controls = |microphone, awake, light, batteries: &[(&str, u8)]| {
             let batteries = batteries.iter().map(|(n, p)| (n.to_string(), *p)).collect();
@@ -3426,6 +3444,15 @@ mod tests {
             ("float-song-timer", with_timer(float, None, Some(song.clone()))),
             ("timer", with_timer(edge, None, None)),
             ("timer-open", with_timer(edge, Some(Tab::Clock), None)),
+            ("timers", several(&["tea 5", "pasta bake 12"], over(Button::Other(0)))),
+            (
+                "timers-many",
+                several(
+                    &["10:02:33", "the bread in the large oven downstairs 1h30", "focus", "eggs 7"],
+                    over(Button::EndOther(1)),
+                ),
+            ),
+            ("timers-another", another),
             ("stopwatch", settle(edge, Some(Tab::Clock), None, stopwatch)),
             (
                 "timer-rang",

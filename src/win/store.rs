@@ -33,7 +33,7 @@ const VOICES: &str = "voices";
 /// The lines of the settings that are about someone.
 const PERSONAL: &str = "personal.locked";
 /// Everything that's locked. Each was a text file before.
-const LOCKED: [&str; 11] = [
+const LOCKED: [&str; 12] = [
     SHELF,
     HISTORY,
     PERSONAL,
@@ -45,6 +45,7 @@ const LOCKED: [&str; 11] = [
     "snippets.locked",
     "clips.locked",
     "timings.locked",
+    "timers.locked",
 ];
 /// An editor is done with the file by then.
 const SETTLES: Duration = Duration::from_secs(2);

@@ -16,9 +16,13 @@ of them.
   the settings opens it.
 - **Your first message with ntfy.** [A short guide](https://islandapp.dev/app/ntfy#guide) helps you choose a
   topic and send something to it.
+- **Several timers at once.** Start the pasta while the tea is still on: up to five run side by side, and the
+  next to end shows first. Click the plus on the page of a timer, or just type another one there.
 
 ### Improved
 
+- **Timers outlast the island.** They go on after an update or a restart of your PC. If one ended meanwhile, the
+  island says so.
 - **All apps are under *Settings › Apps*.** Outlook, OBS, Twitch, ntfy, Home Assistant and GitLab moved there
   from *More apps*, and each has a page of its own. What you connected stays connected.
 - **See what's connected.** Those apps come first, and every card says whether you can connect it. A plus or

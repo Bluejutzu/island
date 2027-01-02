@@ -57,6 +57,7 @@ use island::stats::{Goal, Sheet};
 use island::talk::{Question, Reply, Said, clean};
 use island::tasks::{self, State, TaskFace, Tasks};
 use island::timer::Timer;
+use island::timers::{self, Timers};
 use island::tips::{self, Over, Tips};
 use island::title::{self, READ, REST, Ride, Slide, When};
 use island::tuck::{self, Tuck, pulled_down};
@@ -367,6 +368,11 @@ fn unix() -> u64 {
     SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// How many seconds 1970 is before the start of the island, by its own clock.
+fn ahead(now: f64) -> f64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64()) - now
+}
+
 /// Whether a mouse button is down, or was a moment ago.
 fn presses() -> bool {
     [VK_LBUTTON, VK_RBUTTON].iter().any(|b| unsafe { GetAsyncKeyState(b.0 as i32) } != 0)
@@ -510,6 +516,7 @@ const LIKED_FOR: Duration = Duration::from_secs(10);
 
 /// What `Timings` are in.
 const TIMINGS: &str = "timings.locked";
+const TIMERS: &str = "timers.locked";
 
 /// Whether it's the open player, large or not.
 fn is_player(view: View) -> bool {
@@ -823,7 +830,11 @@ struct App {
     tasks: Tasks,
     /// The one in the middle, also while it fades out.
     task: Option<TaskFace>,
-    timer: Option<Timer>,
+    timers: Timers,
+    /// Someone is about to add one.
+    adds: bool,
+    /// Those that ended while the island was closed, until it said so.
+    late: Vec<String>,
     /// The last one, while it fades out.
     old_timer: Option<Timer>,
     tray: Tray,
@@ -1000,6 +1011,8 @@ impl App {
         // without this only the shelf is missing
         let _ = carry::welcome(window);
         let resting = Glide::resting;
+        let now = started.elapsed().as_secs_f64();
+        let (timers, late) = Timers::parse(&store.read(TIMERS), now, ahead(now));
         let tasks = Tasks::staying(settings.stays as f64 * 60.0);
         if update::is_installed() {
             let _ = store::start_from_here();
@@ -1190,7 +1203,9 @@ impl App {
             store,
             tasks,
             task: None,
-            timer: None,
+            timers,
+            adds: false,
+            late,
             old_timer: None,
             tray: Tray::new(window)?,
             typing: None,
@@ -1284,7 +1299,7 @@ impl App {
                     rest = rest.min(time);
                 }
             }
-            if let Some(left) = self.timer.as_ref().and_then(|t| t.left(self.now())) {
+            if let Some(left) = self.timers.left(self.now()) {
                 rest = rest.min(Duration::from_secs_f64(left));
             }
             rounds::rest();
@@ -1306,7 +1321,7 @@ impl App {
             large: self.large || self.wide,
             main: self.main().map(|a| match a {
                 Going::Song => Main::Song,
-                Going::Timer => Main::Timer,
+                Going::Timer(_) => Main::Timer,
                 Going::Task(id) => {
                     let wide = self.widths.get(&id).copied().unwrap_or(180.0);
                     match self.has_button(&id) {
@@ -1328,8 +1343,10 @@ impl App {
             missed: self.missed_board(),
             chat: self.chat_face.as_ref().map(|c| c.size),
             stats: self.looks(),
-            timer: self.timer.as_ref().map(Timer::is_stopwatch),
-            rang: self.timer.as_ref().is_some_and(Timer::rang),
+            timer: self.timer().map(Timer::is_stopwatch),
+            timers: self.timers.len().saturating_sub(1),
+            adds: self.adds,
+            rang: self.timers.rang().is_some(),
             notice: self.notice.filter(|(_, until)| now < *until).map(|(n, _)| n),
             guide: self.guide,
             asks: self.asks(),
@@ -1401,7 +1418,7 @@ impl App {
             lifted: self.tiles.lifted(cards),
             weather: shows(Card::Weather).then(|| self.weather_face(0)),
             more: self.home_more(),
-            timer: self.timer.as_ref().filter(|_| shows(Card::Timer)).map(|t| t.face(self.now())),
+            timer: self.timer().filter(|_| shows(Card::Timer)).map(|t| t.face(self.now())),
             going: (acts.len(), title, about),
             files: (
                 self.shelf.len(),
@@ -1443,9 +1460,9 @@ impl App {
         let now = self.now();
         let shown = self.settings.show_song || now < self.peeks_until;
         let song = (shown && self.listening.active(now)).then_some(Going::Song);
-        let timer = self.timer.as_ref().map(|_| Going::Timer);
+        let timers = self.timers.order().into_iter().map(Going::Timer);
         let tasks = self.tasks.all().iter().map(|t| Going::Task(t.id.clone()));
-        song.into_iter().chain(timer).chain(tasks).collect()
+        song.into_iter().chain(timers).chain(tasks).collect()
     }
 
     /// The same for their page, where songs always have their line.
@@ -1484,7 +1501,7 @@ impl App {
         let now = self.now();
         Some(match a {
             Going::Song => Second::Song,
-            Going::Timer => Second::Timer(self.timer.as_ref()?.face(now)),
+            Going::Timer(id) => Second::Timer(self.timers.get(*id)?.face(now)),
             Going::Task(id) => {
                 let face = self.tasks.get(id)?.face(now);
                 let by = self.emblem(face.logo.as_ref());
@@ -1577,7 +1594,7 @@ impl App {
     fn go_to(&mut self, a: Going) {
         match &a {
             Going::Song => self.open(Tab::Music),
-            Going::Timer => self.open(Tab::Clock),
+            Going::Timer(id) => self.show_timer(*id),
             Going::Task(id) if self.tasks.get(id).is_some_and(|t| t.chat) => {
                 self.open(Tab::Going);
                 self.look_at(Some(id.clone()));
@@ -1606,7 +1623,7 @@ impl App {
     fn unfold(&mut self, a: Going) {
         match a {
             Going::Song => self.open(Tab::Music),
-            Going::Timer => self.open(Tab::Clock),
+            Going::Timer(id) => self.show_timer(id),
             Going::Task(id) if self.go_to_own(&id, false) => {}
             Going::Task(id) => {
                 self.open(Tab::Going);
@@ -2489,9 +2506,13 @@ impl App {
         if let View::Guide(step) = view {
             self.guide_step = step;
         }
+        if view.tab() != Some(Tab::Clock) && self.view.tab() == Some(Tab::Clock) {
+            self.adds = false;
+            self.timers.pick(None);
+        }
         self.view = view;
         self.turn_board(view);
-        let types = matches!(view, View::Open(places::Page::Clock(_)) | View::Quick(_))
+        let types = matches!(view, View::Open(places::Page::Clock(..)) | View::Quick(_))
             || self.is_writing()
             || self.is_searching()
             || self.is_on_agenda();
@@ -3125,7 +3146,7 @@ impl App {
         if view == View::Song && playing && (counts(Thing::Time) || counts(Thing::Left)) {
             within(to_second);
         }
-        if let Some(s) = self.timer.as_ref().and_then(|t| t.changes_in(now)) {
+        if let Some(s) = self.timers.changes_in(now) {
             within(s);
         }
         if let Some(until) = self.brain.shows_until() {
@@ -3459,12 +3480,13 @@ impl App {
             tint,
             playing: self.playing(song || beside || row || home, both),
             large: self.large_face().filter(|_| large),
-            timer: self
-                .timer
-                .as_ref()
-                .or(self.old_timer.as_ref())
-                .filter(|_| timer)
-                .map(|t| t.face(time)),
+            timer: self.timer().or(self.old_timer.as_ref()).filter(|_| timer).map(|t| t.face(time)),
+            timers: if running {
+                let others = self.timers.others().into_iter();
+                others.filter_map(|id| Some(self.timers.get(id)?.face(time))).collect()
+            } else {
+                Vec::new()
+            },
             task: self.task.clone().filter(|_| task),
             task_by: self.emblem(self.task.as_ref().and_then(|t| t.logo.as_ref())).filter(|_| task),
             second,
@@ -3542,6 +3564,7 @@ impl App {
                 typed: self.typing.as_ref().map(|t| t.text.face()),
                 wrong: self.typing.as_ref().is_some_and(|t| t.wrong),
                 presets: set.timers.iter().copied().take(PRESETS).collect(),
+                back: !self.timers.is_empty(),
             }),
             controls: controls.then(|| Controls {
                 microphone: self.sound.as_ref().and_then(Sound::microphone_muted).map(|muted| {
@@ -4069,6 +4092,13 @@ impl App {
         }
         if !self.brain.is_open() {
             self.widen(self.settings.big);
+            // the one that was on the small island
+            if tab == Tab::Clock
+                && let Some(Going::Timer(id)) = self.main()
+                && !self.timers.has_pick()
+            {
+                self.timers.pick(Some(id));
+            }
         }
         self.brain.open(tab);
         self.line_up();
@@ -4277,6 +4307,7 @@ impl App {
                     self.stop_browsing();
                 }
             }
+            Button::Before | Button::Tab(Tab::Clock) if self.adds => self.stop_adding(),
             Button::Before => self.look_back(),
             Button::Leave => {
                 self.looked.clear();
@@ -4332,20 +4363,34 @@ impl App {
                 }
             }
             Button::AddMinute => {
-                if let Some(t) = &mut self.timer {
-                    if t.rang() {
-                        self.quiet_at = None;
-                        sound::quiet();
-                    }
+                let id = self.timer_id();
+                if let Some(t) = id.and_then(|id| self.timers.get_mut(id)) {
+                    let rang = t.rang();
                     t.add_minute(now);
+                    if rang {
+                        self.hush();
+                    }
+                    self.keep_timers();
                 }
             }
             Button::Hold => {
-                if let Some(t) = &mut self.timer {
+                if let Some(t) = self.timers.stopwatch().and_then(|id| self.timers.get_mut(id)) {
                     t.hold(now);
+                    self.keep_timers();
                 }
             }
             Button::StopTimer => self.stop_timer(),
+            Button::Another => self.adds = true,
+            Button::Other(i) => {
+                if let Some(id) = self.timers.others().get(i) {
+                    self.timers.pick(Some(*id));
+                }
+            }
+            Button::EndOther(i) => {
+                if let Some(id) = self.timers.others().get(i) {
+                    self.end_timer(*id);
+                }
+            }
             Button::Preset(i) => {
                 if let Some(minutes) = self.settings.timers.get(i) {
                     self.start_timer(Timer::minutes(*minutes, now));
@@ -4355,7 +4400,7 @@ impl App {
                 let [work, rest] = self.settings.focus;
                 self.start_timer(Timer::focus(work, rest, now));
             }
-            Button::Stopwatch => self.start_timer(Timer::stopwatch(now)),
+            Button::Stopwatch => _ = self.start_timer(Timer::stopwatch(now)),
             Button::Field => self.start_typing(),
             Button::Tile(i) => {
                 if let Some(p) = self.shelf.get(i) {
@@ -4496,7 +4541,7 @@ impl App {
             }
             Button::End(i) => match self.all().get(self.going_from + i).cloned() {
                 Some(Going::Song) => self.toggle(),
-                Some(Going::Timer) => self.end_timer(),
+                Some(Going::Timer(id)) => self.end_timer(id),
                 Some(Going::Task(id)) => {
                     self.take_off(&id);
                     self.tasks.close(&id, now);
@@ -4791,14 +4836,19 @@ impl App {
 
     fn type_key(&mut self, key: char) {
         let notes = self.is_writing();
-        let clock = matches!(self.view(), View::Open(places::Page::Clock(_))) || notes;
+        let runs = matches!(self.view(), View::Open(places::Page::Running { .. }));
+        let clock = runs || notes || matches!(self.view(), View::Open(places::Page::Clock(..)));
         let days = self.is_on_agenda();
         let seeks = self.is_searching();
         let longest = self.longest();
         let starts = key.is_alphanumeric() || key == '\u{16}';
         if self.keys.is_some() && self.typing.is_none() && starts {
             if clock || seeks {
-                self.start_typing();
+                // to type another one
+                self.adds |= runs && !self.timers.is_full();
+                if !runs || self.adds {
+                    self.start_typing();
+                }
             } else if days {
                 self.write_day();
             }
@@ -5401,7 +5451,7 @@ impl App {
 
     /// Plays for a moment what a timer sounds like, unless one does so already.
     fn hear_ring(&mut self) {
-        if !self.timer.as_ref().is_some_and(Timer::rang) {
+        if self.timers.rang().is_none() {
             sound::ring(self.settings.rings, self.settings.loud);
             self.quiet_at = Some(self.now() + HEARS);
         }
@@ -5414,45 +5464,123 @@ impl App {
         }
     }
 
-    fn start_timer(&mut self, timer: Timer) {
-        if self.timer.as_ref().is_some_and(Timer::rang) {
+    /// The one on show, which is also what the shortcuts are about.
+    fn timer_id(&self) -> Option<u32> {
+        match self.main() {
+            Some(Going::Timer(id))
+                if self.brain.page_open() != Some(Tab::Clock) && self.timers.rang().is_none() =>
+            {
+                Some(id)
+            }
+            _ => self.timers.current(),
+        }
+    }
+
+    fn timer(&self) -> Option<&Timer> {
+        self.timers.get(self.timer_id()?)
+    }
+
+    fn show_timer(&mut self, id: u32) {
+        self.timers.pick(Some(id));
+        self.adds = false;
+        self.open(Tab::Clock);
+    }
+
+    fn stop_adding(&mut self) {
+        self.stop_typing();
+        self.adds = false;
+    }
+
+    fn keep_timers(&self) {
+        self.store.keep(TIMERS, &self.timers.write(ahead(self.now())));
+    }
+
+    /// Silence, unless another one still rings.
+    fn hush(&mut self) {
+        if self.timers.rang().is_none() {
+            self.quiet_at = None;
             sound::quiet();
         }
-        self.quiet_at = None;
-        self.timer = Some(timer);
+    }
+
+    /// False if there are too many.
+    fn start_timer(&mut self, timer: Timer) -> bool {
+        let rang = self.timers.rang().is_some();
+        let id = self.timers.add(timer);
+        if rang {
+            self.hush();
+        }
+        if self.adds {
+            self.stop_adding();
+        }
+        match id {
+            Some(id) if self.brain.page_open() == Some(Tab::Clock) => self.timers.pick(Some(id)),
+            Some(_) => {}
+            None => {
+                let words = format!("{} timers is the most", timers::MOST);
+                self.say(words, Icon::Clock, Tap::Open(Tab::Clock), None);
+            }
+        }
+        self.keep_timers();
+        id.is_some()
     }
 
     fn stop_timer(&mut self) {
-        if self.timer.is_some() {
-            self.end_timer();
-            self.brain.close();
+        if let Some(id) = self.timer_id() {
+            self.end_timer(id);
+            if self.timers.is_empty() {
+                self.brain.close();
+            }
         }
     }
 
-    fn end_timer(&mut self) {
-        if let Some(t) = self.timer.take() {
+    fn stop_timers(&mut self) {
+        for id in self.timers.order() {
+            self.end_timer(id);
+        }
+        self.brain.close();
+    }
+
+    fn end_timer(&mut self, id: u32) {
+        if let Some(t) = self.timers.end(id) {
             if t.rang() {
-                sound::quiet();
+                self.hush();
             }
             self.old_timer = Some(t);
-            self.quiet_at = None;
+            self.keep_timers();
         }
     }
 
     fn check_timer(&mut self) {
         let now = self.now();
-        if self.timer.as_mut().is_some_and(|t| t.ring(now)) {
-            if self.timer.as_ref().is_some_and(Timer::sleeps) {
-                self.go_to_sleep();
-            } else if let Some((next, words)) = self.timer.as_ref().and_then(|t| t.follows(now)) {
+        let rang = self.timers.ring(now);
+        for id in &rang {
+            let Some(t) = self.timers.get_mut(*id) else { continue };
+            if t.sleeps() {
+                self.go_to_sleep(*id);
+            } else if let Some((next, words)) = t.follows(now) {
+                *t = next;
                 self.chime();
-                self.timer = Some(next);
                 self.calls_until = now + self.settings.notes as f64;
                 self.say(words, Icon::Clock, Tap::Open(Tab::Clock), None);
             } else {
                 sound::ring(self.settings.rings, self.settings.loud);
                 self.quiet_at = Some(now + RINGS);
             }
+        }
+        if !rang.is_empty() {
+            self.keep_timers();
+        }
+        if !self.late.is_empty()
+            && self.is_seen()
+            && self.notice.is_none_or(|(_, until)| now >= until)
+        {
+            let words = match std::mem::take(&mut self.late).as_slice() {
+                [one] => format!("{one} ended while the island was closed"),
+                all => format!("{} timers ended while the island was closed", all.len()),
+            };
+            self.say(words, Icon::Clock, Tap::Nothing, None);
+            self.keep_timers();
         }
         if self.quiet_at.is_some_and(|t| now >= t) {
             self.quiet_at = None;
@@ -5461,8 +5589,8 @@ impl App {
     }
 
     /// Pauses the music at the end of a `sleep` timer.
-    fn go_to_sleep(&mut self) {
-        self.old_timer = self.timer.take();
+    fn go_to_sleep(&mut self, id: u32) {
+        self.old_timer = self.timers.end(id);
         if self.listening.song(self.now()).is_some_and(|s| s.playing) {
             self.toggle();
             let words = self.smile("Paused, sleep well", "zZz");
@@ -5821,7 +5949,7 @@ impl App {
                 self.say(words, Icon::Photo(None), Tap::Open(Tab::Shelf), Some(first));
             }
             Said::Timer(text) => match Timer::read(&text, self.settings.focus, now) {
-                Some(timer) => self.start_timer(timer),
+                Some(timer) => return self.start_timer(timer),
                 None => return false,
             },
             Said::Show(slip) => {
@@ -5964,7 +6092,7 @@ impl App {
     fn is_idle(&self) -> bool {
         self.view() == View::Rest
             && !self.pointer_close
-            && self.timer.is_none()
+            && self.timers.is_empty()
             && self.menu.is_none()
             && self.settings_window.is_none()
             && !self.awake
@@ -6393,7 +6521,7 @@ impl App {
             || self.menu.is_some()
             || self.dropping
             || self.brain.page_open().is_some();
-        let rang = self.timer.as_ref().is_some_and(Timer::rang);
+        let rang = self.timers.rang().is_some();
         let calls = !self.questions.is_empty() || rang || now < self.calls_until;
         let needed = self.shows_around()
             || self.keys.is_some()
@@ -6792,7 +6920,6 @@ impl App {
 
     fn main_menu(&mut self) -> Result<()> {
         let hidden = self.paused_until.is_some();
-        let timer = self.timer.is_some();
         let s = &self.settings;
         // only for those who use them
         let name = |(i, p): (usize, &Profile)| (Uses::One(i), p.name.clone());
@@ -6801,7 +6928,7 @@ impl App {
             profiles = vec![(Uses::None, "None".into()), (Uses::ByApp, "By app".into())];
             profiles.extend(s.profiles.iter().enumerate().map(name));
         }
-        let menu = Menu::main(&s.timers, timer, self.awake, hidden, s.hides, &profiles);
+        let menu = Menu::main(&s.timers, self.timers.len(), self.awake, hidden, s.hides, &profiles);
         self.show_menu(menu, None)
     }
 
@@ -6910,7 +7037,7 @@ impl App {
             Button::Microphone => self.call_muted(),
             Button::Like => self.heart() == Heart::On,
             Button::Record => self.records(),
-            Button::End(i) => going(i) == Some(Going::Timer),
+            Button::End(i) => matches!(going(i), Some(Going::Timer(_))),
             Button::Pin(i) | Button::RowEnd(i) => self.row_is_on(i),
             _ => false,
         };
@@ -7093,7 +7220,7 @@ impl App {
                 let now = self.now();
                 self.start_timer(Timer::minutes(minutes, now));
             }
-            Act::StopTimer => self.stop_timer(),
+            Act::StopTimer => self.stop_timers(),
             Act::Awake(on) => self.stay_awake(on),
             Act::Colour => self.pick_colour(),
             Act::Text => self.read_screen(),
@@ -7615,6 +7742,7 @@ impl App {
             Part::Delete => {
                 self.history.clear();
                 self.shelf.clear();
+                self.stop_timers();
                 self.timings = Timings::default();
                 self.forget_more();
                 self.forget_hub();

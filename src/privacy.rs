@@ -150,7 +150,7 @@ pub const GROUPS: [(&str, &[Item]); 3] = [
             item(
                 Sign::Shelf,
                 "Notes, calendars and your listening",
-                "Your quick notes and reminders, until you tick them off, with the sound of your voice notes. The last 8 colours you \
+                "Your quick notes and reminders, until you tick them off, with the sound of your voice notes. Timers that run, until they end. The last 8 colours you \
                  picked. The links of your calendars, \
                  encrypted for your Windows account, but not what’s in them. What you add to the calendar yourself and your snippets, until you delete them. And only if you \
                  switch it on, which songs played on which day and for how long, for a month. \
