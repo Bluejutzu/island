@@ -144,7 +144,7 @@ function frame(now: number) {
     island.frame(dt);
     // what's small gets closer
     const small = want.view === "note" || want.view === "song";
-    const close = clamp(stage.clientWidth / (scenes.some((s) => s.want.side) ? 500 : small ? 330 : 500), 0.5, small ? 1.7 : 1.3);
+    const close = clamp(stage.clientWidth / (scenes.some((s) => s.want.side) ? 500 : want.view === "note" ? Math.max(330, island.noted + 50) : small ? 330 : 500), 0.5, small ? 1.7 : 1.3);
     const soon = calm() || !zoom ? 1 : 1 - Math.exp(-9 * dt);
     zoom += (close - zoom) * soon;
     // both in the middle, if there are two

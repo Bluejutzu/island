@@ -1469,13 +1469,19 @@ mod tests {
         };
         let ink = Canvas::new(canvas(1.0).screen).unwrap();
         let note = |words: &str, icon| {
-            let note = Note { words: words.into(), icon, by: None };
+            let note = Note { words: words.into(), icon, by: None, from: None };
             let wide = ink.measure_note(&note);
             settle(edge, None, Some(Notice::Note(wide)), Scene { note: Some(note), ..empty(LIP) })
         };
         let by = |s: Scene, name: &str| {
             let by = Mark::named(name).map(Emblem::Mark);
             Scene { note: s.note.map(|n| Note { by, ..n }), ..s }
+        };
+        let from = |s: Scene, name: &str, mark: Option<&str>| {
+            let from = Some(Source { name: name.into(), mark: mark.and_then(Mark::named) });
+            let note = s.note.map(|n| Note { from, ..n }).unwrap();
+            let wide = ink.measure_note(&note);
+            settle(edge, None, Some(Notice::Note(wide)), Scene { note: Some(note), ..empty(LIP) })
         };
         let picture = |w: u32, h: u32| {
             let pixel = |i: u32| {
@@ -3643,11 +3649,29 @@ mod tests {
             ("note-github", by(note("Open github.com", Icon::Link), "github")),
             ("note-npm-done", by(note("npm build is done", Icon::Ended(true)), "npm")),
             ("note-discord", by(note("Discord is listening", Icon::Microphone), "discord")),
-            ("note-toast", by(note("Sam: Lunch at one?", Icon::Words), "discord")),
+            ("note-toast", {
+                let s = from(note("Sam: Lunch at one?", Icon::Words), "Discord", None);
+                by(s, "discord")
+            }),
+            ("note-push", {
+                let s = note("Sam pushed to main · Winter hours", Icon::Words);
+                let s = from(s, "harbour", Some("github"));
+                let face = picture(64, 64).map(Emblem::Picture);
+                Scene { note: s.note.map(|n| Note { by: face, ..n }), ..s }
+            }),
+            ("note-checks", {
+                let long = "Checks failed on main · Say when the harbour opens in winter";
+                let s = from(note(long, Icon::Ended(false)), "a-very-long-repository", None);
+                by(s, "github")
+            }),
+            ("note-review", {
+                let s = note("Waits for your review · Winter hours", Icon::Words);
+                by(from(s, "harbour", None), "gitlab")
+            }),
             ("note-toast-long", {
                 let long =
                     "Sam: The train is late, so I’ll be there at half past one. Start without me";
-                by(note(long, Icon::Words), "discord")
+                by(from(note(long, Icon::Words), "Discord", None), "discord")
             }),
             ("note-toast-who", by(note("Something new from Discord", Icon::Words), "discord")),
             ("note-done", note("Backup is done", Icon::Ended(true))),

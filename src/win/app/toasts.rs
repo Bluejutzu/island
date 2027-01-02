@@ -6,7 +6,7 @@ use island::places::{End, Pane};
 use island::toasts::{Toast, Toasts};
 
 use super::super::calendars::{stamp, wall};
-use super::super::ink::{RowFace, RowIcon};
+use super::super::ink::{RowFace, RowIcon, Source};
 use super::super::toasts::{News, Reader};
 use super::more::{DAY, today, utc};
 use super::*;
@@ -81,7 +81,10 @@ impl App {
     fn show_toast(&mut self, t: &Toast) {
         let words = t.words().filter(|_| self.settings.toast_words);
         let words = words.unwrap_or_else(|| format!("Something new from {}", t.name));
-        let note = Note { words, icon: Icon::Words, by: None };
+        // its icon alone doesn't say much for an app nobody knows
+        let named = words.contains(&t.name);
+        let from = (!named).then(|| Source { name: t.name.clone(), mark: None });
+        let note = Note { words, icon: Icon::Words, by: None, from };
         let (tap, logo) = (Tap::App(t.app.clone()), Some(Logo::App(t.app.clone())));
         self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }

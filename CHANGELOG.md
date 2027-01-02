@@ -23,6 +23,8 @@ of them.
   from *More apps*, and each has a page of its own. What you connected stays connected.
 - **See what's connected.** Those apps come first, and every card says whether you can connect it. A plus or
   a tick only means that an app may show something.
+- **Notes say where they're from.** Those from GitHub and GitLab have the repository or project at their end,
+  and notifications have the name of their app.
 - **It says what Home Assistant is**, what you get from it, and where the label *Island* goes.
 - **The island is in English only.** German, Spanish and French are gone for now. It still understands dates
   and times you type in them.

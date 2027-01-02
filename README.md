@@ -562,7 +562,7 @@ address, and on a day with several places it opens the way from one to the next.
 Connect it under *Settings › GitHub* and choose your repositories: pick one of those it suggests,
 type `owner/name`, or paste a link. Each can tell you about pull requests, reviews, checks, pushes,
 releases, issues and stars, in a note, only on its page, or not at all, and pushes only for the
-branches you want.
+branches you want. A note says which repository it's from, and a click opens it in your browser.
 
 Its page has what needs you first: reviews someone waits for, checks that failed, and what's ready
 to merge. The big island also shows the latest version, the branches and who pushed to them. Click

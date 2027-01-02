@@ -545,7 +545,8 @@ pub fn hear(agent: Agent, hook: &Value) -> Option<(Said, Origin)> {
             }
         }
         "Notification" if word("notification_type") != "idle_prompt" => {
-            Said::Note { words: clean(word("message"), 80), logo: agent.logo() }
+            let words = format!("{}{}", clean(word("message"), 46), place(folder));
+            Said::Note { words, logo: agent.logo() }
         }
         "Stop" => {
             let text = word("last_assistant_message");

@@ -6041,19 +6041,19 @@ impl App {
 
     /// Says something for a moment.
     fn say(&mut self, words: String, icon: Icon, tap: Tap, file: Option<PathBuf>) {
-        let note = Note { words, icon, by: None };
+        let note = Note { words, icon, by: None, from: None };
         self.say_note(Saying { note, tap, file, logo: None, needed: false });
     }
 
     /// With the icon of whoever it's about, if there is one.
     fn say_for(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        let note = Note { words, icon, by: None };
+        let note = Note { words, icon, by: None, from: None };
         self.say_note(Saying { note, tap, file: None, logo, needed: false });
     }
 
     /// The same for something that someone has to see.
     fn say_needed(&mut self, logo: Option<Logo>, words: String, icon: Icon, tap: Tap) {
-        let note = Note { words, icon, by: None };
+        let note = Note { words, icon, by: None, from: None };
         self.say_note(Saying { note, tap, file: None, logo, needed: true });
     }
 

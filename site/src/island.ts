@@ -28,6 +28,10 @@ export interface Note {
   /** At its right end: a number, or a button. */
   end?: string;
   button?: string;
+  /** Where it comes from, in grey at its right end. */
+  from?: string;
+  /** What a click opens. */
+  link?: string;
   /** How far something is, as a ring around the icon. */
   ring?: number;
   colour?: string;
@@ -205,7 +209,8 @@ export class Island {
   private q: <T extends Element = HTMLElement>(s: string) => T;
   private lyrics: { song?: Song; lines: HTMLElement[]; mids: number[] } = { lines: [], mids: [] };
   private keys = { note: "", ask: "", files: "" };
-  private noted = 200;
+  /** How wide the note is. */
+  noted = 200;
   private asked = 1;
   private lit = "";
 
@@ -527,10 +532,10 @@ export class Island {
   }
 
   private note(n: Note) {
-    const key = [n.icon, n.mark, n.text, n.button, n.colour, n.ring !== undefined, !!n.end].join("|");
+    const key = [n.icon, n.mark, n.text, n.button, n.from, n.link, n.colour, n.ring !== undefined, !!n.end].join("|");
     if (key !== this.keys.note) {
       this.keys.note = key;
-      const [text, end] = [measure(n.text, "600 15px"), n.end ? 50 : n.button ? 78 : 0];
+      const [text, end] = [measure(n.text, "600 15px"), n.end ? 50 : n.button ? 78 : n.from ? measure(n.from, "600 15px") + 12 : 0];
       const left = n.icon || n.ring !== undefined || n.colour ? 46 : 20;
       this.noted = Math.ceil(left + text + end + 20);
       const sign = n.mark ?? (n.icon
@@ -547,8 +552,11 @@ export class Island {
         `<span class="mark a" ${around(24, 20, 11)}>${sign}</span>` +
         `<span class="a" style="left:${left}px;top:0;height:40px;white-space:nowrap" data-t="note"></span>` +
         (n.end ? words("number", "end", at(this.noted - 62, 0, this.noted - 14, 40)) : "") +
-        (n.button ? button("tint pill", at(this.noted - 80, 7, this.noted - 7, 33), n.button) : "");
+        (n.from ? words("from a", "from", at(left + text + 12, 0, this.noted, 40)) : "") +
+        (n.button ? button("tint pill", at(this.noted - 80, 7, this.noted - 7, 33), n.button) : "") +
+        (n.link ? `<a href="${n.link}" target="_blank" rel="noopener" aria-label="${n.text}, ${n.from}" ${at(0, 0, this.noted, 40)}></a>` : "");
       this.text("note", n.text);
+      this.text("from", n.from ?? "");
       if (this.w.view === "note") {
         el.classList.remove("in");
         void el.offsetWidth;

@@ -675,7 +675,7 @@ pub struct Event {
     pub matter: Matter,
     pub repo: String,
     pub words: String,
-    /// The title of what it's about.
+    /// The title of what it's about, if that's not the repository itself.
     pub about: String,
     pub address: String,
     pub by: Person,
@@ -792,7 +792,7 @@ pub fn news(old: &Repo, new: &Repo, watch: &Watch, me: &str, whose: Whose) -> Ve
     {
         let (words, by) = (format!("{tag} is out"), Person::default());
         let by = Person { picture: new.icon.clone(), ..by };
-        add(3, Matter::Releases, words, &new.name, at, &by, Mood::Good, *time);
+        add(3, Matter::Releases, words, "", at, &by, Mood::Good, *time);
     }
     let last = old.issues.iter().map(|i| i.number).max().unwrap_or(0);
     for i in new.issues.iter().filter(|i| i.number > last && !quiet(&i.by)) {
@@ -803,7 +803,7 @@ pub fn news(old: &Repo, new: &Repo, watch: &Watch, me: &str, whose: Whose) -> Ve
         let words =
             if new.stars == 1 { "The first star".into() } else { format!("{} stars", new.stars) };
         let by = Person { picture: new.icon.clone(), ..Person::default() };
-        add(7, Matter::Stars, words, &new.name, &new.address, &by, Mood::Good, 0);
+        add(7, Matter::Stars, words, "", &new.address, &by, Mood::Good, 0);
     }
     all.sort_by_key(|(rank, _)| *rank);
     all.into_iter().map(|(_, e)| e).collect()
@@ -1172,6 +1172,18 @@ mod tests {
         let mut broken = old.clone();
         broken.branches[0].checks = runs(Run::Failed);
         assert_eq!(words(&old, &broken, &w), ["Checks failed on main"]);
+    }
+
+    #[test]
+    fn says_its_repository_only_once() {
+        let mut w = Watch::new("sea/harbour").unwrap();
+        w.set(Matter::Stars, Tell::Note);
+        let old = a_repo(Vec::new(), Vec::new());
+        let release = Some(("v2".into(), String::new(), 5));
+        let new = Repo { stars: 2, release, ..old.clone() };
+        let all = news(&old, &new, &w, "me", Whose::default());
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().all(|e| e.about.is_empty() && e.repo == "sea/harbour"));
     }
 
     #[test]

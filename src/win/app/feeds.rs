@@ -10,6 +10,7 @@ use island::ntfy::Topic;
 use island::slips::Slip;
 
 use super::super::feeds::{Line, News as Heard};
+use super::super::ink::{self, Source};
 use super::*;
 
 const OBS: &str = "own:obs:";
@@ -218,7 +219,10 @@ impl App {
             None if note.link.is_empty() => Tap::Nothing,
             None => Tap::Link(note.link),
         };
-        self.say_for(feed.logo(), words, Icon::Words, tap);
+        let from = Some(note.from).filter(|f| !f.is_empty());
+        let from = from.map(|name| Source { name, mark: None });
+        let note = ink::Note { words, icon: Icon::Words, by: None, from };
+        self.say_note(Saying { note, tap, file: None, logo: feed.logo(), needed: false });
     }
 
     /// Brings up OBS if this is about it.
