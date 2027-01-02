@@ -519,6 +519,10 @@ mod tests {
     #[ignore = "asks for a phone or a security key"]
     fn a_real_passkey_makes_the_same_secret() {
         use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+        // GitHub runs these as well, and nobody there has a phone
+        if std::env::var_os("CI").is_some() {
+            return;
+        }
         let window = unsafe { GetForegroundWindow() };
         let id = passkey::make(window).expect("no passkey was made");
         let first = passkey::secret(window, Some(&id)).expect("it makes no secret");
